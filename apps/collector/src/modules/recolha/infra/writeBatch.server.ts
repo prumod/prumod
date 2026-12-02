@@ -1,5 +1,7 @@
 import type { Database } from "@prumod/db";
 import type { BatchItem } from "drizzle-orm/batch";
+import { sqlStateOf } from "../domain/collectionFailed.event";
+import { WriteRejected } from "../domain/writeBatch";
 import type { WriteBatch, WriteBatches } from "../domain/writeBatch";
 
 /** Queues Drizzle statements and sends them as one Neon HTTP batch: one transaction. */
@@ -22,7 +24,19 @@ export class NeonWriteBatch implements WriteBatch {
 
     const [first, ...rest] = this.queries;
 
-    if (first !== undefined) await this.db.batch([first, ...rest]);
+    if (first === undefined) return;
+
+    try {
+      await this.db.batch([first, ...rest]);
+    } catch (error) {
+      const sqlState = error instanceof Error ? sqlStateOf(error) : null;
+
+      // The driver's error quotes the statement and its parameters; WriteRejected keeps only
+      // the SQLSTATE. Any other error (connection, timeout, permission) is thrown on as it is.
+      if (sqlState !== null && /^2[23]/.test(sqlState)) throw new WriteRejected(sqlState);
+
+      throw error;
+    }
   }
 }
 

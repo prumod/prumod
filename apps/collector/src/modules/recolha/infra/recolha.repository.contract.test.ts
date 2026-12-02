@@ -49,7 +49,7 @@ function contract(name: string, createHarness: () => Promise<Harness>) {
       await harness.close();
     });
 
-    it("starts a date as a failed run once, and keeps an existing run", async () => {
+    it("starts a date as a failed run, and marks an existing run failed until it records its outcome, keeping its count", async () => {
       await inBatch(harness, (batch) => harness.repository.start("2026-12-02", morning, batch));
 
       expect(await harness.repository.find("2026-12-02")).toEqual({
@@ -73,9 +73,13 @@ function contract(name: string, createHarness: () => Promise<Harness>) {
       );
       await inBatch(harness, (batch) => harness.repository.start("2026-12-02", noon, batch));
 
-      expect(await harness.repository.find("2026-12-02")).toMatchObject({
-        lastOutcome: "ok",
+      // A run that stops before it records its outcome must read «falhou», not the earlier «ok».
+      expect(await harness.repository.find("2026-12-02")).toEqual({
+        publicationDate: "2026-12-02",
+        lastOutcome: "failed",
+        lastRunAt: noon,
         empreitadaAnuncios: 3,
+        closedAt: null,
       });
     });
 

@@ -82,6 +82,36 @@ export class SystemWorld {
     return recolhaState(recolha, date, lisbonDate(this.clock.now()));
   }
 
+  /** Every row of every table, as the owner reads it, and the tables' binary columns. */
+  async everythingStored() {
+    const { rows: tables } = await this.database.admin.query<{ name: string }>(
+      `SELECT quote_ident(schemaname) || '.' || quote_ident(tablename) AS name
+         FROM pg_tables WHERE schemaname IN ('public', 'drizzle')`,
+    );
+
+    const { rows: binary } = await this.database.admin.query<{ column: string }>(
+      `SELECT table_name || '.' || column_name AS column FROM information_schema.columns
+        WHERE table_schema = 'public' AND data_type IN ('bytea', 'oid')`,
+    );
+
+    const rows: unknown[] = [];
+
+    for (const { name } of tables)
+      rows.push(...(await this.database.admin.query(`SELECT * FROM ${name}`)).rows);
+
+    return { rows: JSON.stringify(rows), binaryColumns: binary.map((each) => each.column) };
+  }
+
+  /** The feed cursor the collector keeps for the controlled feed. */
+  async feedCursor() {
+    const { rows } = await this.database.admin.query<{ etag: string | null }>(
+      "SELECT etag FROM feed_cursor WHERE feed_url = $1",
+      [this.diarioDaRepublica.feedUrl],
+    );
+
+    return rows[0];
+  }
+
   async close() {
     for (const folder of this.temporary) rmSync(folder, { recursive: true, force: true });
 

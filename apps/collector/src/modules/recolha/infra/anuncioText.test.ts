@@ -6,12 +6,27 @@ import { parseAnuncioText } from "./anuncioText";
 // Typical tests: the Diário da República's text, as unpdf extracts it from real public anúncios
 // (apps/collector/tests/fixtures/diarioDaRepublica/README.md), read into a parsed anúncio.
 
-function read(identificacao: string): AnuncioRead {
-  const text = readFileSync(
+function fixture(identificacao: string): string {
+  return readFileSync(
     new URL(`../../../../tests/fixtures/diarioDaRepublica/${identificacao}.txt`, import.meta.url),
     "utf8",
   );
+}
 
+/** One fixture's text with each `[printed, changed]` pair replaced once; each must be found. */
+function edited(identificacao: string, ...changes: readonly [string, string][]): string {
+  let text = fixture(identificacao);
+
+  for (const [printed, changed] of changes) {
+    if (!text.includes(printed)) throw new Error(`The fixture has no «${printed}».`);
+
+    text = text.replace(printed, changed);
+  }
+
+  return text;
+}
+
+function readText(text: string, identificacao: string): AnuncioRead {
   return parseAnuncioText(text, {
     identificacao,
     link: `https://files.diariodarepublica.pt/cp_hora/2026/12/233/${identificacao}.pdf`,
@@ -19,13 +34,25 @@ function read(identificacao: string): AnuncioRead {
   });
 }
 
-function empreitada(identificacao: string): ParsedAnuncio {
-  const result = read(identificacao);
+function read(identificacao: string): AnuncioRead {
+  return readText(fixture(identificacao), identificacao);
+}
 
+function empreitadaOf(result: AnuncioRead): ParsedAnuncio {
   if (result.kind !== "empreitada") throw new Error(`Expected an empreitada, got ${result.kind}`);
 
   return result.anuncio;
 }
+
+function empreitada(identificacao: string): ParsedAnuncio {
+  return empreitadaOf(read(identificacao));
+}
+
+const lotesStart = "Nº: LOT-0001";
+const secondLote = "Nº: LOT-0002";
+
+const sharedPrazo =
+  "10 - PRAZO DE EXECUÇÃO DO CONTRATO\nIdentificador do Lote: LOT-0001; LOT-0002\nPrazo de execução do contrato: 90 DIAS";
 
 describe("parseAnuncioText", () => {
   it("reads an empreitada without lotes as one lote numbered 1", () => {
@@ -160,5 +187,112 @@ describe("parseAnuncioText", () => {
         publicationDate: "2026-12-02",
       }),
     ).toEqual({ kind: "unreadable", reason: "noContractType" });
+  });
+
+  describe("refuses, as unreadable, a text the database could not store as printed", () => {
+    it.each([
+      [
+        "a NUL character",
+        ["Designação do contrato: Empreitada:", "Designação do contrato: Emp\u0000reitada:"],
+        "nulCharacter",
+      ],
+      ["an impossible deadline date", ["14-12-2026 17:00", "31-02-2027 17:00"], "invalidDate"],
+      ["an impossible deadline time", ["14-12-2026 17:00", "14-12-2026 24:30"], "invalidDate"],
+      [
+        "a price without digits",
+        ["Preço base s/IVA: 220.000,00 EUR", "Preço base s/IVA: ...,00 EUR"],
+        "invalidPrice",
+      ],
+      [
+        "a price beyond a safe integer of cents",
+        ["Preço base s/IVA: 220.000,00 EUR", "Preço base s/IVA: 999.999.999.999.999.999,00 EUR"],
+        "invalidPrice",
+      ],
+      ["a prazo beyond the database's integer", ["180 DIAS", "9999999999 DIAS"], "invalidPrazo"],
+    ] as const)("%s", (_, change, reason) => {
+      expect(readText(edited("419978880", [change[0], change[1]]), "419978880")).toEqual({
+        kind: "unreadable",
+        reason,
+      });
+    });
+
+    it.each([
+      ["a repeated lote number", [secondLote, "Nº: LOT-0001"]],
+      ["lote number 0", [lotesStart, "Nº: LOT-0000"]],
+      ["a lote number beyond the database's smallint", [secondLote, "Nº: LOT-99999"]],
+    ] as const)("%s", (_, change) => {
+      expect(readText(edited("419966402", [change[0], change[1]]), "419966402")).toEqual({
+        kind: "unreadable",
+        reason: "invalidLoteNumero",
+      });
+    });
+
+    it("an alteração that names an impossible date", () => {
+      expect(
+        readText(
+          edited("419966402", ["de 2026-06-17, com o ID", "de 2026-02-30, com o ID"]),
+          "419966402",
+        ),
+      ).toEqual({ kind: "unreadable", reason: "invalidDate" });
+    });
+  });
+
+  it("refuses, as unreadable, an anúncio with lotes whose lotes it cannot find", () => {
+    const text = edited("419966402", [lotesStart, "N.º: LOT-0001"], [secondLote, "N.º: LOT-0002"]);
+
+    expect(readText(text, "419966402")).toEqual({ kind: "unreadable", reason: "noLotes" });
+  });
+
+  it("gives a lote without a prazo of its own the procedure's prazo, never another lote's", () => {
+    const own = edited("419966402", [
+      sharedPrazo,
+      "10 - PRAZO DE EXECUÇÃO DO CONTRATO\nIdentificador do Lote: LOT-0001\nPrazo de execução do contrato: 90 DIAS",
+    ]);
+
+    expect(
+      empreitadaOf(readText(own, "419966402")).lotes.map((each) => each.prazoExecucaoDias),
+    ).toEqual([90, null]);
+
+    const procedure = edited("419966402", [
+      sharedPrazo,
+      "10 - PRAZO DE EXECUÇÃO DO CONTRATO\nPrazo de execução do contrato: 120 DIAS\nIdentificador do Lote: LOT-0001\nPrazo de execução do contrato: 90 DIAS",
+    ]);
+
+    expect(
+      empreitadaOf(readText(procedure, "419966402")).lotes.map((each) => each.prazoExecucaoDias),
+    ).toEqual([90, 120]);
+  });
+
+  describe("section headings", () => {
+    it("reads a numbered list inside a section as that section's text", () => {
+      const anuncio = empreitadaOf(
+        readText(
+          edited("419978880", [
+            "13 - CONDIÇÕES DE APRESENTAÇÃO",
+            "1 - DEMOLIÇÕES\n6 - Obras complementares\n9 - ARRANJOS EXTERIORES\n13 - CONDIÇÕES DE APRESENTAÇÃO",
+          ]),
+          "419978880",
+        ),
+      );
+
+      expect(anuncio.entidade.designacao).toBe("Município de Oliveira de Azeméis");
+      expect(anuncio.lotes[0]?.locais).toHaveLength(1);
+      expect(anuncio.deadline).toEqual(new Date("2026-12-14T17:00:00Z"));
+      expect(anuncio.texto).toContain("9 - ARRANJOS EXTERIORES");
+    });
+
+    it("never stores section 28's authors, even when a line there looks like a heading", () => {
+      const anuncio = empreitadaOf(
+        readText(
+          edited("419978880", [
+            "Nome: [retirado da fixture]",
+            "Nome: [retirado da fixture]\n1 - JOSÉ AUTOR\n3 - Maria Autora\n27 - ANA AUTORA",
+          ]),
+          "419978880",
+        ),
+      );
+
+      expect(anuncio.texto).not.toMatch(/AUTOR|Autora|retirado da fixture/);
+    });
   });
 });

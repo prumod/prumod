@@ -48,7 +48,7 @@ export type ConcursoProps = {
 };
 
 /** Why this slice stores an empreitada anúncio as «por ler» instead of merging it. */
-export type NotMergedYet = "alteracao" | "variosLocais" | "localizacaoDesconhecida";
+export type NotMergedYet = "alteracao" | "semLotes" | "variosLocais" | "localizacaoDesconhecida";
 
 /** What a new concurso needs besides its first anúncio. */
 export type FirstAnuncioContext = {
@@ -83,11 +83,14 @@ export class Concurso extends Entity {
   }
 
   /**
-   * The case this slice cannot merge yet, if any: an alteração, or a lote placed in several
-   * places or in an unknown one. Those anúncios wait as «por ler» for the complete recolha.
+   * The case this slice cannot merge yet, if any: an alteração, an anúncio without lotes (a
+   * concurso has one or more), or a lote placed in several places or in an unknown one. Those
+   * anúncios wait as «por ler» for the complete recolha.
    */
   static notMergedYet(anuncio: ParsedAnuncio, places: PlaceCatalogue): NotMergedYet | null {
     if (anuncio.alters !== null) return "alteracao";
+
+    if (anuncio.lotes.length === 0) return "semLotes";
 
     for (const lote of anuncio.lotes) {
       const kind = placeLote(lote.locais, places).kind;

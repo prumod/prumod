@@ -8,10 +8,19 @@ import { readMigrationFiles } from "drizzle-orm/migrator";
 
 type Row = { name: string | null };
 
+/**
+ * The names in each journal this role may read. A journal created after the roles migration ran
+ * has no grant for the collector: it counts as absent, so a migration only it records reads as
+ * unapplied and the run stops with schemaBehind instead of failing on a permission error.
+ * `to_regclass` itself fails without USAGE on the schema, hence the schema check first.
+ */
 async function appliedNames(db: Database): Promise<string[]> {
-  const journals = await db.execute<{ alchemy: boolean; drizzle: boolean }>(
-    sql`SELECT to_regclass('public.__alchemy_migrations') IS NOT NULL AS alchemy,
-               to_regclass('drizzle.__drizzle_migrations') IS NOT NULL AS drizzle`,
+  const journals = await db.execute<{ alchemy: boolean | null; drizzle: boolean | null }>(
+    sql`SELECT coalesce(has_table_privilege(to_regclass('public.__alchemy_migrations'), 'SELECT'), false) AS alchemy,
+               CASE WHEN EXISTS (SELECT 1 FROM pg_namespace
+                                  WHERE nspname = 'drizzle' AND has_schema_privilege(oid, 'USAGE'))
+                    THEN coalesce(has_table_privilege(to_regclass('drizzle.__drizzle_migrations'), 'SELECT'), false)
+                    ELSE false END AS drizzle`,
   );
 
   const [found] = journals.rows;

@@ -49,9 +49,19 @@ export function lisbonDate(instant: Date): string {
   return `${String(year).padStart(4, "0")}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
 }
 
+/** Whether year-month-day names a day of the calendar: 2026-02-31 does not. */
+export function isCalendarDate(year: number, month: number, day: number) {
+  const date = new Date(Date.UTC(year, month - 1, day));
+
+  return (
+    date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day
+  );
+}
+
 /**
  * The instant at which Lisbon's clocks show this wall time. At the autumn change the earlier of
- * the two instants wins; a wall time skipped in spring moves one hour forward.
+ * the two instants wins; a wall time skipped in spring moves one hour forward. Throws a
+ * RangeError for a wall time no clock shows, such as 31 February or 24:00.
  */
 export function lisbonWallTime(
   year: number,
@@ -60,6 +70,9 @@ export function lisbonWallTime(
   hour: number,
   minute: number,
 ): Date {
+  if (!isCalendarDate(year, month, day) || hour < 0 || hour > 23 || minute < 0 || minute > 59)
+    throw new RangeError("No Lisbon clock shows this wall time.");
+
   const asUtc = Date.UTC(year, month - 1, day, hour, minute);
 
   // Lisbon is UTC+0 or UTC+1; try the larger offset first so the earlier instant wins.

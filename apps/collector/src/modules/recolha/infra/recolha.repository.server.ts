@@ -71,7 +71,10 @@ export class DrizzleRecolhaRepository implements RecolhaRepository {
       this.db
         .insert(recolhaTable)
         .values({ publicationDate, lastOutcome: "failed", lastRunAt: at, empreitadaAnuncios: 0 })
-        .onConflictDoNothing(),
+        .onConflictDoUpdate({
+          target: recolhaTable.publicationDate,
+          set: { lastOutcome: "failed", lastRunAt: at },
+        }),
     );
   }
 

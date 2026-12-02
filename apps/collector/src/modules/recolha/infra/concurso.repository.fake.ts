@@ -1,13 +1,36 @@
 import type { Concurso } from "../domain/concurso.entity";
 import type { ConcursoRepository } from "../domain/concurso.repository";
 import type { EntidadeAdjudicante, EntidadeKey } from "../domain/entidadeAdjudicante";
+import { WriteRejected } from "../domain/writeBatch";
 import type { WriteBatch } from "../domain/writeBatch";
 import { inMemoryBatch } from "./writeBatch.fake";
 import type { Restorable } from "./writeBatch.fake";
 
+/** The SQLSTATE PostgreSQL gives the first value of `concurso` its columns cannot hold, if any. */
+function refusedBy(concurso: Concurso): string | null {
+  // JSON writes a NUL character as \u0000; a printed backslash before it would be written \\.
+  if (/(?:^|[^\\])(?:\\\\)*\\u0000/.test(JSON.stringify(concurso.props))) return "22021";
+
+  const numeros = concurso.props.lotes.map((lote) => lote.numero);
+
+  if (numeros.some((numero) => numero > 32_767)) return "22003";
+
+  if (numeros.some((numero) => numero < 1)) return "23514";
+
+  if (new Set(numeros).size !== numeros.length) return "23505";
+
+  return null;
+}
+
 export class InMemoryConcursoRepository implements ConcursoRepository, Restorable {
   private readonly stored = new Map<string, Concurso>();
   private readonly entidades = new Map<string, EntidadeAdjudicante>();
+  private lostConnection: Error | null = null;
+
+  /** Test control: from now on, saving a concurso fails with `error`, as a lost connection does. */
+  failSavesWith(error: Error) {
+    this.lostConnection = error;
+  }
 
   async findByAnuncio(fonte: "dr", identificacao: string) {
     return [...this.stored.values()].find((concurso) => concurso.hasAnuncio(fonte, identificacao));
@@ -23,6 +46,12 @@ export class InMemoryConcursoRepository implements ConcursoRepository, Restorabl
 
   saveNew(concurso: Concurso, batch: WriteBatch) {
     inMemoryBatch(batch).add(this, () => {
+      if (this.lostConnection !== null) throw this.lostConnection;
+
+      const refused = refusedBy(concurso);
+
+      if (refused !== null) throw new WriteRejected(refused);
+
       if (this.stored.has(concurso.id)) throw new Error("The concurso already exists.");
 
       for (const anuncio of concurso.props.anuncios)

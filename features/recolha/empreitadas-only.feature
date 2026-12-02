@@ -64,7 +64,16 @@ Funcionalidade: Só entram anúncios de empreitadas
       | é de empreitada e altera o anúncio 27310/2026                 |
       | é de empreitada e tem um lote em vários locais                |
       | é de empreitada e tem um lote num concelho que a CAOP não tem |
+      | é de empreitada e não tem nenhum lote                         |
       | não se consegue ler                                           |
+
+  Cenário: Um anúncio que a base de dados recusa fica por ler e a recolha continua
+    Dado que o Diário da República publicou em 02/12/2026 os anúncios de empreitada 28442/2026 e 28460/2026
+    E a base de dados recusa os dados do anúncio 28442/2026
+    Quando a recolha de 02/12/2026 corre
+    Então a recolha de 02/12/2026 tem o anúncio 28442/2026 por ler, com a sua ligação ao Diário da República
+    E o Prumod tem o concurso do anúncio 28460/2026
+    E a recolha de 02/12/2026 fica «correu com concursos»
 
   Esquema do Cenário: A recolha de uma data fica com o estado da sua última execução
     Dado que o Diário da República publicou em 02/12/2026 <anúncios>
@@ -83,6 +92,14 @@ Funcionalidade: Só entram anúncios de empreitadas
     Quando a recolha de 02/12/2026 corre outra vez
     Então a recolha de 02/12/2026 fica «falhou»
     E o Prumod continua a ter o concurso do anúncio 28442/2026
+    E é enviado o alerta de recolha falhada, sem o conteúdo de nenhum anúncio
+
+  Cenário: Uma recolha que falha a meio fica «falhou», mesmo depois de uma execução que correu
+    Dado que a recolha de 02/12/2026 já correu sem concursos
+    E o Diário da República publicou depois em 02/12/2026 o anúncio de empreitada 28442/2026
+    E a recolha perde a ligação à base de dados ao guardar o anúncio 28442/2026
+    Quando a recolha de 02/12/2026 corre outra vez
+    Então a recolha de 02/12/2026 fica «falhou»
     E é enviado o alerta de recolha falhada, sem o conteúdo de nenhum anúncio
 
   Cenário: Uma recolha mais recente do que a base de dados não grava nada

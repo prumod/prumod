@@ -13,6 +13,7 @@ import type {
   RecolhaItemStatus,
   RecolhaRepository,
 } from "../../domain/recolha.repository";
+import { WriteRejected } from "../../domain/writeBatch";
 import type { WriteBatches } from "../../domain/writeBatch";
 
 export type CollectionResult =
@@ -27,6 +28,9 @@ export type CollectionResult =
  * Reads today's anúncios and stores the empreitadas (PRD #104 story 5, rule 11). Each item is one
  * write batch: a new concurso with its entidade, anúncio and lotes, together with the item's
  * record, so a run that stops halfway leaves no half-stored concurso and reads the rest next time.
+ * The run marks the date failed when it starts and records «ok» only when it ends, so a run that
+ * stops halfway reads «falhou». An item whose data the database refuses stays «por ler» and the
+ * run goes on, so one document cannot block a day.
  */
 export class CollectAnunciosUseCase {
   constructor(
@@ -143,7 +147,15 @@ export class CollectAnunciosUseCase {
 
     concursos.saveNew(concurso, batch);
     this.dependencies.recolhas.saveItem(this.itemRecord(item, "empreitada", null), batch);
-    await batch.commit();
+
+    try {
+      await batch.commit();
+    } catch (error) {
+      if (!(error instanceof WriteRejected)) throw error;
+
+      // Only the SQLSTATE: the stored reason never quotes the anúncio.
+      await this.record(item, "porLer", "writeRejected " + error.sqlState);
+    }
   }
 
   private async record(item: FeedItem, status: RecolhaItemStatus, lastError: string | null) {

@@ -32,7 +32,10 @@ export interface RecolhaRepository {
   find(publicationDate: string): Promise<Recolha | undefined>;
   findItem(fonte: "dr", identificacao: string): Promise<RecolhaItem | undefined>;
   countItems(publicationDate: string, status: RecolhaItemStatus): Promise<number>;
-  /** Creates the date's row as a failed run unless it exists, so a crashed run reads «falhou». */
+  /**
+   * Marks the date's run failed, creating its row when missing, so a run that stops before
+   * `recordRun` reads «falhou» even after an earlier run that went well. Keeps the count.
+   */
   start(publicationDate: string, at: Date, batch: WriteBatch): void;
   /** Inserts or replaces the item. The date's row must exist. */
   saveItem(item: RecolhaItem, batch: WriteBatch): void;

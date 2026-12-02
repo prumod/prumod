@@ -1,14 +1,30 @@
 import type { AlteredAnuncio, AnuncioRead, ParsedLote, PrintedLocal } from "../domain/anuncio";
 import type { FeedItem } from "../domain/anuncio.source";
-import { lisbonWallTime } from "../domain/clock";
+import { isCalendarDate, lisbonWallTime } from "../domain/clock";
 
 // Reads the text that unpdf extracts from a Diário da República anúncio (2.ª série, Parte L;
 // Portaria n.º 318-A/2023, Anexo I). The fixtures in apps/collector/tests/fixtures/diarioDaRepublica
 // show the shapes this parser handles.
 
 const empreitadaContract = "Empreitada de Obras Públicas";
-const sectionHeader = /^(\d{1,2}) - \S/;
+
+// A heading is printed in capitals: «13 - CONDIÇÕES DE APRESENTAÇÃO», «28 - IDENTIFICAÇÃO DO(S)
+// AUTOR(ES) DE ANÚNCIO». A numbered list in a section's text is not one (see sectionsOf).
+const sectionHeader = /^(\d{1,2}) - ([A-ZÀ-ÖØ-Þ][A-ZÀ-ÖØ-Þ0-9 ,.;()/ºª-]*)$/;
+
 const labelled = /^[^:]{1,120}:(?: |$)/;
+const authorsSection = 28;
+
+/** The largest values the database's columns hold: smallint, integer, a safe bigint. */
+const maxLoteNumero = 32_767;
+const maxPrazoDias = 2_147_483_647;
+
+/** A value the anúncio prints in a shape the parser does not accept: the anúncio stays unread. */
+class Unreadable extends Error {
+  constructor(readonly reason: string) {
+    super("Unreadable anúncio: " + reason);
+  }
+}
 
 /**
  * Drops the lines each page adds: «2.ª série», «N.º 233», the date, the entidade in capitals, the
@@ -39,20 +55,35 @@ function withoutPageFurniture(lines: readonly string[], identificacao: string): 
   return kept;
 }
 
-/** The lines of each numbered section, by its number. */
-function sectionsOf(lines: readonly string[]) {
-  const sections = new Map<number, string[]>();
-  let current: string[] = [];
+/**
+ * Each line with the number of the section it belongs to (0 before the first heading). Sections
+ * come in increasing order, so a heading-shaped line numbered at or below the current section is
+ * that section's text: it can never reopen or replace a section already read.
+ */
+function numberedLines(lines: readonly string[]) {
+  const numbered: { section: number; line: string; heading: boolean }[] = [];
+  let section = 0;
 
   for (const line of lines) {
     const header = sectionHeader.exec(line);
+    const number = header ? Number(header[1]) : 0;
+    const heading = number > section;
 
-    if (header) {
-      current = [];
-      sections.set(Number(header[1]), current);
-    } else {
-      current.push(line);
-    }
+    if (heading) section = number;
+
+    numbered.push({ section, line, heading });
+  }
+
+  return numbered;
+}
+
+/** The lines of each numbered section, by its number, without the heading. */
+function sectionsOf(lines: readonly string[]) {
+  const sections = new Map<number, string[]>();
+
+  for (const { section, line, heading } of numberedLines(lines)) {
+    if (heading) sections.set(section, []);
+    else if (section > 0) sections.get(section)!.push(line);
   }
 
   return sections;
@@ -83,24 +114,36 @@ function wrappedValueOf(lines: readonly string[], label: string): string | null 
   return parts.join(" ").replace(/\s+/g, " ").trim();
 }
 
+/** «220.000,00 EUR» in cents; null when the anúncio does not state it. */
 function centsOf(amount: string | null): number | null {
-  const match = amount === null ? null : /^([\d.]+),(\d{2}) EUR$/.exec(amount);
+  if (amount === null) return null;
 
-  if (!match) return null;
+  const match = /^(\d{1,3}(?:\.\d{3})*|\d+),(\d{2}) EUR$/.exec(amount);
+  const cents = match ? Number(match[1]!.replaceAll(".", "")) * 100 + Number(match[2]) : NaN;
 
-  return Number(match[1]!.replaceAll(".", "")) * 100 + Number(match[2]);
+  if (!Number.isSafeInteger(cents)) throw new Unreadable("invalidPrice");
+
+  return cents;
 }
 
 function cpvOf(vocabulario: string | null): string | null {
   return vocabulario === null ? null : (/^(\d{8})/.exec(vocabulario)?.[1] ?? null);
 }
 
+/** A prazo in days; null when it is missing or stated in another unit, such as «12 MESES». */
 function daysOf(prazo: string | null): number | null {
   const match = prazo === null ? null : /^(\d+) DIAS?$/i.exec(prazo);
 
-  return match ? Number(match[1]) : null;
+  if (!match) return null;
+
+  const days = Number(match[1]);
+
+  if (days > maxPrazoDias) throw new Unreadable("invalidPrazo");
+
+  return days;
 }
 
+/** «14-12-2026 17:00», Lisbon time; null when the anúncio states it in another shape or not at all. */
 function deadlineOf(prazo: string | null): Date | null {
   const match = prazo === null ? null : /^(\d{2})-(\d{2})-(\d{4}) (\d{2}):(\d{2})$/.exec(prazo);
 
@@ -108,7 +151,13 @@ function deadlineOf(prazo: string | null): Date | null {
 
   const [, day, month, year, hour, minute] = match.map(Number);
 
-  return lisbonWallTime(year!, month!, day!, hour!, minute!);
+  try {
+    return lisbonWallTime(year!, month!, day!, hour!, minute!);
+  } catch (error) {
+    if (error instanceof RangeError) throw new Unreadable("invalidDate");
+
+    throw error;
+  }
 }
 
 function loteNumbers(identificador: string): number[] {
@@ -168,9 +217,13 @@ function alteredAnuncio(lines: readonly string[]): AlteredAnuncio | null {
     )
     .find((match) => match !== null);
 
-  return header
-    ? { numero: header[1]!, publicationDate: header[2]!, identificacao: header[3]! }
-    : null;
+  if (!header) return null;
+
+  const [year, month, day] = header[2]!.split("-").map(Number);
+
+  if (!isCalendarDate(year!, month!, day!)) throw new Unreadable("invalidDate");
+
+  return { numero: header[1]!, publicationDate: header[2]!, identificacao: header[3]! };
 }
 
 /** The lotes of section 6, with their places (section 9) and prazos (section 10). */
@@ -180,13 +233,7 @@ function lotesOf(sections: Map<number, string[]>, titulo: string): ParsedLote[] 
   const locaisBlocks = byLote(sections.get(9) ?? []);
   const prazoBlocks = byLote(sections.get(10) ?? []);
   const procedureLocais = locaisOf(locaisBlocks[0]!.lines);
-
-  const procedurePrazo = daysOf(
-    valueOf(
-      prazoBlocks.flatMap((block) => block.lines),
-      "Prazo de execução do contrato",
-    ),
-  );
+  const procedurePrazo = daysOf(valueOf(prazoBlocks[0]!.lines, "Prazo de execução do contrato"));
 
   const locaisFor = (numero: number) => {
     const own = locaisBlocks.find((block) => block.lotes?.includes(numero));
@@ -250,30 +297,45 @@ function lotesOf(sections: Map<number, string[]>, titulo: string): ParsedLote[] 
 
   finish();
 
+  const numeros = lotes.map((each) => each.numero);
+
+  if (lotes.length === 0) throw new Unreadable("noLotes");
+
+  if (
+    new Set(numeros).size !== numeros.length ||
+    numeros.some((each) => each < 1 || each > maxLoteNumero)
+  )
+    throw new Unreadable("invalidLoteNumero");
+
   return lotes;
 }
 
 /** The text without section 28, which names the anúncio's authors (design #182). */
 function textoWithoutAuthors(lines: readonly string[]): string {
-  const kept: string[] = [];
-  let inAuthors = false;
-
-  for (const line of lines) {
-    const header = sectionHeader.exec(line);
-
-    if (header) inAuthors = header[1] === "28";
-
-    if (!inAuthors) kept.push(line);
-  }
-
-  return kept.join("\n").trim();
+  return numberedLines(lines)
+    .filter(({ section }) => section !== authorsSection)
+    .map(({ line }) => line)
+    .join("\n")
+    .trim();
 }
 
 /**
  * Reads one anúncio's extracted text. A text without «Tipo de Contrato Principal» cannot be read;
- * anything but an empreitada de obras públicas is another contract, kept only as its id.
+ * anything but an empreitada de obras públicas is another contract, kept only as its id. An
+ * empreitada that prints a value the database could not store as printed, such as a NUL
+ * character, an impossible date or a repeated lote, cannot be read either: it stays «por ler».
  */
 export function parseAnuncioText(text: string, item: FeedItem): AnuncioRead {
+  try {
+    return parse(text, item);
+  } catch (error) {
+    if (error instanceof Unreadable) return { kind: "unreadable", reason: error.reason };
+
+    throw error;
+  }
+}
+
+function parse(text: string, item: FeedItem): AnuncioRead {
   const lines = withoutPageFurniture(
     text.split(/\r?\n/).map((line) => line.trimEnd()),
     item.identificacao,
@@ -286,6 +348,8 @@ export function parseAnuncioText(text: string, item: FeedItem): AnuncioRead {
   if (contract === null) return { kind: "unreadable", reason: "noContractType" };
 
   if (contract !== empreitadaContract) return { kind: "outroContrato" };
+
+  if (text.includes("\u0000")) throw new Unreadable("nulCharacter");
 
   const numero = lines
     .map((line) => /^Anúncio de procedimento n\.º (\S+)$/.exec(line)?.[1])

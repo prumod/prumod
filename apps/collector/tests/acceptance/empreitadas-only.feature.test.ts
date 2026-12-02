@@ -59,6 +59,8 @@ function readOf(caso: string): AnuncioRead {
           ],
         }),
       };
+    case "é de empreitada e não tem nenhum lote":
+      return { kind: "empreitada", anuncio: empreitada(numero, { lotes: [] }) };
     case "não se consegue ler":
       return { kind: "unreadable", reason: "unreadable" };
     default:
@@ -192,14 +194,17 @@ feature
     },
   )
   .but("o Prumod não guarda o PDF do anúncio")(({ concurso }) => {
-    const stored = JSON.stringify(concurso.props);
+    // The fixture source hands over parsed data only; the system test checks a real PDF's bytes.
+    const { anuncios, lotes, entidade } = concurso.props;
 
-    expect(stored).not.toContain("%PDF");
-    expect(
-      Object.values(concurso.props).some(
-        (value) => value instanceof Uint8Array || value instanceof ArrayBuffer,
-      ),
-    ).toBe(false);
+    const values = [concurso.props, entidade, ...anuncios, ...lotes].flatMap((each) =>
+      Object.values(each),
+    );
+
+    expect(values.some((value) => ArrayBuffer.isView(value) || value instanceof ArrayBuffer)).toBe(
+      false,
+    );
+    expect(JSON.stringify(concurso.props)).not.toContain("%PDF");
   })
   .scenario("Repetir a recolha não duplica um concurso")
   .given("que a recolha de 02/12/2026 já guardou o concurso do anúncio de empreitada 28442/2026")(
@@ -280,6 +285,40 @@ feature
     expect(await world.concursoWith("28460/2026")).toBeUndefined();
     expect(world.concursos.all()).toHaveLength(0);
   })
+  .scenario("Um anúncio que a base de dados recusa fica por ler e a recolha continua")
+  .given(
+    "que o Diário da República publicou em 02/12/2026 os anúncios de empreitada 28442/2026 e 28460/2026",
+  )(({ world }: World) => {
+    for (const numero of ["28442/2026", "28460/2026"])
+      world.publish(numero, { kind: "empreitada", anuncio: empreitada(numero) });
+  })
+  .and("a base de dados recusa os dados do anúncio 28442/2026")(({ world }: World) => {
+    // PostgreSQL refuses a NUL character in text; the in-memory repository refuses it the same way.
+    world.publish("28442/2026", {
+      kind: "empreitada",
+      anuncio: empreitada("28442/2026", { texto: "Anúncio de procedimento n.º 28442/2026\u0000" }),
+    });
+  })
+  .when("a recolha de 02/12/2026 corre")(async ({ world }: World) => {
+    // state verification
+    expect(await world.collect()).toBe(0);
+  })
+  .then(
+    "a recolha de 02/12/2026 tem o anúncio 28442/2026 por ler, com a sua ligação ao Diário da República",
+  )(async ({ world }: World) => {
+    const item = await world.recolhas.findItem("dr", idIncmOf("28442/2026"));
+
+    expect(item?.status).toBe("porLer");
+    expect(item?.link).toBe(world.source.linkOf(idIncmOf("28442/2026")));
+    expect(item?.lastError).toBe("writeRejected 22021");
+    expect(await world.concursoWith("28442/2026")).toBeUndefined();
+  })
+  .and("o Prumod tem o concurso do anúncio 28460/2026")(async ({ world }: World) => {
+    expect(await world.concursoWith("28460/2026")).toBeDefined();
+  })
+  .and("a recolha de 02/12/2026 fica «correu com concursos»")(async ({ world }: World) => {
+    expect(await world.stateOf("2026-12-02")).toBe("correuComConcursos");
+  })
   .scenario("A recolha de uma data fica com o estado da sua última execução")
   .given("que o Diário da República publicou em 02/12/2026 <anúncios>")(
     ({ world }: World, { rawExample }) => {
@@ -331,6 +370,44 @@ feature
   .and("é enviado o alerta de recolha falhada, sem o conteúdo de nenhum anúncio")(
     ({ world }: World) => {
       expectContentFreeAlert(world.log);
+    },
+  )
+  .scenario("Uma recolha que falha a meio fica «falhou», mesmo depois de uma execução que correu")
+  .given("que a recolha de 02/12/2026 já correu sem concursos")(async ({ world }: World) => {
+    expect(await world.collect()).toBe(0);
+    expect(await world.stateOf("2026-12-02")).toBe("correuSemConcursos");
+  })
+  .and("o Diário da República publicou depois em 02/12/2026 o anúncio de empreitada 28442/2026")(
+    ({ world }: World) => {
+      world.publish("28442/2026", { kind: "empreitada", anuncio: empreitada("28442/2026") });
+    },
+  )
+  .and("a recolha perde a ligação à base de dados ao guardar o anúncio 28442/2026")(
+    ({ world }: World) => {
+      // The driver's message quotes the statement and its parameters: anúncio content.
+      world.concursos.failSavesWith(
+        new Error(
+          "fetch failed: insert into concurso values ('Empreitada: Reabilitação e Ampliação da Escola Básica de Madail', 'https://files.diariodarepublica.pt/419928442.pdf')",
+        ),
+      );
+    },
+  )
+  .when("a recolha de 02/12/2026 corre outra vez")(async ({ world }: World) => {
+    // state verification
+    expect(await world.collect()).toBe(1);
+  })
+  .then("a recolha de 02/12/2026 fica «falhou»")(async ({ world }: World) => {
+    expect(await world.stateOf("2026-12-02")).toBe("falhou");
+    expect(await world.concursoWith("28442/2026")).toBeUndefined();
+  })
+  .and("é enviado o alerta de recolha falhada, sem o conteúdo de nenhum anúncio")(
+    ({ world }: World) => {
+      expectContentFreeAlert(world.log);
+      expect(JSON.parse(world.log.at(-1)!)).toEqual({
+        event: "collection_failed",
+        reason: "unexpected",
+        errorClass: "Error",
+      });
     },
   )
   // It needs a database whose schema is behind: the system test binds it.

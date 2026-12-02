@@ -28,14 +28,14 @@ export class InMemoryRecolhaRepository implements RecolhaRepository, Restorable 
 
   start(publicationDate: string, at: Date, batch: WriteBatch) {
     inMemoryBatch(batch).add(this, () => {
-      if (this.recolhas.has(publicationDate)) return;
+      const existing = this.recolhas.get(publicationDate);
 
       this.recolhas.set(publicationDate, {
         publicationDate,
         lastOutcome: "failed",
         lastRunAt: at,
-        empreitadaAnuncios: 0,
-        closedAt: null,
+        empreitadaAnuncios: existing?.empreitadaAnuncios ?? 0,
+        closedAt: existing?.closedAt ?? null,
       });
     });
   }

@@ -7,6 +7,8 @@ import { empreitada, lote } from "../../../../tests/support/anuncios";
 import { Concurso } from "../domain/concurso.entity";
 import type { ConcursoRepository } from "../domain/concurso.repository";
 import { entidadeKey } from "../domain/entidadeAdjudicante";
+import type { ParsedLote } from "../domain/anuncio";
+import { WriteRejected } from "../domain/writeBatch";
 import type { WriteBatches } from "../domain/writeBatch";
 import { InMemoryConcursoRepository } from "./concurso.repository.fake";
 import { DrizzleConcursoRepository } from "./concurso.repository.server";
@@ -35,6 +37,19 @@ function concursoOf(numero: string, nipcRaw: string | null = "506302970", design
     ],
   });
 
+  const key = entidadeKey(anuncio.entidade.designacao, anuncio.entidade.nipcRaw);
+
+  return Concurso.fromFirstAnuncio(anuncio, {
+    entidade: { ...key, id: randomUUID() },
+    places,
+    collectedAt: new Date("2026-12-02T10:30:00Z"),
+    newId: randomUUID,
+  });
+}
+
+/** A concurso as the domain builds it, with what the database refuses to store. */
+function refusedConcurso(change: { texto?: string; lotes?: readonly ParsedLote[] }) {
+  const anuncio = empreitada("28442/2026", change);
   const key = entidadeKey(anuncio.entidade.designacao, anuncio.entidade.nipcRaw);
 
   return Concurso.fromFirstAnuncio(anuncio, {
@@ -98,6 +113,26 @@ function contract(name: string, createHarness: () => Promise<Harness>) {
         ),
       ).toBeUndefined();
     });
+
+    it.each([
+      ["a NUL character", { texto: "Anúncio\u0000" }, "22021"],
+      ["a repeated lote number", { lotes: [lote({ numero: 1 }), lote({ numero: 1 })] }, "23505"],
+      ["lote number 0", { lotes: [lote({ numero: 0 })] }, "23514"],
+      ["a lote number beyond smallint", { lotes: [lote({ numero: 40_000 })] }, "22003"],
+    ] satisfies [string, { texto?: string; lotes?: readonly ParsedLote[] }, string][])(
+      "refuses %s as a rejected write with its SQLSTATE, and stores nothing of the batch",
+      async (_, change, sqlState) => {
+        const refused = refusedConcurso(change);
+        const saving = save(harness, refused);
+
+        await expect(saving).rejects.toBeInstanceOf(WriteRejected);
+        await expect(saving).rejects.toMatchObject({
+          sqlState,
+          message: expect.not.stringMatching(/Anúncio|Escola/),
+        });
+        expect(await harness.repository.findByAnuncio("dr", "419928442")).toBeUndefined();
+      },
+    );
 
     it("stores nothing of a batch that holds an anúncio it already has", async () => {
       await save(harness, concursoOf("28442/2026"));

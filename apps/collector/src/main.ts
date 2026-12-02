@@ -16,25 +16,27 @@ const environment = z.object({
 
 /**
  * One hourly run: refuse to write against a database that lacks a migration of this checkout
- * (schemaBehind), then collect. Returns the exit code; a failure logs `collection_failed`.
+ * (schemaBehind), then collect. Returns the exit code; a failure logs `collection_failed`. It never
+ * throws: the job's log is public, and an error's message can quote the environment, anúncio
+ * content or SQL parameters, so a failure it does not expect logs only its class and SQLSTATE.
  */
 export async function main(
   env: Readonly<Record<string, string | undefined>>,
   io: { log: (line: string) => void; clock: Clock },
 ): Promise<number> {
-  const config = environment.parse(env);
-
-  const collector = composeCollector(
-    {
-      databaseUrl: config.DATABASE_URL,
-      feedUrl: config.FEED_URL,
-      feedRetryDelayMs: config.FEED_RETRY_DELAY_MS,
-      migrationsFolder: config.MIGRATIONS_FOLDER,
-    },
-    io.clock,
-  );
-
   try {
+    const config = environment.parse(env);
+
+    const collector = composeCollector(
+      {
+        databaseUrl: config.DATABASE_URL,
+        feedUrl: config.FEED_URL,
+        feedRetryDelayMs: config.FEED_RETRY_DELAY_MS,
+        migrationsFolder: config.MIGRATIONS_FOLDER,
+      },
+      io.clock,
+    );
+
     if ((await collector.unappliedMigrations()).length > 0) {
       io.log(collectionFailedEvent("schemaBehind"));
 
@@ -43,13 +45,21 @@ export async function main(
 
     return await runRecolha(collector.collect, io.log);
   } catch (error) {
-    io.log(collectionFailedEvent("unexpected"));
-    throw error;
+    io.log(collectionFailedEvent("unexpected", error instanceof Error ? error : null));
+
+    return 1;
   }
 }
 
-if (import.meta.main)
-  process.exitCode = await main(process.env, {
-    log: (line) => console.log(line),
-    clock: new SystemClock(),
-  });
+if (import.meta.main) {
+  const log = (line: string) => console.log(line);
+
+  // Bun would print an error that escapes main, with its message, to the public log.
+  for (const event of ["uncaughtException", "unhandledRejection"] as const)
+    process.on(event, (error) => {
+      log(collectionFailedEvent("unexpected", error instanceof Error ? error : null));
+      process.exit(1);
+    });
+
+  process.exitCode = await main(process.env, { log, clock: new SystemClock() });
+}

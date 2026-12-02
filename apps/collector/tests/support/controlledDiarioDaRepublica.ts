@@ -29,6 +29,8 @@ export function anuncioText(numero: string, tipo: string, designacao: string) {
 export class ControlledDiarioDaRepublica {
   private readonly published = new Map<string, { numero: string; text: string }>();
   private readonly pdfRequests = new Map<string, number>();
+  /** The status of each feed response, in order: 200, or 304 for an unchanged feed. */
+  readonly feedStatuses: number[] = [];
   private answering = true;
 
   private constructor(private readonly server: Server) {}
@@ -94,11 +96,13 @@ export class ControlledDiarioDaRepublica {
       const etag = `"${createHash("sha256").update(feed).digest("hex").slice(0, 32)}"`;
 
       if (headers["if-none-match"] === etag) {
+        this.feedStatuses.push(304);
         response.writeHead(304, { etag }).end();
 
         return;
       }
 
+      this.feedStatuses.push(200);
       response.writeHead(200, { "content-type": "text/xml", etag }).end(feed);
 
       return;
