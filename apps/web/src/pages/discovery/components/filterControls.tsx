@@ -13,8 +13,13 @@ const sortLabels = {
   deadline: "Prazo de entrega",
 } as const satisfies Record<Sort, string>;
 
-const field = "grid gap-1 text-sm";
-const input = "rounded-md border border-line bg-panel px-2 py-1";
+// The panel of initial-visual's «Filtros»: a field is a label with its value, then the control.
+const field = "min-w-40 flex-[1_1_180px]";
+// The base rules give every label, input, form and button a roomy look; the panel is compact.
+const fieldLabel = "mx-0 mt-0 mb-1 flex items-baseline justify-between text-xs font-semibold";
+
+const input =
+  "h-8 w-full rounded-[7px] border border-line bg-panel2 px-2.5 py-0 text-xs focus:border-accent";
 
 /** The value of a control that the URL owns, kept locally so that a change shows at once. */
 function useMirrored<T>(value: T) {
@@ -33,6 +38,7 @@ function withEnd(range: DateRange, end: keyof DateRange, text: string): DateRang
 }
 
 function DateField(props: {
+  id: string;
   label: string;
   value: string | undefined;
   onChange: (text: string) => void;
@@ -40,9 +46,12 @@ function DateField(props: {
   const [shown, setShown] = useMirrored(props.value ?? "");
 
   return (
-    <label className={field}>
-      {props.label}
+    <div className={field}>
+      <label htmlFor={props.id} className={fieldLabel}>
+        {props.label}
+      </label>
       <input
+        id={props.id}
         type="date"
         className={input}
         value={shown}
@@ -51,7 +60,7 @@ function DateField(props: {
           props.onChange(event.target.value);
         }}
       />
-    </label>
+    </div>
   );
 }
 
@@ -74,14 +83,24 @@ export function FilterControls(props: {
   return (
     <form
       aria-label="Filtros"
-      className="mb-4 grid gap-4 rounded-lg border border-line bg-panel px-4 py-3 sm:grid-cols-2 lg:grid-cols-4"
+      className="mt-0 mb-4 flex max-w-none flex-wrap gap-x-3.5 gap-y-2.5 rounded-lg border border-line bg-panel p-3"
       onSubmit={(event) => event.preventDefault()}
     >
+      <div className="flex basis-full items-center justify-between">
+        <h2 className="m-0 text-sm">Filtros</h2>
+        <button
+          type="button"
+          className="mt-0 cursor-pointer rounded-[7px] border border-line bg-panel2 px-[7px] py-0.5 text-xs text-fg hover:border-accent"
+          onClick={() => onChange(view.clearFilters())}
+        >
+          Limpar filtros
+        </button>
+      </div>
       <div className={field}>
-        <span className="flex justify-between">
+        <div className={fieldLabel}>
           <label htmlFor="distance-km">Distância até</label>
           <output htmlFor="distance-km">{km} km</output>
-        </span>
+        </div>
         <input
           id="distance-km"
           type="range"
@@ -90,6 +109,7 @@ export function FilterControls(props: {
           step={1}
           value={km}
           aria-valuetext={`${km} km`}
+          className="my-0.5 w-full border-0 bg-transparent p-0 accent-accent"
           onChange={(event) => {
             const next = Number(event.target.value);
 
@@ -97,8 +117,13 @@ export function FilterControls(props: {
             onChange(view.withFilters({ distanceKm: next }, radius));
           }}
         />
+        <div className="flex justify-between text-xs text-muted" aria-hidden="true">
+          <span>1</span>
+          <span>{radiusKm} km, o raio</span>
+        </div>
       </div>
       <DateField
+        id="publication-from"
         label="Publicação de"
         value={search.publicationDate.from}
         onChange={(text) =>
@@ -111,6 +136,7 @@ export function FilterControls(props: {
         }
       />
       <DateField
+        id="publication-to"
         label="Publicação até"
         value={search.publicationDate.to}
         onChange={(text) =>
@@ -123,6 +149,7 @@ export function FilterControls(props: {
         }
       />
       <DateField
+        id="deadline-from"
         label="Prazo de entrega de"
         value={search.deadline.from}
         onChange={(text) =>
@@ -130,35 +157,42 @@ export function FilterControls(props: {
         }
       />
       <DateField
+        id="deadline-to"
         label="Prazo de entrega até"
         value={search.deadline.to}
         onChange={(text) =>
           onChange(view.withFilters({ deadline: withEnd(search.deadline, "to", text) }, radius))
         }
       />
-      <fieldset className="m-0 grid gap-1 border-0 p-0 text-sm">
-        <legend className="mb-1 p-0">Estado</legend>
-        {filterEstados.map((estado) => (
-          <label key={estado} className="flex items-center gap-2">
-            <input
-              type="checkbox"
-              checked={estados.includes(estado)}
-              onChange={(event) => {
-                const next = event.target.checked
-                  ? [...estados, estado]
-                  : estados.filter((each) => each !== estado);
+      <fieldset className={`${field} m-0 border-0 p-0`}>
+        <legend className={`${fieldLabel} w-full p-0`}>Estado</legend>
+        <div className="grid gap-1 text-xs">
+          {filterEstados.map((estado) => (
+            <label key={estado} className="m-0 flex items-center gap-2 font-normal">
+              <input
+                type="checkbox"
+                className="m-0 inline-block w-auto p-0 accent-accent"
+                checked={estados.includes(estado)}
+                onChange={(event) => {
+                  const next = event.target.checked
+                    ? [...estados, estado]
+                    : estados.filter((each) => each !== estado);
 
-                setEstados(next);
-                onChange(view.withFilters({ estado: next }, radius));
-              }}
-            />
-            {estadoLabels[estado]}
-          </label>
-        ))}
+                  setEstados(next);
+                  onChange(view.withFilters({ estado: next }, radius));
+                }}
+              />
+              {estadoLabels[estado]}
+            </label>
+          ))}
+        </div>
       </fieldset>
-      <label className={field}>
-        Ordenar por
+      <div className={field}>
+        <label htmlFor="sort" className={fieldLabel}>
+          Ordenar por
+        </label>
         <select
+          id="sort"
           className={input}
           value={sort}
           onChange={(event) => {
@@ -176,14 +210,7 @@ export function FilterControls(props: {
             </option>
           ))}
         </select>
-      </label>
-      <button
-        type="button"
-        className="cursor-pointer self-end rounded-md border border-accent bg-transparent px-4 py-2 text-accent"
-        onClick={() => onChange(view.clearFilters())}
-      >
-        Limpar filtros
-      </button>
+      </div>
     </form>
   );
 }

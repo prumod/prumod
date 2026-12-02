@@ -4,7 +4,7 @@ import { boundingBoxOf } from "../../domain/boundingBox.js";
 import type { CandidateLote } from "../../domain/candidateLote.js";
 import { DeadlineFilter } from "../../domain/deadline.filter.js";
 import { DistanceFilter } from "../../domain/distance.filter.js";
-import type { DateRange, DiscoverySearch } from "../../domain/discoverySearch.js";
+import type { DiscoverySearch } from "../../domain/discoverySearch.js";
 import { estadoOf } from "../../domain/estado.js";
 import { EstadoFilter } from "../../domain/estado.filter.js";
 import type { ConcursoGroup, ListedLote, LoteList, LoteWarning } from "../../domain/loteList.js";
