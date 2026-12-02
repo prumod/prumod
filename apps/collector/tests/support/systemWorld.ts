@@ -1,0 +1,94 @@
+import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createDb } from "@prumod/db";
+import { main } from "../../src/main";
+import {
+  DrizzleConcursoRepository,
+  DrizzleRecolhaRepository,
+  FixedClock,
+  lisbonDate,
+  recolhaState,
+} from "../../src/modules/recolha/recolha";
+import { idIncmOf } from "./anuncios";
+import { ControlledDiarioDaRepublica } from "./controlledDiarioDaRepublica";
+import { createDisposableDatabase, migrationsFolder } from "./disposableDatabase";
+import type { DisposableDatabase } from "./disposableDatabase";
+
+/**
+ * The collector as the scheduled job runs it (main.ts), as cairn_collector on a disposable
+ * database, reading a controlled Diário da República, on 2026-12-02 at 10:25 UTC.
+ */
+export class SystemWorld {
+  readonly clock = new FixedClock(new Date("2026-12-02T10:25:00Z"));
+  readonly log: string[] = [];
+  private collectorMigrations = migrationsFolder;
+  private readonly temporary: string[] = [];
+
+  private constructor(
+    readonly database: DisposableDatabase,
+    readonly diarioDaRepublica: ControlledDiarioDaRepublica,
+  ) {}
+
+  static async start() {
+    const database = await createDisposableDatabase();
+
+    try {
+      return new SystemWorld(database, await ControlledDiarioDaRepublica.start("2026-12-02"));
+    } catch (error) {
+      await database.close();
+      throw error;
+    }
+  }
+
+  /** The collector's checkout gains a migration that this database has not applied. */
+  addMigrationTheDatabaseLacks() {
+    const folder = mkdtempSync(join(tmpdir(), "prumod-migrations-"));
+
+    this.temporary.push(folder);
+    cpSync(migrationsFolder, folder, { recursive: true });
+    mkdirSync(join(folder, "29991231000000_later_release"));
+    writeFileSync(join(folder, "29991231000000_later_release", "migration.sql"), "SELECT 1;\n");
+    this.collectorMigrations = folder;
+  }
+
+  async collect() {
+    return main(
+      {
+        DATABASE_URL: this.database.urlAs("cairn_collector"),
+        FEED_URL: this.diarioDaRepublica.feedUrl,
+        FEED_RETRY_DELAY_MS: "0",
+        MIGRATIONS_FOLDER: this.collectorMigrations,
+      },
+      { log: (line) => this.log.push(line), clock: this.clock },
+    );
+  }
+
+  private get db() {
+    return createDb({ DATABASE_URL: this.database.urlAs("cairn_collector") });
+  }
+
+  async concursoWith(numero: string) {
+    return new DrizzleConcursoRepository(this.db).findByAnuncio("dr", idIncmOf(numero));
+  }
+
+  async itemOf(numero: string) {
+    return new DrizzleRecolhaRepository(this.db).findItem("dr", idIncmOf(numero));
+  }
+
+  async stateOf(date: string) {
+    const recolha = await new DrizzleRecolhaRepository(this.db).find(date);
+
+    return recolhaState(recolha, date, lisbonDate(this.clock.now()));
+  }
+
+  async close() {
+    for (const folder of this.temporary) rmSync(folder, { recursive: true, force: true });
+
+    try {
+      await this.diarioDaRepublica.close();
+    } finally {
+      await this.database.close();
+    }
+  }
+}

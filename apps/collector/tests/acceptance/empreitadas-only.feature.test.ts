@@ -1,15 +1,15 @@
 import { categorias } from "@prumod/shared/categorias";
 import { expect } from "vitest";
-import { z } from "zod";
 import { feature } from "../../../../features/recolha/empreitadas-only.feature";
-import { collectionFailureReasons, lisbonWallTime } from "../../src/modules/recolha/recolha";
+import { lisbonWallTime } from "../../src/modules/recolha/recolha";
 import type { AnuncioRead, Concurso } from "../../src/modules/recolha/recolha";
+import { expectContentFreeAlert } from "../support/alerts";
 import { cents, empreitada, fields, idIncmOf, isoDate, lote } from "../support/anuncios";
 import { estadoNamed, RecolhaWorld } from "../support/recolhaWorld";
 
 // High-value unit tests: CollectAnunciosUseCase through runRecolha, with the in-memory repositories
-// and the fixture anúncio source. The system test binds the @system scenario and the one that
-// needs a real database (apps/collector/tests/system/).
+// and the fixture anúncio source. apps/collector/tests/system/ binds the @system scenario again,
+// end to end, and the one scenario that needs a real database.
 
 type World = { world: RecolhaWorld };
 
@@ -82,20 +82,6 @@ function deadlineOf(text: string) {
   const [hour, minute] = (time ?? "").split(":").map(Number);
 
   return lisbonWallTime(year!, month!, day!, hour!, minute!);
-}
-
-const alertSchema = z
-  .object({ event: z.literal("collection_failed"), reason: z.enum(collectionFailureReasons) })
-  .strict();
-
-function expectContentFreeAlert(world: RecolhaWorld) {
-  const line = world.log.at(-1);
-
-  expect(line).toBeDefined();
-
-  // Only the event name and a reason from the closed list: `strict` rejects any other key.
-  alertSchema.parse(JSON.parse(line!));
-  expect(line).not.toMatch(/28442|Oliveira|Escola|https?:/);
 }
 
 async function collectOnce(world: RecolhaWorld, numero: string, read: AnuncioRead) {
@@ -344,7 +330,7 @@ feature
   })
   .and("é enviado o alerta de recolha falhada, sem o conteúdo de nenhum anúncio")(
     ({ world }: World) => {
-      expectContentFreeAlert(world);
+      expectContentFreeAlert(world.log);
     },
   )
   // It needs a database whose schema is behind: the system test binds it.

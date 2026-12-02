@@ -23,6 +23,7 @@ export type DisposableDatabase = {
 // `folder` applied. Requires the PostgreSQL test wrapper (TEST_DATABASE_URL, TEST_NEON_PORT).
 export async function createDisposableDatabase(
   folder: string = migrationsFolder,
+  options: { prepare?: (database: pg.Pool) => Promise<void> } = {},
 ): Promise<DisposableDatabase> {
   const connectionString = process.env.TEST_DATABASE_URL;
   const neonPort = process.env.TEST_NEON_PORT;
@@ -50,6 +51,12 @@ export async function createDisposableDatabase(
 
   try {
     await root.query("CREATE DATABASE " + pg.escapeIdentifier(name));
+
+    const adminUrl = new URL(connectionString);
+
+    adminUrl.pathname = "/" + name;
+    admin = new pg.Pool({ connectionString: adminUrl.toString() });
+    await options.prepare?.(admin);
     await migrate(createDb({ DATABASE_URL: urlAs() }), { migrationsFolder: folder });
 
     // The migrations create the roles without a login; only a test database lets them sign in.
@@ -61,11 +68,6 @@ export async function createDisposableDatabase(
           `ALTER ROLE ${pg.escapeIdentifier(role)} LOGIN PASSWORD ${pg.escapeLiteral(rolePassword)}`,
         );
     }
-
-    const adminUrl = new URL(connectionString);
-
-    adminUrl.pathname = "/" + name;
-    admin = new pg.Pool({ connectionString: adminUrl.toString() });
 
     const opened = admin;
 

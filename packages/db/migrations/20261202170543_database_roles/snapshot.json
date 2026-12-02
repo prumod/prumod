@@ -1,8 +1,6 @@
 {
   "id": "5684e1b1-b8b0-4708-bfd1-a1d4dc489171",
-  "prevIds": [
-    "bbcaebda-4aa2-4fc4-8e28-6d4143c28763"
-  ],
+  "prevIds": ["bbcaebda-4aa2-4fc4-8e28-6d4143c28763"],
   "version": "8",
   "dialect": "postgres",
   "ddl": [
@@ -2027,14 +2025,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "userId"
-      ],
+      "columns": ["userId"],
       "schemaTo": "public",
       "tableTo": "user",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "name": "account_userId_user_id_fk",
@@ -2044,14 +2038,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "userId"
-      ],
+      "columns": ["userId"],
       "schemaTo": "public",
       "tableTo": "user",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "name": "session_userId_user_id_fk",
@@ -2061,14 +2051,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "concurso_id"
-      ],
+      "columns": ["concurso_id"],
       "schemaTo": "public",
       "tableTo": "concurso",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "RESTRICT",
       "name": "anuncio_concurso_id_concurso_id_fkey",
@@ -2078,14 +2064,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "alters_anuncio_id"
-      ],
+      "columns": ["alters_anuncio_id"],
       "schemaTo": "public",
       "tableTo": "anuncio",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "RESTRICT",
       "name": "anuncio_alters_anuncio_id_anuncio_id_fkey",
@@ -2095,14 +2077,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "entidade_id"
-      ],
+      "columns": ["entidade_id"],
       "schemaTo": "public",
       "tableTo": "entidade_adjudicante",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "RESTRICT",
       "name": "concurso_entidade_id_entidade_adjudicante_id_fkey",
@@ -2112,14 +2090,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "entidade_id"
-      ],
+      "columns": ["entidade_id"],
       "schemaTo": "public",
       "tableTo": "entidade_adjudicante",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "RESTRICT",
       "name": "entidade_designacao_entidade_id_entidade_adjudicante_id_fkey",
@@ -2129,14 +2103,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "concurso_id"
-      ],
+      "columns": ["concurso_id"],
       "schemaTo": "public",
       "tableTo": "concurso",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "RESTRICT",
       "name": "lote_concurso_id_concurso_id_fkey",
@@ -2146,14 +2116,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "publication_date"
-      ],
+      "columns": ["publication_date"],
       "schemaTo": "public",
       "tableTo": "recolha",
-      "columnsTo": [
-        "publication_date"
-      ],
+      "columnsTo": ["publication_date"],
       "onUpdate": "NO ACTION",
       "onDelete": "RESTRICT",
       "name": "recolha_item_publication_date_recolha_publication_date_fkey",
@@ -2163,14 +2129,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "user_id"
-      ],
+      "columns": ["user_id"],
       "schemaTo": "public",
       "tableTo": "user",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "name": "user_access_user_id_user_id_fk",
@@ -2180,14 +2142,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "company_id"
-      ],
+      "columns": ["company_id"],
       "schemaTo": "public",
       "tableTo": "company",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "RESTRICT",
       "name": "user_access_company_id_company_id_fkey",
@@ -2197,14 +2155,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "company_id"
-      ],
+      "columns": ["company_id"],
       "schemaTo": "public",
       "tableTo": "company",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "name": "company_alvara_company_id_company_id_fkey",
@@ -2213,10 +2167,7 @@
       "table": "company_alvara"
     },
     {
-      "columns": [
-        "entidade_id",
-        "designacao"
-      ],
+      "columns": ["entidade_id", "designacao"],
       "nameExplicit": false,
       "name": "entidade_designacao_pkey",
       "entityType": "pks",
@@ -2224,10 +2175,7 @@
       "table": "entidade_designacao"
     },
     {
-      "columns": [
-        "fonte",
-        "identificacao"
-      ],
+      "columns": ["fonte", "identificacao"],
       "nameExplicit": false,
       "name": "recolha_item_pkey",
       "entityType": "pks",
@@ -2235,10 +2183,7 @@
       "table": "recolha_item"
     },
     {
-      "columns": [
-        "company_id",
-        "subcategoria"
-      ],
+      "columns": ["company_id", "subcategoria"],
       "nameExplicit": false,
       "name": "company_alvara_pkey",
       "entityType": "pks",
@@ -2246,9 +2191,7 @@
       "table": "company_alvara"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "account_pkey",
       "schema": "public",
@@ -2256,9 +2199,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "session_pkey",
       "schema": "public",
@@ -2266,9 +2207,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "user_pkey",
       "schema": "public",
@@ -2276,9 +2215,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "verification_pkey",
       "schema": "public",
@@ -2286,9 +2223,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "anuncio_pkey",
       "schema": "public",
@@ -2296,9 +2231,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "concurso_pkey",
       "schema": "public",
@@ -2306,9 +2239,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "entidade_adjudicante_pkey",
       "schema": "public",
@@ -2316,9 +2247,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "lote_pkey",
       "schema": "public",
@@ -2326,9 +2255,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "publication_date"
-      ],
+      "columns": ["publication_date"],
       "nameExplicit": false,
       "name": "recolha_pkey",
       "schema": "public",
@@ -2336,9 +2263,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "user_id"
-      ],
+      "columns": ["user_id"],
       "nameExplicit": false,
       "name": "user_access_pkey",
       "schema": "public",
@@ -2346,9 +2271,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "company_pkey",
       "schema": "public",
@@ -2356,9 +2279,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "cpv_table_state_pkey",
       "schema": "public",
@@ -2366,9 +2287,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "feed_url"
-      ],
+      "columns": ["feed_url"],
       "nameExplicit": false,
       "name": "feed_cursor_pkey",
       "schema": "public",
@@ -2377,10 +2296,7 @@
     },
     {
       "nameExplicit": true,
-      "columns": [
-        "fonte",
-        "identificacao"
-      ],
+      "columns": ["fonte", "identificacao"],
       "nullsNotDistinct": false,
       "name": "anuncio_fonte_identificacao_unique",
       "entityType": "uniques",
@@ -2389,10 +2305,7 @@
     },
     {
       "nameExplicit": true,
-      "columns": [
-        "concurso_id",
-        "numero"
-      ],
+      "columns": ["concurso_id", "numero"],
       "nullsNotDistinct": false,
       "name": "lote_concurso_numero_unique",
       "entityType": "uniques",
@@ -2401,9 +2314,7 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "token"
-      ],
+      "columns": ["token"],
       "nullsNotDistinct": false,
       "name": "session_token_unique",
       "schema": "public",
@@ -2412,9 +2323,7 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "email"
-      ],
+      "columns": ["email"],
       "nullsNotDistinct": false,
       "name": "user_email_unique",
       "schema": "public",

@@ -50,6 +50,21 @@ const expected = {
 
 let database: DisposableDatabase;
 
+async function grantsOf(on: DisposableDatabase, role: string) {
+  const { rows } = await on.admin.query<{ grant: string }>(
+    `SELECT n.nspname || '.' || c.relname || ': ' || a.privilege_type AS grant
+       FROM pg_class c
+       JOIN pg_namespace n ON n.oid = c.relnamespace
+       CROSS JOIN LATERAL aclexplode(c.relacl) a
+       JOIN pg_roles r ON r.oid = a.grantee
+      WHERE r.rolname = $1
+      ORDER BY 1`,
+    [role],
+  );
+
+  return rows.map((row) => row.grant).sort();
+}
+
 beforeAll(async () => {
   database = await createDisposableDatabase();
 });
@@ -72,18 +87,7 @@ describe("database roles", () => {
   it.each(Object.entries(expected))(
     "grants %s exactly the design's privileges",
     async (role, privileges) => {
-      const { rows } = await database.admin.query<{ grant: string }>(
-        `SELECT n.nspname || '.' || c.relname || ': ' || a.privilege_type AS grant
-         FROM pg_class c
-         JOIN pg_namespace n ON n.oid = c.relnamespace
-         CROSS JOIN LATERAL aclexplode(c.relacl) a
-         JOIN pg_roles r ON r.oid = a.grantee
-        WHERE r.rolname = $1
-        ORDER BY 1`,
-        [role],
-      );
-
-      expect(rows.map((row) => row.grant).sort()).toEqual(privileges);
+      expect(await grantsOf(database, role)).toEqual(privileges);
     },
   );
 
@@ -121,5 +125,37 @@ describe("database roles", () => {
       await client.query("RESET ROLE");
       client.release();
     }
+  });
+});
+
+// The deploy applies the migrations with Alchemy's Neon.Project, which journals in
+// public.__alchemy_migrations and creates that table before it applies any migration.
+describe("database roles on a database the deploy migrates", () => {
+  let deployed: DisposableDatabase;
+
+  beforeAll(async () => {
+    deployed = await createDisposableDatabase(undefined, {
+      prepare: async (admin) => {
+        await admin.query(`CREATE TABLE public.__alchemy_migrations (
+          id SERIAL PRIMARY KEY,
+          hash text NOT NULL,
+          created_at bigint,
+          name text,
+          applied_at timestamp with time zone DEFAULT now()
+        )`);
+      },
+    });
+  });
+
+  afterAll(async () => {
+    await deployed?.close();
+  });
+
+  it("lets the collector read the deploy's migration journal, and no other role", async () => {
+    expect(await grantsOf(deployed, "cairn_collector")).toEqual(
+      [...expected.cairn_collector, "public.__alchemy_migrations: SELECT"].sort(),
+    );
+    expect(await grantsOf(deployed, "cairn_web")).toEqual(expected.cairn_web);
+    expect(await grantsOf(deployed, "cairn_backup")).toEqual(expected.cairn_backup);
   });
 });

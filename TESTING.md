@@ -32,7 +32,7 @@ Keep one domain `.feature` file per use case and import it into independent, com
 
 Two runners consume these shared `.feature` files. [Playwright-BDD](https://github.com/vitalets/playwright-bdd) stays the runner for the full Browser E2E suite. [vitest-cucumber-context-mapper](https://github.com/TiagoJacinto/vitest-cucumber-context-mapper) is the target runner for high-value Vitest tests: backend unit, integration, and backend E2E, and frontend unit and possibly frontend integration. It does not replace Playwright-BDD. Each runner binds only the scenarios that fit its boundary. The Vitest migration is in progress; verify fixture lifecycle, failure artifacts, and coverage as each binding moves, and remove obsolete paths when it completes.
 
-Playwright-BDD currently uses `missingSteps: "fail-on-gen"`, so a feature that contains scenarios unbound in the browser suite would fail generation. The planned approach is for the browser suite to select its scenarios by tag (for example `@browser`). This selection is planned, not implemented.
+Playwright-BDD currently uses `missingSteps: "fail-on-gen"`, so a feature that contains scenarios unbound in the browser suite would fail generation. The browser suite therefore skips scenarios tagged `@backend` (`tags: "not @backend"` in `playwright.config.ts`); Vitest binds them. Selecting the browser scenarios by a `@browser` tag stays planned.
 
 ### Test vocabulary and focused technical coverage
 
@@ -102,7 +102,9 @@ Vitest discovers colocated tests under `{apps/web,shared}/src/**/*.{spec,test}.{
 
 `apps/web/tests/support/testSupport.ts` is the shared application fixture for the integration tests and for `scripts/start-browser-test-server.ts`. `apps/web/tests/support/disposableDatabase.ts` creates a disposable database with every migration applied. `apps/web/tests/support/testAuth.ts` signs test identities in through the public sign-in route; the Google ID-token signature check is replaced only when `APP_ENV=test` and `GOOGLE_TEST_ID_TOKEN_SECRET` is set. Issuer, audience and expiry checks still run.
 
-Only tests bound to a `.feature` scenario stay, plus the shared contract test of each repository pair (`apps/web/src/server/modules/access/access.repository.contract.test.ts`). Every other test is a helper that is deleted before review ([decision](docs/decisions/2026-11-10-keep-only-scenario-tests.md)).
+Only tests bound to a `.feature` scenario stay, plus the shared contract test of each repository pair (`apps/web/src/server/modules/access/access.repository.contract.test.ts`, and the collector's `concurso` and `recolha` pairs under `apps/collector/src/modules/recolha/infra/`). Every other test is a helper that is deleted before review ([decision](docs/decisions/2026-11-10-keep-only-scenario-tests.md)), with one exception that slice 04 ([#258](https://github.com/prumod/prumod/issues/258)) asks for: the collector's typical tests stay as CI checks, because the design's safeguards name them (parsing of committed real anúncios, place derivation and the feed in `apps/collector/src/modules/recolha/`, and the database grants test in `apps/collector/tests/typical/`).
+
+The collector (`apps/collector`) binds `features/recolha/empreitadas-only.feature` twice. `tests/acceptance/` runs `CollectAnunciosUseCase` with the in-memory repositories and the fixture anúncio source, for every scenario except the one about a schema behind the code. `tests/system/` runs `src/main.ts` as `cairn_collector` on the disposable database against a controlled Diário da República (a local HTTP server that serves the feed with an ETag and each anúncio as a PDF built from committed text) for the `@system` scenario and the schema one. Its fixtures are real public anúncios as text (`apps/collector/tests/fixtures/diarioDaRepublica/`); no test calls the real Diário da República.
 
 Lint rejects module mocking (`vi.mock`); tests inject fake dependencies through the public interface instead.
 

@@ -23,6 +23,18 @@ export type { WriteBatches } from "./domain/writeBatch";
 
 export { FixtureAnuncioSource } from "./infra/anuncio.source.fake";
 
+export { DrizzleConcursoRepository } from "./infra/concurso.repository.server";
+
+export type { DiarioDaRepublicaConfig } from "./infra/diarioDaRepublica.source";
+
+export { DiarioDaRepublicaSource } from "./infra/diarioDaRepublica.source";
+
+export { unappliedMigrations } from "./infra/migrationJournal.server";
+
+export { DrizzleRecolhaRepository } from "./infra/recolha.repository.server";
+
+export { NeonWriteBatches } from "./infra/writeBatch.server";
+
 export { InMemoryConcursoRepository } from "./infra/concurso.repository.fake";
 
 export { InMemoryRecolhaRepository } from "./infra/recolha.repository.fake";
