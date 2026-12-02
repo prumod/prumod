@@ -117,7 +117,7 @@ When(
           const [subcategoria, classe] = pair.trim().split(":");
 
           await page
-            .getByLabel(`Classe da subcategoria ${subcategoria!.trim()}`)
+            .getByLabel(`Classe da subcategoria ${subcategoria!.trim()}`, { exact: true })
             .selectOption(classe!.trim());
         }
       } else throw new Error("Unknown company form field: " + field);
