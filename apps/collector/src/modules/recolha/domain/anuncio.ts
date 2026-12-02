@@ -57,4 +57,6 @@ export type ParsedAnuncio = {
 export type AnuncioRead =
   | { readonly kind: "empreitada"; readonly anuncio: ParsedAnuncio }
   | { readonly kind: "outroContrato" }
-  | { readonly kind: "unreadable"; readonly reason: string };
+  | { readonly kind: "unreadable"; readonly reason: string }
+  /** The source could not fetch it this time (an outage, a timeout, a 429 or a 5xx). */
+  | { readonly kind: "unavailable" };

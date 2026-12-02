@@ -18,9 +18,15 @@ export type DiarioDaRepublicaConfig = {
   readonly retryDelayMs: number;
   /** One feed request, body included. */
   readonly requestTimeoutMs: number;
-  /** Attempts for one PDF; only a 429, a 5xx, a dropped connection or a timeout is tried again. */
+  /**
+   * Attempts for one PDF; only a 429, a 5xx, a dropped connection or a timeout is tried again, and
+   * a PDF that fails so on every attempt is left for the next run.
+   */
   readonly pdfAttempts: number;
-  /** The wait before a PDF's second attempt; it doubles before each later one. */
+  /**
+   * The wait before a PDF's second attempt; it doubles before each later one. A Retry-After on a
+   * 429 or 503 replaces it, up to 30 seconds.
+   */
   readonly pdfRetryDelayMs: number;
   /** The pause before each PDF request after the first, to spare the Diário da República. */
   readonly pdfPauseMs: number;
@@ -35,10 +41,32 @@ const userAgent = "Prumod-collector (+https://github.com/prumod/prumod)";
 const maxRedirects = 3;
 const redirectStatuses = new Set([301, 302, 303, 307, 308]);
 
-const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+/** The longest wait a Retry-After header can ask for before a PDF's next attempt. */
+const maxRetryAfterMs = 30_000;
+
+const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 /** A response the source refuses whatever the attempt: another origin, or too many bytes. */
 class RefusedResponse extends Error {}
+
+/**
+ * The wait a 429 or a 503 asks for in Retry-After, in seconds or as an HTTP date, between 0 and 30
+ * seconds; null when the response asks for none or the value does not read.
+ */
+function retryAfterMs(response: Response, now: Date): number | null {
+  if (response.status !== 429 && response.status !== 503) return null;
+
+  const value = response.headers.get("retry-after")?.trim() ?? "";
+
+  if (value === "") return null;
+
+  const ms = /^\d+$/.test(value) ? Number(value) * 1_000 : Date.parse(value) - now.getTime();
+
+  return Number.isNaN(ms) ? null : Math.min(Math.max(ms, 0), maxRetryAfterMs);
+}
+
+/** A PDF's bytes, or why there are none: «transient» may pass by the next run, «permanent» not. */
+type Download = { readonly bytes: Uint8Array } | { readonly failure: "transient" | "permanent" };
 
 /**
  * GETs `url`, following at most three redirects and only within `origin`: the feed's links are
@@ -116,6 +144,7 @@ export class DiarioDaRepublicaSource implements AnuncioSource {
     private readonly db: Database,
     private readonly clock: Clock,
     private readonly config: DiarioDaRepublicaConfig,
+    private readonly sleep: (ms: number) => Promise<void> = wait,
   ) {
     this.origin = new URL(config.feedUrl).origin;
   }
@@ -184,9 +213,14 @@ export class DiarioDaRepublicaSource implements AnuncioSource {
   }
 
   async read(item: FeedItem): Promise<AnuncioRead> {
-    const bytes = await this.downloadPdf(item.link);
+    const download = await this.downloadPdf(item.link);
 
-    if (bytes === null) return { kind: "unreadable", reason: "downloadFailed" };
+    if ("failure" in download)
+      return download.failure === "transient"
+        ? { kind: "unavailable" }
+        : { kind: "unreadable", reason: "downloadFailed" };
+
+    const { bytes } = download;
 
     let text: string;
 
@@ -207,34 +241,40 @@ export class DiarioDaRepublicaSource implements AnuncioSource {
   }
 
   /**
-   * The PDF's bytes; null when it cannot be downloaded. A 429, a 5xx, a dropped connection or a
-   * timeout is tried again, after a wait that doubles; another answer is final.
+   * The PDF's bytes. A 429, a 5xx, a dropped connection or a timeout is tried again, after the wait
+   * a 429 or 503 asks for in Retry-After, or else after a wait that doubles; when every attempt
+   * fails so, the failure is transient. Another answer, a redirect off the origin or too many bytes
+   * is permanent at once.
    */
-  private async downloadPdf(link: string): Promise<Uint8Array | null> {
+  private async downloadPdf(link: string): Promise<Download> {
     const { pdfAttempts, pdfRetryDelayMs, pdfPauseMs, pdfTimeoutMs, maxPdfBytes } = this.config;
+    let askedWait: number | null = null;
 
     for (let attempt = 1; attempt <= pdfAttempts; attempt += 1) {
-      if (attempt > 1) await wait(pdfRetryDelayMs * 2 ** (attempt - 2));
-      else if (this.pdfRequested) await wait(pdfPauseMs);
+      if (attempt > 1) await this.sleep(askedWait ?? pdfRetryDelayMs * 2 ** (attempt - 2));
+      else if (this.pdfRequested) await this.sleep(pdfPauseMs);
 
       this.pdfRequested = true;
+      askedWait = null;
 
       try {
         const response = await getWithin(this.origin, link, {
           signal: AbortSignal.timeout(pdfTimeoutMs),
         });
 
-        if (response.ok) return await bodyOf(response, maxPdfBytes);
+        if (response.ok) return { bytes: await bodyOf(response, maxPdfBytes) };
 
         await response.body?.cancel();
 
-        if (response.status !== 429 && response.status < 500) return null;
+        if (response.status !== 429 && response.status < 500) return { failure: "permanent" };
+
+        askedWait = retryAfterMs(response, this.clock.now());
       } catch (error) {
-        if (error instanceof RefusedResponse) return null;
+        if (error instanceof RefusedResponse) return { failure: "permanent" };
       }
     }
 
-    return null;
+    return { failure: "transient" };
   }
 
   private async fetchFeed(headers: Record<string, string>): Promise<Response> {

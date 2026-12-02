@@ -102,6 +102,29 @@ Funcionalidade: Só entram anúncios de empreitadas
     Então a recolha de 02/12/2026 fica «falhou»
     E é enviado o alerta de recolha falhada, sem o conteúdo de nenhum anúncio
 
+  Cenário: Uma recolha que falha ao ler a lista do Diário da República fica «falhou», mesmo depois de uma execução que correu
+    Dado que a recolha de 02/12/2026 já correu sem concursos
+    E a recolha falha por um erro inesperado ao ler a lista de anúncios do Diário da República
+    Quando a recolha de 02/12/2026 corre outra vez
+    Então a recolha de 02/12/2026 fica «falhou»
+    E é enviado o alerta de recolha falhada, sem o conteúdo de nenhum anúncio
+
+  Cenário: Um anúncio que o Diário da República não entrega por agora fica para a recolha seguinte, e a recolha guarda os outros
+    Dado que o Diário da República publicou em 02/12/2026 os anúncios de empreitada 28442/2026 e 28460/2026
+    E o Diário da República não entrega por agora o PDF do anúncio 28442/2026
+    Quando a recolha de 02/12/2026 corre
+    Então a recolha de 02/12/2026 fica «falhou»
+    E o Prumod tem o concurso do anúncio 28460/2026
+    Mas a recolha de 02/12/2026 não tem o anúncio 28442/2026 por ler
+    E é enviado o alerta de recolha falhada, sem o conteúdo de nenhum anúncio
+
+  Cenário: A recolha seguinte lê outra vez o anúncio que o Diário da República não entregou
+    Dado que a recolha de 02/12/2026 falhou porque o Diário da República não entregou o PDF do anúncio de empreitada 28442/2026
+    E o Diário da República volta a entregar o PDF do anúncio 28442/2026
+    Quando a recolha de 02/12/2026 corre outra vez
+    Então o Prumod tem o concurso do anúncio 28442/2026
+    E a recolha de 02/12/2026 fica «correu com concursos»
+
   Cenário: Uma recolha mais recente do que a base de dados não grava nada
     Dado que a base de dados ainda não tem uma migração que a recolha já conhece
     E o Diário da República publicou em 02/12/2026 o anúncio de empreitada 28442/2026

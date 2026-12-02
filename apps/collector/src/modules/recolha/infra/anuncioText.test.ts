@@ -281,6 +281,30 @@ describe("parseAnuncioText", () => {
       expect(anuncio.texto).toContain("9 - ARRANJOS EXTERIORES");
     });
 
+    it("reads a capitalised list line in section 6 numbered as a later section as section 6's text", () => {
+      const anuncio = empreitadaOf(
+        readText(
+          edited("419978880", [
+            "Descrição: Empreitada: Reabilitação e Ampliação da Escola Básica de Madail",
+            "Descrição: Empreitada: Reabilitação e Ampliação da Escola Básica de Madail\n9 - ARRANJOS EXTERIORES",
+          ]),
+          "419978880",
+        ),
+      );
+
+      expect(anuncio.lotes[0]?.locais).toEqual([
+        {
+          distrito: "Aveiro",
+          concelho: "Oliveira de Azemeis",
+          freguesia:
+            "União das Freguesias de Oliveira de Azeméis, Santiago de Riba-Ul, Ul, Macinhata da Seixa e Madail",
+        },
+      ]);
+      expect(anuncio.lotes[0]?.prazoExecucaoDias).toBe(180);
+      expect(anuncio.deadline).toEqual(new Date("2026-12-14T17:00:00Z"));
+      expect(anuncio.texto).toContain("9 - ARRANJOS EXTERIORES");
+    });
+
     it("never stores section 28's authors, even when a line there looks like a heading", () => {
       const anuncio = empreitadaOf(
         readText(

@@ -1,4 +1,9 @@
-export const collectionFailureReasons = ["feedUnavailable", "schemaBehind", "unexpected"] as const;
+export const collectionFailureReasons = [
+  "feedUnavailable",
+  "anuncioUnavailable",
+  "schemaBehind",
+  "unexpected",
+] as const;
 
 export type CollectionFailureReason = (typeof collectionFailureReasons)[number];
 

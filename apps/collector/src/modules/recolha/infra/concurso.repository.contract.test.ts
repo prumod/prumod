@@ -8,7 +8,7 @@ import { Concurso } from "../domain/concurso.entity";
 import type { ConcursoRepository } from "../domain/concurso.repository";
 import { entidadeKey } from "../domain/entidadeAdjudicante";
 import type { ParsedLote } from "../domain/anuncio";
-import { WriteRejected } from "../domain/writeBatch";
+import { WriteConflict, WriteRejected } from "../domain/writeBatch";
 import type { WriteBatches } from "../domain/writeBatch";
 import { InMemoryConcursoRepository } from "./concurso.repository.fake";
 import { DrizzleConcursoRepository } from "./concurso.repository.server";
@@ -116,7 +116,6 @@ function contract(name: string, createHarness: () => Promise<Harness>) {
 
     it.each([
       ["a NUL character", { texto: "Anúncio\u0000" }, "22021"],
-      ["a repeated lote number", { lotes: [lote({ numero: 1 }), lote({ numero: 1 })] }, "23505"],
       ["lote number 0", { lotes: [lote({ numero: 0 })] }, "23514"],
       ["a lote number beyond smallint", { lotes: [lote({ numero: 40_000 })] }, "22003"],
     ] satisfies [string, { texto?: string; lotes?: readonly ParsedLote[] }, string][])(
@@ -134,12 +133,29 @@ function contract(name: string, createHarness: () => Promise<Harness>) {
       },
     );
 
+    // The parser reads a repeated lote number as unreadable, so only a defect reaches this: a key
+    // conflict, never data to set aside.
+    it("refuses a repeated lote number as a key conflict, and stores nothing of the batch", async () => {
+      const refused = refusedConcurso({ lotes: [lote({ numero: 1 }), lote({ numero: 1 })] });
+      const saving = save(harness, refused);
+
+      await expect(saving).rejects.toBeInstanceOf(WriteConflict);
+      await expect(saving).rejects.toMatchObject({
+        sqlState: "23505",
+        message: expect.not.stringMatching(/Anúncio|Escola/),
+      });
+      expect(await harness.repository.findByAnuncio("dr", "419928442")).toBeUndefined();
+    });
+
     it("stores nothing of a batch that holds an anúncio it already has", async () => {
       await save(harness, concursoOf("28442/2026"));
 
       const again = concursoOf("28442/2026", null, "Outra entidade");
 
-      await expect(save(harness, again)).rejects.toThrow();
+      await expect(save(harness, again)).rejects.toMatchObject({
+        constructor: WriteConflict,
+        sqlState: "23505",
+      });
       expect((await harness.repository.findByAnuncio("dr", "419928442"))?.id).not.toBe(again.id);
       expect(
         await harness.repository.findEntidade(entidadeKey("Outra entidade", null)),

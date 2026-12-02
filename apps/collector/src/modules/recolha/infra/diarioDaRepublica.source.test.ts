@@ -80,7 +80,10 @@ afterAll(async () => {
   await database?.close();
 });
 
-function source(overrides: Partial<DiarioDaRepublicaConfig> = {}) {
+function source(
+  overrides: Partial<DiarioDaRepublicaConfig> = {},
+  sleep?: (ms: number) => Promise<void>,
+) {
   return new DiarioDaRepublicaSource(
     createDb({ DATABASE_URL: database.urlAs("cairn_collector") }),
     new FixedClock(new Date("2026-12-02T10:25:00Z")),
@@ -97,6 +100,7 @@ function source(overrides: Partial<DiarioDaRepublicaConfig> = {}) {
       maxPdfBytes: 1_000_000,
       ...overrides,
     },
+    sleep,
   );
 }
 
@@ -208,8 +212,10 @@ describe("DiarioDaRepublicaSource", () => {
   describe("PDF retries", () => {
     it.each([
       [[503, 429, 200], "empreitada", 3],
-      [[503, 503, 503], "unreadable", 3],
+      [[503, 503, 503], "unavailable", 3],
+      [[429, 502, 504], "unavailable", 3],
       [[404], "unreadable", 1],
+      [[403], "unreadable", 1],
     ] as const)("answers %j: %s after %i requests", async (statuses, kind, requests) => {
       const queue: number[] = [...statuses];
 
@@ -239,14 +245,67 @@ describe("DiarioDaRepublicaSource", () => {
       expect((await source().read(item())).kind).toBe("empreitada");
     });
 
-    it("gives up on a PDF that never answers after its attempts", async () => {
+    it("leaves a PDF that never answers, after its attempts, for the next run", async () => {
       diario.handler = () => {};
 
       expect(await source({ pdfTimeoutMs: 100, pdfAttempts: 2 }).read(item())).toEqual({
-        kind: "unreadable",
-        reason: "downloadFailed",
+        kind: "unavailable",
       });
       expect(diario.requests).toHaveLength(2);
+    });
+
+    it("leaves a PDF whose connection drops on every attempt for the next run", async () => {
+      diario.handler = (request) => request.socket.destroy();
+
+      expect(await source().read(item())).toEqual({ kind: "unavailable" });
+      expect(diario.requests).toHaveLength(3);
+    });
+  });
+
+  describe("waits between PDF attempts", () => {
+    async function waitsFor(headers: Record<string, string>, status = 503) {
+      const waits: number[] = [];
+      let first = true;
+
+      diario.handler = (_, response) => {
+        if (first) {
+          first = false;
+          response.writeHead(status, headers).end();
+        } else {
+          servePdf(response);
+        }
+      };
+
+      const read = await source({ pdfRetryDelayMs: 1_000 }, async (ms) => {
+        waits.push(ms);
+      }).read(item());
+
+      expect(read.kind).toBe("empreitada");
+
+      return waits;
+    }
+
+    it("doubles its own wait without a Retry-After", async () => {
+      const waits: number[] = [];
+
+      diario.handler = (_, response) => response.writeHead(503).end();
+      await source({ pdfRetryDelayMs: 1_000 }, async (ms) => {
+        waits.push(ms);
+      }).read(item());
+
+      expect(waits).toEqual([1_000, 2_000]);
+    });
+
+    it.each([
+      ["seconds on a 429", { "retry-after": "7" }, 429, 7_000],
+      ["seconds on a 503", { "retry-after": "3" }, 503, 3_000],
+      ["an HTTP date", { "retry-after": "Wed, 02 Dec 2026 10:25:12 GMT" }, 503, 12_000],
+      ["a past HTTP date", { "retry-after": "Wed, 02 Dec 2026 10:24:00 GMT" }, 503, 0],
+      ["more than 30 seconds", { "retry-after": "3600" }, 429, 30_000],
+      ["a date beyond 30 seconds", { "retry-after": "Thu, 03 Dec 2026 10:25:00 GMT" }, 503, 30_000],
+      ["an unreadable value", { "retry-after": "soon" }, 503, 1_000],
+    ])("honours a Retry-After of %s, at most 30 seconds", async (_, headers, status, wait) => {
+      expect(await waitsFor(headers, status)).toEqual([wait]);
     });
   });
 });

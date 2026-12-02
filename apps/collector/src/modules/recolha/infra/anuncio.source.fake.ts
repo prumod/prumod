@@ -10,6 +10,7 @@ export class FixtureAnuncioSource implements AnuncioSource {
   private readonly published = new Map<string, { item: FeedItem; read: AnuncioRead }>();
   private readonly reads = new Map<string, number>();
   private unavailable = false;
+  private listingError: Error | null = null;
 
   constructor(private readonly publicationDate: string) {}
 
@@ -29,6 +30,11 @@ export class FixtureAnuncioSource implements AnuncioSource {
     this.unavailable = true;
   }
 
+  /** From now on, listing throws `error`, an error the source does not expect. */
+  failListingWith(error: Error) {
+    this.listingError = error;
+  }
+
   readCount(identificacao: string) {
     return this.reads.get(identificacao) ?? 0;
   }
@@ -42,6 +48,8 @@ export class FixtureAnuncioSource implements AnuncioSource {
   }
 
   async listToday(): Promise<FeedListing> {
+    if (this.listingError !== null) throw this.listingError;
+
     if (this.unavailable) throw new FeedUnavailable("the fixture stopped answering");
 
     return {

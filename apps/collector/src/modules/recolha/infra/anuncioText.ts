@@ -8,9 +8,46 @@ import { isCalendarDate, lisbonWallTime } from "../domain/clock";
 
 const empreitadaContract = "Empreitada de Obras Públicas";
 
-// A heading is printed in capitals: «13 - CONDIÇÕES DE APRESENTAÇÃO», «28 - IDENTIFICAÇÃO DO(S)
-// AUTOR(ES) DE ANÚNCIO». A numbered list in a section's text is not one (see sectionsOf).
-const sectionHeader = /^(\d{1,2}) - ([A-ZÀ-ÖØ-Þ][A-ZÀ-ÖØ-Þ0-9 ,.;()/ºª-]*)$/;
+// The section headings as the real anúncios print them (Portaria n.º 318-A/2023, Anexo I). Only
+// these lines are headings: a capitalised numbered list in a section's text, such as «9 - ARRANJOS
+// EXTERIORES» in section 6, is that section's text. Section 15's title wraps; this is its first
+// line. A section whose title is missing here is read as the previous section's text, which the
+// parser does not read past its first labelled values.
+const sectionTitles = new Map<number, string>([
+  [1, "IDENTIFICAÇÃO E CONTACTOS DA ENTIDADE ADJUDICANTE"],
+  [2, "JORNAL OFICIAL DA UNIÃO EUROPEIA"],
+  [3, "AVISO"],
+  [5, "PROCESSO"],
+  [6, "OBJETO DO CONTRATO"],
+  [7, "INDICAÇÕES ADICIONAIS"],
+  [8, "TÉCNICAS"],
+  [9, "LOCAL DA EXECUÇÃO DO CONTRATO"],
+  [10, "PRAZO DE EXECUÇÃO DO CONTRATO"],
+  [11, "FUNDOS EU"],
+  [12, "DOCUMENTOS DE HABILITAÇÃO"],
+  [13, "CONDIÇÕES DE APRESENTAÇÃO"],
+  [14, "PRESTAÇÃO DE CAUÇÃO"],
+  [15, "FORNECIMENTO DAS PEÇAS DO CONCURSO, APRESENTAÇÃO DE PEDIDOS DE PARTICIPAÇÃO E"],
+  [20, "OUTROS REQUISITOS"],
+  [21, "CRITÉRIO DE ADJUDICAÇÃO"],
+  [24, "CONDIÇÕES DO CONTRATO"],
+  [25, "COMPRA PÚBLICA ESTRATÉGICA"],
+  [26, "INFORMAÇÕES ADICIONAIS"],
+  [27, "IDENTIFICAÇÃO E CONTACTOS DO ÓRGÃO DE RECURSOS ADMINISTRATIVOS"],
+  [28, "IDENTIFICAÇÃO DO(S) AUTOR(ES) DE ANÚNCIO"],
+  [29, "ALTERAÇÃO"],
+]);
+
+/** The section number a heading line opens; null for any other line. */
+function headingNumber(line: string): number | null {
+  const match = /^(\d{1,2}) - (.+)$/.exec(line);
+
+  if (match === null) return null;
+
+  const number = Number(match[1]);
+
+  return sectionTitles.get(number) === match[2] ? number : null;
+}
 
 const labelled = /^[^:]{1,120}:(?: |$)/;
 const authorsSection = 28;
@@ -65,8 +102,7 @@ function numberedLines(lines: readonly string[]) {
   let section = 0;
 
   for (const line of lines) {
-    const header = sectionHeader.exec(line);
-    const number = header ? Number(header[1]) : 0;
+    const number = headingNumber(line) ?? 0;
     const heading = number > section;
 
     if (heading) section = number;
@@ -106,7 +142,7 @@ function wrappedValueOf(lines: readonly string[], label: string): string | null 
   const parts = [lines[start]!.slice(prefix.length).trim()];
 
   for (const next of lines.slice(start + 1)) {
-    if (labelled.test(next) || sectionHeader.test(next)) break;
+    if (labelled.test(next) || headingNumber(next) !== null) break;
 
     parts.push(next.trim());
   }

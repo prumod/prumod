@@ -410,6 +410,97 @@ feature
       });
     },
   )
+  .scenario(
+    "Uma recolha que falha ao ler a lista do Diário da República fica «falhou», mesmo depois de uma execução que correu",
+  )
+  .given("que a recolha de 02/12/2026 já correu sem concursos")(async ({ world }: World) => {
+    expect(await world.collect()).toBe(0);
+    expect(await world.stateOf("2026-12-02")).toBe("correuSemConcursos");
+  })
+  .and("a recolha falha por um erro inesperado ao ler a lista de anúncios do Diário da República")(
+    ({ world }: World) => {
+      // Not FeedUnavailable: an error the source does not expect, which could quote the feed.
+      world.source.failListingWith(
+        new TypeError("Cannot read the feed of https://files.diariodarepublica.pt/419928442.pdf"),
+      );
+    },
+  )
+  .when("a recolha de 02/12/2026 corre outra vez")(async ({ world }: World) => {
+    // state verification
+    expect(await world.collect()).toBe(1);
+  })
+  .then("a recolha de 02/12/2026 fica «falhou»")(async ({ world }: World) => {
+    expect(await world.stateOf("2026-12-02")).toBe("falhou");
+  })
+  .and("é enviado o alerta de recolha falhada, sem o conteúdo de nenhum anúncio")(
+    ({ world }: World) => {
+      expectContentFreeAlert(world.log);
+      expect(JSON.parse(world.log.at(-1)!)).toEqual({
+        event: "collection_failed",
+        reason: "unexpected",
+        errorClass: "TypeError",
+      });
+    },
+  )
+  .scenario(
+    "Um anúncio que o Diário da República não entrega por agora fica para a recolha seguinte, e a recolha guarda os outros",
+  )
+  .given(
+    "que o Diário da República publicou em 02/12/2026 os anúncios de empreitada 28442/2026 e 28460/2026",
+  )(({ world }: World) => {
+    for (const numero of ["28442/2026", "28460/2026"])
+      world.publish(numero, { kind: "empreitada", anuncio: empreitada(numero) });
+  })
+  .and("o Diário da República não entrega por agora o PDF do anúncio 28442/2026")(
+    ({ world }: World) => {
+      world.publish("28442/2026", { kind: "unavailable" });
+    },
+  )
+  .when("a recolha de 02/12/2026 corre")(async ({ world }: World) => {
+    // state verification
+    expect(await world.collect()).toBe(1);
+  })
+  .then("a recolha de 02/12/2026 fica «falhou»")(async ({ world }: World) => {
+    expect(await world.stateOf("2026-12-02")).toBe("falhou");
+  })
+  .and("o Prumod tem o concurso do anúncio 28460/2026")(async ({ world }: World) => {
+    expect(await world.concursoWith("28460/2026")).toBeDefined();
+  })
+  .but("a recolha de 02/12/2026 não tem o anúncio 28442/2026 por ler")(async ({ world }: World) => {
+    expect(await world.recolhas.findItem("dr", idIncmOf("28442/2026"))).toBeUndefined();
+    expect(await world.concursoWith("28442/2026")).toBeUndefined();
+  })
+  .and("é enviado o alerta de recolha falhada, sem o conteúdo de nenhum anúncio")(
+    ({ world }: World) => {
+      expectContentFreeAlert(world.log);
+      expect(JSON.parse(world.log.at(-1)!)).toEqual({
+        event: "collection_failed",
+        reason: "anuncioUnavailable",
+      });
+    },
+  )
+  .scenario("A recolha seguinte lê outra vez o anúncio que o Diário da República não entregou")
+  .given(
+    "que a recolha de 02/12/2026 falhou porque o Diário da República não entregou o PDF do anúncio de empreitada 28442/2026",
+  )(async ({ world }: World) => {
+    world.publish("28442/2026", { kind: "unavailable" });
+    expect(await world.collect()).toBe(1);
+    expect(await world.stateOf("2026-12-02")).toBe("falhou");
+  })
+  .and("o Diário da República volta a entregar o PDF do anúncio 28442/2026")(({ world }: World) => {
+    world.publish("28442/2026", { kind: "empreitada", anuncio: empreitada("28442/2026") });
+  })
+  .when("a recolha de 02/12/2026 corre outra vez")(async ({ world }: World) => {
+    // state verification
+    expect(await world.collect()).toBe(0);
+  })
+  .then("o Prumod tem o concurso do anúncio 28442/2026")(async ({ world }: World) => {
+    expect(await world.concursoWith("28442/2026")).toBeDefined();
+    expect(world.source.readCount(idIncmOf("28442/2026"))).toBe(2);
+  })
+  .and("a recolha de 02/12/2026 fica «correu com concursos»")(async ({ world }: World) => {
+    expect(await world.stateOf("2026-12-02")).toBe("correuComConcursos");
+  })
   // It needs a database whose schema is behind: the system test binds it.
   .scenario("Uma recolha mais recente do que a base de dados não grava nada")
   .skip()
