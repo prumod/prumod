@@ -15,6 +15,7 @@ const sortLabels = {
 
 // The panel of initial-visual's «Filtros»: a field is a label with its value, then the control.
 const field = "min-w-40 flex-[1_1_180px]";
+
 // The base rules give every label, input, form and button a roomy look; the panel is compact.
 const fieldLabel = "mx-0 mt-0 mb-1 flex items-baseline justify-between text-xs font-semibold";
 
