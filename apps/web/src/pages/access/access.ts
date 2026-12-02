@@ -9,3 +9,5 @@ export {
 } from "./domain/access.entity.js";
 
 export type { AccessRepository, PersonAccess } from "./domain/access.repository.js";
+
+export type { SignedInPerson } from "./useCases/getMyAccess/getMyAccess.useCase.js";

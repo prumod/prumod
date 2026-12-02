@@ -1,0 +1,43 @@
+import type { CategoriaOfCpv } from "@prumod/shared/categorias";
+import type { Estado } from "./estado.js";
+
+/** A reason to look twice at a lote: data the anúncio lacks, or a change to its lotes (⚠). */
+export type LoteWarning =
+  | "variosLocais"
+  | "localizacaoDesconhecida"
+  | "valorNaoIndicado"
+  | "lotesAlterados";
+
+export type ListedLote = {
+  readonly id: string;
+  readonly numero: number;
+  readonly obra: string;
+  readonly categoria: CategoriaOfCpv;
+  readonly valorCents: number | null;
+  /** The name of each level of the lote's place, down to its leaf; null for the levels below it. */
+  readonly place: {
+    readonly distrito: string | null;
+    readonly concelho: string | null;
+    readonly freguesia: string | null;
+  };
+  /** Whole km from the company; null when the lote has no point. */
+  readonly distanceKm: number | null;
+  readonly warnings: readonly LoteWarning[];
+};
+
+export type ConcursoGroup = {
+  readonly concursoId: string;
+  readonly titulo: string;
+  /** YYYY-MM-DD, Lisbon. */
+  readonly publicationDate: string;
+  /** An ISO 8601 instant; null is «Prazo de entrega não indicado no anúncio». */
+  readonly deadline: string | null;
+  readonly estado: Estado;
+  readonly lotes: readonly ListedLote[];
+};
+
+/** The lotes within the company's radius, grouped by concurso, in the default order. */
+export type LoteList = {
+  readonly count: number;
+  readonly groups: readonly ConcursoGroup[];
+};

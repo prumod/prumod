@@ -7,6 +7,7 @@ import pg from "pg";
 import { z } from "zod";
 import { createDb } from "@prumod/db";
 import { migrate } from "drizzle-orm/neon-http/migrator";
+import { seedCompany } from "../../src/server/modules/company/company.server.js";
 import { testAuthSettings } from "./testAuth.js";
 
 const environmentKeys = [
@@ -24,6 +25,15 @@ const environmentKeys = [
 const ListeningAddress = z.object({ port: z.number() });
 
 const Health = z.object({ status: z.literal("ready") });
+
+/** The installation's company that the test application seeds, as the deploy would. */
+export const testCompany = {
+  name: "Prumod de teste",
+  morada: "Rua de teste, 1",
+  locationLabel: "Leiria",
+  latitude: 39.7436,
+  longitude: -8.8071,
+} as const;
 
 async function findAvailablePort(requested: number) {
   if (requested !== 0) return requested;
@@ -158,6 +168,9 @@ export async function createTestApplication(requestedPort = 0, databaseName?: st
       ),
     });
 
+    // The application is not ready without its company, so it is seeded before the Worker starts.
+    await seedCompany(db, testCompany);
+
     // The Worker signs in as cairn_web, as on the cloud stages, so a missing grant fails here. The
     // role is the cluster's, shared by every test database, so every fixture gives it this password.
     await rootPool.query(
@@ -281,6 +294,9 @@ export async function createTestApplication(requestedPort = 0, databaseName?: st
         await pool!.query({
           text: 'TRUNCATE TABLE company_alvara, company, session, account, verification, user_access, "user" RESTART IDENTITY CASCADE',
         });
+
+        // The application is not ready without its company, so it is seeded before the Worker starts.
+        await seedCompany(db, testCompany);
       },
       close: cleanup,
     };

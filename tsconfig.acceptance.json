@@ -5,6 +5,7 @@
   "include": [
     "apps/web/tests/**/*.feature.test.ts",
     "apps/collector/tests/**/*.feature.test.ts",
+    "tests/system/**/*.feature.test.ts",
     "apps/web/tests/support/testSupport.ts"
   ],
   "exclude": []

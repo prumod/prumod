@@ -1,0 +1,316 @@
+import { randomUUID } from "node:crypto";
+import { expect, type Browser } from "@playwright/test";
+import { createBdd, type DataTable } from "playwright-bdd";
+import { addSessionCookies, signInWithFakeGoogle } from "../../support/testAuth.js";
+import { database } from "./support/database.js";
+import { actorFor, ORIGIN } from "./support/actors.js";
+
+const SHOW = { timeout: 30_000 };
+
+const { Before, After, Given, When, Then } = createBdd();
+
+// Where each place that the scenarios name is: CAOP2025 codes and the representative point
+// (packages/shared/src/places). The browser steps seed the database with SQL, so they spell out
+// the few places they use instead of importing the catalogue.
+type Place = {
+  placeKind: string;
+  placeId: string;
+  distritoCode: string;
+  concelhoCode: string | null;
+  freguesiaCode: string | null;
+  latitude: number;
+  longitude: number;
+};
+
+const places = new Map<string, Place>([
+  [
+    "Leiria|Leiria|União das freguesias de Marrazes e Barosa",
+    {
+      placeKind: "freguesia",
+      placeId: "100934",
+      distritoCode: "10",
+      concelhoCode: "1009",
+      freguesiaCode: "100934",
+      latitude: 39.7579,
+      longitude: -8.84829,
+    },
+  ],
+  [
+    "Leiria|Pombal|Todas",
+    {
+      placeKind: "todoConcelho",
+      placeId: "1015:todo",
+      distritoCode: "10",
+      concelhoCode: "1015",
+      freguesiaCode: null,
+      latitude: 39.9076,
+      longitude: -8.63581,
+    },
+  ],
+  [
+    "Faro|Faro|Todas",
+    {
+      placeKind: "todoConcelho",
+      placeId: "0805:todo",
+      distritoCode: "08",
+      concelhoCode: "0805",
+      freguesiaCode: null,
+      latitude: 37.03593,
+      longitude: -7.93594,
+    },
+  ],
+]);
+
+// The request the discovery page makes for the listing, learned once from an approved person.
+let listLotesRequest: { url: string; headers: Record<string, string> } | undefined;
+let statusOfLastRefusal: number | undefined;
+
+Before(async () => {
+  statusOfLastRefusal = undefined;
+  await database().query(
+    "DELETE FROM lote; DELETE FROM concurso; DELETE FROM entidade_adjudicante",
+  );
+});
+
+After(async () => {
+  await database().query(
+    "DELETE FROM lote; DELETE FROM concurso; DELETE FROM entidade_adjudicante",
+  );
+});
+
+async function entidadeId() {
+  const existing = await database().query<{ id: string }>(
+    "SELECT id FROM entidade_adjudicante LIMIT 1",
+  );
+
+  if (existing.rows[0]) return existing.rows[0].id;
+
+  const id = randomUUID();
+
+  await database().query(
+    `INSERT INTO entidade_adjudicante (id, nipc_flag, designacao, designacao_normalizada)
+     VALUES ($1, true, 'Município de teste', 'municipio de teste')`,
+    [id],
+  );
+
+  return id;
+}
+
+async function concursoId(titulo: string) {
+  const existing = await database().query<{ id: string }>(
+    "SELECT id FROM concurso WHERE titulo = $1",
+    [titulo],
+  );
+
+  if (existing.rows[0]) return existing.rows[0].id;
+
+  const id = randomUUID();
+
+  await database().query(
+    `INSERT INTO concurso (id, entidade_id, titulo, texto, publication_date, deadline, alterado,
+                           intencao_cancelamento, lotes_alterados)
+     VALUES ($1, $2, $3, '', '2026-12-02', now() + interval '30 days', false, false, false)`,
+    [id, await entidadeId(), titulo],
+  );
+
+  return id;
+}
+
+async function insertLote(concurso: string, row: Readonly<Record<string, string>>) {
+  const key = [row["distrito"], row["concelho"], row["freguesia"]].join("|");
+  const place = places.get(key);
+
+  if (!place) throw new Error("The browser steps do not know the place " + key);
+
+  await database().query(
+    `INSERT INTO lote (id, concurso_id, numero, obra, place_kind, place_id, distrito_code,
+                       concelho_code, freguesia_code, local_anuncio, latitude, longitude,
+                       point_approximate, valor_cents, categoria_cpv)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, '[]', $10, $11, false, 22000000, '1')`,
+    [
+      randomUUID(),
+      await concursoId(concurso),
+      Number(row["lote"]),
+      concurso + " (lote " + row["lote"] + ")",
+      place.placeKind,
+      place.placeId,
+      place.distritoCode,
+      place.concelhoCode,
+      place.freguesiaCode,
+      place.latitude,
+      place.longitude,
+    ],
+  );
+}
+
+// Preconditions
+
+Given(
+  /^que a empresa «Prumod de teste» fica em Leiria e tem o raio de pesquisa de 50 km$/,
+  async () => {
+    const { rows } = await database().query(
+      "SELECT 1 FROM company WHERE name = 'Prumod de teste' AND location_label = 'Leiria' AND radius_km = 50",
+    );
+
+    expect(rows).toHaveLength(1);
+  },
+);
+
+Given(/^que a empresa tem o alvará:$/, async ({}, table: DataTable) => {
+  for (const row of table.hashes())
+    await database().query(
+      "INSERT INTO company_alvara (company_id, subcategoria, classe) VALUES ((SELECT id FROM company LIMIT 1), $1, $2)",
+      [row["subcategoria"], Number(row["classe"])],
+    );
+});
+
+Given(/^que o Prumod tem os lotes:$/, async ({}, table: DataTable) => {
+  for (const row of table.hashes()) await insertLote(row["concurso"]!, row);
+});
+
+Given(
+  /^que o concurso «([^»]+)» tem o prazo de entrega não indicado e sem intenção de cancelamento$/,
+  async ({}, titulo) => {
+    await database().query("UPDATE concurso SET deadline = NULL WHERE titulo = $1", [titulo]);
+  },
+);
+
+// Actions
+
+When(/^(?:a|o) (\p{L}+) abre a descoberta$/u, async ({ browser }, name) => {
+  const { page } = await actorFor(browser, name);
+
+  await page.goto("/");
+});
+
+// An approved person opens the page once, and the request it makes for the listing is kept.
+async function learnListLotesRequest(
+  browser: Browser,
+  request: Parameters<typeof signInWithFakeGoogle>[0],
+) {
+  const identity = {
+    sub: "google-learner",
+    email: "learner@exemplo.test",
+    emailVerified: true,
+    name: "Learner",
+  };
+
+  await database().query(
+    'INSERT INTO "user" (id, name, email, "emailVerified") VALUES ($1, $2, $3, true)',
+    ["user-learner", identity.name, identity.email],
+  );
+  await database().query(
+    `INSERT INTO account (id, "accountId", "providerId", "userId") VALUES ('account-learner', $1, 'google', 'user-learner')`,
+    [identity.sub],
+  );
+  await database().query(
+    `INSERT INTO user_access (user_id, administrator, approved, status, company_id)
+     VALUES ('user-learner', false, true, 'approved', (SELECT id FROM company LIMIT 1))`,
+  );
+
+  const cookies = await signInWithFakeGoogle(request, ORIGIN, identity);
+  const context = await browser.newContext({ baseURL: ORIGIN });
+
+  try {
+    await addSessionCookies(context, ORIGIN, cookies);
+    const page = await context.newPage();
+
+    const requested = page.waitForRequest(
+      (each) => each.method() === "GET" && each.url().includes("/_serverFn/"),
+      SHOW,
+    );
+
+    await page.goto("/");
+
+    const found = await requested;
+    const { cookie: _cookie, ...headers } = await found.allHeaders();
+
+    return { url: found.url(), headers };
+  } finally {
+    await context.close();
+  }
+}
+
+When(
+  /^(?:a|o) (\p{L}+) pede a lista de lotes ao servidor$/u,
+  async ({ browser, request }, name) => {
+    const actor = await actorFor(browser, name);
+
+    listLotesRequest ??= await learnListLotesRequest(browser, request);
+
+    const response = await actor.context.request.get(listLotesRequest.url, {
+      headers: listLotesRequest.headers,
+      maxRedirects: 0,
+    });
+
+    statusOfLastRefusal = response.status();
+    await response.dispose();
+  },
+);
+
+// Observations
+
+Then(
+  /^(?:a|o) (\p{L}+) vê no cabeçalho da descoberta:$/u,
+  async ({ browser }, name, table: DataTable) => {
+    const { page } = await actorFor(browser, name);
+    const profile = page.getByRole("term").first().locator("xpath=ancestor::dl");
+
+    const labels = new Map([
+      ["nome", "Nome"],
+      ["localização", "Localização"],
+      ["raio", "Raio"],
+      ["alvará", "Alvará"],
+    ]);
+
+    for (const [field, value] of table.raw()) {
+      const label = labels.get(field!);
+
+      if (!label) throw new Error("Unknown header field " + field);
+
+      await expect(
+        profile.locator(`xpath=.//dt[normalize-space()="${label}"]/following-sibling::dd`),
+      ).toHaveText(value!, SHOW);
+    }
+  },
+);
+
+Then(
+  /^(?:a|o) (\p{L}+) vê o concurso «([^»]+)» com os lotes (\d+) e (\d+)$/u,
+  async ({ browser }, name, titulo, first, second) => {
+    const { page } = await actorFor(browser, name);
+
+    await expect(
+      page.locator(`tbody[aria-label="${titulo}"]`).locator("tr:not(:first-child) td:first-child"),
+    ).toHaveText([first, second], SHOW);
+  },
+);
+
+Then(
+  /^(?:a|o) (\p{L}+) vê o concurso «([^»]+)» com o lote (\d+)$/u,
+  async ({ browser }, name, titulo, numero) => {
+    const { page } = await actorFor(browser, name);
+
+    await expect(
+      page.locator(`tbody[aria-label="${titulo}"]`).locator("tr:not(:first-child) td:first-child"),
+    ).toHaveText([numero], SHOW);
+  },
+);
+
+Then(/^(?:a|o) (\p{L}+) não vê o concurso «([^»]+)»$/u, async ({ browser }, name, titulo) => {
+  const { page } = await actorFor(browser, name);
+
+  await expect(page.locator(`tbody[aria-label="${titulo}"]`)).toHaveCount(0);
+  // The table has loaded: a listed concurso is there.
+  await expect(page.locator("tbody[aria-label]").first()).toBeVisible(SHOW);
+});
+
+Then(/^(?:a|o) (\p{L}+) vê a contagem «([^»]+)»$/u, async ({ browser }, name, count) => {
+  const { page } = await actorFor(browser, name);
+
+  await expect(page.getByRole("status").filter({ hasText: count })).toHaveText(count, SHOW);
+});
+
+Then(/^o servidor recusa o pedido com o código (\d+)$/, async ({}, code) => {
+  expect(statusOfLastRefusal).toBe(Number(code));
+});

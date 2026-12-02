@@ -189,7 +189,7 @@ Funcionalidade: Lotes dentro do raio da empresa
     Quando a Ana abre a descoberta
     Então a descoberta mostra a contagem «3 lotes»
 
-  @system
+  @backend @system
   Cenário: Os anúncios recolhidos do Diário da República aparecem na tabela dentro do raio
     Dado que o Diário da República publicou em 02/12/2026 os anúncios de empreitada:
       | anúncio    | designação do contrato                      | local de execução                                         |
@@ -217,17 +217,19 @@ Funcionalidade: Lotes dentro do raio da empresa
 
   Cenário: A Ana vê a tabela com os lotes dentro do raio, agrupados por concurso
     Dado que o Prumod tem os lotes:
-      | concurso                   | lote | distrito | concelho | freguesia                                 |
-      | Requalificação do Moinho   | 1    | Leiria   | Leiria   | União das freguesias de Marrazes e Barosa |
-      | Requalificação do Moinho   | 2    | Leiria   | Pombal   | Todas                                     |
-      | Pavilhão Municipal de Faro | 1    | Faro     | Faro     | Todas                                     |
+      | concurso                    | lote | distrito | concelho | freguesia                                 |
+      | Requalificação do Moinho    | 1    | Leiria   | Leiria   | União das freguesias de Marrazes e Barosa |
+      | Requalificação do Moinho    | 2    | Leiria   | Pombal   | Todas                                     |
+      | Mercado Municipal de Pombal | 1    | Leiria   | Pombal   | Todas                                     |
+      | Pavilhão Municipal de Faro  | 1    | Faro     | Faro     | Todas                                     |
     E que o concurso «Requalificação do Moinho» tem o prazo de entrega não indicado e sem intenção de cancelamento
     E que a Ana tem o e-mail verificado "ana@exemplo.test" e o acesso aprovado
     E a Ana tem sessão iniciada
     Quando a Ana abre a descoberta
     Então a Ana vê o concurso «Requalificação do Moinho» com os lotes 1 e 2
+    E a Ana vê o concurso «Mercado Municipal de Pombal» com o lote 1
     E a Ana vê «Prazo de entrega: o anúncio remete para a plataforma»
-    E a Ana vê a contagem «2 lotes»
+    E a Ana vê a contagem «3 lotes»
     Mas a Ana não vê o concurso «Pavilhão Municipal de Faro»
 
   Cenário: Sem lotes dentro do raio, a Ana vê que não há concursos para mostrar

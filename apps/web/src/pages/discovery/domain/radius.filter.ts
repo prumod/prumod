@@ -1,0 +1,65 @@
+import type { PlaceCatalogue } from "@prumod/shared/places";
+import type { CandidateLote } from "./candidateLote.js";
+import { Distance } from "./distance.valueObject.js";
+import type { LoteFilter } from "./lote.filter.js";
+import type { SearchArea } from "./searchArea.js";
+
+/**
+ * The company's search radius: the one limit for the lotes the person sees (design #195). A lote
+ * with a point is inside when its distance, in whole km, does not pass the radius. «Todo o país»
+ * is always inside; «Todo o distrito» is inside when some point of its distrito is. A lote whose
+ * place is unknown or several («Vários locais») is never hidden, because the radius cannot judge it.
+ */
+export class RadiusFilter implements LoteFilter {
+  private readonly distritosInside = new Map<string, boolean>();
+
+  constructor(
+    private readonly area: SearchArea,
+    private readonly places: PlaceCatalogue,
+  ) {}
+
+  admits(lote: CandidateLote) {
+    switch (lote.placeKind) {
+      case "todoPais":
+      case "variosLocais":
+      case "localizacaoDesconhecida":
+        return true;
+      case "todoDistrito":
+        return this.distritoIsInside(lote.distritoCode ?? lote.placeId?.split(":")[0] ?? "");
+      case "freguesia":
+      case "todoConcelho":
+      case "freguesiaPorIdentificar":
+        return (
+          lote.latitude === null ||
+          lote.longitude === null ||
+          this.isInside({ latitude: lote.latitude, longitude: lote.longitude })
+        );
+    }
+  }
+
+  /** The distance from the company, in whole km, of a lote with a point. */
+  distanceKmOf(lote: CandidateLote) {
+    if (lote.latitude === null || lote.longitude === null) return null;
+
+    return Distance.between(this.area.location, {
+      latitude: lote.latitude,
+      longitude: lote.longitude,
+    }).rounded();
+  }
+
+  private isInside(point: { latitude: number; longitude: number }) {
+    return Distance.between(this.area.location, point).rounded() <= this.area.radius.km;
+  }
+
+  private distritoIsInside(distritoCode: string) {
+    const known = this.distritosInside.get(distritoCode);
+
+    if (known !== undefined) return known;
+
+    const inside = this.places.distritoPoints(distritoCode).some((point) => this.isInside(point));
+
+    this.distritosInside.set(distritoCode, inside);
+
+    return inside;
+  }
+}

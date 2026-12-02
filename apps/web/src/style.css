@@ -121,9 +121,9 @@
     text-underline-offset: 0.2em;
   }
   main {
-    max-width: 52rem;
+    max-width: 72rem;
     margin: 3rem auto;
-    padding: 2rem max(1.5rem, calc((100vw - 72rem) / 2));
+    padding: 2rem 1.5rem;
   }
   footer {
     max-width: 52rem;

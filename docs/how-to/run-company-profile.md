@@ -25,7 +25,7 @@ The local Alchemy stack supplies the app origin from its Worker URL. Do not comm
 
 People sign in with Google. Local sign-in needs a Google OAuth client: set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in `packages/infra/.env.local`. Set `BOOTSTRAP_ADMIN_EMAIL` to the Google address of the first administrator. That person becomes the administrator at their first sign-in, only while no administrator exists. Everyone else starts pending and waits for an administrator to approve them on the home page.
 
-Sign-in also needs one row in the `company` table. There is no seed command that creates it, so insert it by hand in the `dev` database before the first sign-in.
+The installation needs one row in the `company` table. Without it, `/healthz` answers 503 `{"status":"notReady","reason":"company"}`. Create it with `bun run seed:company` after the migrations (see below).
 
 ## Apply migrations and start the app
 
@@ -38,7 +38,18 @@ bun run dev
 
 With the wizard's database, run `bun run dev:db` instead of `bun run db:migrate`. It starts the Compose services if they are stopped and applies pending migrations, so run it again after you pull new migrations. `db:migrate` talks the PostgreSQL protocol, so it cannot use the Neon HTTP proxy URL that `.env.local` holds; `dev:db` passes the direct PostgreSQL URL (`127.0.0.1:54320`).
 
-Open `http://localhost:3001`. The root `bun run dev` command starts `packages/infra`'s Alchemy development stage and the TanStack Start app in the local Workers runtime. Standalone Vite dev/preview is not supported; use the Worker stack. The app's database client uses Neon HTTP; a plain PostgreSQL URL is not a substitute for the HTTP endpoint expected by the app. There is no seed command.
+### Seed the company
+
+After the migrations, create the installation's company from the repository root. The script (`apps/web/scripts/seedCompany.ts`) reads these variables from the environment; `DATABASE_URL` is the Neon HTTP URL that the app uses (for the wizard's database, the value in `packages/infra/.env.local`):
+
+```sh
+DATABASE_URL=... COMPANY_NAME=... COMPANY_MORADA=... COMPANY_LOCATION_LABEL=... \
+  COMPANY_LATITUDE=... COMPANY_LONGITUDE=... bun run seed:company
+```
+
+The seed is insert-only and idempotent. It inserts the company, with the default radius of 50 km and an empty alvará, only when the installation has none. It never updates an existing company, so a second run with other values changes nothing. It also gives every `user_access` row without a company the installation's company. The deploy does not run it yet; where it runs in the deploy is [#208](https://github.com/prumod/prumod/issues/208).
+
+Open `http://localhost:3001`. The root `bun run dev` command starts `packages/infra`'s Alchemy development stage and the TanStack Start app in the local Workers runtime. Standalone Vite dev/preview is not supported; use the Worker stack. The app's database client uses Neon HTTP; a plain PostgreSQL URL is not a substitute for the HTTP endpoint expected by the app.
 
 ## Run local tests
 
