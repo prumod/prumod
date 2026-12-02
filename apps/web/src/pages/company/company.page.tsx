@@ -15,6 +15,21 @@ const primaryButton =
 const secondaryLink =
   "inline-flex items-center rounded-md border border-line bg-panel px-3 py-1.5 text-xs font-medium text-fg no-underline hover:bg-panel2";
 
+type CompanyProfilePatchPayload = {
+  name?: string;
+  morada?: string;
+  radiusKm?: number;
+  alvara?: AlvaraEntry[];
+};
+
+function sameAlvara(one: readonly AlvaraEntry[], other: readonly AlvaraEntry[]) {
+  if (one.length !== other.length) return false;
+
+  const bySubcategoria = new Map(other.map((entry) => [entry.subcategoria, entry.classe]));
+
+  return one.every((entry) => bySubcategoria.get(entry.subcategoria) === entry.classe);
+}
+
 function errorMessageFrom(error: Error | Response) {
   if (error instanceof Response) {
     if (error.status === 401) return "Inicie sessão para aceder ao perfil da empresa.";
@@ -82,12 +97,7 @@ function CompanyProfileForm({
   }, [initial]);
 
   const saveMutation = useMutation({
-    mutationFn: (payload: {
-      name: string;
-      morada: string;
-      radiusKm: number;
-      alvara: AlvaraEntry[];
-    }) => updateCompanyProfile({ data: payload }),
+    mutationFn: (payload: CompanyProfilePatchPayload) => updateCompanyProfile({ data: payload }),
     onSuccess(response) {
       setErrorMessage(null);
       setStatusMessage(response.message);
@@ -126,12 +136,17 @@ function CompanyProfileForm({
       return;
     }
 
-    saveMutation.mutate({
-      name: trimmedName,
-      morada: trimmedMorada,
-      radiusKm: parsedRadius,
-      alvara,
-    });
+    const payload: CompanyProfilePatchPayload = {};
+
+    if (trimmedName !== initial.name) payload.name = trimmedName;
+
+    if (trimmedMorada !== initial.morada) payload.morada = trimmedMorada;
+
+    if (parsedRadius !== initial.radiusKm) payload.radiusKm = parsedRadius;
+
+    if (!sameAlvara(alvara, initial.alvara)) payload.alvara = alvara;
+
+    saveMutation.mutate(payload);
   }
 
   return (

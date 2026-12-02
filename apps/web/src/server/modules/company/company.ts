@@ -8,6 +8,7 @@ export type {
   CompanyFieldChange,
   CompanyProfile,
   CompanyProfilePatch,
+  CompanyProfileUpdate,
 } from "./domain/company.entity.js";
 
 export { Company } from "./domain/company.entity.js";

@@ -242,8 +242,20 @@ try {
   // Isomorphic shared/actions/actions.ts and server module domain roots (server/modules/<m>/<m>.ts)
   // are allowed for use cases, RPC adapters and server composition; server adapters remain rejected.
   write("apps/web/src/shared/actions/actions.ts", "export const value = 1;\n");
-  write("apps/web/src/server/modules/one/one.ts", "export const value = 1;\n");
+  write("apps/web/src/server/modules/one/domain/entity.ts", "export const value = 1;\n");
+  write(
+    "apps/web/src/server/modules/one/one.ts",
+    importing(
+      "apps/web/src/server/modules/one/one.ts",
+      "apps/web/src/server/modules/one/domain/entity.ts",
+    ),
+  );
   write("apps/web/src/server/modules/one/one.server.ts", "export const value = 1;\n");
+  write("apps/web/src/server/modules/one/persistence/table.ts", "export const value = 1;\n");
+  write(
+    "apps/web/src/server/modules/billing.server/billing.server.ts",
+    "export const value = 1;\n",
+  );
   write(useCase, importing(useCase, "apps/web/src/shared/actions/actions.ts"));
   cruise();
   write(useCase, importing(useCase, "apps/web/src/server/modules/one/one.ts"));
@@ -263,8 +275,43 @@ try {
     "apps/web/src/server/modules/one/one.server.ts",
     "feature-usecase-cannot-import-adapters",
   );
+  prove(
+    "apps/web/src/server/modules/one/one.ts",
+    "apps/web/src/server/modules/one/one.server.ts",
+    "server-module-domain-root-is-independent",
+  );
+  prove(
+    "apps/web/src/server/modules/one/one.ts",
+    "apps/web/src/server/modules/one/persistence/table.ts",
+    "server-module-domain-root-is-independent",
+  );
+  prove(
+    "apps/web/src/server/modules/one/one.ts",
+    "packages/db/src/index.ts",
+    "server-module-domain-root-is-independent",
+  );
+  prove(
+    "apps/web/src/server/modules/one/one.ts",
+    "node_modules/drizzle-orm/index.ts",
+    "server-module-domain-root-is-independent",
+  );
+  prove(
+    "apps/web/src/server/modules/one/domain/entity.ts",
+    "apps/web/src/server/modules/one/one.server.ts",
+    "server-module-domain-is-independent",
+  );
+  prove(
+    "apps/web/src/pages/two/probe.ts",
+    "apps/web/src/server/modules/billing.server/billing.server.ts",
+    "client-cannot-import-server",
+  );
+  prove(
+    useCase,
+    "apps/web/src/server/modules/billing.server/billing.server.ts",
+    "feature-usecase-is-independent",
+  );
   console.log(
-    "PASS: shared/actions and server module domain roots allowed; .server.ts still rejected.",
+    "PASS: shared/actions and server module domain roots allowed; server re-exports and .server slugs rejected.",
   );
   write("apps/web/src/pages/one/accessAuthClient.ts", "export const value = 1;\n");
   prove(

@@ -1,4 +1,4 @@
-import type { Company, CompanyRepository } from "./company.js";
+import { Company, type CompanyProfileUpdate, type CompanyRepository } from "./company.js";
 
 export class InMemoryCompanyRepository implements CompanyRepository {
   private readonly companies = new Map<string, Company>();
@@ -20,11 +20,25 @@ export class InMemoryCompanyRepository implements CompanyRepository {
     return this.companies.size > 0;
   }
 
-  async save(company: Company) {
+  async save({ company, changes }: CompanyProfileUpdate) {
+    if (changes.length === 0) return;
+
     const existing = this.companies.get(company.id);
 
     if (existing === undefined) return;
 
-    this.companies.set(company.id, company);
+    const changed = new Set(changes.map((change) => change.field));
+
+    this.companies.set(
+      company.id,
+      new Company(
+        existing.id,
+        changed.has("name") ? company.name : existing.name,
+        changed.has("morada") ? company.morada : existing.morada,
+        existing.location,
+        changed.has("radiusKm") ? company.radius : existing.radius,
+        changed.has("alvara") ? company.alvara : existing.alvara,
+      ),
+    );
   }
 }

@@ -42,12 +42,14 @@ export class UpdateCompanyProfileUseCase {
 
     const patch = parsed.data;
 
-    const { company, changes } = context.company.updateProfile({
+    const update = context.company.updateProfile({
       name: patch.name,
       morada: patch.morada,
       radius: patch.radiusKm === undefined ? undefined : Radius.of(patch.radiusKm),
       alvara: patch.alvara === undefined ? undefined : Alvara.of(patch.alvara),
     });
+
+    const { company, changes } = update;
 
     if (changes.length === 0) {
       return {
@@ -63,7 +65,7 @@ export class UpdateCompanyProfileUseCase {
       };
     }
 
-    await this.companies.save(company);
+    await this.companies.save(update);
 
     const dataChanges = changes.map((change) =>
       DataChange.of({

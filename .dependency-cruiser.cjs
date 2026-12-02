@@ -26,7 +26,11 @@ const serverTarget =
 const pureUseCase = "^apps/web/src/pages/([^/]+)/useCases/([^/]+)/[^/]+\\.ts$";
 const pureDomain = "^apps/web/src/pages/([^/]+)/domain/[^/]+\\.ts$";
 const sharedActionsRoot = "^apps/web/src/shared/actions/actions\\.ts$";
-const serverModuleDomainRoot = "^apps/web/src/server/modules/([^/]+)/\\1\\.ts$";
+const serverModuleDomainRoot = "^apps/web/src/server/modules/([a-z][A-Za-z0-9]*)/\\1\\.ts$";
+const serverModuleDomain = "^apps/web/src/server/modules/([a-z][A-Za-z0-9]*)/domain/[^/]+\\.ts$";
+
+const serverModulePureDomainTarget =
+  "^apps/web/src/server/modules/$1/domain/(?!.*\\.(?:server|functions)\\.ts$)[^/]+\\.ts$";
 
 // The collector's use cases and domain stay free of infra: only the composition file and main.ts
 // pick the database and the Diário da República adapters.
@@ -117,6 +121,40 @@ module.exports = {
       severity: "error",
       from: { path: pureUseCase, pathNot: ["\\.(?:server|functions)\\.ts$", tests] },
       to: { path: "\\.(?:server|functions)\\.ts$" },
+    },
+    {
+      name: "server-module-domain-root-is-independent",
+      severity: "error",
+      from: { path: serverModuleDomainRoot },
+      to: {
+        pathNot: [
+          serverModulePureDomainTarget,
+          "^packages/shared/src/",
+          sharedActionsRoot,
+          "^(?:zod(?:/|$)|.*node_modules/zod/)",
+        ],
+      },
+    },
+    {
+      name: "server-module-domain-is-independent",
+      severity: "error",
+      from: { path: serverModuleDomain, pathNot: ["\\.(?:server|functions)\\.ts$", tests] },
+      to: {
+        pathNot: [
+          serverModulePureDomainTarget,
+          "^packages/shared/src/",
+          sharedActionsRoot,
+          "^(?:zod(?:/|$)|.*node_modules/zod/)",
+        ],
+      },
+    },
+    {
+      name: "shared-actions-is-independent",
+      severity: "error",
+      from: { path: sharedActionsRoot },
+      to: {
+        pathNot: ["^packages/shared/src/", "^(?:zod(?:/|$)|.*node_modules/zod/)"],
+      },
     },
     {
       name: "collector-usecase-is-independent",

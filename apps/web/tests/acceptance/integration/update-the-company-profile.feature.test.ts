@@ -365,6 +365,54 @@ function bind(createStore: () => Promise<CompanyStore>) {
       // state verification
       expect(other?.radius.km).toBe(40);
     })
+    .scenario(
+      "Alterar um campo a partir de uma leitura anterior não desfaz alterações noutros campos",
+    )
+    .given("que a empresa tem a morada «Rua de teste, 1» e o alvará «1.1:5»")(
+      async (world: World) => {
+        world.company = defaultCompany("Rua de teste, 1", Alvara.of(parseAlvaraRaw("1.1:5")));
+        await seedWorld(world);
+      },
+    )
+    .when("a Ana atualiza o raio da empresa para 80 km e o alvará para «2.1:3»")(
+      async (world: World) => {
+        const useCase = new UpdateCompanyProfileUseCase(world.store.repository());
+
+        const result = await useCase.execute(contextFor(world.company), {
+          radiusKm: 80,
+          alvara: parseAlvaraRaw("2.1:3"),
+        });
+
+        world.step = result.step;
+      },
+    )
+    .and(
+      "o Bruno atualiza apenas o nome da empresa para «Construções Leiria, Lda.» a partir do perfil anterior",
+    )(async (world: World) => {
+      const useCase = new UpdateCompanyProfileUseCase(world.store.repository());
+
+      const result = await useCase.execute(
+        {
+          company: world.company,
+          actor: { kind: "person", userId: "user-bruno" },
+          now: new Date("2026-12-02T10:01:00Z"),
+        },
+        { name: "Construções Leiria, Lda." },
+      );
+
+      world.step = result.step;
+    })
+    .then("a empresa passa a ter:")(async (world: World, { table }) => {
+      const saved = await reloadCompany(world);
+      const map = fields(table);
+
+      // state verification
+      expect(saved.name).toBe(map.get("nome"));
+      expect(saved.morada).toBe(map.get("morada"));
+      expect(saved.location.label).toBe(map.get("localização"));
+      expect(saved.radius.km).toBe(Number(map.get("raio")));
+      expect(formatAlvara(saved)).toBe(map.get("alvará"));
+    })
     .scenario("A ação de atualização do perfil está registada no catálogo como ação de dados")
     .when("o catálogo de ações executa «updateCompanyProfile» com o raio 35")(
       async (world: World) => {

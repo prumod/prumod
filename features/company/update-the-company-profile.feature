@@ -89,6 +89,19 @@ Funcionalidade: Alterar o perfil da empresa
     Mas a empresa «Obras do Sul» mantém o raio de pesquisa de 40 km
 
   @backend
+  Cenário: Alterar um campo a partir de uma leitura anterior não desfaz alterações noutros campos
+    Dado que a empresa tem a morada «Rua de teste, 1» e o alvará «1.1:5»
+    Quando a Ana atualiza o raio da empresa para 80 km e o alvará para «2.1:3»
+    E o Bruno atualiza apenas o nome da empresa para «Construções Leiria, Lda.» a partir do perfil anterior
+    Então a empresa passa a ter:
+      | campo       | valor                    |
+      | nome        | Construções Leiria, Lda. |
+      | morada      | Rua de teste, 1          |
+      | localização | Leiria                   |
+      | raio        | 80                       |
+      | alvará      | 2.1:3                    |
+
+  @backend
   Cenário: A ação de atualização do perfil está registada no catálogo como ação de dados
     Quando o catálogo de ações executa «updateCompanyProfile» com o raio 35
     Então a ação do catálogo tem o tipo «data» e o resultado «applied»
