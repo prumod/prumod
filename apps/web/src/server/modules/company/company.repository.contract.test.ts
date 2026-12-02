@@ -74,6 +74,59 @@ function contract(name: string, createHarness: () => Promise<Harness>) {
       // result verification
       expect(await harness.repository.get(randomUUID())).toBeUndefined();
     });
+
+    it("saves name, morada, radius and alvará without moving the location or touching another company", async () => {
+      const company = aCompany(50);
+
+      const other = new Company(
+        randomUUID(),
+        "Outra empresa",
+        "Rua do Sul, 9",
+        CompanyLocation.of("Faro", 37.0194, -7.9304),
+        Radius.of(40),
+        Alvara.of([{ subcategoria: "1.1", classe: 2 }]),
+      );
+
+      await harness.add(company);
+      await harness.add(other);
+
+      const { company: updated } = company.updateProfile({
+        name: "Construções Leiria, Lda.",
+        morada: "Av. Marquês de Pombal, 12",
+        radius: Radius.of(25),
+        alvara: Alvara.of([{ subcategoria: "5.1", classe: 4 }]),
+      });
+
+      await harness.repository.save(updated);
+
+      const reloaded = await harness.repository.get(company.id);
+      const reloadedOther = await harness.repository.get(other.id);
+
+      // state verification
+      expect(reloaded?.name).toBe("Construções Leiria, Lda.");
+      expect(reloaded?.morada).toBe("Av. Marquês de Pombal, 12");
+      expect(reloaded?.radius.km).toBe(25);
+      expect(reloaded?.location.equals(company.location)).toBe(true);
+      expect(reloaded?.alvara.entries).toEqual([{ subcategoria: "5.1", classe: 4 }]);
+      expect(reloadedOther?.name).toBe("Outra empresa");
+      expect(reloadedOther?.radius.km).toBe(40);
+      expect(reloadedOther?.alvara.entries).toEqual([{ subcategoria: "1.1", classe: 2 }]);
+    });
+
+    it("clears the alvará when saved empty", async () => {
+      const company = aCompany(50);
+
+      await harness.add(company);
+
+      const { company: cleared } = company.updateProfile({ alvara: Alvara.empty() });
+
+      await harness.repository.save(cleared);
+
+      const reloaded = await harness.repository.get(company.id);
+
+      // state verification
+      expect(reloaded?.alvara.entries).toEqual([]);
+    });
   });
 }
 

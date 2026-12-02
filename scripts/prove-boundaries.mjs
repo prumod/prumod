@@ -238,6 +238,34 @@ try {
   cruise();
   write("apps/web/src/server/modules/two/probe.ts", "export const value = 1;\n");
   console.log("PASS: server-cannot-import-client allows a feature root file.");
+
+  // Isomorphic shared/actions/actions.ts and server module domain roots (server/modules/<m>/<m>.ts)
+  // are allowed for use cases, RPC adapters and server composition; server adapters remain rejected.
+  write("apps/web/src/shared/actions/actions.ts", "export const value = 1;\n");
+  write("apps/web/src/server/modules/one/one.ts", "export const value = 1;\n");
+  write("apps/web/src/server/modules/one/one.server.ts", "export const value = 1;\n");
+  write(useCase, importing(useCase, "apps/web/src/shared/actions/actions.ts"));
+  cruise();
+  write(useCase, importing(useCase, "apps/web/src/server/modules/one/one.ts"));
+  cruise();
+  write(useCase, "export const value = 1;\n");
+  write(rpc, importing(rpc, "apps/web/src/shared/actions/actions.ts"));
+  cruise();
+  write(rpc, "export const value = 1;\n");
+  write(
+    "apps/web/src/server/modules/two/probe.ts",
+    importing("apps/web/src/server/modules/two/probe.ts", "apps/web/src/shared/actions/actions.ts"),
+  );
+  cruise();
+  write("apps/web/src/server/modules/two/probe.ts", "export const value = 1;\n");
+  prove(
+    useCase,
+    "apps/web/src/server/modules/one/one.server.ts",
+    "feature-usecase-cannot-import-adapters",
+  );
+  console.log(
+    "PASS: shared/actions and server module domain roots allowed; .server.ts still rejected.",
+  );
   write("apps/web/src/pages/one/accessAuthClient.ts", "export const value = 1;\n");
   prove(
     "apps/web/src/server/modules/two/probe.ts",

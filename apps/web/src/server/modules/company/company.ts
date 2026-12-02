@@ -4,7 +4,11 @@ export type { AlvaraEntry } from "./domain/alvara.valueObject.js";
 
 export { Alvara } from "./domain/alvara.valueObject.js";
 
-export type { CompanyProfile } from "./domain/company.entity.js";
+export type {
+  CompanyFieldChange,
+  CompanyProfile,
+  CompanyProfilePatch,
+} from "./domain/company.entity.js";
 
 export { Company } from "./domain/company.entity.js";
 

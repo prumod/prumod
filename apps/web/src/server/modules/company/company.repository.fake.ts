@@ -19,4 +19,12 @@ export class InMemoryCompanyRepository implements CompanyRepository {
   async exists() {
     return this.companies.size > 0;
   }
+
+  async save(company: Company) {
+    const existing = this.companies.get(company.id);
+
+    if (existing === undefined) return;
+
+    this.companies.set(company.id, company);
+  }
 }

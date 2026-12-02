@@ -43,4 +43,36 @@ export class DrizzleCompanyRepository implements CompanyRepository {
 
     return rows.length > 0;
   }
+
+  async save(company: Company) {
+    const updateCompany = this.db
+      .update(companyTable)
+      .set({
+        name: company.name,
+        morada: company.morada,
+        radiusKm: company.radius.km,
+        updatedAt: new Date(),
+      })
+      .where(eq(companyTable.id, company.id));
+
+    const deleteAlvara = this.db
+      .delete(companyAlvaraTable)
+      .where(eq(companyAlvaraTable.companyId, company.id));
+
+    if (company.alvara.entries.length === 0) {
+      await this.db.batch([updateCompany, deleteAlvara]);
+
+      return;
+    }
+
+    const insertAlvara = this.db.insert(companyAlvaraTable).values(
+      company.alvara.entries.map((entry) => ({
+        companyId: company.id,
+        subcategoria: entry.subcategoria,
+        classe: entry.classe,
+      })),
+    );
+
+    await this.db.batch([updateCompany, deleteAlvara, insertAlvara]);
+  }
 }

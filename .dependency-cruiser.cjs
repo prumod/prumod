@@ -25,6 +25,8 @@ const serverTarget =
 
 const pureUseCase = "^apps/web/src/pages/([^/]+)/useCases/([^/]+)/[^/]+\\.ts$";
 const pureDomain = "^apps/web/src/pages/([^/]+)/domain/[^/]+\\.ts$";
+const sharedActionsRoot = "^apps/web/src/shared/actions/actions\\.ts$";
+const serverModuleDomainRoot = "^apps/web/src/server/modules/([^/]+)/\\1\\.ts$";
 
 // The collector's use cases and domain stay free of infra: only the composition file and main.ts
 // pick the database and the Diário da República adapters.
@@ -84,6 +86,9 @@ module.exports = {
           serverRoutes,
           "^(?:node:|.*node_modules/(?:drizzle-orm/|@neondatabase/|@tanstack/(?:start-server-core/|react-start/.*server)))",
         ],
+        // A server module's framework-free root file (server/modules/<m>/<m>.ts) carries only
+        // domain entities, value objects and repository interfaces; never .server.ts or infra.
+        pathNot: [serverModuleDomainRoot],
       },
     },
     {
@@ -95,6 +100,9 @@ module.exports = {
           "^apps/web/src/pages/$1/useCases/$2/[^/]+\\.ts$",
           "^apps/web/src/pages/$1/domain/[^/]+\\.ts$",
           "^packages/shared/src/",
+          sharedActionsRoot,
+          serverModuleDomainRoot,
+          "^(?:zod(?:/|$)|.*node_modules/zod/)",
         ],
       },
     },
@@ -142,7 +150,7 @@ module.exports = {
       from: { path: featureFunctions },
       to: {
         path: "^apps/web/src/(?:shared/|pages/)",
-        pathNot: "^apps/web/src/pages/[^/]+/(?:useCases|domain|infra)/",
+        pathNot: ["^apps/web/src/pages/[^/]+/(?:useCases|domain|infra)/", sharedActionsRoot],
       },
     },
     {
@@ -158,6 +166,7 @@ module.exports = {
           // A feature root file (pages/<feature>/<feature>.ts) is its public entry; other files at
           // the feature's top level are not.
           "^apps/web/src/pages/([^/]+)/\\1\\.ts$",
+          sharedActionsRoot,
         ],
       },
     },

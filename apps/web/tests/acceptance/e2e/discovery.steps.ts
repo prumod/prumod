@@ -4,6 +4,7 @@ import { createBdd, type DataTable } from "playwright-bdd";
 import { addSessionCookies, signInWithFakeGoogle } from "../../support/testAuth.js";
 import { database } from "./support/database.js";
 import { actorFor, ORIGIN } from "./support/actors.js";
+import { lastRefusalStatus, recordRefusalStatus, resetRefusalStatus } from "./support/refusal.js";
 
 const SHOW = { timeout: 30_000 };
 
@@ -48,6 +49,18 @@ const places = new Map<string, Place>([
     },
   ],
   [
+    "Coimbra|Coimbra|Todas",
+    {
+      placeKind: "todoConcelho",
+      placeId: "0603:todo",
+      distritoCode: "06",
+      concelhoCode: "0603",
+      freguesiaCode: null,
+      latitude: 40.21141,
+      longitude: -8.43631,
+    },
+  ],
+  [
     "Faro|Faro|Todas",
     {
       placeKind: "todoConcelho",
@@ -63,10 +76,9 @@ const places = new Map<string, Place>([
 
 // The request the discovery page makes for the listing, learned once from an approved person.
 let listLotesRequest: { url: string; headers: Record<string, string> } | undefined;
-let statusOfLastRefusal: number | undefined;
 
 Before(async () => {
-  statusOfLastRefusal = undefined;
+  resetRefusalStatus();
   await database().query(
     "DELETE FROM lote; DELETE FROM concurso; DELETE FROM entidade_adjudicante",
   );
@@ -243,7 +255,7 @@ When(
       maxRedirects: 0,
     });
 
-    statusOfLastRefusal = response.status();
+    recordRefusalStatus(response.status());
     await response.dispose();
   },
 );
@@ -312,5 +324,5 @@ Then(/^(?:a|o) (\p{L}+) vê a contagem «([^»]+)»$/u, async ({ browser }, name
 });
 
 Then(/^o servidor recusa o pedido com o código (\d+)$/, async ({}, code) => {
-  expect(statusOfLastRefusal).toBe(Number(code));
+  expect(lastRefusalStatus()).toBe(Number(code));
 });
