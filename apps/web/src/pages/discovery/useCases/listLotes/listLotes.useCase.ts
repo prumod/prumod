@@ -2,11 +2,17 @@ import { POR_CLASSIFICAR } from "@prumod/shared/categorias";
 import type { Place, PlaceCatalogue } from "@prumod/shared/places";
 import { boundingBoxOf } from "../../domain/boundingBox.js";
 import type { CandidateLote } from "../../domain/candidateLote.js";
+import { DeadlineFilter } from "../../domain/deadline.filter.js";
+import { DistanceFilter } from "../../domain/distance.filter.js";
+import type { DateRange, DiscoverySearch } from "../../domain/discoverySearch.js";
 import { estadoOf } from "../../domain/estado.js";
+import { EstadoFilter } from "../../domain/estado.filter.js";
 import type { ConcursoGroup, ListedLote, LoteList, LoteWarning } from "../../domain/loteList.js";
+import type { LoteFilter } from "../../domain/lote.filter.js";
+import { PublicationDateFilter } from "../../domain/publicationDate.filter.js";
 import { RadiusFilter } from "../../domain/radius.filter.js";
 import type { SearchArea } from "../../domain/searchArea.js";
-import type { LoteRepository } from "./lote.repository.js";
+import type { LoteRepository, Narrowing } from "./lote.repository.js";
 
 export type ListLotesContext = {
   /** The company the request is for: its location and radius. */
@@ -15,6 +21,51 @@ export type ListLotesContext = {
 };
 
 const collator = new Intl.Collator("pt-PT");
+
+const DAY = 24 * 60 * 60 * 1000;
+
+function shiftedByDays(date: string, days: number) {
+  return new Date(Date.parse(`${date}T00:00:00Z`) + days * DAY).toISOString().slice(0, 10);
+}
+
+/** What the database may drop: a loose bound that never removes a lote the filters admit. */
+function narrowingOf(area: SearchArea, search: DiscoverySearch, now: Date): Narrowing {
+  const { from, to } = search.publicationDate;
+
+  const widened = {
+    from: from === undefined ? undefined : shiftedByDays(from, -1),
+    to: to === undefined ? undefined : shiftedByDays(to, 1),
+  };
+
+  const prazoTerminadoIsOff = search.estado.length > 0 && !search.estado.includes("prazoTerminado");
+
+  return {
+    box: boundingBoxOf(area),
+    publicationDate: widened,
+    deadlineNotBefore: prazoTerminadoIsOff ? new Date(now.getTime() - DAY) : null,
+  };
+}
+
+type Group = { concurso: CandidateLote["concurso"]; listed: ListedLote[] };
+
+/** The soonest prazo first and the concursos without one last, or the newest publication first. */
+function byOrder(sort: DiscoverySearch["sort"]) {
+  const byTitle = (one: Group, other: Group) =>
+    collator.compare(one.concurso.titulo, other.concurso.titulo) ||
+    one.concurso.id.localeCompare(other.concurso.id);
+
+  if (sort === "publicationDate")
+    return (one: Group, other: Group) =>
+      other.concurso.publicationDate.localeCompare(one.concurso.publicationDate) ||
+      byTitle(one, other);
+
+  return (one: Group, other: Group) => {
+    const first = one.concurso.deadline?.getTime() ?? Infinity;
+    const second = other.concurso.deadline?.getTime() ?? Infinity;
+
+    return (first === second ? 0 : first < second ? -1 : 1) || byTitle(one, other);
+  };
+}
 
 function warningsOf(lote: CandidateLote): LoteWarning[] {
   const warnings: LoteWarning[] = [];
@@ -44,20 +95,36 @@ function placeNames(leaf: Place | undefined, places: PlaceCatalogue) {
 
 /**
  * The lotes within the company's radius, grouped by concurso: one narrowing query, then one pure
- * pass that decides the radius, the distance, the estado and the order.
+ * pass that decides the radius, the filters, the estado and the order.
  */
 export class ListLotesUseCase {
   constructor(private readonly dependencies: { lotes: LoteRepository; places: PlaceCatalogue }) {}
 
-  async execute(context: ListLotesContext): Promise<LoteList> {
+  async execute(context: ListLotesContext, search: DiscoverySearch): Promise<LoteList> {
     const { lotes, places } = this.dependencies;
     const radius = new RadiusFilter(context.company, places);
-    const candidates = await lotes.findCandidates({ box: boundingBoxOf(context.company) });
 
-    const groups = new Map<string, { concurso: CandidateLote["concurso"]; listed: ListedLote[] }>();
+    const distanceKm = Math.min(
+      search.distanceKm ?? context.company.radius.km,
+      context.company.radius.km,
+    );
+
+    const filters: LoteFilter[] = [
+      radius,
+      new DistanceFilter(radius, distanceKm),
+      new PublicationDateFilter(search.publicationDate),
+      new DeadlineFilter(search.deadline),
+      new EstadoFilter(search.estado, context.now),
+    ];
+
+    const candidates = await lotes.findCandidates(
+      narrowingOf(context.company, search, context.now),
+    );
+
+    const groups = new Map<string, Group>();
 
     for (const lote of candidates) {
-      if (!radius.admits(lote)) continue;
+      if (!filters.every((filter) => filter.admits(lote))) continue;
 
       const group = groups.get(lote.concurso.id) ?? { concurso: lote.concurso, listed: [] };
 
@@ -76,12 +143,7 @@ export class ListLotesUseCase {
     }
 
     const ordered: ConcursoGroup[] = [...groups.values()]
-      .sort(
-        (one, other) =>
-          other.concurso.publicationDate.localeCompare(one.concurso.publicationDate) ||
-          collator.compare(one.concurso.titulo, other.concurso.titulo) ||
-          one.concurso.id.localeCompare(other.concurso.id),
-      )
+      .sort(byOrder(search.sort))
       .map(({ concurso, listed }) => ({
         concursoId: concurso.id,
         titulo: concurso.titulo,
@@ -91,6 +153,10 @@ export class ListLotesUseCase {
         lotes: listed.sort((one, other) => one.numero - other.numero),
       }));
 
-    return { count: ordered.reduce((sum, group) => sum + group.lotes.length, 0), groups: ordered };
+    return {
+      filters: { distanceKm },
+      count: ordered.reduce((sum, group) => sum + group.lotes.length, 0),
+      groups: ordered,
+    };
   }
 }

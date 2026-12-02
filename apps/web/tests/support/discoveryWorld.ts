@@ -9,7 +9,11 @@ import {
   CompanyLocation,
   Radius,
 } from "../../src/server/modules/company/company.js";
-import { InMemoryLoteRepository, ListLotesUseCase } from "../../src/pages/discovery/discovery.js";
+import {
+  DiscoveryView,
+  InMemoryLoteRepository,
+  ListLotesUseCase,
+} from "../../src/pages/discovery/discovery.js";
 import type {
   CandidateLote,
   LoteList,
@@ -253,15 +257,19 @@ export function winterInstant(day: number, month: number, hour: number, minute: 
 
 /**
  * The discovery listing as the scenarios use it: the lotes and concursos the Given steps describe
- * are saved in the store, then ListLotesUseCase lists them for the company on 2026-12-02 at 10:00.
+ * are saved in the store, then ListLotesUseCase lists them, for the view's search, for the company
+ * on 2026-12-02 at 10:00.
  */
 export class DiscoveryWorld {
   now = winterInstant(2, 12, 10, 0);
   private readonly lotes: LoteSeed[] = [];
   private readonly concursos = new Map<string, ConcursoSeed>();
 
+  /** What the person has chosen to see; the Given steps that name a filter or a sort change it. */
+  view = DiscoveryView.initial();
+
   constructor(
-    readonly company: Company,
+    public company: Company,
     private readonly store: LoteStore,
   ) {}
 
@@ -327,9 +335,9 @@ export class DiscoveryWorld {
 
     await this.store.save(candidates);
 
-    return new ListLotesUseCase({ lotes: this.store.repository(), places }).execute({
-      company: this.company,
-      now: this.now,
-    });
+    return new ListLotesUseCase({ lotes: this.store.repository(), places }).execute(
+      { company: this.company, now: this.now },
+      this.view.search,
+    );
   }
 }

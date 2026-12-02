@@ -108,7 +108,7 @@ async function entidadeId() {
   return id;
 }
 
-async function concursoId(titulo: string) {
+export async function concursoId(titulo: string) {
   const existing = await database().query<{ id: string }>(
     "SELECT id FROM concurso WHERE titulo = $1",
     [titulo],
@@ -128,7 +128,7 @@ async function concursoId(titulo: string) {
   return id;
 }
 
-async function insertLote(concurso: string, row: Readonly<Record<string, string>>) {
+export async function insertLote(concurso: string, row: Readonly<Record<string, string>>) {
   const key = [row["distrito"], row["concelho"], row["freguesia"]].join("|");
   const place = places.get(key);
 

@@ -1,4 +1,4 @@
-import { and, between, eq, isNull, or, sql } from "drizzle-orm";
+import { and, between, eq, gt, gte, isNull, lte, or, sql } from "drizzle-orm";
 import type { Database } from "@prumod/db";
 import { concursoTable, loteTable } from "@prumod/db/schema/concursos";
 import type { CategoriaId } from "@prumod/shared/categorias";
@@ -14,11 +14,11 @@ function placeKindOf(value: string): LotePlaceKind {
   return kind;
 }
 
-/** Reads the lotes with one query that narrows by the box around the company. */
+/** Reads the lotes with one query that narrows by the box around the company, the publication dates and the prazo. */
 export class DrizzleLoteRepository implements LoteRepository {
   constructor(private readonly db: Database) {}
 
-  async findCandidates({ box }: Narrowing) {
+  async findCandidates({ box, publicationDate, deadlineNotBefore }: Narrowing) {
     const rows = await this.db
       .select({
         id: loteTable.id,
@@ -44,12 +44,27 @@ export class DrizzleLoteRepository implements LoteRepository {
       .from(loteTable)
       .innerJoin(concursoTable, eq(concursoTable.id, loteTable.concursoId))
       .where(
-        or(
-          isNull(loteTable.latitude),
-          and(
-            between(loteTable.latitude, box.minLatitude, box.maxLatitude),
-            between(loteTable.longitude, box.minLongitude, box.maxLongitude),
+        and(
+          or(
+            isNull(loteTable.latitude),
+            and(
+              between(loteTable.latitude, box.minLatitude, box.maxLatitude),
+              between(loteTable.longitude, box.minLongitude, box.maxLongitude),
+            ),
           ),
+          publicationDate.from === undefined
+            ? undefined
+            : gte(concursoTable.publicationDate, publicationDate.from),
+          publicationDate.to === undefined
+            ? undefined
+            : lte(concursoTable.publicationDate, publicationDate.to),
+          deadlineNotBefore === null
+            ? undefined
+            : or(
+                isNull(concursoTable.deadline),
+                gt(concursoTable.deadline, deadlineNotBefore),
+                eq(concursoTable.intencaoCancelamento, true),
+              ),
         ),
       );
 

@@ -38,8 +38,10 @@ export type ConcursoGroup = {
   readonly lotes: readonly ListedLote[];
 };
 
-/** The lotes within the company's radius, grouped by concurso, in the default order. */
+/** The lotes within the company's radius, grouped by concurso, in the order that the search chose. */
 export type LoteList = {
+  /** The filters as applied: the distance is the effective one, never past the radius. */
+  readonly filters: { readonly distanceKm: number };
   readonly count: number;
   readonly groups: readonly ConcursoGroup[];
 };

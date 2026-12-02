@@ -6,6 +6,16 @@ export type { CandidateLote, LotePlaceKind } from "./domain/candidateLote.js";
 
 export { Distance } from "./domain/distance.valueObject.js";
 
+export { defaultSearch, filterEstados, normaliseEstados, sorts } from "./domain/discoverySearch.js";
+
+export { discoverySearchSchema } from "./useCases/listLotes/discoverySearch.schema.functions.js";
+
+export type { DateRange, DiscoverySearch, FilterEstado, Sort } from "./domain/discoverySearch.js";
+
+export { DiscoveryView } from "./domain/discoveryView.valueObject.js";
+
+export type { FiltersPatch } from "./domain/discoveryView.valueObject.js";
+
 export type { Estado } from "./domain/estado.js";
 
 export type { ConcursoGroup, ListedLote, LoteList, LoteWarning } from "./domain/loteList.js";

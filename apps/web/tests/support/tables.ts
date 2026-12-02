@@ -13,6 +13,10 @@ export function fields(rows: readonly Readonly<Record<string, string>>[]) {
   for (const row of rows) map.set(row[field] ?? "", row[value] ?? "");
 
   return {
+    /** The value of a field, or undefined when the table does not have it. */
+    find(name: string) {
+      return map.get(name);
+    },
     get(name: string) {
       const found = map.get(name);
 

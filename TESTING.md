@@ -119,6 +119,12 @@ Slice 11 ([#265](https://github.com/prumod/prumod/issues/265)) adds the company 
 - `apps/web/tests/acceptance/integration/update-the-company-profile.feature.test.ts` binds the `@backend` scenarios of `features/company/update-the-company-profile.feature` on both `CompanyRepository` adapters (`InMemoryCompanyRepository` and `DrizzleCompanyRepository` as `cairn_web`), including `ActionCatalogue` registration and company scoping.
 - `apps/web/tests/acceptance/e2e/company.steps.ts` binds the browser scenarios of the same feature (form display without editable location, radius reduction/expansion updating discovery immediately, and 401/403/foreign-Origin refusals).
 
+Slice 06 ([#260](https://github.com/prumod/prumod/issues/260)) adds the filter and sort tests:
+
+- `apps/web/tests/acceptance/integration/filter-and-sort-lotes.feature.test.ts` binds the `@backend` scenarios of `features/discovery/filter-and-sort-lotes.feature` on both `LoteRepository` adapters, through `ListLotesUseCase` and `DiscoveryView` (`apps/web/tests/support/filters.ts` turns the scenarios' filter tables into a `FiltersPatch`).
+- `apps/web/tests/acceptance/e2e/filter-and-sort-lotes.steps.ts` binds the other scenarios in the browser: the controls, the URL, Back and «Limpar filtros».
+- The estado scenario of `features/discovery/lotes-within-the-radius.feature` now asks for every estado, because the default estado filter («Aberto») would hide two of its examples.
+
 Lint rejects module mocking (`vi.mock`); tests inject fake dependencies through the public interface instead.
 
 ## How local tests run

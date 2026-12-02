@@ -54,6 +54,7 @@ describe("the text of the table", () => {
     (pointApproximate, text) => {
       // result verification
       const list: LoteList = {
+        filters: { distanceKm: 50 },
         count: 1,
         groups: [
           {

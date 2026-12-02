@@ -11,6 +11,7 @@ import {
   winterInstant,
 } from "../../support/discoveryWorld.js";
 import type { LoteStore } from "../../support/discoveryWorld.js";
+import { applyFilters } from "../../support/filters.js";
 import { centsOf, fields, isoDate, kilometres } from "../../support/tables.js";
 
 // High-value unit tests: ListLotesUseCase through its entry point with a real RadiusFilter and
@@ -398,7 +399,11 @@ function bind(createStore: () => Promise<LoteStore>) {
         setConcurso(world, rawExample["prazo de entrega"]!, rawExample["intenção"]!);
       },
     )
-    .when("a Ana abre a descoberta")(open)
+    .when("a Ana filtra os lotes por:")(async ({ world }: World, { table }) => {
+      applyFilters(world, table);
+
+      return { list: await world.list() };
+    })
     .then("o concurso «Obra de teste» aparece com o estado «<estado>»")(
       ({ list }: Opened, { rawExample }) => {
         // result verification

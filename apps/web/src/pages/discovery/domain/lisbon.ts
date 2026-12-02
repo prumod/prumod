@@ -16,3 +16,12 @@ export function lisbonDateTime(instant: Date) {
 
   return `${shown.day}/${shown.month}/${shown.year} ${shown.hour}:${shown.minute}`;
 }
+
+/** The Lisbon calendar day of an instant: «2026-12-28». */
+export function lisbonDate(instant: Date) {
+  const shown = Object.fromEntries(
+    parts.formatToParts(instant).map((part) => [part.type, part.value]),
+  );
+
+  return `${shown.year}-${shown.month}-${shown.day}`;
+}
