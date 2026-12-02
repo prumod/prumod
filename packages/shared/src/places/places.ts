@@ -21,18 +21,23 @@ export type PlaceKind =
   | "freguesia";
 
 export type Place = {
-  id: PlaceId;
-  kind: PlaceKind;
+  readonly id: PlaceId;
+  readonly kind: PlaceKind;
   /** The official CAOP name, or the label of a special leaf, as the person reads it. */
-  name: string;
+  readonly name: string;
   /** The place directly above, or null for «Todo o país» and every distrito. */
-  parent: PlaceId | null;
+  readonly parent: PlaceId | null;
 };
 
 /** WGS84 degrees. */
-export type Point = { latitude: number; longitude: number };
+export type Point = { readonly latitude: number; readonly longitude: number };
 
-const TODO_PAIS: Place = { id: "pais:todo", kind: "todoPais", name: "Todo o país", parent: null };
+const TODO_PAIS: Place = Object.freeze({
+  id: "pais:todo",
+  kind: "todoPais",
+  name: "Todo o país",
+  parent: null,
+});
 
 type Concelho = { place: Place; point: Point };
 
@@ -85,7 +90,7 @@ export class PlaceCatalogue {
 
     for (const raw of data.concelhos) {
       const place: Place = { id: raw.code, kind: "concelho", name: raw.name, parent: raw.distrito };
-      const point = { latitude: raw.latitude, longitude: raw.longitude };
+      const point: Point = Object.freeze({ latitude: raw.latitude, longitude: raw.longitude });
 
       this.requireKnown(raw.distrito, `the concelho ${raw.code}`);
       this.add(place);
@@ -121,7 +126,7 @@ export class PlaceCatalogue {
         parent: raw.concelho,
       };
 
-      const point = { latitude: raw.latitude, longitude: raw.longitude };
+      const point: Point = Object.freeze({ latitude: raw.latitude, longitude: raw.longitude });
 
       this.add(place);
       this.points.set(place.id, point);
@@ -132,6 +137,13 @@ export class PlaceCatalogue {
       );
       this.pointsOfDistrito.get(concelho.place.parent ?? "")?.push(point);
     }
+
+    // Every consumer reads the same instance, so nothing a method returns can be changed.
+    Object.freeze(this.rootPlaces);
+
+    for (const list of this.children.values()) Object.freeze(list);
+
+    for (const list of this.pointsOfDistrito.values()) Object.freeze(list);
   }
 
   private static instance: PlaceCatalogue | undefined;
@@ -225,7 +237,7 @@ export class PlaceCatalogue {
   private add(place: Place) {
     if (this.byId.has(place.id)) throw new Error(`The place id ${place.id} is used twice.`);
 
-    this.byId.set(place.id, place);
+    this.byId.set(place.id, Object.freeze(place));
 
     if (place.parent !== null) {
       const siblings = this.children.get(place.parent) ?? [];

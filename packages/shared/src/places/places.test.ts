@@ -337,3 +337,16 @@ describe("the autonomous regions", () => {
     for (const found of catalogue.distritoPoints("RAM")) inside(madeira, found);
   });
 });
+
+describe("the shared catalogue", () => {
+  it("cannot be changed by a caller, since every consumer reads the same instance", () => {
+    const lisboa = place("11");
+
+    expect(Reflect.set(lisboa, "name", "changed")).toBe(false);
+    expect(Reflect.set(point("1106"), "latitude", 0)).toBe(false);
+    expect(Object.isFrozen(catalogue.roots())).toBe(true);
+    expect(Object.isFrozen(catalogue.childrenOf(lisboa.id))).toBe(true);
+    expect(Object.isFrozen(catalogue.distritoPoints(lisboa.id))).toBe(true);
+    expect(catalogue.findDistrito("Lisboa")?.name).toBe("Lisboa");
+  });
+});
