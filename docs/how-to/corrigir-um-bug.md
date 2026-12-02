@@ -14,7 +14,7 @@ Se faltar alguma destas informações, peça-a na Issue.
 
 ## Com agentes no T3
 
-1. Abra uma thread no `cairn-web` conforme [Trabalhar com agentes no T3](trabalhar-com-agentes-no-t3.md) e indique a Issue.
+1. Abra uma thread no `prumod` conforme [Trabalhar com agentes no T3](trabalhar-com-agentes-no-t3.md) e indique a Issue.
 2. `/reproducing-bugs`: peça ao agente um teste que falhe por causa do bug. Confirme que o teste falha pela razão certa.
 3. `/diagnosing-bugs`: peça ao agente a causa. Se o bug for simples, pode saltar este passo.
 4. `/tdd`: peça a correção até o teste passar, sem alterar outros comportamentos.

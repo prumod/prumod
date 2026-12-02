@@ -4,7 +4,7 @@ Este guia mostra como criar ou renovar o design de um ecrã, desde a direção v
 
 ## Com agentes no T3
 
-1. Abra uma thread no `cairn-web` conforme [Trabalhar com agentes no T3](trabalhar-com-agentes-no-t3.md) e indique a Issue.
+1. Abra uma thread no `prumod` conforme [Trabalhar com agentes no T3](trabalhar-com-agentes-no-t3.md) e indique a Issue.
 2. Escolha um processo em [Processos e skills](../reference/processos-e-skills.md):
    - **Produto ponta a ponta**, para ecrãs novos: wireframe, PRD, design system e teste ponta a ponta.
    - **Design visual**, para a linguagem visual: `/design-01-random-seed` a `/design-09-restrained-minimalism`, saltando os passos que não precisa.

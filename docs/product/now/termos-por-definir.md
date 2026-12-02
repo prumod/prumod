@@ -1,6 +1,6 @@
-# Cairn — termos por definir no percurso Now
+# Prumod — termos por definir no percurso Now
 
-Lista de trabalho para resolver o vocabulário de [Now](https://github.com/prumod/cairn-web/issues/104), ordenada do maior para o menor grau de certeza sobre o significado. A certeza indicada é uma avaliação qualitativa do apoio nas fontes, não uma aprovação pelo utilizador ou uma validação jurídica.
+Lista de trabalho para resolver o vocabulário de [Now](https://github.com/prumod/prumod/issues/104), ordenada do maior para o menor grau de certeza sobre o significado. A certeza indicada é uma avaliação qualitativa do apoio nas fontes, não uma aprovação pelo utilizador ou uma validação jurídica.
 
 Nenhum destes termos é tratado como definitivamente resolvido. O [GLOSSARY.md](../../../GLOSSARY.md) fica reservado às definições sem incerteza; não contém atualmente estas definições propostas.
 
@@ -15,7 +15,7 @@ Os termos de funcionalidades de [Later](../later/funcionalidades.md) estão nos 
 O significado central está explícito nas fontes. Falta confirmar a redação e o nome canónico; isso não impede que existam relações ou pormenores ainda por definir.
 
 - [ ] **Diário da República** — Confirmar a definição como fonte de anúncios neste percurso, distinta da plataforma do procedimento.
-- [ ] **Data de publicação** — Confirmar que designa a publicação do anúncio e não a receção de um convite. A data de publicação de um concurso é a do seu primeiro anúncio ([Which PRD #104 audit findings change Now?](https://github.com/prumod/cairn/issues/191)).
+- [ ] **Data de publicação** — Confirmar que designa a publicação do anúncio e não a receção de um convite. A data de publicação de um concurso é a do seu primeiro anúncio ([Which PRD #104 audit findings change Now?](https://github.com/prumod/prumod/issues/191)).
 - [ ] **Prazo de execução da obra** — Confirmar o nome para o período previsto de execução, sem assumir a data em que começa a contar. Na T3 também se diz «tempo de obra» ou «duração da obra» e é conhecido quando o anúncio sai (T3 [00:29:21], [01:09:05]).
 - [ ] **Custo** — O que a empresa gasta para executar a obra; distinto do valor da obra: «É o valor da obra, não é custo» (T3 [00:29:57]). Confirmar o nome.
 
@@ -27,7 +27,7 @@ As fontes sustentam o conceito ou uma distinção importante, mas o nome, o alca
 - [ ] **Plataforma do procedimento** — Confirmar este nome como termo comum para os serviços externos onde se consultam peças e se interage formalmente com o procedimento.
 - [ ] **Habilitações da empresa** — Que qualificações engloba este termo e como se relaciona com classe, licenças e alvará?
 - [ ] **Requisito de participação** — Confirmar o que engloba e como se distingue dos requisitos sobre o conteúdo da proposta.
-- [ ] **Distrito** — A divisão administrativa acima do concelho, mostrada numa coluna da descoberta. Confirmar a definição e como se nomeiam as regiões autónomas, que o anúncio escreve «Região Autónoma dos Açores» ([Portaria n.º 318-A/2023, Anexo I, 9.5, p. 7](https://files.diariodarepublica.pt/1s/2023/10/20701/0000200016.pdf#page=7)). No anúncio, «Distrito: Todos» indica todo o país ([Is a ⚠ lote listed when it may lie outside the radius?](https://github.com/prumod/cairn/issues/196)).
+- [ ] **Distrito** — A divisão administrativa acima do concelho, mostrada numa coluna da descoberta. Confirmar a definição e como se nomeiam as regiões autónomas, que o anúncio escreve «Região Autónoma dos Açores» ([Portaria n.º 318-A/2023, Anexo I, 9.5, p. 7](https://files.diariodarepublica.pt/1s/2023/10/20701/0000200016.pdf#page=7)). No anúncio, «Distrito: Todos» indica todo o país ([Is a ⚠ lote listed when it may lie outside the radius?](https://github.com/prumod/prumod/issues/196)).
 
 ## Menor certeza — ambiguidades por resolver
 

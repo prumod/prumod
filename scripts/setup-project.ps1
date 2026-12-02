@@ -1,4 +1,4 @@
-﻿# Configuração do Cairn Web para Windows x64, sem WSL.
+﻿# Configuração do Prumod Web para Windows x64, sem WSL.
 # Execute a partir de um terminal PowerShell. Não precisa de o abrir como administrador.
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
@@ -64,7 +64,7 @@ function Test-Native([string]$Command, [string[]]$Arguments) {
 
 Push-Location $ProjectRoot
 try {
-    Write-Host 'Configuração do Cairn Web para Windows.'
+    Write-Host 'Configuração do Prumod Web para Windows.'
     Write-Host 'Os comandos são automáticos. O Windows pode pedir autorização para instalar o Git e o Docker Desktop.'
     Write-Host 'Pode interromper com Ctrl+C e voltar a executar o script.'
     Stage 'Verificar o sistema e instalar Git'

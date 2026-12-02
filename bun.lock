@@ -3,15 +3,15 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "cairn-web",
+      "name": "prumod",
       "devDependencies": {
         "@alint-js/cli": "0.8.0",
         "@alint-js/plugin": "0.8.0",
-        "@cairn/alint-plugin-semantic": "workspace:*",
-        "@cairn/config": "workspace:*",
         "@cloudflare/workers-types": "^5.20261022.1",
         "@oxlint/plugins": "1.89.0",
         "@playwright/test": "1.64.1",
+        "@prumod/alint-plugin-semantic": "workspace:*",
+        "@prumod/config": "workspace:*",
         "@swc/core": "1.16.20",
         "@types/node": "^26.6.5",
         "dependency-cruiser": "18.7.0",
@@ -28,12 +28,12 @@
       },
     },
     "apps/web": {
-      "name": "@cairn/web",
+      "name": "@prumod/web",
       "dependencies": {
-        "@cairn/auth": "workspace:*",
-        "@cairn/db": "workspace:*",
         "@fontsource/ibm-plex-mono": "^5.3.0",
         "@fontsource/inter": "^5.3.0",
+        "@prumod/auth": "workspace:*",
+        "@prumod/db": "workspace:*",
         "@tailwindcss/vite": "^4.3.3",
         "@tanstack/react-form": "^1.33.5",
         "@tanstack/react-query": "^5.104.5",
@@ -53,8 +53,8 @@
         "zod": "catalog:",
       },
       "devDependencies": {
-        "@cairn/config": "workspace:*",
-        "@cairn/infra": "workspace:*",
+        "@prumod/config": "workspace:*",
+        "@prumod/infra": "workspace:*",
         "@tanstack/react-router-devtools": "^1.167.2",
         "@testing-library/dom": "^10.4.2",
         "@testing-library/react": "^16.3.3",
@@ -70,7 +70,7 @@
       },
     },
     "packages/alint-plugin-semantic": {
-      "name": "@cairn/alint-plugin-semantic",
+      "name": "@prumod/alint-plugin-semantic",
       "dependencies": {
         "@alint-js/plugin": "0.8.0",
         "@effect/ai-cloudflare": "4.1.4",
@@ -80,52 +80,52 @@
         "valibot": "1.5.0",
       },
       "devDependencies": {
-        "@cairn/config": "workspace:*",
+        "@prumod/config": "workspace:*",
         "typescript": "catalog:",
       },
     },
     "packages/auth": {
-      "name": "@cairn/auth",
+      "name": "@prumod/auth",
       "dependencies": {
         "@better-auth/core": "1.7.12",
         "@better-auth/drizzle-adapter": "1.7.12",
-        "@cairn/db": "workspace:*",
+        "@prumod/db": "workspace:*",
         "better-auth": "catalog:",
         "drizzle-orm": "catalog:",
         "zod": "catalog:",
       },
       "devDependencies": {
-        "@cairn/config": "workspace:*",
+        "@prumod/config": "workspace:*",
         "typescript": "catalog:",
       },
     },
     "packages/config": {
-      "name": "@cairn/config",
+      "name": "@prumod/config",
       "version": "0.0.0",
     },
     "packages/db": {
-      "name": "@cairn/db",
+      "name": "@prumod/db",
       "dependencies": {
         "@neondatabase/serverless": "^1.1.0",
         "drizzle-orm": "catalog:",
         "zod": "catalog:",
       },
       "devDependencies": {
-        "@cairn/config": "workspace:*",
+        "@prumod/config": "workspace:*",
         "drizzle-kit": "1.0.0-rc.4",
         "typescript": "catalog:",
         "varlock": "catalog:",
       },
     },
     "packages/infra": {
-      "name": "@cairn/infra",
+      "name": "@prumod/infra",
       "dependencies": {
         "zod": "catalog:",
       },
       "devDependencies": {
-        "@cairn/config": "workspace:*",
         "@effect/platform-bun": "4.0.6",
         "@effect/platform-node": "4.0.6",
+        "@prumod/config": "workspace:*",
         "alchemy": "2.0.0-beta.83",
         "effect": "4.0.6",
         "typescript": "catalog:",
@@ -242,18 +242,6 @@
     "@better-fetch/fetch": ["@better-fetch/fetch@1.3.2", "", {}, "sha512-Gs7n99b5tqUC6cQAPbV0uED3IraHB6xQbHLQ/C3l7ZFafHScOx9pQ+DYmP5blbLFShVWLqxNUlI9wi4xU/X+ow=="],
 
     "@bramus/specificity": ["@bramus/specificity@2.4.3", "", { "dependencies": { "css-tree": "^3.2.1" }, "bin": { "specificity": "bin/cli.js" } }, "sha512-0GEz8qJWokkUVYQYRukmkSHIFNoBH8QTreeHrAFbvz1XFYc3Y+puhMs8PQ5x8GNugiC2l5jvDBXKLbBIByeSBw=="],
-
-    "@cairn/alint-plugin-semantic": ["@cairn/alint-plugin-semantic@workspace:packages/alint-plugin-semantic"],
-
-    "@cairn/auth": ["@cairn/auth@workspace:packages/auth"],
-
-    "@cairn/config": ["@cairn/config@workspace:packages/config"],
-
-    "@cairn/db": ["@cairn/db@workspace:packages/db"],
-
-    "@cairn/infra": ["@cairn/infra@workspace:packages/infra"],
-
-    "@cairn/web": ["@cairn/web@workspace:apps/web"],
 
     "@chevrotain/cst-dts-gen": ["@chevrotain/cst-dts-gen@10.5.0", "", { "dependencies": { "@chevrotain/gast": "10.5.0", "@chevrotain/types": "10.5.0", "lodash": "4.17.21" } }, "sha512-lhmC/FyqQ2o7pGK4Om+hzuDrm9rhFYIJ/AXoQBeongmn870Xeb0L6oGEiuR8nohFNL5sMaQEJWCxr1oIVIVXrw=="],
 
@@ -718,6 +706,18 @@
     "@prisma/get-platform": ["@prisma/get-platform@7.2.0", "", { "dependencies": { "@prisma/debug": "7.2.0" } }, "sha512-k1V0l0Td1732EHpAfi2eySTezyllok9dXb6UQanajkJQzPUGi3vO2z7jdkz67SypFTdmbnyGYxvEvYZdZsMAVA=="],
 
     "@prisma/query-plan-executor": ["@prisma/query-plan-executor@7.2.0", "", {}, "sha512-EOZmNzcV8uJ0mae3DhTsiHgoNCuu1J9mULQpGCh62zN3PxPTd+qI9tJvk5jOst8WHKQNwJWR3b39t0XvfBB0WQ=="],
+
+    "@prumod/alint-plugin-semantic": ["@prumod/alint-plugin-semantic@workspace:packages/alint-plugin-semantic"],
+
+    "@prumod/auth": ["@prumod/auth@workspace:packages/auth"],
+
+    "@prumod/config": ["@prumod/config@workspace:packages/config"],
+
+    "@prumod/db": ["@prumod/db@workspace:packages/db"],
+
+    "@prumod/infra": ["@prumod/infra@workspace:packages/infra"],
+
+    "@prumod/web": ["@prumod/web@workspace:apps/web"],
 
     "@puppeteer/browsers": ["@puppeteer/browsers@3.2.5", "", { "dependencies": { "modern-tar": "^0.8.5", "yargs": "^18.0.0" }, "peerDependencies": { "proxy-agent": ">=8.0.1", "yauzl": "^2.10.0 || ^3.4.0" }, "optionalPeers": ["proxy-agent", "yauzl"], "bin": { "browsers": "lib/main-cli.js" } }, "sha512-UoCo3Pynbm37aLEEoydSiG+t24ui7sLD40+07CKxzxNy4PpSowJMkvlLIiV67XjP1lMVynhQVnuwlTABqBH8LQ=="],
 
@@ -1805,8 +1805,6 @@
 
     "@babel/helper-compilation-targets/semver": ["semver@6.3.1", "", { "bin": { "semver": "bin/semver.js" } }, "sha512-BR7VvDCVHO+q2xBEWskxS6DJE1qRnb7DxzUrogb71CWoSficBxYsiAGd+Kl0mmq/MprG9yArRkyrQxTO6XjMzA=="],
 
-    "@cairn/infra/effect": ["effect@4.0.6", "", {}, "sha512-Tc3mkzuLR6t6P9dhLt0D2GrxYtmU5td4XEJEiXCmILz53IRIfJyHsKZWjTA3xEjiwpNTtXBgI4iqYPxMztBDrw=="],
-
     "@cucumber/gherkin-utils/@cucumber/gherkin": ["@cucumber/gherkin@38.0.0", "", { "dependencies": { "@cucumber/messages": ">=31.0.0 <33" } }, "sha512-duEXK+KDfQUzu3vsSzXjkxQ2tirF5PRsc1Xrts6THKHJO6mjw4RjM8RV+vliuDasmhhrmdLcOcM7d9nurNTJKw=="],
 
     "@cucumber/gherkin-utils/commander": ["commander@14.0.2", "", {}, "sha512-TywoWNNRbhoD0BXs1P3ZEScW8W5iKrnbithIl0YH+uCmBd0QpPOA8yc82DS3BIE5Ma6FnBVUsJ7wVUDz4dvOWQ=="],
@@ -1820,6 +1818,8 @@
     "@octokit/request/content-type": ["content-type@3.1.1", "", {}, "sha512-GW4qUsfFo59d0HbUibDlWv5wPz+vAAcaTWbKIuKCf0JkC7wWkSyf8f13IpXn5JkeMlB2P8iTSSIjwXljorg2vA=="],
 
     "@prisma/dev/std-env": ["std-env@3.10.0", "", {}, "sha512-5GS12FdOZNliM5mAOxFRg7Ir0pWz8MdpYm6AY6VPkGpbA7ZzmbzNcBJQ0GPvvyWgcY7QAhCgf9Uy89I03faLkg=="],
+
+    "@prumod/infra/effect": ["effect@4.0.6", "", {}, "sha512-Tc3mkzuLR6t6P9dhLt0D2GrxYtmU5td4XEJEiXCmILz53IRIfJyHsKZWjTA3xEjiwpNTtXBgI4iqYPxMztBDrw=="],
 
     "@tailwindcss/node/lightningcss": ["lightningcss@1.32.0", "", { "dependencies": { "detect-libc": "^2.0.3" }, "optionalDependencies": { "lightningcss-android-arm64": "1.32.0", "lightningcss-darwin-arm64": "1.32.0", "lightningcss-darwin-x64": "1.32.0", "lightningcss-freebsd-x64": "1.32.0", "lightningcss-linux-arm-gnueabihf": "1.32.0", "lightningcss-linux-arm64-gnu": "1.32.0", "lightningcss-linux-arm64-musl": "1.32.0", "lightningcss-linux-x64-gnu": "1.32.0", "lightningcss-linux-x64-musl": "1.32.0", "lightningcss-win32-arm64-msvc": "1.32.0", "lightningcss-win32-x64-msvc": "1.32.0" } }, "sha512-NXYBzinNrblfraPGyrbPoD19C1h9lfI/1mzgWYvXUTe414Gz/X1FD2XBZSZM7rRTrMA8JL3OtAaGifrIKhQ5yQ=="],
 

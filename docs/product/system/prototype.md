@@ -1,4 +1,4 @@
-# Cairn — método de evolução e contrato do protótipo interativo
+# Prumod — método de evolução e contrato do protótipo interativo
 
 ## Objetivo e estatuto
 
@@ -8,7 +8,7 @@ Este documento regista o âmbito acordado, o método de evolução e as regras d
 
 ## Método de evolução
 
-O wireframe interativo mostra só as funcionalidades de [Later](../later/funcionalidades.md) e [Maybe](../maybe/funcionalidades.md). As funcionalidades de [Now](https://github.com/prumod/cairn-web/issues/104) evoluem por estados, do protótipo de UX à produção. O nome da pasta ou do ficheiro diz em que estado está a funcionalidade.
+O wireframe interativo mostra só as funcionalidades de [Later](../later/funcionalidades.md) e [Maybe](../maybe/funcionalidades.md). As funcionalidades de [Now](https://github.com/prumod/prumod/issues/104) evoluem por estados, do protótipo de UX à produção. O nome da pasta ou do ficheiro diz em que estado está a funcionalidade.
 
 | Estado                          | Onde                                                                                                      | Funcionalidades | Passa ao estado seguinte quando                                                         |
 | ------------------------------- | --------------------------------------------------------------------------------------------------------- | --------------- | --------------------------------------------------------------------------------------- |
@@ -24,7 +24,7 @@ Regras:
 - **Uma funcionalidade, um estado.** Cada funcionalidade está num só estado. O [mapa de cobertura](prototype-coverage.md) indica onde está cada uma.
 - **Um estado pode ser saltado** quando a pessoa que revê o decide. A pasta do estado saltado nunca chega a existir.
 - As prioridades e os identificadores não mudam por a funcionalidade mudar de estado.
-- **A especificação final é uma issue; a não final é um ficheiro.** O PRD é uma GitHub Issue: o de Now é a [issue #104](https://github.com/prumod/cairn-web/issues/104), que substituiu `now/funcionalidades.md`, já apagado. As funcionalidades ainda não finais ficam em `docs/product/{later,maybe,never}/funcionalidades.md`. Quando uma funcionalidade de Later ou Maybe ganha PRD, a sua entrada é apagada do ficheiro.
+- **A especificação final é uma issue; a não final é um ficheiro.** O PRD é uma GitHub Issue: o de Now é a [issue #104](https://github.com/prumod/prumod/issues/104), que substituiu `now/funcionalidades.md`, já apagado. As funcionalidades ainda não finais ficam em `docs/product/{later,maybe,never}/funcionalidades.md`. Quando uma funcionalidade de Later ou Maybe ganha PRD, a sua entrada é apagada do ficheiro.
 
 ### Wireframe interativo — Later e Maybe
 
@@ -50,13 +50,13 @@ Em todos os estados com interface, manter semântica, operação por teclado, fo
 
 ### Produção — parte do `initial-visual`
 
-O `initial-visual/` é o ponto de partida visual da produção, não uma especificação exata. O frontend de produção, em `apps/web/src/`, parte dele e usa os seus tokens; o agente que implementa altera o aspeto onde o PRD ou o design técnico o exigem e desenha, com os mesmos tokens, as partes que o `initial-visual/` não mostra. Não há comparação ecrã a ecrã com o `initial-visual/`: a Pull Request mostra capturas de ecrã do resultado, nos temas claro e escuro, e o revisor aprova-as. A produção usa os serviços de backend de produção em vez de dados fictícios e ações simuladas e segue a arquitetura e as convenções do repositório. Os agentes não editam o `initial-visual/`. Quando a produção cobre todas as funcionalidades de Now, esta pasta é apagada e a produção passa a ser a fonte de verdade. Base: [How is production's look checked against final-visual?](https://github.com/prumod/cairn/issues/226).
+O `initial-visual/` é o ponto de partida visual da produção, não uma especificação exata. O frontend de produção, em `apps/web/src/`, parte dele e usa os seus tokens; o agente que implementa altera o aspeto onde o PRD ou o design técnico o exigem e desenha, com os mesmos tokens, as partes que o `initial-visual/` não mostra. Não há comparação ecrã a ecrã com o `initial-visual/`: a Pull Request mostra capturas de ecrã do resultado, nos temas claro e escuro, e o revisor aprova-as. A produção usa os serviços de backend de produção em vez de dados fictícios e ações simuladas e segue a arquitetura e as convenções do repositório. Os agentes não editam o `initial-visual/`. Quando a produção cobre todas as funcionalidades de Now, esta pasta é apagada e a produção passa a ser a fonte de verdade. Base: [How is production's look checked against final-visual?](https://github.com/prumod/prumod/issues/226).
 
 Enquanto não houver implementação de produção, a pasta do estado atual de Now é a fonte de verdade do seu comportamento, e os documentos que divergem dela são atualizados. O `initial-visual/` é um único ficheiro HTML, sem sessão nem backend.
 
 ## Cobertura e prioridades
 
-- Cobrir todas as funcionalidades documentadas em [Now](https://github.com/prumod/cairn-web/issues/104), [Later](../later/funcionalidades.md) e [Maybe](../maybe/funcionalidades.md). A lista atual, com o estado de cada funcionalidade, está em [prototype-coverage.md](prototype-coverage.md).
+- Cobrir todas as funcionalidades documentadas em [Now](https://github.com/prumod/prumod/issues/104), [Later](../later/funcionalidades.md) e [Maybe](../maybe/funcionalidades.md). A lista atual, com o estado de cada funcionalidade, está em [prototype-coverage.md](prototype-coverage.md).
 - Não criar ecrãs para as exclusões de [Never](../never/funcionalidades.md) nem inventar outras.
 - Representar a experiência completa: ecrãs, navegação, campos, controlos, interações, validações, alterações de estado, resultados vazios, informação em falta, erros e correção/regresso quando aplicáveis.
 - Later e Maybe não se limitam a um painel estático de âmbito. Devem demonstrar as respetivas experiências; isso não altera a prioridade nem confirma viabilidade técnica, valor ou regras de negócio.
@@ -86,7 +86,7 @@ Estes limites aplicam-se ao wireframe interativo e aos estados de protótipo, in
 
 ### Descoberta e proposta
 
-Now: perfil da empresa → anúncios de obras do dia → tabela de todas as obras dentro do raio → filtro de local (diálogo com o mapa e a árvore de locais lado a lado; regra 15 do [PRD de Now](https://github.com/prumod/cairn-web/issues/104)) → vista do concurso, com o assistente ao lado da tabela. Incluir um dia sem anúncios, filtros sem resultados e um pedido ao assistente sobre um ou vários concursos selecionados.
+Now: perfil da empresa → anúncios de obras do dia → tabela de todas as obras dentro do raio → filtro de local (diálogo com o mapa e a árvore de locais lado a lado; regra 15 do [PRD de Now](https://github.com/prumod/prumod/issues/104)) → vista do concurso, com o assistente ao lado da tabela. Incluir um dia sem anúncios, filtros sem resultados e um pedido ao assistente sobre um ou vários concursos selecionados.
 
 A seleção de obras limita-se às obras presentes na lista atual. Alterar filtros, aplicar outro local ou limpar filtros remove da seleção as obras que deixem de ser mostradas. Os locais escolhidos no diálogo só passam a filtro com «Confirmar», e «Cancelar», Escape ou um clique fora descartam-nos. Os comentários já preparados no assistente mantêm-se. «Limpar filtros» (botão ou pedido ao assistente) limpa todos os filtros, incluindo os locais e os resultados mostrados pelo assistente.
 

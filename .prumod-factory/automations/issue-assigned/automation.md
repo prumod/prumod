@@ -3,7 +3,7 @@ triggers:
   - provider: github
     event: issue_assigned
     filter:
-      repos: [prumod/cairn]
+      repos: [prumod/prumod]
       assignees: [TiagoJacinto]
       labels: ["factory:Cairn"]
 ---

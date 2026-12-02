@@ -1,4 +1,4 @@
-import { createAuth } from "@cairn/auth";
+import { createAuth } from "@prumod/auth";
 import { getDb } from "../services.js";
 import { ENV } from "../env.server.js";
 import { readConfig } from "./config.server.js";

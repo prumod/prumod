@@ -3,7 +3,7 @@ import { defineConfig, devices } from "@playwright/test";
 import { defineBddConfig } from "playwright-bdd";
 
 // One disposable database for the whole run. Workers inherit it, so the steps can seed rows.
-process.env.CAIRN_E2E_DATABASE ??= "cairn_e2e_" + randomUUID().replaceAll("-", "");
+process.env.PRUMOD_E2E_DATABASE ??= "prumod_e2e_" + randomUUID().replaceAll("-", "");
 
 export default defineConfig({
   testDir: defineBddConfig({

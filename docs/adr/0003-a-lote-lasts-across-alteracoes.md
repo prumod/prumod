@@ -10,7 +10,7 @@ The Diário da República (DR) identifies a lote only inside one anúncio, as «
 
 ## Decision
 
-A lote is one lote for the life of its concurso ([What does the Concurso aggregate protect during collection?](https://github.com/prumod/cairn/issues/205#issuecomment-6723174112)):
+A lote is one lote for the life of its concurso ([What does the Concurso aggregate protect during collection?](https://github.com/prumod/prumod/issues/205#issuecomment-6723174112)):
 
 - It has a surrogate id that never changes, with a unique key on (concurso id, lote number). The lote number is the `k` of `LOT-000k`.
 - Each alteração matches its lotes to the concurso's lotes by that number, never by list position, description or «Número de referência interna». A matched lote takes all its data from the current anúncio, place included.
@@ -19,7 +19,7 @@ A lote is one lote for the life of its concurso ([What does the Concurso aggrega
 
 The evidence:
 
-- In [Do DR alterações identify a lote beyond its number?](https://github.com/prumod/cairn/issues/212#issuecomment-6722785860), 0 of 109 alteração pairs renumber, add or drop a lote, and 5 pairs reorder the list.
+- In [Do DR alterações identify a lote beyond its number?](https://github.com/prumod/prumod/issues/212#issuecomment-6722785860), 0 of 109 alteração pairs renumber, add or drop a lote, and 5 pairs reorder the list.
 - The [eForms guidance](https://docs.ted.europa.eu/eforms/latest/schema/procedure-lot-part-information.html#_introduction), which the DR models implement ([Portaria n.º 318-A/2023](https://files.diariodarepublica.pt/1s/2023/10/20701/0000200016.pdf#page=3)), says «the same Lot will have the same technical identifier from the start to the end of the procurement procedure».
 
 ## Considered options

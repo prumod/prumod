@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import pg from "pg";
-import { createDb, type Database } from "@cairn/db";
+import { createDb, type Database } from "@prumod/db";
 import { migrate } from "drizzle-orm/neon-http/migrator";
 
 // A fresh database with every migration applied, reached through the same Neon HTTP proxy the
@@ -12,7 +12,7 @@ export async function createDisposableDatabase(migrationsFolder?: string) {
 
   if (!connectionString || !neonPort) throw new Error("Run tests via the PostgreSQL test wrapper.");
 
-  const name = "cairn_disposable_" + randomUUID().replaceAll("-", "");
+  const name = "prumod_disposable_" + randomUUID().replaceAll("-", "");
   const identifier = pg.escapeIdentifier(name);
   const root = new pg.Pool({ connectionString });
 

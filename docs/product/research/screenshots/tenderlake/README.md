@@ -4,7 +4,7 @@
 
 Capturas de 08-10-2026, obtidas numa sessão autenticada pelo utilizador através do browser. O ecrã Home confirmou trial gratuito com fim em 15-10-2026. Não se trata de acesso gratuito permanente.
 
-Foi criado um único AI Search, identificado como `Cairn research demo — Portuguese construction`, com descrição fictícia em português e país Portugal. A análise da descrição devolveu 7/10 e o Save confirmou a gravação. Usa 1 dos 5 AI Searches disponíveis no plano. Não foram comprados créditos nem ativados serviços pagos.
+Foi criado um único AI Search, identificado como `Prumod research demo — Portuguese construction`, com descrição fictícia em português e país Portugal. A análise da descrição devolveu 7/10 e o Save confirmou a gravação. Usa 1 dos 5 AI Searches disponíveis no plano. Não foram comprados créditos nem ativados serviços pagos.
 
 | Captura                                                                      | Interface e origem                                                                                                                                                            | Relação com Now                                                         | Limites observados                                                                                                                                                        |
 | ---------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -35,6 +35,6 @@ Capturas no navegador integrado, com o mesmo trial, sem pagamento. Não foram cr
 | [14-cmvm-full-notice-frame.jpg](14-cmvm-full-notice-frame.jpg)               | Full Notice → Show: anúncio CMVM 676566-2026 incorporado e legível           | O texto carregado inclui valor exato 1.560.000,00 EUR, duração de quatro meses e condições. A captura mostra o início. Peças externas e conformidade não validadas. N04. |
 | [15-keyword-results-list.jpg](15-keyword-results-list.jpg)                   | Lista de dez resultados reais e paginação da pesquisa                        | Valores resumidos arredondados; não é lista limitada a concursos abertos.                                                                                                |
 
-As sete imagens foram acrescentadas à página 03 do [canvas existente](../../Cairn%20Feature%20References.tldraw), com explicações em português europeu sobre a utilidade potencial para o Derlan. Os benefícios são hipóteses para teste, não ganhos medidos.
+As sete imagens foram acrescentadas à página 03 do [canvas existente](../../Prumod%20Feature%20References.tldraw), com explicações em português europeu sobre a utilidade potencial para o Derlan. Os benefícios são hipóteses para teste, não ganhos medidos.
 
 As imagens incluem o nome visível da conta. Nenhuma palavra-passe foi capturada. Não foram efetuados contactos, uploads de documentos, assinaturas ou submissões de propostas.

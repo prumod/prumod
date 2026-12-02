@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { user } from "@cairn/db/schema/auth";
+import { user } from "@prumod/db/schema/auth";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createDisposableDatabase } from "../../../../tests/support/disposableDatabase.js";
 import { companyTable } from "../company/company.server.js";
@@ -119,7 +119,7 @@ contract("Drizzle", async () => {
   const [company] = await disposable.db
     .insert(companyTable)
     .values({
-      name: "Cairn de teste",
+      name: "Prumod de teste",
       morada: "Rua de teste, 1",
       locationLabel: "Leiria",
       latitude: 39.7436,

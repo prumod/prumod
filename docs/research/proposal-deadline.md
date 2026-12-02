@@ -1,8 +1,8 @@
 # Proposal deadline in DR Parte L empreitada anúncios
 
 **Research date:** 2026-11-05
-**Issue:** prumod/cairn#173
-**Scope:** The 473 Série II, Parte L anúncios of Empreitada de Obras Públicas in the census of [lote-subcategorias](https://github.com/prumod/cairn/blob/research/lote-subcategorias/docs/research/lote-subcategorias.md) (issues 089 to 164, 8 May to 25 August 2026). Only the line «Prazo para apresentação das propostas» in section «13 - CONDIÇÕES DE APRESENTAÇÃO» is studied.
+**Issue:** prumod/prumod#173
+**Scope:** The 473 Série II, Parte L anúncios of Empreitada de Obras Públicas in the census of [lote-subcategorias](https://github.com/prumod/prumod/blob/research/lote-subcategorias/docs/research/lote-subcategorias.md) (issues 089 to 164, 8 May to 25 August 2026). Only the line «Prazo para apresentação das propostas» in section «13 - CONDIÇÕES DE APRESENTAÇÃO» is studied.
 
 ## Finding
 

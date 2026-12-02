@@ -4,7 +4,7 @@ export function PrivacyPage() {
       <h1>Política de privacidade</h1>
       <h2>Dados de início de sessão</h2>
       <p>
-        O Cairn usa o Better Auth com o Google para iniciar sessão. Os registos de autenticação
+        O Prumod usa o Better Auth com o Google para iniciar sessão. Os registos de autenticação
         incluem um identificador de utilizador, o ID da conta Google, o nome, o endereço de e-mail e
         uma imagem de perfil, quando disponível.
       </p>
@@ -18,7 +18,7 @@ export function PrivacyPage() {
         pesquisa em quilómetros.
       </p>
       <p>
-        O Cairn guarda o estado de aprovação e a indicação de administrador de cada conta. O acesso
+        O Prumod guarda o estado de aprovação e a indicação de administrador de cada conta. O acesso
         aos dados do perfil depende do estado de aprovação; um administrador pode aprovar ou revogar
         o acesso.
       </p>
@@ -30,12 +30,12 @@ export function PrivacyPage() {
       </p>
       <h2>Utilização e diagnóstico</h2>
       <p>
-        Na versão de produção, o Cairn usa o PostHog na União Europeia para registar a abertura do
+        Na versão de produção, o Prumod usa o PostHog na União Europeia para registar a abertura do
         perfil e as tentativas e resultados de gravação. Um identificador técnico liga estes eventos
         à conta, sem enviar o nome ou a morada da empresa nos eventos.
       </p>
       <p>
-        As gravações de sessão ocultam texto, campos e atributos dos elementos. O Cairn não envia
+        As gravações de sessão ocultam texto, campos e atributos dos elementos. O Prumod não envia
         corpos ou cabeçalhos de pedidos nem registos da consola do navegador nas gravações.
         Identificadores de pedidos e registos técnicos no Cloudflare ajudam a investigar falhas.
       </p>

@@ -7,7 +7,7 @@ const [command, ...args] = process.argv.slice(2);
 if (!command) throw new Error("Provide the test command.");
 
 const root = fileURLToPath(new URL("../", import.meta.url));
-const project = "cairn-test-" + randomUUID();
+const project = "prumod-test-" + randomUUID();
 
 function compose(...args) {
   const result = spawnSync(
