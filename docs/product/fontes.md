@@ -1,4 +1,4 @@
-# Cairn — fontes
+# Prumod — fontes
 
 Lista das fontes citadas no [glossário](../../GLOSSARY.md) e nos termos por definir ([Now](now/termos-por-definir.md) e [Later](later/termos-por-definir.md)). Para cada fonte indica-se o que é, se é oficial, para que a usamos e o que não foi verificado.
 
@@ -22,7 +22,7 @@ Uma fonte **oficial** é publicada pela entidade que a emite, como o Diário da 
   - [Legislação consolidada do Diário da República, versão de 14-6-2018](https://www.madeira.gov.pt//Portals/19/Documentos/Legislacao/Lei_41.2015_Consolidada_2018_Atividade_Constru%C3%A7%C3%A3o.pdf): exportação do Diário da República (INCM), alojada no site do Governo Regional da Madeira. Inclui a alteração da Lei n.º 25/2018. Usamo-la porque tem números de página.
 - **Oficial:** sim, nas duas cópias. A segunda é texto oficial alojado por terceiros.
 - **Usada para:** Alvará, Categoria, Subcategoria e Classe (art. 3.º, 6.º, 8.º e 53.º).
-- **Não verificado:** alterações posteriores a 2018. O anexo I, com a lista das categorias e subcategorias, não está na versão consolidada («ver documento original»); a lista está a ser investigada em [Which categorias and subcategorias does annex I of Lei 41/2015 list?](https://github.com/prumod/cairn/issues/159).
+- **Não verificado:** alterações posteriores a 2018. O anexo I, com a lista das categorias e subcategorias, não está na versão consolidada («ver documento original»); a lista está a ser investigada em [Which categorias and subcategorias does annex I of Lei 41/2015 list?](https://github.com/prumod/prumod/issues/159).
 
 ### Portaria n.º 212/2022
 
@@ -48,4 +48,4 @@ Uma fonte **oficial** é publicada pela entidade que a emite, como o Diário da 
 
 ## Decisões da equipa
 
-Alguns termos não têm fonte externa porque são decisões de produto: Empresa e Perfil da empresa. Estão registados nas decisões do [mapa de Now](https://github.com/prumod/cairn/issues/141).
+Alguns termos não têm fonte externa porque são decisões de produto: Empresa e Perfil da empresa. Estão registados nas decisões do [mapa de Now](https://github.com/prumod/prumod/issues/141).

@@ -1,4 +1,4 @@
-# @cairn/alint-plugin-semantic
+# @prumod/alint-plugin-semantic
 
 Alint rules that ask an LLM provider whether a file, function, or document breaks a written instruction. Each rule chooses its own provider and model, so one lint run can use more than one provider.
 
@@ -54,7 +54,7 @@ Enable a rule in `alint.config.ts` by setting its level and options:
 
 ```ts
 import { defineConfig } from "@alint-js/cli";
-import semanticPlugin from "@cairn/alint-plugin-semantic";
+import semanticPlugin from "@prumod/alint-plugin-semantic";
 
 export default defineConfig([
   {

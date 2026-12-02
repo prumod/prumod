@@ -1,5 +1,5 @@
 {
-  "extends": "@cairn/config/tsconfig.base.json",
+  "extends": "@prumod/config/tsconfig.base.json",
   "compilerOptions": {
     "noEmit": true
   }

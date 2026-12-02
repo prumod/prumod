@@ -20,7 +20,7 @@ Se o código não chegar, consulte a pasta de spam e confirme que usou o email a
 
 ## 2. Comece uma thread
 
-1. Na barra lateral, escolha o projeto `cairn-web` e crie uma thread nova.
+1. Na barra lateral, escolha o projeto `prumod` e crie uma thread nova.
 2. Na caixa de mensagem, mantenha **New worktree** e **From main (remote)**. Assim, a thread trabalha numa cópia isolada, criada a partir da `main` atual, sem afetar outras threads.
 3. Escolha o modelo no seletor da caixa de mensagem.
 4. Na primeira mensagem, indique a Issue, por exemplo: "Trabalha na Issue #123."

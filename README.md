@@ -1,4 +1,4 @@
-# Cairn Web
+# Prumod Web
 
 > Descoberta de concursos públicos de obras para empresas de construção.
 
@@ -8,11 +8,11 @@ A aplicação serve a página inicial, onde se entra com Google e o administrado
 
 ## Começar
 
-1. Obtenha o código. Sem Git, descarregue o [ZIP do repositório](https://github.com/prumod/cairn-web/archive/refs/heads/main.zip).
+1. Obtenha o código. Sem Git, descarregue o [ZIP do repositório](https://github.com/prumod/prumod/archive/refs/heads/main.zip).
 
    ```sh
-   git clone https://github.com/prumod/cairn-web.git
-   cd cairn-web
+   git clone https://github.com/prumod/prumod.git
+   cd prumod
    ```
 
 2. Execute o assistente de configuração na raiz do repositório.
@@ -44,7 +44,7 @@ Consulte [Testes](TESTING.md) e [Verificações dos agentes](docs/agents/checks.
 
 Os comandos normais `git commit` e `git push` executam verificações escolhidas pelo diff. O [Lefthook](https://lefthook.dev/) gere os hooks; o setup/update instala-os e, num clone existente, execute `bun run hooks:install`. Consulte [Verificações](docs/agents/checks.md).
 
-O trabalho começa numa GitHub Issue. O [quadro do projeto Cairn Web](https://github.com/orgs/prumod/projects/1) acompanha as fases Backlog, Ready, In Progress, In Review e Done. Quem não programa pode descrever um problema ou fazer uma pergunta numa Issue.
+O trabalho começa numa GitHub Issue. O [quadro do projeto Prumod Web](https://github.com/orgs/prumod/projects/1) acompanha as fases Backlog, Ready, In Progress, In Review e Done. Quem não programa pode descrever um problema ou fazer uma pergunta numa Issue.
 
 - Use uma branch de curta duração a partir de `main`: `feat/123-descricao-curta`, `fix/123-descricao-curta` ou `chore/descricao-curta`.
 - Abra um pull request e associe a Issue, por exemplo com `Closes #123`. Indique o que verificou e, se não conseguiu executar uma verificação, diga-o.

@@ -1,4 +1,4 @@
-# Cairn documentation
+# Prumod documentation
 
 - [Architecture](../ARCHITECTURE.md) describes the full-stack TanStack Start application, its server/client boundaries, and deployment constraints.
 - [Testing](../TESTING.md) defines the agreed strategy and architectural parity, and separately describes current test boundaries and verification limits.

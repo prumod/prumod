@@ -6,7 +6,7 @@ import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const repository = fileURLToPath(new URL("../", import.meta.url));
-const sandbox = mkdtempSync(join(tmpdir(), "cairn-boundaries-"));
+const sandbox = mkdtempSync(join(tmpdir(), "prumod-boundaries-"));
 
 const roots = [
   "apps/web/src/pages",

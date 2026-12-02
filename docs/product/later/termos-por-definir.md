@@ -1,11 +1,11 @@
-# Cairn — termos por definir no percurso Later
+# Prumod — termos por definir no percurso Later
 
 Lista de trabalho para resolver o vocabulário das funcionalidades de [Later](funcionalidades.md). Segue as convenções dos [termos por definir de Now](../now/termos-por-definir.md): quando o significado e o nome de um termo são confirmados, o termo passa para o [glossário](../../../GLOSSARY.md) e sai desta lista. As referências T3 indicam instantes da [transcrição 3](../transcriptions/transcricao_3_gestao_obras.txt).
 
 A T3 moveu a decisão de participar, o dossier, a checklist, os preços e a passagem à plataforma para Later (L10–L16). Os termos seguintes pertencem a Later e permanecem por definir:
 
 - [ ] **Categoria prioritária** — Categoria que a empresa executa com mais frequência e que deve aparecer primeiro (T3 [01:07:50]–[01:08:32]). Movido para Later L27. Confirmar que ordena ou destaca e nunca exclui.
-- [ ] **Alvará exigido** — As subcategorias e a classe de cada uma que o anúncio exige a quem concorre a um lote (Later L28). Confirmar o nome e a relação com «subcategoria principal» e «requisito de participação». Base: [Does Now show the required alvará at all?](https://github.com/prumod/cairn/issues/148).
+- [ ] **Alvará exigido** — As subcategorias e a classe de cada uma que o anúncio exige a quem concorre a um lote (Later L28). Confirmar o nome e a relação com «subcategoria principal» e «requisito de participação». Base: [Does Now show the required alvará at all?](https://github.com/prumod/prumod/issues/148).
 - [ ] **Convite** — Confirmar a distinção entre o convite formal, o aviso por e-mail e a decisão da empresa.
 - [ ] **Peças do concurso** — Confirmar quais os documentos fornecidos pela entidade que este termo engloba, sem os confundir com a proposta da empresa.
 - [ ] **Dossier** — Na T3, designa os documentos e a checklist de um concurso (T3 [01:26:42]–[01:26:59]). Engloba as peças do concurso, os documentos da proposta ou ambos?

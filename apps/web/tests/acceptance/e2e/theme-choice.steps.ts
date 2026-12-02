@@ -11,7 +11,7 @@ const { Given, When, Then } = createBdd();
 declare global {
   interface Window {
     // Set by recordFirstBodyTheme in each loaded document.
-    cairnFirstBodyTheme?: string;
+    prumodFirstBodyTheme?: string;
   }
 }
 
@@ -20,7 +20,7 @@ const recordFirstBodyTheme = `
 new MutationObserver(function (_mutations, observer) {
   if (!document.body) return;
   observer.disconnect();
-  window.cairnFirstBodyTheme = document.documentElement.dataset.theme || "";
+  window.prumodFirstBodyTheme = document.documentElement.dataset.theme || "";
 }).observe(document, { childList: true, subtree: true });
 `;
 
@@ -165,7 +165,7 @@ Then(
   /^(?:a|o) (\p{L}+) não vê a página no tema claro, nem por um instante$/u,
   async ({ browser }, name) => {
     const { page } = await actorFor(browser, name);
-    const firstBodyTheme = await page.evaluate(() => window.cairnFirstBodyTheme);
+    const firstBodyTheme = await page.evaluate(() => window.prumodFirstBodyTheme);
 
     expect(firstBodyTheme).toBe("dark");
   },

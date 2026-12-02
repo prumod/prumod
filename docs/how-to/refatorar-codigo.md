@@ -10,7 +10,7 @@ Este guia mostra como melhorar a estrutura do código sem mudar o comportamento.
 
 ## Com agentes no T3
 
-1. Abra uma thread no `cairn-web` conforme [Trabalhar com agentes no T3](trabalhar-com-agentes-no-t3.md) e indique a Issue.
+1. Abra uma thread no `prumod` conforme [Trabalhar com agentes no T3](trabalhar-com-agentes-no-t3.md) e indique a Issue.
 2. Escolha como encontrar a melhoria:
    - `/improve-codebase-architecture`: analisa o código e apresenta oportunidades num relatório. Escolha uma.
    - `/codebase-design`: discute a interface e as responsabilidades de um módulo que já escolheu.

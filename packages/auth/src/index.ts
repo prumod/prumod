@@ -1,6 +1,6 @@
 import { drizzleAdapter } from "@better-auth/drizzle-adapter/relations-v2";
-import type { Database } from "@cairn/db";
-import * as schema from "@cairn/db/schema/auth";
+import type { Database } from "@prumod/db";
+import * as schema from "@prumod/db/schema/auth";
 import { betterAuth } from "better-auth";
 import { tanstackStartCookies } from "better-auth/tanstack-start";
 

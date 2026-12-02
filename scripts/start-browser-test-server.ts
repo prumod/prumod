@@ -1,7 +1,7 @@
 import { createTestApplication } from "../apps/web/tests/support/testSupport.js";
 
 // playwright.config.ts names the disposable database once, so the steps can open the same one.
-const databaseName = process.env.CAIRN_E2E_DATABASE;
+const databaseName = process.env.PRUMOD_E2E_DATABASE;
 
 if (!databaseName) throw new Error("Run the browser tests via playwright.config.ts.");
 

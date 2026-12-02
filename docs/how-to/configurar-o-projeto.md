@@ -1,6 +1,6 @@
 # Como configurar o projeto
 
-Use este guia para configurar o Cairn Web numa máquina nova. O [README](../../README.md) tem os comandos mínimos. Este guia tem os detalhes, os requisitos e a resolução de problemas.
+Use este guia para configurar o Prumod Web numa máquina nova. O [README](../../README.md) tem os comandos mínimos. Este guia tem os detalhes, os requisitos e a resolução de problemas.
 
 ## Assistente de configuração
 

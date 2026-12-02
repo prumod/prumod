@@ -5,7 +5,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import pg from "pg";
 import { z } from "zod";
-import { createDb } from "@cairn/db";
+import { createDb } from "@prumod/db";
 import { migrate } from "drizzle-orm/neon-http/migrator";
 import { testAuthSettings } from "./testAuth.js";
 
@@ -90,7 +90,7 @@ export async function createTestApplication(requestedPort = 0, databaseName?: st
     environmentKeys.map((key) => [key, process.env[key]] as const),
   );
 
-  const name = databaseName ?? "cairn_test_" + randomUUID().replaceAll("-", "");
+  const name = databaseName ?? "prumod_test_" + randomUUID().replaceAll("-", "");
   const identifier = pg.escapeIdentifier(name);
   const rootPool = new pg.Pool({ connectionString });
   let pool: pg.Pool | undefined;

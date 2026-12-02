@@ -6,7 +6,7 @@ Pode fazer o trabalho com agentes no T3 ou manualmente.
 
 ## Com agentes no T3
 
-1. Abra uma thread no `cairn-web` conforme [Trabalhar com agentes no T3](trabalhar-com-agentes-no-t3.md).
+1. Abra uma thread no `prumod` conforme [Trabalhar com agentes no T3](trabalhar-com-agentes-no-t3.md).
 2. Escolha um processo em [Processos e skills](../reference/processos-e-skills.md). Para um problema por esclarecer, use **RPI**; para ecrãs novos, use **Produto ponta a ponta**.
 3. Se preferir um percurso curto para uma Issue já clara:
    1. `/grill-with-docs` para fechar as dúvidas sobre o comportamento.

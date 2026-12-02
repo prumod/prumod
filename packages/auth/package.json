@@ -1,5 +1,5 @@
 {
-  "name": "@cairn/auth",
+  "name": "@prumod/auth",
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
@@ -11,13 +11,13 @@
   "dependencies": {
     "@better-auth/core": "1.7.12",
     "@better-auth/drizzle-adapter": "1.7.12",
-    "@cairn/db": "workspace:*",
+    "@prumod/db": "workspace:*",
     "better-auth": "catalog:",
     "drizzle-orm": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {
-    "@cairn/config": "workspace:*",
+    "@prumod/config": "workspace:*",
     "typescript": "catalog:"
   }
 }

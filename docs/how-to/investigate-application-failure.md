@@ -7,8 +7,8 @@ Use this sequence to investigate a failed company-profile save without collectin
 1. Record whether the report concerns `testing` (`https://cairn-testing.prumod.eu`) or `production` (`https://cairn.prumod.eu`). Set the target explicitly, for example:
 
    ```sh
-   CAIRN_DIAGNOSTIC_ORIGIN=https://cairn-testing.prumod.eu
-   curl --silent --show-error --include "$CAIRN_DIAGNOSTIC_ORIGIN/healthz"
+   PRUMOD_DIAGNOSTIC_ORIGIN=https://cairn-testing.prumod.eu
+   curl --silent --show-error --include "$PRUMOD_DIAGNOSTIC_ORIGIN/healthz"
    ```
 
    Record the UTC time, HTTP status, `X-Request-ID`, and `revision` when returned. Readiness success is 200; database execution failure is 503; runtime/configuration failure is 500. An absent header can indicate a different revision or a response outside the instrumented application handlers. Health proves neither Google OAuth nor analytics ingestion. Compare the revision to the intended candidate before drawing conclusions.
@@ -25,7 +25,7 @@ Use this sequence to investigate a failed company-profile save without collectin
 
 6. In Cloudflare, look for the platform invocation/trace in the same Worker, time window, and operation context. Alchemy declares logs/traces with head sampling `1`, but there is no application-created trace ID or automatic PostHog-to-Cloudflare link. Do not treat the request UUID as a platform trace ID. Testing-stage REST queries have matched health-event trace IDs to trace summaries: an earlier query matched seven; a later query on 2026-10-28 returned two events, two traces, and two matching trace IDs in its 30-minute window. This verifies query access and trace availability for those events, not a successful application's `X-Request-ID` to platform-event correlation.
 
-   The Vite `ssr` build generates server source maps; a local build produced maps under `apps/web/dist/server` and none under `apps/web/dist/client`. Pinned Alchemy includes emitted `.map` files in the Cloudflare Workers script upload as `application/source-map`, a supported upload part ([Cloudflare example](https://github.com/cloudflare/cloudflare-python/blob/main/examples/workers/script_upload.py)). The merged testing deployment confirmed the map upload path. Live acceptance and mapped original-source frames remain unverified. Cloudflare maps uncaught exception stacks after the Worker finishes; `Error.stack` read or logged inside the Worker stays unmapped ([source-map behavior](https://developers.cloudflare.com/workers/observability/source-maps/)). Cairn's sanitized `safeFrames` field is a string array, so it must not be treated as source-mapped. Cross-provider correlation between PostHog replays/events and Cloudflare logs/traces remains unverified.
+   The Vite `ssr` build generates server source maps; a local build produced maps under `apps/web/dist/server` and none under `apps/web/dist/client`. Pinned Alchemy includes emitted `.map` files in the Cloudflare Workers script upload as `application/source-map`, a supported upload part ([Cloudflare example](https://github.com/cloudflare/cloudflare-python/blob/main/examples/workers/script_upload.py)). The merged testing deployment confirmed the map upload path. Live acceptance and mapped original-source frames remain unverified. Cloudflare maps uncaught exception stacks after the Worker finishes; `Error.stack` read or logged inside the Worker stays unmapped ([source-map behavior](https://developers.cloudflare.com/workers/observability/source-maps/)). Prumod's sanitized `safeFrames` field is a string array, so it must not be treated as source-mapped. Cross-provider correlation between PostHog replays/events and Cloudflare logs/traces remains unverified.
 
 Expected result: a report containing stage, revision, UTC window, operation, HTTP status, request ID, and sanitized findings, with each missing signal stated. Do not include tokens, emails, profile data, or local Alchemy state.
 
@@ -34,7 +34,7 @@ Expected result: a report containing stage, revision, UTC window, operation, HTT
 After choosing the target above, this check reports only whether configuration is null and whether a returned host/token format matches the browser contract:
 
 ```sh
-curl --fail --silent --show-error "$CAIRN_DIAGNOSTIC_ORIGIN/api/analytics-config" |
+curl --fail --silent --show-error "$PRUMOD_DIAGNOSTIC_ORIGIN/api/analytics-config" |
   python3 -c 'import json,sys; c=json.load(sys.stdin); print({"enabled": c is not None, "eu_host": isinstance(c,dict) and c.get("host")=="https://eu.i.posthog.com", "token_format": isinstance(c,dict) and isinstance(c.get("token"),str) and __import__("re").fullmatch(r"phc_[A-Za-z0-9]+",c["token"]) is not None})'
 ```
 
@@ -45,14 +45,14 @@ Testing/dev/test should return null (`enabled: False`). Production should return
 The account's Workers Observability token is stored at `~/.config/cairn/cloudflare-observability-token` with mode `0600`. It has the account-scoped Workers Observability Edit permission; Cloudflare requires this write permission for the telemetry query API, even for a dry query. Keep the token outside the repository and do not print it. Use the dashboard or your environment to find the account ID and the affected stage's Worker name. From the repository root, set both values and query the last hour:
 
 ```sh
-export CAIRN_ACCOUNT_ID='<Cloudflare account ID>'
-export CAIRN_WORKER_NAME='<testing Worker name>'
+export PRUMOD_ACCOUNT_ID='<Cloudflare account ID>'
+export PRUMOD_WORKER_NAME='<testing Worker name>'
 python3 - <<'PY'
 import json, os, time, urllib.error, urllib.request
 from pathlib import Path
 
-account = os.environ['CAIRN_ACCOUNT_ID']
-worker = os.environ['CAIRN_WORKER_NAME']
+account = os.environ['PRUMOD_ACCOUNT_ID']
+worker = os.environ['PRUMOD_WORKER_NAME']
 token = (Path.home() / '.config/cairn/cloudflare-observability-token').read_text().strip()
 now = int(time.time() * 1000)
 url = f'https://api.cloudflare.com/client/v4/accounts/{account}/workers/observability/telemetry/query'

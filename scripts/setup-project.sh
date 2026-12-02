@@ -245,7 +245,7 @@ docker_daemon_up() {
 }
 trap 'printf "\nA configuração falhou. Corrija o erro acima e volte a executar este script.\n" >&2' ERR
 
-say "Configuração do Cairn Web para Ubuntu e WSL."
+say "Configuração do Prumod Web para Ubuntu e WSL."
 say "Os comandos são automáticos. O sudo pode pedir a sua palavra-passe."
 say "Pode interromper com Ctrl+C e voltar a executar o script."
 

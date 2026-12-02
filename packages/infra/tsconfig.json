@@ -1,4 +1,4 @@
 {
-  "extends": "@cairn/config/tsconfig.base.json",
+  "extends": "@prumod/config/tsconfig.base.json",
   "include": ["alchemy.run.ts", "scripts/**/*.ts", "src/**/*.ts", "test/**/*.ts"]
 }

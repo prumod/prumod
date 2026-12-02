@@ -16,7 +16,7 @@ The frontend and the backend are one TanStack Start application. The browser cal
 
 ## Decision
 
-Cairn has no frontend E2E suite with a fake backend.
+Prumod has no frontend E2E suite with a fake backend.
 
 - Backend E2E, through the compiled Worker's real server-function transport and a disposable database, covers the backend and the shared `.feature` contracts.
 - Full Browser E2E, with the real frontend, backend and database, covers browser presentation and the browser's communication with the backend. Playwright-BDD binds only the scenarios that need a browser.

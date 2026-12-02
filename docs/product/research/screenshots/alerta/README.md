@@ -23,7 +23,7 @@ O detalhe mostra preço de 157.067,61 €, publicação 08-10-2026 e data-limite
 | [08-location-execution-submission.jpg](08-location-execution-submission.jpg) | Quarteira/Loulé, execução de 180 dias e entrega até 28-10-2026 às 23:59 | Avaliar deslocações e disponibilidade; distinguir duração da obra do prazo da proposta. |
 | [09-documents-guarantee.jpg](09-documents-guarantee.jpg)                     | Texto com ligação às peças e caução de 5%                               | Localizar documentos e encargos a rever antes de preparar a proposta.                   |
 
-Capturadas sem login nem pagamento e acrescentadas à página 03 do [mesmo canvas](../../Cairn%20Feature%20References.tldraw). As peças externas não foram descarregadas nem validadas; não comprova organização documental N08 ou verificação jurídica.
+Capturadas sem login nem pagamento e acrescentadas à página 03 do [mesmo canvas](../../Prumod%20Feature%20References.tldraw). As peças externas não foram descarregadas nem validadas; não comprova organização documental N08 ou verificação jurídica.
 
 ## Acesso indisponível: CYPE
 

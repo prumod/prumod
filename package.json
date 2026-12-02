@@ -1,5 +1,5 @@
 {
-  "name": "cairn-web",
+  "name": "prumod",
   "private": true,
   "workspaces": {
     "packages": [
@@ -49,11 +49,11 @@
   "devDependencies": {
     "@alint-js/cli": "0.8.0",
     "@alint-js/plugin": "0.8.0",
-    "@cairn/alint-plugin-semantic": "workspace:*",
-    "@cairn/config": "workspace:*",
     "@cloudflare/workers-types": "^5.20261022.1",
     "@oxlint/plugins": "1.89.0",
     "@playwright/test": "1.64.1",
+    "@prumod/alint-plugin-semantic": "workspace:*",
+    "@prumod/config": "workspace:*",
     "@swc/core": "1.16.20",
     "@types/node": "^26.6.5",
     "dependency-cruiser": "18.7.0",

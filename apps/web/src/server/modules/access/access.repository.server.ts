@@ -1,6 +1,6 @@
 import { asc, eq, sql } from "drizzle-orm";
-import { user } from "@cairn/db/schema/auth";
-import type { Database } from "@cairn/db";
+import { user } from "@prumod/db/schema/auth";
+import type { Database } from "@prumod/db";
 import { companyTable } from "../company/company.server.js";
 import { Access, type AccessStatus } from "../../../pages/access/access.js";
 import type { AccessRepository, PersonAccess } from "../../../pages/access/access.js";

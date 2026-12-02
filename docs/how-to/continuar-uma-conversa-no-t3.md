@@ -15,7 +15,7 @@ O T3 corre na máquina do Tiago e os agentes usam as contas dele. Não peça dep
 1. Abra [t3.prumod.eu/join](https://t3.prumod.eu/join) no browser.
 2. Introduza o email autorizado e peça o código de acesso (**One-time PIN**).
 3. Copie o código da sua caixa de correio e introduza-o na página. O T3 abre com a lista de projetos à esquerda.
-4. Na barra lateral, abra o projeto `cairn-web` e clique na conversa que o Tiago indicou.
+4. Na barra lateral, abra o projeto `prumod` e clique na conversa que o Tiago indicou.
 5. Na caixa de mensagem, escreva o seu login e peça para continuar, por exemplo: `Sou o <o-seu-login>. Continua o trabalho.` Com o login, os commits aparecem no GitHub em seu nome e o agente não lhe pergunta quem é.
 6. Responda às perguntas do agente e leia o diff antes de aprovar cada passo.
 7. Termine conforme o [passo 5 de Trabalhar com agentes no T3](trabalhar-com-agentes-no-t3.md#5-termine-com-uma-pull-request): `bun run check`, `/code-review`, `/rpi-describe-pr` e revisão da Pull Request.

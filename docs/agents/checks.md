@@ -56,7 +56,7 @@ A pull request with a migration regenerates it after each rebase onto `main`: de
 
 ## Irreversible changes (target)
 
-This is an agreed target design, not yet built; the [resolution](https://github.com/prumod/cairn/issues/236#issuecomment-6727314558) is the source.
+This is an agreed target design, not yet built; the [resolution](https://github.com/prumod/prumod/issues/236#issuecomment-6727314558) is the source.
 
 The required CI check `irreversible-changes` fails a pull request that adds destructive SQL to a new migration (`DROP`, `RENAME`, `ALTER … TYPE`, `SET NOT NULL`, `DELETE`, `TRUNCATE`), changes `packages/infra/alchemy.run.ts`, or changes the backup's prune or count-guard code. It keeps failing until the pull request has the label `irreversible-reviewed`.
 

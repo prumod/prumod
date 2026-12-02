@@ -1,6 +1,6 @@
 # Based on warpdotdev/warp-factory-examples, example 12 (MIT License, Copyright (C) 2026 Denver Technologies, Inc.). See LICENSES/warp-factory-examples.txt.
 description: >-
-  Runner for prumod/cairn, a Bun workspace (TypeScript). The oven/bun Debian
+  Runner for prumod/prumod, a Bun workspace (TypeScript). The oven/bun Debian
   image matches the repo's packageManager (bun@1.3.14); the factory adds Node,
   git and Claude Code from its tools bundle.
 instanceShape:

@@ -1,5 +1,5 @@
 {
-  "name": "@cairn/infra",
+  "name": "@prumod/infra",
   "private": true,
   "type": "module",
   "scripts": {
@@ -14,9 +14,9 @@
     "zod": "catalog:"
   },
   "devDependencies": {
-    "@cairn/config": "workspace:*",
     "@effect/platform-bun": "4.0.6",
     "@effect/platform-node": "4.0.6",
+    "@prumod/config": "workspace:*",
     "alchemy": "2.0.0-beta.83",
     "effect": "4.0.6",
     "typescript": "catalog:",

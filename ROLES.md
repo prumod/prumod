@@ -8,7 +8,7 @@ Uma pessoa da empresa que usa a aplicação.
 
 _Objetivo_: usar a aplicação no trabalho da empresa.
 
-_Fonte_: [PRD #104](https://github.com/prumod/cairn/issues/104), histórias 43 a 43c
+_Fonte_: [PRD #104](https://github.com/prumod/prumod/issues/104), histórias 43 a 43c
 
 ## Administrador
 
@@ -16,4 +16,4 @@ O utilizador responsável pela instalação da aplicação.
 
 _Objetivo_: garantir que só as pessoas certas da empresa usam a aplicação.
 
-_Fonte_: [PRD #104](https://github.com/prumod/cairn/issues/104), história 43d
+_Fonte_: [PRD #104](https://github.com/prumod/prumod/issues/104), história 43d

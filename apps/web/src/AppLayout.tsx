@@ -6,7 +6,7 @@ export function AppLayout() {
     <>
       <header>
         <Link className="text-2xl font-bold no-underline" to="/">
-          Cairn
+          Prumod
         </Link>
         <ThemeToggle />
       </header>

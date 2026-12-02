@@ -1,6 +1,6 @@
 ---
 name: video-transcription
-description: Turn an interview recording into a unified ÁUDIO + VISÃO transcription and propagate it to the Cairn product docs, prototype contract and wireframe.
+description: Turn an interview recording into a unified ÁUDIO + VISÃO transcription and propagate it to the Prumod product docs, prototype contract and wireframe.
 disable-model-invocation: true
 ---
 
@@ -42,7 +42,7 @@ The script shifts each part's timestamps by the part's start time, so the audio 
 Work on a copy of `linha_temporal_bruta.txt`. Read [`references/pts-pt.md`](references/pts-pt.md) and [`docs/product/README.md`](../../../docs/product/README.md) first.
 
 1. **Translate.** Translate every VISÃO record into European Portuguese, following PTS-PT. Text visible on screen stays in its original language, in «».
-2. **Remove unrelated content.** Delete records, or parts of ÁUDIO records, that do not relate to the Cairn project: side conversations, other classes, recording or connection problems, empty screens, gestures without content. Keep the ÁUDIO wording as transcribed. Write each removal and its reason to `<work-dir>/removidos.txt`.
+2. **Remove unrelated content.** Delete records, or parts of ÁUDIO records, that do not relate to the Prumod project: side conversations, other classes, recording or connection problems, empty screens, gestures without content. Keep the ÁUDIO wording as transcribed. Write each removal and its reason to `<work-dir>/removidos.txt`.
 3. **Keep only the vision that is discussed.** Start from each remaining ÁUDIO record. Find what on screen the speech refers to: an explicit mention or a pointing word («isto», «aqui», «este») said while something is on screen. An ÁUDIO record spans from its instant to the next ÁUDIO instant. A VISÃO record qualifies when its interval comes within 90 s of that span, before or after. In each qualifying record, keep only the elements the speech refers to. Delete every other VISÃO record and write it to `<work-dir>/removidos_visao.txt`.
 
 ## 5. Write the transcription file

@@ -1,5 +1,5 @@
 import { defineConfig } from "@alint-js/cli";
-import semanticPlugin from "@cairn/alint-plugin-semantic";
+import semanticPlugin from "@prumod/alint-plugin-semantic";
 
 export default defineConfig([
   {

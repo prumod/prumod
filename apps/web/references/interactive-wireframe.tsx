@@ -2114,7 +2114,7 @@ export function InteractiveWireframe() {
     <>
       <header>
         <p>
-          <button onClick={() => navigate("inicio")}>Cairn</button> · Protótipo interativo
+          <button onClick={() => navigate("inicio")}>Prumod</button> · Protótipo interativo
         </p>
         <p>
           <strong>Demonstração com dados fictícios.</strong> Não envia documentos, consulta serviços
@@ -2229,7 +2229,7 @@ export function InteractiveWireframe() {
         </main>
       </div>
       <footer>
-        <p>Cairn · Demonstração local · Nenhuma operação real foi executada.</p>
+        <p>Prumod · Demonstração local · Nenhuma operação real foi executada.</p>
       </footer>
     </>
   );
