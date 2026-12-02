@@ -282,7 +282,7 @@ Then(
 
     await expect(
       page.locator(`tbody[aria-label="${titulo}"]`).locator("tr:not(:first-child) td:first-child"),
-    ).toHaveText([first, second], SHOW);
+    ).toHaveText([String(first), String(second)], SHOW);
   },
 );
 
@@ -293,7 +293,7 @@ Then(
 
     await expect(
       page.locator(`tbody[aria-label="${titulo}"]`).locator("tr:not(:first-child) td:first-child"),
-    ).toHaveText([numero], SHOW);
+    ).toHaveText([String(numero)], SHOW);
   },
 );
 
