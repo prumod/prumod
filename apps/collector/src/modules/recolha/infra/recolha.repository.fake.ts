@@ -1,0 +1,81 @@
+import type {
+  Recolha,
+  RecolhaItem,
+  RecolhaItemStatus,
+  RecolhaRepository,
+} from "../domain/recolha.repository";
+import type { WriteBatch } from "../domain/writeBatch";
+import { inMemoryBatch } from "./writeBatch.fake";
+import type { Restorable } from "./writeBatch.fake";
+
+export class InMemoryRecolhaRepository implements RecolhaRepository, Restorable {
+  private readonly recolhas = new Map<string, Recolha>();
+  private readonly items = new Map<string, RecolhaItem>();
+
+  async find(publicationDate: string) {
+    return this.recolhas.get(publicationDate);
+  }
+
+  async findItem(fonte: "dr", identificacao: string) {
+    return this.items.get(`${fonte}|${identificacao}`);
+  }
+
+  async countItems(publicationDate: string, status: RecolhaItemStatus) {
+    return [...this.items.values()].filter(
+      (item) => item.publicationDate === publicationDate && item.status === status,
+    ).length;
+  }
+
+  start(publicationDate: string, at: Date, batch: WriteBatch) {
+    inMemoryBatch(batch).add(this, () => {
+      if (this.recolhas.has(publicationDate)) return;
+
+      this.recolhas.set(publicationDate, {
+        publicationDate,
+        lastOutcome: "failed",
+        lastRunAt: at,
+        empreitadaAnuncios: 0,
+        closedAt: null,
+      });
+    });
+  }
+
+  saveItem(item: RecolhaItem, batch: WriteBatch) {
+    inMemoryBatch(batch).add(this, () => {
+      if (!this.recolhas.has(item.publicationDate))
+        throw new Error("No recolha row for " + item.publicationDate + ".");
+
+      this.items.set(`${item.fonte}|${item.identificacao}`, item);
+    });
+  }
+
+  recordRun(recolha: Omit<Recolha, "closedAt">, batch: WriteBatch) {
+    inMemoryBatch(batch).add(this, () => {
+      const closedAt = this.recolhas.get(recolha.publicationDate)?.closedAt ?? null;
+
+      this.recolhas.set(recolha.publicationDate, { ...recolha, closedAt });
+    });
+  }
+
+  closeBefore(publicationDate: string, at: Date, batch: WriteBatch) {
+    inMemoryBatch(batch).add(this, () => {
+      for (const recolha of this.recolhas.values())
+        if (recolha.publicationDate < publicationDate && recolha.closedAt === null)
+          this.recolhas.set(recolha.publicationDate, { ...recolha, closedAt: at });
+    });
+  }
+
+  snapshot() {
+    const recolhas = new Map(this.recolhas);
+    const items = new Map(this.items);
+
+    return () => {
+      this.recolhas.clear();
+      this.items.clear();
+
+      for (const [key, value] of recolhas) this.recolhas.set(key, value);
+
+      for (const [key, value] of items) this.items.set(key, value);
+    };
+  }
+}

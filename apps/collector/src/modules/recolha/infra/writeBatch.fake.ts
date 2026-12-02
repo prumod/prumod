@@ -1,0 +1,47 @@
+import type { WriteBatch, WriteBatches } from "../domain/writeBatch";
+
+/** An in-memory store a batch can put back as it was when one of the batch's writes fails. */
+export interface Restorable {
+  snapshot(): () => void;
+}
+
+/** Applies its queued writes in order on commit; when one throws, it undoes them all. */
+export class InMemoryWriteBatch implements WriteBatch {
+  private readonly writes: { store: Restorable; write: () => void }[] = [];
+  private committed = false;
+
+  add(store: Restorable, write: () => void) {
+    if (this.committed) throw new Error("This batch is already committed.");
+
+    this.writes.push({ store, write });
+  }
+
+  async commit() {
+    if (this.committed) throw new Error("This batch is already committed.");
+
+    this.committed = true;
+
+    const stores = new Set(this.writes.map((each) => each.store));
+    const restores = [...stores].map((store) => store.snapshot());
+
+    try {
+      for (const { write } of this.writes) write();
+    } catch (error) {
+      for (const restore of restores) restore();
+      throw error;
+    }
+  }
+}
+
+export class InMemoryWriteBatches implements WriteBatches {
+  open() {
+    return new InMemoryWriteBatch();
+  }
+}
+
+export function inMemoryBatch(batch: WriteBatch): InMemoryWriteBatch {
+  if (!(batch instanceof InMemoryWriteBatch))
+    throw new Error("An in-memory repository needs an in-memory write batch.");
+
+  return batch;
+}

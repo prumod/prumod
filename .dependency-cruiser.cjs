@@ -1,5 +1,6 @@
 // Public production files sit at each module root; all subfolders are private.
 const roots = [
+  "apps/collector/src/modules",
   "apps/web/src/pages",
   "apps/web/src/shared",
   "apps/web/src/server/modules",
@@ -24,6 +25,11 @@ const serverTarget =
 
 const pureUseCase = "^apps/web/src/pages/([^/]+)/useCases/([^/]+)/[^/]+\\.ts$";
 const pureDomain = "^apps/web/src/pages/([^/]+)/domain/[^/]+\\.ts$";
+
+// The collector's use cases and domain stay free of infra: only the composition file and main.ts
+// pick the database and the Diário da República adapters.
+const collectorUseCase = "^apps/collector/src/modules/([^/]+)/useCases/([^/]+)/[^/]+\\.ts$";
+const collectorDomain = "^apps/collector/src/modules/([^/]+)/domain/[^/]+\\.ts$";
 
 module.exports = {
   forbidden: [
@@ -103,6 +109,32 @@ module.exports = {
       severity: "error",
       from: { path: pureUseCase, pathNot: ["\\.(?:server|functions)\\.ts$", tests] },
       to: { path: "\\.(?:server|functions)\\.ts$" },
+    },
+    {
+      name: "collector-usecase-is-independent",
+      severity: "error",
+      from: { path: collectorUseCase, pathNot: tests },
+      to: {
+        pathNot: [
+          "^apps/collector/src/modules/$1/useCases/$2/[^/]+\\.ts$",
+          "^apps/collector/src/modules/$1/domain/[^/]+\\.ts$",
+          "^packages/shared/src/",
+        ],
+      },
+    },
+    {
+      name: "collector-domain-is-independent",
+      severity: "error",
+      from: { path: collectorDomain, pathNot: tests },
+      to: {
+        pathNot: ["^apps/collector/src/modules/$1/domain/[^/]+\\.ts$", "^packages/shared/src/"],
+      },
+    },
+    {
+      name: "collector-and-web-are-independent",
+      severity: "error",
+      from: { path: "^apps/(collector|web)/" },
+      to: { path: "^apps/(?:collector|web)/", pathNot: "^apps/$1/" },
     },
     {
       name: "rpc-cannot-import-client",

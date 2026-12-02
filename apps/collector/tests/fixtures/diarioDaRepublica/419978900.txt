@@ -1,0 +1,167 @@
+PARTE L | CONTRATOS PÚBLICOS
+Anúncio de procedimento n.º 28450/2026
+1 - IDENTIFICAÇÃO E CONTACTOS DA ENTIDADE ADJUDICANTE
+Designação da entidade adjudicante: Infraestruturas de Portugal, SA
+NIPC: 503933813
+Serviço/Órgão/Pessoa de contacto: Direção de Compras e Logística - Departamento de Compras - Edifício 2
+Endereço: Praça da Portagem
+Código postal: 2809-013
+Localidade: Almada
+País: Portugal
+NUT III: PT1B0 - Península de Setúbal
+Distrito: Setúbal
+Concelho: Almada
+Freguesia: União das Freguesias de Almada, Cova da Piedade, Pragal e Cacilhas
+Telefone: 212 879 300
+Fax: 21 287 90 00
+Endereço da Entidade (URL): www.infraestruturasdeportugal.pt
+Endereço Eletrónico: dcl@infraestruturasdeportugal.pt
+Função da Organização: Adquirente
+Norma jurídica da Entidade Adjudicante: Organismo de direito público
+Área de atividade da Entidade Adjudicante: Serviços ferroviários
+2 - JORNAL OFICIAL DA UNIÃO EUROPEIA
+O procedimento a que este anúncio diz respeito também é publicitado no Jornal Oficial da União Europeia? Não
+3 - AVISO
+Modelo de Anúncio: Concurso público
+Data de Envio do Anúncio: 30-11-2026
+5 - PROCESSO
+Tipo de Procedimento: Concurso público
+Regime de flexibilização do concurso público: Não
+Valor do preço estimado do procedimento: 470.000,00 EUR
+Preço base do procedimento: Sim
+Valor do preço base do procedimento: 470.000,00 EUR
+Procedimento com lotes? Não
+6 - OBJETO DO CONTRATO
+Número de referência interna: 10019642
+Designação do contrato: EMPREITADA - EN253 - KM36+530 A KM45+730- ESTABILIZAÇÃO DE TALUDES DE
+ESCAVAÇÃO
+Descrição: EMPREITADA - EN253 - KM36+530 A KM45+730- ESTABILIZAÇÃO DE TALUDES DE ESCAVAÇÃO
+Tipo de Contrato Principal: Empreitada de Obras Públicas
+Tipo de Contrato: Empreitada de Obras Públicas
+Classificação CPV (Vocabulário Comum para os Contratos Públicos)
+Objeto principal
+Vocabulário Principal: 45233142 - Reparação de estradas
+Valor estimado: 470.000,00 EUR
+Preço base s/IVA: 470.000,00 EUR
+2.ª série
+N.º 233
+02-12-2026
+INFRAESTRUTURAS DE PORTUGAL, SA
+1
+Anúncio de procedimento n.º 28450/2026
+7 - INDICAÇÕES ADICIONAIS
+O contrato envolve aquisição conjunta (satisfação de várias entidades)? Não
+O contrato é adjudicado por uma central de compras? Não
+8 - TÉCNICAS
+O concurso destina-se à celebração de um acordo-quadro? Inexistência de acordo-quadro
+É utilizado um leilão eletrónico? Não
+É adotada uma fase de negociação? Não
+Sistema de Aquisição Dinâmico: Inexistência de sistema de aquisição dinâmico
+9 - LOCAL DA EXECUÇÃO DO CONTRATO
+LOCAL DA EXECUÇÃO DO CONTRATO (PROCEDIMENTO)
+País: Portugal
+NUT III: PT1C1 - Alentejo Litoral
+Localidade: Alcácer do Sal (Santa Maria do Castelo)
+Distrito: Setúbal
+Concelho: Alcácer do Sal
+Freguesia: Freguesia de Alcácer do Sal (Santa Maria do Castelo)
+País: Portugal
+NUT III: PT1C1 - Alentejo Litoral
+Localidade: Alcácer do Sal Santiago)
+Distrito: Setúbal
+Concelho: Alcácer do Sal
+Freguesia: Freguesia de Alcácer do Sal (Santiago)
+País: Portugal
+NUT III: PT1C1 - Alentejo Litoral
+Localidade: Santa Susana
+Distrito: Setúbal
+Concelho: Alcácer do Sal
+Freguesia: Freguesia de Santa Susana
+10 - PRAZO DE EXECUÇÃO DO CONTRATO
+Prazo de execução do contrato: 210 DIAS
+Previsão de renovações: Não
+11 - FUNDOS EU
+Têm fundos EU? Não
+12 - DOCUMENTOS DE HABILITAÇÃO
+Habilitação para o exercício da atividade profissional: Sim
+Tipo: Alvará
+Descrição: 1.ª Subcategoria da 2.ª Categoria e da classe correspondente que cubra o valor global da proposta
+13 - CONDIÇÕES DE APRESENTAÇÃO
+Plataforma eletrónica utilizada pela entidade adjudicante: ANOGOV
+URL para Apresentação: https://www.anogov.com/infraestruturasdeportugal-ip/faces/
+Admissibilidade da apresentação de propostas variantes: Não autorizado
+Prazo para apresentação das propostas: 04-01-2027 17:00
+Prazo durante o qual os concorrentes são obrigados a manter as respetivas propostas: 120 dias a contar do
+termo do prazo para a apresentação das propostas
+2.ª série
+N.º 233
+02-12-2026
+2
+Anúncio de procedimento n.º 28450/2026
+Apresentação de Catálogo Eletrónico: Não autorizado
+Indicação de Subcontratação na Proposta: Inexistência de indicação de subcontratação
+14 - PRESTAÇÃO DE CAUÇÃO
+Prestação de caução: Sim
+Percentagem: 5%
+Descrição da Garantia Exigida: 5% do preço contratual
+15 - FORNECIMENTO DAS PEÇAS DO CONCURSO, APRESENTAÇÃO DE PEDIDOS DE PARTICIPAÇÃO E
+APRESENTAÇÃO DAS PROPOSTAS
+Link para acesso às peças do concurso (URL): https://www.anogov.com/infraestruturasdeportugal-
+ip/faces/app/acessoDocs.jsp?codigoAcesso=0JlsFTGUPzIyfNQShzYbF8TOXkKJVtYL6x9bhAn3rRDroF2MGw
+20 - OUTROS REQUISITOS
+Informação sobre contratos reservados. Aplica-se a contratos reservados (54º-A)? Não
+21 - CRITÉRIO DE ADJUDICAÇÃO
+Multifator: Sim
+Fator:
+Nome: Preço
+Ponderação: 80%
+Subfatores: Não
+Fator:
+Nome: Qualidade
+Ponderação: 20%
+Subfatores: Sim
+Subfatores:
+Nome: Memória descritiva e justificativa
+Ponderação : 30%;
+Nome: Cronograma Financeiro
+Ponderação : 10%;
+Nome: Programa de Trabalhos
+Ponderação : 60%;
+24 - CONDIÇÕES DO CONTRATO
+Faturação Eletrónica: Necessário
+Obrigação de Subcontratação:
+Código da Obrigação de Subcontratação: Não é aplicável nenhuma obrigação de subcontratação.
+25 - COMPRA PÚBLICA ESTRATÉGICA
+Compra Pública Estratégica: Redução dos impactos ambientais
+Descrição do Processo de Adjudicação Estratégico: Definições das soluções gerais que fundamentam a
+utilização de materiais reciclados ou que incorporem materiais reciclados, descrevendo a percentagem mínima
+relativamente à quantidade total de matérias-primas a usar em obra
+Critérios de contratos Públicos Ecológicos: Critérios de contratação pública ecológica nacional
+Categorias da estratégia nacional: Conceção, construção, reabilitação e conservação de estradas
+Diretiva Veículos Não Poluentes: Não
+Critério de Acessibilidade: Os critérios de acessibilidade para as pessoas com deficiência não estão incluídos
+porque o contrato não se destina a pessoas singulares
+26 - INFORMAÇÕES ADICIONAIS
+2.ª série
+N.º 233
+02-12-2026
+3
+Anúncio de procedimento n.º 28450/2026
+Contrato adequado para PME: Sim
+Cobertura ACP (Acordo dos Contratos Públicos da Organização Mundial do Comércio): Não
+27 - IDENTIFICAÇÃO E CONTACTOS DO ÓRGÃO DE RECURSOS ADMINISTRATIVOS
+Designação: Conselho de Administração da Infraestruturas de Portugal, S.A.
+Endereço: Praça da Portagem
+Código postal: 2809-013
+Localidade: Almada
+Endereço eletrónico: contratos@infraestruturasdeportugal.pt
+28 - IDENTIFICAÇÃO DO(S) AUTOR(ES) DE ANÚNCIO
+Nome: [retirado da fixture]
+Cargo: [retirado da fixture]
+419978900
+4Depósito legal n.º 8815/85 - ISSN 0870-9963
+2.ª série
+N.º 233
+02-12-2026
+4
+Anúncio de procedimento n.º 28450/2026

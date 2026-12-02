@@ -27,6 +27,23 @@
         "vitest-cucumber-context-mapper": "0.2.0",
       },
     },
+    "apps/collector": {
+      "name": "@prumod/collector",
+      "dependencies": {
+        "@neondatabase/serverless": "^1.1.0",
+        "@prumod/db": "workspace:*",
+        "@prumod/shared": "workspace:*",
+        "drizzle-orm": "catalog:",
+        "unpdf": "2.2.1",
+        "zod": "catalog:",
+      },
+      "devDependencies": {
+        "@prumod/config": "workspace:*",
+        "@types/pg": "8.23.1",
+        "pg": "8.23.1",
+        "typescript": "catalog:",
+      },
+    },
     "apps/web": {
       "name": "@prumod/web",
       "dependencies": {
@@ -722,6 +739,8 @@
     "@prumod/alint-plugin-semantic": ["@prumod/alint-plugin-semantic@workspace:packages/alint-plugin-semantic"],
 
     "@prumod/auth": ["@prumod/auth@workspace:packages/auth"],
+
+    "@prumod/collector": ["@prumod/collector@workspace:apps/collector"],
 
     "@prumod/config": ["@prumod/config@workspace:packages/config"],
 
@@ -1726,6 +1745,8 @@
     "unenv": ["unenv@2.0.0-rc.24", "", { "dependencies": { "pathe": "^2.0.3" } }, "sha512-i7qRCmY42zmCwnYlh9H2SvLEypEFGye5iRmEMKjcGi7zk9UquigRjFtTLz0TYqr0ZGLZhaMHl/foy1bZR+Cwlw=="],
 
     "universal-user-agent": ["universal-user-agent@7.0.3", "", {}, "sha512-TmnEAEAsBJVZM/AADELsK76llnwcf9vMKuPz8JflO1frO8Lchitr0fNaN9d+Ap0BjKtqWqd/J17qeDnXh8CL2A=="],
+
+    "unpdf": ["unpdf@2.2.1", "", { "peerDependencies": { "@napi-rs/canvas": "^0.1.69 || ^1.0.0", "pdfjs-dist": "*" }, "optionalPeers": ["@napi-rs/canvas", "pdfjs-dist"] }, "sha512-tstQpe/fhxkDGY1ZtpejwnU14QZ9w0SYLo9lIZooB1zQ7QXVE4t+SBQUN/2a9+EBg9UrrO2bWlqdzV+UtoebHw=="],
 
     "unpipe": ["unpipe@1.0.0", "", {}, "sha512-pjy2bYhSsufwWlKwPc+l3cN7+wuJlK6uz0YdJEOlQDbl6jo/YlPi4mb8agUkVC8BF7V8NuzeyPNqRksA3hztKQ=="],
 

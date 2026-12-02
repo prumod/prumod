@@ -1,0 +1,158 @@
+PARTE L | CONTRATOS PÚBLICOS
+Anúncio de procedimento n.º 28525/2026
+1 - IDENTIFICAÇÃO E CONTACTOS DA ENTIDADE ADJUDICANTE
+Designação da entidade adjudicante: Município da Golegã
+NIPC: 506563774
+Endereço: Largo Dom Manuel I
+Código postal: 2150-128
+Localidade: Freguesia de Golegã
+País: Portugal
+NUT III: PT1D3 - Lezíria do Tejo
+Distrito: Santarém
+Concelho: Golegã
+Freguesia: Freguesia de Golegã
+Telefone: 249979050
+Fax: 249979059
+Endereço da Entidade (URL): www.cm-golega.pt
+Endereço Eletrónico: patrimonio@cm-golega.pt
+eDelivery Gateway (URL): https://community.vortal.biz/public/
+Função da Organização: Adquirente
+Norma jurídica da Entidade Adjudicante: Autoridade local
+Área de atividade da Autoridade Adjudicante: Serviços públicos das administrações públicas
+2 - JORNAL OFICIAL DA UNIÃO EUROPEIA
+O procedimento a que este anúncio diz respeito também é publicitado no Jornal Oficial da União Europeia? Não
+3 - AVISO
+Modelo de Anúncio: Concurso público
+Data de Envio do Anúncio: 02-12-2026
+5 - PROCESSO
+Tipo de Procedimento: Concurso público
+Regime de flexibilização do concurso público: Não
+Valor do preço estimado do procedimento: 552.138,85 EUR
+Preço base do procedimento: Sim
+Valor do preço base do procedimento: 552.138,85 EUR
+Procedimento com lotes? Não
+6 - OBJETO DO CONTRATO
+Número de referência interna: 2026/300.10.001/36
+Designação do contrato: Empreitada de Reabilitação do Parque Escolar da Golegã – EB1 e Escola Primária da
+Golegã, Rua Luís de Camões
+Descrição: Empreitada de obras públicas para a reabilitação do parque escolar da Golegã, abrangendo a Escola
+Básica EB1 da Golegã e a Escola Primária da Golegã
+Tipo de Contrato Principal: Empreitada de Obras Públicas
+Tipo de Contrato: Empreitada de Obras Públicas
+Classificação CPV (Vocabulário Comum para os Contratos Públicos)
+Objeto principal
+Vocabulário Principal: 45214210 - Construção de escola primária
+Valor estimado: 552.138,85 EUR
+2.ª série
+N.º 233
+02-12-2026
+MUNICÍPIO DA GOLEGÃ
+1
+Anúncio de procedimento n.º 28525/2026
+Preço base s/IVA: 552.138,85 EUR
+7 - INDICAÇÕES ADICIONAIS
+O contrato envolve aquisição conjunta (satisfação de várias entidades)? Não
+O contrato é adjudicado por uma central de compras? Não
+8 - TÉCNICAS
+O concurso destina-se à celebração de um acordo-quadro? Inexistência de acordo-quadro
+É utilizado um leilão eletrónico? Não
+É adotada uma fase de negociação? Não
+Sistema de Aquisição Dinâmico: Inexistência de sistema de aquisição dinâmico
+9 - LOCAL DA EXECUÇÃO DO CONTRATO
+LOCAL DA EXECUÇÃO DO CONTRATO (PROCEDIMENTO)
+País: Portugal
+NUT III: PTZZZ - Todas
+Localidade: PORTUGAL
+Distrito: Todos
+Concelho: Todos
+Freguesia: Todas
+10 - PRAZO DE EXECUÇÃO DO CONTRATO
+Prazo de execução do contrato: 9 MESES
+Previsão de renovações: Não
+11 - FUNDOS EU
+Têm fundos EU? Não
+12 - DOCUMENTOS DE HABILITAÇÃO
+Habilitação para o exercício da atividade profissional: Sim
+Tipo: Alvará
+Descrição: Alvará de construção ou títulos de registo do concorrente emitido pelo Instituto dos Mercados
+Públicos do Imobiliário e da Construção (doravante designado IMPIC)
+13 - CONDIÇÕES DE APRESENTAÇÃO
+Plataforma eletrónica utilizada pela entidade adjudicante: VORTAL
+URL para Apresentação: https://community.vortal.biz/public/
+Admissibilidade da apresentação de propostas variantes: Não autorizado
+Prazo para apresentação das propostas: 01-01-2027 23:59
+Prazo durante o qual os concorrentes são obrigados a manter as respetivas propostas: 66 dias a contar do
+termo do prazo para a apresentação das propostas
+Indicação de Subcontratação na Proposta: Inexistência de indicação de subcontratação
+14 - PRESTAÇÃO DE CAUÇÃO
+Prestação de caução: Sim
+Percentagem: 5%
+Descrição da Garantia Exigida: Depósito de títulos, garantia bancária ou segurocaução.
+15 - FORNECIMENTO DAS PEÇAS DO CONCURSO, APRESENTAÇÃO DE PEDIDOS DE PARTICIPAÇÃO E
+APRESENTAÇÃO DAS PROPOSTAS
+Link para acesso às peças do concurso (URL): https://community.vortal.biz/Public/public-tender-
+2.ª série
+N.º 233
+02-12-2026
+2
+Anúncio de procedimento n.º 28525/2026
+documents/RXZCRmlOa3pFdk4vZDZndjdvV2J1NUxXY0VueVlJWGlNWHkyVGZ1YTlFQURVVDd5VHBLVHMzV3V
+1REFBMU52cnErMU9BNEpQY09rWFRlazlHb09OMEE9PU5Cdk1e
+20 - OUTROS REQUISITOS
+Informação sobre contratos reservados. Aplica-se a contratos reservados (54º-A)? Não
+21 - CRITÉRIO DE ADJUDICAÇÃO
+Multifator: Sim
+Fator:
+Nome: Preço
+Ponderação: 60%
+Subfatores: Não
+Fator:
+Nome: Qualidade
+Ponderação: 10%
+Subfatores: Não
+Fator:
+Nome: Qualidade
+Ponderação: 10%
+Subfatores: Não
+Fator:
+Nome: Qualidade
+Ponderação: 20%
+Subfatores: Não
+24 - CONDIÇÕES DO CONTRATO
+Faturação Eletrónica: Permitido
+Obrigação de Subcontratação:
+Código da Obrigação de Subcontratação: Não é aplicável nenhuma obrigação de subcontratação.
+25 - COMPRA PÚBLICA ESTRATÉGICA
+Compra Pública Estratégica: Redução dos impactos ambientais
+Descrição do Processo de Adjudicação Estratégico: Conforme as peças do procedimento
+Critérios de contratos Públicos Ecológicos: Critérios de contratação pública ecológica nacional
+Categorias da estratégia nacional: Outros
+Outra categoria (Descrição): não aplicável
+Diretiva Veículos Não Poluentes: Não
+Critério de Acessibilidade: Os critérios de acessibilidade para as pessoas com deficiência estão incluídos
+26 - INFORMAÇÕES ADICIONAIS
+Contrato adequado para PME: Sim
+Cobertura ACP (Acordo dos Contratos Públicos da Organização Mundial do Comércio): Não
+27 - IDENTIFICAÇÃO E CONTACTOS DO ÓRGÃO DE RECURSOS ADMINISTRATIVOS
+Designação: Câmara Municipal
+Endereço: Largo D. Manuel I
+Código postal: 2150-128
+Localidade: Freguesia de Golegã
+Telefone: +351 249979050
+Fax: +351 249979050
+Endereço eletrónico: patrimonioi@cm-golega.pt
+2.ª série
+N.º 233
+02-12-2026
+3
+Anúncio de procedimento n.º 28525/2026
+28 - IDENTIFICAÇÃO DO(S) AUTOR(ES) DE ANÚNCIO
+Nome: [retirado da fixture]
+Cargo: [retirado da fixture]
+419979006
+4Depósito legal n.º 8815/85 - ISSN 0870-9963
+2.ª série
+N.º 233
+02-12-2026
+4
+Anúncio de procedimento n.º 28525/2026

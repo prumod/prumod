@@ -1,0 +1,122 @@
+import type { Database } from "@prumod/db";
+import { recolhaItemTable, recolhaTable } from "@prumod/db/schema/recolha";
+import { and, count, eq, isNull, lt } from "drizzle-orm";
+import type {
+  Recolha,
+  RecolhaItem,
+  RecolhaItemStatus,
+  RecolhaRepository,
+} from "../domain/recolha.repository";
+import { recolhaItemStatuses } from "../domain/recolha.repository";
+import type { WriteBatch } from "../domain/writeBatch";
+import { neonBatch } from "./writeBatch.server";
+
+function toRecolha(row: typeof recolhaTable.$inferSelect): Recolha {
+  if (row.lastOutcome !== "ok" && row.lastOutcome !== "failed")
+    throw new Error("Unknown recolha outcome: " + row.lastOutcome);
+
+  return { ...row, lastOutcome: row.lastOutcome };
+}
+
+function toItem(row: typeof recolhaItemTable.$inferSelect): RecolhaItem {
+  const status = recolhaItemStatuses.find((each) => each === row.status);
+
+  if (row.fonte !== "dr" || status === undefined)
+    throw new Error(`Unknown recolha item ${row.fonte}/${row.status}`);
+
+  return { ...row, fonte: row.fonte, status };
+}
+
+export class DrizzleRecolhaRepository implements RecolhaRepository {
+  constructor(private readonly db: Database) {}
+
+  async find(publicationDate: string) {
+    const [row] = await this.db
+      .select()
+      .from(recolhaTable)
+      .where(eq(recolhaTable.publicationDate, publicationDate))
+      .limit(1);
+
+    return row ? toRecolha(row) : undefined;
+  }
+
+  async findItem(fonte: "dr", identificacao: string) {
+    const [row] = await this.db
+      .select()
+      .from(recolhaItemTable)
+      .where(
+        and(eq(recolhaItemTable.fonte, fonte), eq(recolhaItemTable.identificacao, identificacao)),
+      )
+      .limit(1);
+
+    return row ? toItem(row) : undefined;
+  }
+
+  async countItems(publicationDate: string, status: RecolhaItemStatus) {
+    const [row] = await this.db
+      .select({ value: count() })
+      .from(recolhaItemTable)
+      .where(
+        and(
+          eq(recolhaItemTable.publicationDate, publicationDate),
+          eq(recolhaItemTable.status, status),
+        ),
+      );
+
+    return row?.value ?? 0;
+  }
+
+  start(publicationDate: string, at: Date, batch: WriteBatch) {
+    neonBatch(batch).add(
+      this.db
+        .insert(recolhaTable)
+        .values({ publicationDate, lastOutcome: "failed", lastRunAt: at, empreitadaAnuncios: 0 })
+        .onConflictDoNothing(),
+    );
+  }
+
+  saveItem(item: RecolhaItem, batch: WriteBatch) {
+    neonBatch(batch).add(
+      this.db
+        .insert(recolhaItemTable)
+        .values(item)
+        .onConflictDoUpdate({
+          target: [recolhaItemTable.fonte, recolhaItemTable.identificacao],
+          set: {
+            link: item.link,
+            status: item.status,
+            attempts: item.attempts,
+            lastError: item.lastError,
+            lastAttemptAt: item.lastAttemptAt,
+          },
+        }),
+    );
+  }
+
+  recordRun(recolha: Omit<Recolha, "closedAt">, batch: WriteBatch) {
+    neonBatch(batch).add(
+      this.db
+        .insert(recolhaTable)
+        .values(recolha)
+        .onConflictDoUpdate({
+          target: recolhaTable.publicationDate,
+          set: {
+            lastOutcome: recolha.lastOutcome,
+            lastRunAt: recolha.lastRunAt,
+            empreitadaAnuncios: recolha.empreitadaAnuncios,
+          },
+        }),
+    );
+  }
+
+  closeBefore(publicationDate: string, at: Date, batch: WriteBatch) {
+    neonBatch(batch).add(
+      this.db
+        .update(recolhaTable)
+        .set({ closedAt: at })
+        .where(
+          and(lt(recolhaTable.publicationDate, publicationDate), isNull(recolhaTable.closedAt)),
+        ),
+    );
+  }
+}
