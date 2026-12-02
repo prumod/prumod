@@ -88,7 +88,10 @@ export function presentLoteList(list: LoteList): LoteTable {
         distrito: lote.place.distrito ?? EMPTY,
         concelho: lote.place.concelho ?? EMPTY,
         freguesia: lote.place.freguesia ?? EMPTY,
-        distancia: lote.distanceKm === null ? EMPTY : `${lote.distanceKm} km`,
+        distancia:
+          lote.distanceKm === null
+            ? EMPTY
+            : `${lote.pointApproximate ? "≈ " : ""}${lote.distanceKm} km`,
         avisos: lote.warnings.map((warning) => warningLabels[warning]),
       })),
     })),

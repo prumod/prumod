@@ -69,6 +69,7 @@ export class ListLotesUseCase {
         valorCents: lote.valorCents,
         place: placeNames(lote.placeId === null ? undefined : places.get(lote.placeId), places),
         distanceKm: radius.distanceKmOf(lote),
+        pointApproximate: lote.pointApproximate,
         warnings: warningsOf(lote),
       });
       groups.set(lote.concurso.id, group);

@@ -21,11 +21,25 @@ export class DrizzleLoteRepository implements LoteRepository {
   async findCandidates({ box }: Narrowing) {
     const rows = await this.db
       .select({
-        lote: loteTable,
-        concurso: concursoTable,
-        // As text, so the Worker and Node both give «2026-12-02»: the driver returns a date column as
-        // a string in Node and not in the Worker.
-        publicationDate: sql<string>`${concursoTable.publicationDate}::text`,
+        id: loteTable.id,
+        numero: loteTable.numero,
+        obra: loteTable.obra,
+        placeKind: loteTable.placeKind,
+        placeId: loteTable.placeId,
+        distritoCode: loteTable.distritoCode,
+        latitude: loteTable.latitude,
+        longitude: loteTable.longitude,
+        pointApproximate: loteTable.pointApproximate,
+        valorCents: loteTable.valorCents,
+        categoriaCpv: loteTable.categoriaCpv,
+        concursoId: concursoTable.id,
+        titulo: concursoTable.titulo,
+        // As text in a fixed format, so the Worker and Node both give «2026-12-02»: the driver
+        // returns a date column as a string in Node and not in the Worker.
+        publicationDate: sql<string>`to_char(${concursoTable.publicationDate}, 'YYYY-MM-DD')`,
+        deadline: concursoTable.deadline,
+        intencaoCancelamento: concursoTable.intencaoCancelamento,
+        lotesAlterados: concursoTable.lotesAlterados,
       })
       .from(loteTable)
       .innerJoin(concursoTable, eq(concursoTable.id, loteTable.concursoId))
@@ -39,25 +53,26 @@ export class DrizzleLoteRepository implements LoteRepository {
         ),
       );
 
-    return rows.map(({ lote, concurso, publicationDate }): CandidateLote => ({
-      id: lote.id,
-      numero: lote.numero,
-      obra: lote.obra,
-      placeKind: placeKindOf(lote.placeKind),
-      placeId: lote.placeId,
-      distritoCode: lote.distritoCode,
-      latitude: lote.latitude,
-      longitude: lote.longitude,
-      valorCents: lote.valorCents,
+    return rows.map((row): CandidateLote => ({
+      id: row.id,
+      numero: row.numero,
+      obra: row.obra,
+      placeKind: placeKindOf(row.placeKind),
+      placeId: row.placeId,
+      distritoCode: row.distritoCode,
+      latitude: row.latitude,
+      longitude: row.longitude,
+      pointApproximate: row.pointApproximate,
+      valorCents: row.valorCents,
       // SAFETY: the lote_categoria_cpv_check constraint allows only the five categoria ids or null.
-      categoriaCpv: lote.categoriaCpv as CategoriaId | null,
+      categoriaCpv: row.categoriaCpv as CategoriaId | null,
       concurso: {
-        id: concurso.id,
-        titulo: concurso.titulo,
-        publicationDate,
-        deadline: concurso.deadline,
-        intencaoCancelamento: concurso.intencaoCancelamento,
-        lotesAlterados: concurso.lotesAlterados,
+        id: row.concursoId,
+        titulo: row.titulo,
+        publicationDate: row.publicationDate,
+        deadline: row.deadline,
+        intencaoCancelamento: row.intencaoCancelamento,
+        lotesAlterados: row.lotesAlterados,
       },
     }));
   }

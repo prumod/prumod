@@ -181,6 +181,23 @@ function bind(createStore: () => Promise<LoteStore>) {
       expect(list.count).toBe(0);
     })
     .scenario(
+      "Um lote numa freguesia que a CAOP não tem mostra a distância ao concelho, aproximada",
+    )
+    .given("que o Prumod tem os lotes:")(({ world }: World, { table }) => {
+      addLotes(world, table);
+    })
+    .when("a Ana abre a descoberta")(open)
+    .then("a tabela lista os lotes:")(({ list }: Opened, { table }) => {
+      // result verification
+      expect(
+        listedRows(list).map(({ group, lote }) => [
+          group.titulo,
+          String(lote.numero),
+          lote.distancia,
+        ]),
+      ).toEqual(table.map((row) => [row["concurso"], row["lote"], row["distância"]]));
+    })
+    .scenario(
       "Um lote de todo o distrito aparece, sem distância, quando algum ponto do distrito está dentro do raio",
     )
     .given("que o Prumod tem os lotes:")(({ world }: World, { table }) => {

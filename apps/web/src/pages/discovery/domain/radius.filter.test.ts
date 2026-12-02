@@ -16,6 +16,7 @@ function loteAt(kmNorth: number, overrides: Partial<CandidateLote> = {}): Candid
     distritoCode: "10",
     latitude: leiria.location.latitude + ((kmNorth / 6371.0088) * 180) / Math.PI,
     longitude: leiria.location.longitude,
+    pointApproximate: false,
     valorCents: null,
     categoriaCpv: null,
     concurso: {

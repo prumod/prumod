@@ -16,9 +16,9 @@ export function DiscoveryPage() {
 
   return (
     <section aria-labelledby="discovery-title">
-      <h2 id="discovery-title" className="mb-3 text-xl font-semibold">
+      <h1 id="discovery-title" className="mb-3 text-xl font-semibold">
         Concursos dentro do raio
-      </h2>
+      </h1>
       <SearchProfileHeader profile={result.data.profile} />
       <p role="status" className="mb-2 text-muted">
         {table.count}

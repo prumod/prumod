@@ -17,6 +17,7 @@ describe("ListLotesUseCase over 10 000 lotes", () => {
       distritoCode: "10",
       latitude: 39.7436 + (index % 100) / 100,
       longitude: -8.8071,
+      pointApproximate: false,
       valorCents: 1_000_000,
       categoriaCpv: "1",
       concurso: {

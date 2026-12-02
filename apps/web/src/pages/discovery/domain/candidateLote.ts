@@ -24,6 +24,8 @@ export type CandidateLote = {
   /** Null for «Todo o distrito», «Todo o país» and the two ⚠ kinds. */
   readonly latitude: number | null;
   readonly longitude: number | null;
+  /** The concelho's point stands in for an unknown freguesia («≈»). */
+  readonly pointApproximate: boolean;
   /** Null is «Valor não indicado no anúncio». */
   readonly valorCents: number | null;
   /** Null is «Por classificar». */

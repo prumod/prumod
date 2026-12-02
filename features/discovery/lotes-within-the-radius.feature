@@ -58,6 +58,16 @@ Funcionalidade: Lotes dentro do raio da empresa
       | 62 km     |
 
   @backend
+  Cenário: Um lote numa freguesia que a CAOP não tem mostra a distância ao concelho, aproximada
+    Dado que o Prumod tem os lotes:
+      | concurso      | lote | distrito | concelho | freguesia                                  |
+      | Obra de teste | 1    | Leiria   | Pombal   | União das freguesias de Inventada do Norte |
+    Quando a Ana abre a descoberta
+    Então a tabela lista os lotes:
+      | concurso      | lote | distância |
+      | Obra de teste | 1    | ≈ 23 km   |
+
+  @backend
   Cenário: Um lote de todo o distrito aparece, sem distância, quando algum ponto do distrito está dentro do raio
     Dado que o Prumod tem os lotes:
       | concurso                           | lote | distrito | concelho | freguesia |

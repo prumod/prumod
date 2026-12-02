@@ -154,7 +154,13 @@ feature
   }))
   .then("a aplicação <resultado>")(async ({ health }, { rawExample }) => {
     // result verification
-    expect(health.status).toBe(rawExample["resultado"] === "está pronta" ? 200 : 503);
+    if (rawExample["resultado"] === "está pronta") {
+      expect(health.status).toBe(200);
+      expect(await health.json()).toMatchObject({ status: "ready" });
+    } else {
+      expect(health.status).toBe(503);
+      expect(await health.json()).toEqual({ status: "notReady", reason: "company" });
+    }
   })
   // Creating a database, and starting the compiled Worker, take longer than a unit test's default.
   .run({ timeout: 240_000 });

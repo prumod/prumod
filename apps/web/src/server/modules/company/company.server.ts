@@ -6,3 +6,5 @@ export { DrizzleCompanyRepository } from "./persistence/company.repository.serve
 export type { CompanySeed } from "./persistence/seedCompany.server.js";
 
 export { seedCompany } from "./persistence/seedCompany.server.js";
+
+export { parseCompanySeed } from "./persistence/companySeedConfiguration.server.js";

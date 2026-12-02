@@ -300,9 +300,9 @@ Then(
 Then(/^(?:a|o) (\p{L}+) não vê o concurso «([^»]+)»$/u, async ({ browser }, name, titulo) => {
   const { page } = await actorFor(browser, name);
 
-  await expect(page.locator(`tbody[aria-label="${titulo}"]`)).toHaveCount(0);
-  // The table has loaded: a listed concurso is there.
+  // The table has loaded: a listed concurso is there. Only then can a missing one mean anything.
   await expect(page.locator("tbody[aria-label]").first()).toBeVisible(SHOW);
+  await expect(page.locator(`tbody[aria-label="${titulo}"]`)).toHaveCount(0);
 });
 
 Then(/^(?:a|o) (\p{L}+) vê a contagem «([^»]+)»$/u, async ({ browser }, name, count) => {

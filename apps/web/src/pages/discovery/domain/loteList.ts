@@ -22,6 +22,8 @@ export type ListedLote = {
   };
   /** Whole km from the company; null when the lote has no point. */
   readonly distanceKm: number | null;
+  /** The distance is to the concelho's point, because the freguesia is not in the CAOP («≈»). */
+  readonly pointApproximate: boolean;
   readonly warnings: readonly LoteWarning[];
 };
 

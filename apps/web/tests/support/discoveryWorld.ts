@@ -120,7 +120,7 @@ export class DatabaseLoteStore implements LoteStore {
         localAnuncio: [],
         latitude: lote.latitude,
         longitude: lote.longitude,
-        pointApproximate: false,
+        pointApproximate: lote.pointApproximate,
         valorCents: lote.valorCents,
         categoriaCpv: lote.categoriaCpv,
       })),
@@ -150,7 +150,7 @@ export function companyInLeiria(radiusKm: number, name = "Prumod de teste") {
 
 type Resolved = Pick<
   CandidateLote,
-  "placeKind" | "placeId" | "distritoCode" | "latitude" | "longitude"
+  "placeKind" | "placeId" | "distritoCode" | "latitude" | "longitude" | "pointApproximate"
 >;
 
 const todos = /^todos$/i;
@@ -165,6 +165,7 @@ function resolve(place: PlaceSeed, company: Company): Resolved {
       distritoCode: null,
       latitude: null,
       longitude: null,
+      pointApproximate: false,
     };
 
   if ("kmFromCompany" in place) {
@@ -177,6 +178,7 @@ function resolve(place: PlaceSeed, company: Company): Resolved {
       distritoCode: "10",
       latitude: company.location.latitude + degrees,
       longitude: company.location.longitude,
+      pointApproximate: false,
     };
   }
 
@@ -187,6 +189,7 @@ function resolve(place: PlaceSeed, company: Company): Resolved {
       distritoCode: null,
       latitude: null,
       longitude: null,
+      pointApproximate: false,
     };
 
   const distrito = places.findDistrito(place.distrito);
@@ -200,6 +203,7 @@ function resolve(place: PlaceSeed, company: Company): Resolved {
       distritoCode: distrito.id,
       latitude: null,
       longitude: null,
+      pointApproximate: false,
     };
 
   const concelho = places.findConcelho(distrito.id, place.concelho);
@@ -215,13 +219,22 @@ function resolve(place: PlaceSeed, company: Company): Resolved {
       distritoCode: distrito.id,
       latitude: concelhoPoint.latitude,
       longitude: concelhoPoint.longitude,
+      pointApproximate: false,
     };
 
   const freguesia = places.findFreguesia(concelho.id, place.freguesia);
   const freguesiaPoint = freguesia && places.pointOf(freguesia.id);
 
+  // A freguesia that the CAOP does not have, such as a união das freguesias, uses the concelho's point.
   if (freguesia === undefined || freguesiaPoint === undefined)
-    throw new Error("Unknown freguesia: " + place.freguesia);
+    return {
+      placeKind: "freguesiaPorIdentificar",
+      placeId: `${concelho.id}:porIdentificar`,
+      distritoCode: distrito.id,
+      latitude: concelhoPoint.latitude,
+      longitude: concelhoPoint.longitude,
+      pointApproximate: true,
+    };
 
   return {
     placeKind: "freguesia",
@@ -229,6 +242,7 @@ function resolve(place: PlaceSeed, company: Company): Resolved {
     distritoCode: distrito.id,
     latitude: freguesiaPoint.latitude,
     longitude: freguesiaPoint.longitude,
+    pointApproximate: false,
   };
 }
 

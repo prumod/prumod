@@ -16,10 +16,3 @@ export function lisbonDateTime(instant: Date) {
 
   return `${shown.day}/${shown.month}/${shown.year} ${shown.hour}:${shown.minute}`;
 }
-
-/** A Lisbon calendar date, YYYY-MM-DD, as «01/12/2026». */
-export function lisbonDay(isoDate: string) {
-  const [year, month, day] = isoDate.split("-");
-
-  return `${day}/${month}/${year}`;
-}
