@@ -54,4 +54,44 @@ describe("parseFeed", () => {
 
     expect(() => parseFeed(foreign, origin)).toThrow(/link/);
   });
+
+  it("refuses a feed that names a day the calendar does not have", () => {
+    const impossible = feed.replace("Parte L - 2026-12-02", "Parte L - 2026-02-30");
+
+    expect(impossible).not.toBe(feed);
+    expect(() => parseFeed(impossible, origin)).toThrow(/day/);
+  });
+
+  it.each([
+    ["a query", "419978880.pdf?x=1"],
+    ["a fragment", "419978880.pdf#page=2"],
+    ["credentials", "419978880.pdf"],
+  ])("refuses an item whose link carries %s", (what, file) => {
+    const link = "https://files.diariodarepublica.pt/cp_hora/2026/12/233/" + file;
+
+    const odd = feed.replace(
+      "https://files.diariodarepublica.pt/cp_hora/2026/12/233/419978880.pdf",
+      what === "credentials" ? link.replace("https://", "https://user:pass@") : link,
+    );
+
+    expect(() => parseFeed(odd, origin)).toThrow(/link/);
+  });
+
+  it("stores the link as the URL reads it", () => {
+    const spaced = feed.replace(
+      "https://files.diariodarepublica.pt/cp_hora/2026/12/233/419978880.pdf",
+      "HTTPS://files.diariodarepublica.pt:443/cp_hora/2026/12/233/419978880.pdf",
+    );
+
+    expect(parseFeed(spaced, origin).items[0]?.link).toBe(
+      "https://files.diariodarepublica.pt/cp_hora/2026/12/233/419978880.pdf",
+    );
+  });
+
+  it("reads an item whose tag has attributes", () => {
+    const tagged = feed.replaceAll("<item>", '<item xml:lang="pt">');
+
+    expect(tagged).not.toBe(feed);
+    expect(parseFeed(tagged, origin).items).toHaveLength(3);
+  });
 });

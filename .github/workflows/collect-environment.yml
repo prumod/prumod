@@ -12,7 +12,11 @@ on:
   workflow_call:
     inputs:
       deployed-environment:
-        description: The environment whose newest successful deployment names the commit to run.
+        description: The environment whose deployed revision the job runs; names the concurrency group.
+        required: true
+        type: string
+      healthz-url:
+        description: The deployed app's /healthz, whose revision deploy.yml checks after each deploy.
         required: true
         type: string
       collector-environment:
@@ -22,7 +26,6 @@ on:
 
 permissions:
   contents: read
-  deployments: read
 
 jobs:
   collect:
@@ -34,25 +37,32 @@ jobs:
       group: collect-${{ inputs.deployed-environment }}
       cancel-in-progress: false
     steps:
+      # Not the GitHub deployment's sha: deploy.yml runs on workflow_run, whose deployment records
+      # main's newest commit, while it deploys the checked commit (workflow_run.head_sha). The
+      # running app's /healthz names the revision really deployed; deploy.yml waits for it.
       - name: Find the commit deployed to ${{ inputs.deployed-environment }}
         id: deployed
         env:
           GH_TOKEN: ${{ github.token }}
           REPOSITORY: ${{ github.repository }}
+          HEALTHZ_URL: ${{ inputs.healthz-url }}
           DEPLOYED_ENVIRONMENT: ${{ inputs.deployed-environment }}
         run: |
-          # The deployments list cannot filter by status: read each one's latest status, newest first.
-          for id in $(gh api "repos/$REPOSITORY/deployments?environment=$DEPLOYED_ENVIRONMENT&per_page=30" --jq '.[].id'); do
-            state=$(gh api "repos/$REPOSITORY/deployments/$id/statuses?per_page=1" --jq '.[0].state // ""')
-            if [[ "$state" == success ]]; then
-              sha=$(gh api "repos/$REPOSITORY/deployments/$id" --jq '.sha')
-              echo "sha=$sha" >> "$GITHUB_OUTPUT"
-              echo "Running the commit deployed to $DEPLOYED_ENVIRONMENT: $sha"
-              exit 0
-            fi
-          done
-          echo "::error::No successful deployment to $DEPLOYED_ENVIRONMENT among the latest 30."
-          exit 1
+          body=$(curl --silent --show-error --fail --max-time 10 --retry 3 "$HEALTHZ_URL")
+          sha=$(jq -r 'if type == "object" and .status == "ready" and (.revision | type) == "string"
+            and (.revision | test("^[0-9a-f]{40}$")) then .revision else "" end' <<< "$body" 2> /dev/null) || sha=""
+          if [[ -z "$sha" ]]; then
+            echo "::error::$DEPLOYED_ENVIRONMENT's /healthz names no ready revision."
+            exit 1
+          fi
+          # Only a commit of main: never one that only a fork or a pull request holds.
+          status=$(gh api "repos/$REPOSITORY/compare/$sha...main" --jq '.status') || status=""
+          if [[ "$status" != ahead && "$status" != identical ]]; then
+            echo "::error::The revision deployed to $DEPLOYED_ENVIRONMENT is not a commit of main."
+            exit 1
+          fi
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "Running the commit deployed to $DEPLOYED_ENVIRONMENT: $sha"
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: ${{ steps.deployed.outputs.sha }}
@@ -75,4 +85,4 @@ jobs:
         if: failure()
         env:
           PING_URL: ${{ secrets.HEALTHCHECKS_PING_URL }}
-        run: if [[ -n "$PING_URL" ]]; then curl -fsS -m 10 --retry 3 "$PING_URL/fail" > /dev/null; fi
+        run: if [[ -n "$PING_URL" ]]; then curl -fsS -m 10 --retry 3 "${PING_URL%/}/fail" > /dev/null; fi

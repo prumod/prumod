@@ -189,6 +189,12 @@ try {
     "packages/infra/alchemy.run.ts",
     "cross-application-shared-is-independent",
   );
+  write("apps/collector/src/composition.ts", "export const value = 1;\n");
+  prove(
+    "packages/shared/src/one/pure.ts",
+    "apps/collector/src/composition.ts",
+    "cross-application-shared-is-independent",
+  );
   prove(
     "apps/web/src/routes/index.tsx",
     "apps/web/src/server/modules/one/entry.ts",
