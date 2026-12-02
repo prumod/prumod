@@ -4,7 +4,7 @@ const roots = [
   "apps/web/src/shared",
   "apps/web/src/server/modules",
   "apps/web/src/server/shared",
-  "shared/src",
+  "packages/shared/src",
 ];
 
 const modulePath = `^(?:${roots.join("|")})/[^/]+/`;
@@ -88,7 +88,7 @@ module.exports = {
         pathNot: [
           "^apps/web/src/pages/$1/useCases/$2/[^/]+\\.ts$",
           "^apps/web/src/pages/$1/domain/[^/]+\\.ts$",
-          "^shared/src/",
+          "^packages/shared/src/",
         ],
       },
     },
@@ -96,7 +96,7 @@ module.exports = {
       name: "feature-domain-is-independent",
       severity: "error",
       from: { path: pureDomain, pathNot: ["\\.(?:server|functions)\\.ts$", tests] },
-      to: { pathNot: ["^apps/web/src/pages/$1/domain/[^/]+\\.ts$", "^shared/src/"] },
+      to: { pathNot: ["^apps/web/src/pages/$1/domain/[^/]+\\.ts$", "^packages/shared/src/"] },
     },
     {
       name: "feature-usecase-cannot-import-adapters",
@@ -132,7 +132,7 @@ module.exports = {
     {
       name: "cross-application-shared-is-independent",
       severity: "error",
-      from: { path: "^shared/" },
+      from: { path: "^packages/shared/" },
       to: {
         path: "^(?:apps/web/|packages/(?:db|infra|ui)/|@prumod/|@tanstack/|react(?:/|$)|drizzle-orm|cloudflare:|node:|zod(?:/|$)|.*node_modules/(?:@tanstack/|react(?:/|$)|react-dom/|drizzle-orm/|@neondatabase/|zod/))",
       },

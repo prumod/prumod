@@ -1,0 +1,20 @@
+{
+  "name": "@prumod/shared",
+  "type": "module",
+  "exports": {
+    "./*": "./src/*/*.ts"
+  },
+  "scripts": {
+    "check-types": "tsc --noEmit",
+    "import:caop": "node scripts/importCaop.ts"
+  },
+  "devDependencies": {
+    "@prumod/config": "workspace:*",
+    "@types/polylabel": "2.0.0",
+    "fflate": "0.8.3",
+    "polylabel": "2.1.0",
+    "proj4": "2.23.0",
+    "typescript": "catalog:",
+    "zod": "catalog:"
+  }
+}

@@ -13,7 +13,7 @@ const roots = [
   "apps/web/src/shared",
   "apps/web/src/server/modules",
   "apps/web/src/server/shared",
-  "shared/src",
+  "packages/shared/src",
 ];
 
 function write(path, content) {
@@ -39,7 +39,6 @@ function cruise(expectedRule) {
       join(repository, ".dependency-cruiser.cjs"),
       "apps/web",
       "packages",
-      "shared",
     ],
     { cwd: sandbox, encoding: "utf8" },
   );
@@ -180,11 +179,11 @@ try {
   write(useCase, 'import { request as value } from "node:http"; export { value };\n');
   cruise("feature-usecase-is-independent");
   write(useCase, "export const value = 1;\n");
-  write("shared/src/one/pure.ts", "export const value = 1;\n");
-  write(useCase, importing(useCase, "shared/src/one/pure.ts"));
+  write("packages/shared/src/one/pure.ts", "export const value = 1;\n");
+  write(useCase, importing(useCase, "packages/shared/src/one/pure.ts"));
   cruise();
   prove(
-    "shared/src/one/pure.ts",
+    "packages/shared/src/one/pure.ts",
     "packages/infra/alchemy.run.ts",
     "cross-application-shared-is-independent",
   );
@@ -198,7 +197,7 @@ try {
     const target = `node_modules/${packageName}/index.ts`;
     write(target, "export const value = 1;\n");
     prove(useCase, target, "feature-usecase-is-independent");
-    prove("shared/src/one/pure.ts", target, "cross-application-shared-is-independent");
+    prove("packages/shared/src/one/pure.ts", target, "cross-application-shared-is-independent");
   }
 
   // Indirect UI imports cannot hide server-only dependencies in a generic app helper.
@@ -207,7 +206,7 @@ try {
   prove("apps/web/src/bridge.ts", "packages/db/src/index.ts", "client-cannot-import-server");
   prove("apps/web/src/bridge.ts", adapter, "client-cannot-import-server");
   prove(
-    "shared/src/two/probe.ts",
+    "packages/shared/src/two/probe.ts",
     "packages/db/src/index.ts",
     "cross-application-shared-is-independent",
   );
@@ -238,12 +237,12 @@ try {
     "server-cannot-import-client",
   );
   prove(
-    "shared/src/two/probe.ts",
+    "packages/shared/src/two/probe.ts",
     "apps/web/src/pages/one/entry.ts",
     "cross-application-shared-is-independent",
   );
   prove(
-    "shared/src/two/probe.ts",
+    "packages/shared/src/two/probe.ts",
     "apps/web/src/server/modules/one/entry.ts",
     "cross-application-shared-is-independent",
   );

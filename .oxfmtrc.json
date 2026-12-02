@@ -1,6 +1,7 @@
 {
   "ignorePatterns": [
     "apps/web/src/routeTree.gen.ts",
+    "packages/shared/src/places/internal/caop2025.json",
     "tools/oxlint/anti-slop/**",
     ".agents/skills/atdd/**",
     ".agents/skills/before-and-after/**",

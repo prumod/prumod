@@ -1,0 +1,176 @@
+import type { CpvPrefixRow } from "./types";
+
+// The approved table of https://github.com/prumod/prumod/issues/170 (user, 2026-11-05), in the
+// issue's order. Provisional: the issue expects it to change. A prefix with «porClassificar» is
+// a deliberate row: a generic or ambiguous code that must not fall through to a shorter prefix.
+export const cpvPrefixRows: readonly CpvPrefixRow[] = [
+  { prefix: "45000000", categoria: "porClassificar", label: "Construção" },
+  { prefix: "451", categoria: "5", label: "Preparação dos locais para construção" },
+  { prefix: "451127", categoria: "2", label: "Trabalhos de paisagismo" },
+  {
+    prefix: "4511129",
+    categoria: "2",
+    label: "Obras de infra-estrutura para urbanização de terrenos",
+  },
+  { prefix: "45113", categoria: "porClassificar", label: "Obras no local" },
+  {
+    prefix: "45200000",
+    categoria: "porClassificar",
+    label: "Obras de construção total ou parcial e de engenharia civil",
+  },
+  { prefix: "4521", categoria: "1", label: "Construção de edifícios" },
+  { prefix: "45212213", categoria: "2", label: "Marcações desportivas" },
+  { prefix: "45212221", categoria: "2", label: "Construção de estruturas para campo de desportos" },
+  {
+    prefix: "4522",
+    categoria: "porClassificar",
+    label: "Obras de engenharia civil e construção de estruturas",
+  },
+  { prefix: "452211", categoria: "2", label: "Construção de pontes" },
+  {
+    prefix: "452212",
+    categoria: "5",
+    label: "Construção de túneis, poços e passagens subterrâneas",
+  },
+  { prefix: "452221", categoria: "4", label: "Construção de estação de tratamento de resíduos" },
+  {
+    prefix: "4523",
+    categoria: "2",
+    label:
+      "Construção de condutas de longa distância, de linhas para comunicação e transporte de energia, vias rápidas, estradas, aeródromos e vias férreas; nivelamento do terreno",
+  },
+  {
+    prefix: "452314",
+    categoria: "4",
+    label: "Construção de linhas para o transporte de electricidade",
+  },
+  {
+    prefix: "452315",
+    categoria: "4",
+    label: "Obras relacionadas com condutas de longa distância para ar comprimido",
+  },
+  { prefix: "452316", categoria: "4", label: "Construção de linhas para comunicação" },
+  {
+    prefix: "452322",
+    categoria: "4",
+    label: "Obras anexas relacionadas com linhas para o transporte de electricidade",
+  },
+  {
+    prefix: "452323",
+    categoria: "4",
+    label: "Construção de linhas telefónicas e de comunicação e obras anexas",
+  },
+  {
+    prefix: "45232420",
+    categoria: "4",
+    label: "Construção de estações de depuração de águas residuais",
+  },
+  { prefix: "45232421", categoria: "4", label: "Tratamento de águas residuais" },
+  { prefix: "45232422", categoria: "4", label: "Estação de tratamento de lamas" },
+  { prefix: "45232430", categoria: "4", label: "Tratamento de águas" },
+  { prefix: "45234115", categoria: "4", label: "Obras de sinalização ferroviária" },
+  { prefix: "45234160", categoria: "4", label: "Obras de construção de catenária" },
+  {
+    prefix: "45234170",
+    categoria: "4",
+    label: "Obras de construção de subestações para locomotivas",
+  },
+  { prefix: "45234181", categoria: "4", label: "Construção de postos de seccionamento" },
+  { prefix: "452342", categoria: "porClassificar", label: "Sistemas de transporte por cabos" },
+  { prefix: "45237", categoria: "porClassificar", label: "Construção de palco" },
+  {
+    prefix: "4524",
+    categoria: "3",
+    label: "Construção relacionada com projectos de engenharia hidráulica",
+  },
+  { prefix: "45243510", categoria: "porClassificar", label: "Construção de taludes" },
+  { prefix: "4524650", categoria: "porClassificar", label: "Construção de passeio marítimo" },
+  { prefix: "45247270", categoria: "porClassificar", label: "Construção de reservatórios" },
+  {
+    prefix: "4525",
+    categoria: "porClassificar",
+    label:
+      "Construção relacionada com centrais eléctricas e as indústrias extractiva e transformadora e construção relacionada com a indústria do petróleo e do gás",
+  },
+  {
+    prefix: "45251",
+    categoria: "4",
+    label: "Construção de centrais eléctricas e instalações de aquecimento",
+  },
+  {
+    prefix: "45252",
+    categoria: "4",
+    label:
+      "Construção de estações de tratamento de esgotos, estações depuradoras e estações de incineração de resíduos",
+  },
+  { prefix: "45252124", categoria: "3", label: "Obras de dragagem e bombagem" },
+  { prefix: "45252125", categoria: "3", label: "Descarregamento de rochas" },
+  { prefix: "45259", categoria: "porClassificar", label: "Reparação e manutenção de instalações" },
+  {
+    prefix: "4526",
+    categoria: "porClassificar",
+    label: "Edificação de coberturas e outras construções especializadas",
+  },
+  {
+    prefix: "45261",
+    categoria: "1",
+    label: "Edificação de vigamentos e coberturas e obras conexas",
+  },
+  { prefix: "45261215", categoria: "4", label: "Revestimento de coberturas com painéis solares" },
+  { prefix: "4526141", categoria: "5", label: "Obras de isolamento de tectos" },
+  { prefix: "4526142", categoria: "5", label: "Obras de impermeabilização" },
+  {
+    prefix: "45262",
+    categoria: "porClassificar",
+    label: "Construções especializadas excepto obras de cobertura",
+  },
+  { prefix: "452621", categoria: "5", label: "Montagem e desmontagem de andaimes" },
+  {
+    prefix: "452622",
+    categoria: "5",
+    label: "Construção de fundações e perfuração de poços de água",
+  },
+  { prefix: "452623", categoria: "porClassificar", label: "Obras em betão" },
+  { prefix: "45262330", categoria: "5", label: "Reparação de betão" },
+  {
+    prefix: "4526241",
+    categoria: "1",
+    label: "Edificação de componentes estruturais em aço para edifícios",
+  },
+  { prefix: "452625", categoria: "1", label: "Obras de alvenaria e assentamento de tijolos" },
+  { prefix: "45262620", categoria: "5", label: "Paredes de sustentação" },
+  { prefix: "45262690", categoria: "1", label: "Restauração de edifícios degradados" },
+  { prefix: "452627", categoria: "1", label: "Obras de transformação de edifícios" },
+  { prefix: "452628", categoria: "1", label: "Obras de ampliação de edifícios" },
+  { prefix: "452629", categoria: "1", label: "Obras de balcões e terraços" },
+  { prefix: "453", categoria: "porClassificar", label: "Instalações em edifícios" },
+  { prefix: "4531", categoria: "4", label: "Obras de instalação eléctrica" },
+  { prefix: "4532", categoria: "5", label: "Obras de isolamento" },
+  { prefix: "45324", categoria: "1", label: "Colocação de painéis de gesso cartonado" },
+  { prefix: "4533", categoria: "1", label: "Instalação de canalizações" },
+  {
+    prefix: "45331",
+    categoria: "4",
+    label: "Instalação de aquecimento, ventilação e ar condicionado",
+  },
+  { prefix: "45333", categoria: "4", label: "Instalação de equipamento a gás" },
+  {
+    prefix: "4534",
+    categoria: "2",
+    label: "Instalação de vedações, barreiras de protecção e equipamento de segurança",
+  },
+  {
+    prefix: "45343",
+    categoria: "4",
+    label: "Instalação de equipamento para prevenção de incêndios",
+  },
+  { prefix: "4535", categoria: "4", label: "Instalações mecânicas" },
+  { prefix: "454", categoria: "1", label: "Obras de acabamento de edifícios" },
+  { prefix: "45453", categoria: "porClassificar", label: "Obras de revisão e recuperação" },
+  { prefix: "45454", categoria: "porClassificar", label: "Obras de reestruturação" },
+  {
+    prefix: "455",
+    categoria: "porClassificar",
+    label: "Aluguer de máquinas e equipamento para construção e engenharia civil, com operador",
+  },
+];

@@ -27,6 +27,7 @@
     "db:migrate": "bun run --cwd packages/db db:migrate",
     "db:generate": "bun run --cwd packages/db db:generate",
     "db:studio": "bun run --cwd packages/db db:studio",
+    "import:caop": "bun run --cwd packages/shared import:caop",
     "env:generate": "varlock codegen --path ./apps/web/ && varlock codegen --path ./packages/db/",
     "postinstall": "bun run env:generate",
     "typecheck": "bun run env:generate && bun run --filter '*' check-types && tsc --noEmit -p tsconfig.checks.json && node node_modules/typescript-mappers/bin/tsc --noEmit --runExternalCode -p tsconfig.acceptance.json",

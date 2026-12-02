@@ -48,9 +48,9 @@ See [Testing](TESTING.md) for commands, latest verification, and limits.
 
 ## Enforced module boundaries
 
-The dependency-cruiser configuration enforces public-entry-only imports and private nested implementation paths for modules under `apps/web/src/pages`, `apps/web/src/shared`, `apps/web/src/server/modules`, `apps/web/src/server/shared`, and `shared/src`. A module may use its own private implementation in its colocated unit tests; other modules cannot import that implementation or its tests. Production code cannot import tests.
+The dependency-cruiser configuration enforces public-entry-only imports and private nested implementation paths for modules under `apps/web/src/pages`, `apps/web/src/shared`, `apps/web/src/server/modules`, `apps/web/src/server/shared`, and `packages/shared/src`. A module may use its own private implementation in its colocated unit tests; other modules cannot import that implementation or its tests. Production code cannot import tests.
 
-The rules distinguish client modules, feature `useCases/*/*.functions.ts` RPC adapters, feature `.server.ts` implementations, plain `useCases/*/*.ts` application use cases, and `domain/` rules. Client code cannot import server-only implementations or runtime dependencies directly. Application use cases depend only on their own `useCases/<useCase>/` folder, `domain/`, and runtime-independent `shared/src`, and cannot import infrastructure adapters. Domain rules cannot import use cases or infrastructure. Module privacy prevents cross-feature private imports. Server implementations cannot import client UI; client shared modules cannot import features. The installed Start compiler also rejects client imports of `.server` files, so client-callable wrappers use `.functions.ts` and rely on compiler extraction of their server handlers.
+The rules distinguish client modules, feature `useCases/*/*.functions.ts` RPC adapters, feature `.server.ts` implementations, plain `useCases/*/*.ts` application use cases, and `domain/` rules. Client code cannot import server-only implementations or runtime dependencies directly. Application use cases depend only on their own `useCases/<useCase>/` folder, `domain/`, and runtime-independent `packages/shared/src`, and cannot import infrastructure adapters. Domain rules cannot import use cases or infrastructure. Module privacy prevents cross-feature private imports. Server implementations cannot import client UI; client shared modules cannot import features. The installed Start compiler also rejects client imports of `.server` files, so client-callable wrappers use `.functions.ts` and rely on compiler extraction of their server handlers.
 
 Circular and unresolved imports fail except the runtime-resolved `cloudflare:workers` import. Restrictions include type-only imports; the cycle rule ignores type-only cycles for the generated route tree/router type relationship. See [Project structure](docs/reference/project-structure.md#currently-enforced-module-privacy-and-dependency-boundaries) for the full enforced boundaries and proof workflow.
 
@@ -85,7 +85,7 @@ PR [#122](https://github.com/prumod/prumod/pull/122) merged on 2026-10-28 as `ee
 
 ## Change contracts
 
-- Follow the feature ownership and dependency direction in [Project structure](docs/reference/project-structure.md#required-feature-driven-structure) when placing application code. Keep cross-workspace contracts in `shared/src/` only when they do not depend on application packages.
+- Follow the feature ownership and dependency direction in [Project structure](docs/reference/project-structure.md#required-feature-driven-structure) when placing application code. Keep cross-workspace contracts in `packages/shared/src/` only when they do not depend on application packages.
 - Keep database schema/client/migrations in `packages/db`, and Cloudflare/Alchemy declarations in `packages/infra`.
 - Do not add a parallel Node/Express runtime. Keep server-only dependencies behind the compiled server-function boundary or server routes.
 - For test commands and evidence limits, see [Testing](TESTING.md).
