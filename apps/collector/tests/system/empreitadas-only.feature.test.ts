@@ -182,6 +182,16 @@ feature
   .skip()
   .scenario("Uma recolha que falha a meio fica «falhou», mesmo depois de uma execução que correu")
   .skip()
+  .scenario(
+    "Uma recolha que falha ao ler a lista do Diário da República fica «falhou», mesmo depois de uma execução que correu",
+  )
+  .skip()
+  .scenario(
+    "Um anúncio que o Diário da República não entrega por agora fica para a recolha seguinte, e a recolha guarda os outros",
+  )
+  .skip()
+  .scenario("A recolha seguinte lê outra vez o anúncio que o Diário da República não entregou")
+  .skip()
   .scenario("Uma recolha mais recente do que a base de dados não grava nada")
   .given("que a base de dados ainda não tem uma migração que a recolha já conhece")(
     ({ system }: System) => {
