@@ -23,6 +23,7 @@ const route = getRouteApi("/");
 export function DiscoveryPage() {
   const { distanceKm, publicationDate, deadline, estado, placeIds, sort, consultaId } =
     route.useSearch();
+
   const navigate = route.useNavigate();
 
   const view = DiscoveryView.of({
@@ -34,6 +35,7 @@ export function DiscoveryPage() {
     sort,
     consultaId,
   });
+
   // The places ticked in the location filter. They are in memory, so a reload empties them.
   const [selection, setSelection] = useState<readonly string[]>([]);
 
