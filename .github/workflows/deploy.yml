@@ -52,6 +52,8 @@ jobs:
           COMPANY_LOCATION_LABEL: ${{ vars.COMPANY_LOCATION_LABEL }}
           COMPANY_LATITUDE: ${{ vars.COMPANY_LATITUDE }}
           COMPANY_LONGITUDE: ${{ vars.COMPANY_LONGITUDE }}
+          # Optional: the assistant's requests per person per day (default 20).
+          ASSISTANT_DAILY_REQUESTS: ${{ vars.ASSISTANT_DAILY_REQUESTS }}
           GIT_SHA: ${{ github.event.workflow_run.head_sha }}
           CI: "true"
         run: bun run --cwd packages/infra deploy:testing --yes

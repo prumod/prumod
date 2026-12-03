@@ -1192,13 +1192,13 @@ function bind(createStore: () => Promise<AssistantStore>) {
       const controlled = await startControlledAnthropicServer();
 
       try {
-        // Also verify Workers AI is refused outside the testing environment.
+        // Also verify Workers AI is refused outside the testing and production environments.
         expect(() =>
           createAssistantRuntime({
-            DEPLOYMENT_STAGE: "production",
+            DEPLOYMENT_STAGE: "dev",
             ASSISTANT_PROVIDER: "workers-ai",
           }),
-        ).toThrow(/testing environment/);
+        ).toThrow(/testing and production environments/);
 
         const { runtime } = createAssistantRuntime({
           DEPLOYMENT_STAGE: "test",

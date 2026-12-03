@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { companySeedEnvironment, roleUrl } from "./deployment";
+import { assistantSettings, companySeedEnvironment, roleUrl } from "./deployment";
 
 describe("roleUrl", () => {
   it("keeps the owner URL's host, database and options, and signs in as the role", () => {
@@ -42,4 +42,37 @@ describe("companySeedEnvironment", () => {
   ])("stops the deploy when a coordinate is out of range (%j)", (wrong, message) => {
     expect(() => companySeedEnvironment({ ...company, ...wrong })).toThrow(message);
   });
+});
+
+describe("assistantSettings", () => {
+  it("leaves out every empty input, as an unset GitHub secret or variable arrives", () => {
+    // result verification
+    expect(
+      assistantSettings({ anthropicApiKey: "", anthropicModel: " ", dailyRequests: "" }),
+    ).toEqual({ anthropicApiKey: undefined, anthropicModel: undefined, dailyRequests: undefined });
+  });
+
+  it("keeps the inputs that are set", () => {
+    // result verification
+    expect(
+      assistantSettings({
+        anthropicApiKey: "test-anthropic-key",
+        anthropicModel: "claude-haiku-5-5",
+        dailyRequests: "1000",
+      }),
+    ).toEqual({
+      anthropicApiKey: "test-anthropic-key",
+      anthropicModel: "claude-haiku-5-5",
+      dailyRequests: "1000",
+    });
+  });
+
+  it.each(["0", "1001", "2.5", "-1", "vinte"])(
+    "stops the deploy for the daily request limit %j",
+    (dailyRequests) => {
+      expect(() =>
+        assistantSettings({ anthropicApiKey: "", anthropicModel: "", dailyRequests }),
+      ).toThrow("ASSISTANT_DAILY_REQUESTS must be a whole number from 1 to 1000.");
+    },
+  );
 });

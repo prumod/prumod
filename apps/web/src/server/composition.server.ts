@@ -81,6 +81,7 @@ export type ComposedAssistantRuntime = {
 function resolveRuntimeChoice(env: AssistantEnvironment): ResolvedRuntimeChoice {
   const parsed = assistantEnvSchema.parse(env);
   const stage = parsed.DEPLOYMENT_STAGE;
+  const hosted = stage === "testing" || stage === "production";
 
   const limits = {
     dailyLimit: parsed.ASSISTANT_DAILY_REQUESTS ?? DEFAULT_DAILY_REQUESTS,
@@ -91,8 +92,10 @@ function resolveRuntimeChoice(env: AssistantEnvironment): ResolvedRuntimeChoice 
   };
 
   if (parsed.ASSISTANT_PROVIDER === "workers-ai") {
-    if (stage !== "testing" || !parsed.AI) {
-      throw new Error("Workers AI is allowed only in the testing environment with an AI binding.");
+    if (!hosted || !parsed.AI) {
+      throw new Error(
+        "Workers AI is allowed only in the testing and production environments with an AI binding.",
+      );
     }
 
     return {
@@ -125,17 +128,8 @@ function resolveRuntimeChoice(env: AssistantEnvironment): ResolvedRuntimeChoice 
     return { ...limits, choice: { kind: "scripted" } };
   }
 
-  if (stage === "testing" && parsed.AI) {
-    return {
-      ...limits,
-      choice: {
-        kind: "workers-ai",
-        binding: parsed.AI,
-        modelId: parsed.WORKERS_AI_MODEL ?? DEFAULT_WORKERS_AI_MODEL,
-      },
-    };
-  }
-
+  // An Anthropic key wins, so production moves from Workers AI to Anthropic by setting the key
+  // alone (owner decision, 2026-12-03).
   if (parsed.ANTHROPIC_API_KEY) {
     return {
       ...limits,
@@ -148,10 +142,20 @@ function resolveRuntimeChoice(env: AssistantEnvironment): ResolvedRuntimeChoice 
     };
   }
 
+  if (hosted && parsed.AI) {
+    return {
+      ...limits,
+      choice: {
+        kind: "workers-ai",
+        binding: parsed.AI,
+        modelId: parsed.WORKERS_AI_MODEL ?? DEFAULT_WORKERS_AI_MODEL,
+      },
+    };
+  }
+
   // The scripted fake is for local runs and tests. A hosted stage with no provider says the
   // assistant is unavailable instead of answering with the fake.
-  if (stage === "testing" || stage === "production")
-    return { ...limits, choice: { kind: "unconfigured" } };
+  if (hosted) return { ...limits, choice: { kind: "unconfigured" } };
 
   return { ...limits, choice: { kind: "scripted" } };
 }
@@ -159,7 +163,8 @@ function resolveRuntimeChoice(env: AssistantEnvironment): ResolvedRuntimeChoice 
 /**
  * Picks the AssistantRuntime adapter from typed environment configuration
  * (design «Assistant loop», CODING_STANDARDS.md «Constructor injection, wired by hand»).
- * Workers AI is permitted only in the testing environment.
+ * On testing and production an Anthropic key is used when present, otherwise the Workers AI
+ * binding; Workers AI is refused on every other stage.
  */
 export function createAssistantRuntime(env: AssistantEnvironment): ComposedAssistantRuntime {
   const { choice, ...limits } = resolveRuntimeChoice(env);

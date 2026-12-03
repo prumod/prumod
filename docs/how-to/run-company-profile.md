@@ -95,6 +95,16 @@ Do not supply `DATABASE_URL` or `BETTER_AUTH_SECRET` to CI. Alchemy owns the tes
 
 A successful check run alone does not establish a successful deployment. Confirm the `Deploy testing` run result and the `/healthz` revision for the same commit.
 
+### Configure the assistant
+
+Both cloud stages bind Cloudflare Workers AI as `AI`, and the assistant uses `@cf/openai/gpt-oss-120b` on it. This needs no secret. By the owner's decision of 2026-12-03, production also uses Workers AI until the owner sets an Anthropic API key. These inputs are optional; an unset or empty one is left out:
+
+- `ANTHROPIC_API_KEY`: secret of the GitHub environment `production`. When set, the next production deploy switches the assistant to Anthropic. Leave it unset until the owner chooses to switch.
+- `ANTHROPIC_MODEL`: variable of the environment `production`; default `claude-haiku-5-5`.
+- `ASSISTANT_DAILY_REQUESTS`: variable of the environment `testing` or `production`; the requests per person per day, a whole number from 1 to 1000 (default 20). Another value stops the deploy before anything changes.
+
+When the switch to Anthropic happens, update the privacy page (`apps/web/src/pages/privacy/privacy.page.tsx`) in the same pull request: it names the provider that receives the assistant's requests.
+
 ### Configure the collector
 
 The hourly collector (`.github/workflows/collect.yml`) runs in its own GitHub environment and signs in as `cairn_collector`. The deploy gives that role its login with the password in `CAIRN_COLLECTOR_PASSWORD`; you store the same password once in the collector's URL. Do these steps for `testing` first, then for `production` with the names in brackets.

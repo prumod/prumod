@@ -70,3 +70,26 @@ export function companySeedEnvironment(
     COMPANY_LONGITUDE: String(input.COMPANY_LONGITUDE),
   };
 }
+
+/**
+ * The assistant's optional deploy inputs, each left out when empty. Throws before any resource
+ * changes when the daily request limit is not a whole number from 1 to 1000, which the Worker
+ * would otherwise refuse on every request.
+ */
+export function assistantSettings(input: {
+  anthropicApiKey: string;
+  anthropicModel: string;
+  dailyRequests: string;
+}) {
+  const present = (value: string) => (value.trim() === "" ? undefined : value.trim());
+  const dailyRequests = present(input.dailyRequests);
+
+  if (dailyRequests !== undefined && !/^[1-9][0-9]{0,2}$|^1000$/.test(dailyRequests))
+    throw new RangeError("ASSISTANT_DAILY_REQUESTS must be a whole number from 1 to 1000.");
+
+  return {
+    anthropicApiKey: present(input.anthropicApiKey),
+    anthropicModel: present(input.anthropicModel),
+    dailyRequests,
+  };
+}
