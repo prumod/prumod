@@ -93,12 +93,6 @@ Then(/^a consulta continua a mostrar o concurso «([^»]+)»$/, async ({ browser
   await expect(consultaRegion(page, titulo)).toBeVisible(SHOW);
 });
 
-Then(/^a tabela não lista o concurso «([^»]+)»$/, async ({ browser }, titulo) => {
-  const { page } = await actorFor(browser, "Ana");
-
-  await expect(page.locator(`tbody[aria-label="${titulo}"]`)).toHaveCount(0, SHOW);
-});
-
 Then(/^a descoberta mostra a recusa «([^»]+)»$/, async ({ browser }, message) => {
   const { page } = await actorFor(browser, "Ana");
 
