@@ -181,41 +181,41 @@ export class DrizzleConversationRepository implements ConversationRepository {
 
     const [usageRows, conversationRows, messageRows, summaryRows, runRows, stepRows] =
       await this.db.batch([
-      this.db
-        .select({
-          day: sql<string>`to_char(${assistantUsageTable.day}, 'YYYY-MM-DD')`,
-          requests: assistantUsageTable.requests,
-        })
-        .from(assistantUsageTable)
-        .where(
-          and(
-            eq(assistantUsageTable.companyId, companyId),
-            eq(assistantUsageTable.userId, ownerUserId),
-          ),
-        )
-        .limit(1),
-      this.db
-        .select({ id: conversationTable.id })
-        .from(conversationTable)
-        .where(inArray(conversationTable.id, conversations))
-        .limit(1),
-      this.db
-        .select()
-        .from(conversationMessageTable)
-        .where(inArray(conversationMessageTable.conversationId, conversations))
-        .orderBy(asc(conversationMessageTable.position)),
-      summary,
-      this.db
-        .select()
-        .from(assistantRunTable)
-        .where(inArray(assistantRunTable.messageId, uncoveredMessages))
-        .orderBy(asc(assistantRunTable.position)),
-      this.db
-        .select()
-        .from(assistantStepTable)
-        .where(inArray(assistantStepTable.runId, uncoveredRuns))
-        .orderBy(asc(assistantStepTable.position)),
-    ]);
+        this.db
+          .select({
+            day: sql<string>`to_char(${assistantUsageTable.day}, 'YYYY-MM-DD')`,
+            requests: assistantUsageTable.requests,
+          })
+          .from(assistantUsageTable)
+          .where(
+            and(
+              eq(assistantUsageTable.companyId, companyId),
+              eq(assistantUsageTable.userId, ownerUserId),
+            ),
+          )
+          .limit(1),
+        this.db
+          .select({ id: conversationTable.id })
+          .from(conversationTable)
+          .where(inArray(conversationTable.id, conversations))
+          .limit(1),
+        this.db
+          .select()
+          .from(conversationMessageTable)
+          .where(inArray(conversationMessageTable.conversationId, conversations))
+          .orderBy(asc(conversationMessageTable.position)),
+        summary,
+        this.db
+          .select()
+          .from(assistantRunTable)
+          .where(inArray(assistantRunTable.messageId, uncoveredMessages))
+          .orderBy(asc(assistantRunTable.position)),
+        this.db
+          .select()
+          .from(assistantStepTable)
+          .where(inArray(assistantStepTable.runId, uncoveredRuns))
+          .orderBy(asc(assistantStepTable.position)),
+      ]);
 
     const [usageRow] = usageRows;
     const requests = usageRow !== undefined && usageRow.day === todayLisbon ? usageRow.requests : 0;

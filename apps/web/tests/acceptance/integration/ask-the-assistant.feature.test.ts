@@ -734,9 +734,7 @@ function bind(createStore: () => Promise<AssistantStore>) {
     )
     .when(
       "a Ana pergunta ao assistente «o que há hoje até 30 km?» através do adaptador AI SDK controlado",
-    )((world: World) =>
-      askThroughControlledAiSdk(world, "o que há hoje até 30 km?"),
-    )
+    )((world: World) => askThroughControlledAiSdk(world, "o que há hoje até 30 km?"))
     .then("o servidor de modelo controlado recebeu 3 pedidos")((world: World) => {
       // communication verification: the failed one, the tool call and the reply
       expect(world.controlledSeen?.count).toBe(3);
@@ -757,9 +755,7 @@ function bind(createStore: () => Promise<AssistantStore>) {
     )
     .when(
       "a Ana pergunta ao assistente «o que há hoje até 30 km?» através do adaptador AI SDK controlado",
-    )((world: World) =>
-      askThroughControlledAiSdk(world, "o que há hoje até 30 km?"),
-    )
+    )((world: World) => askThroughControlledAiSdk(world, "o que há hoje até 30 km?"))
     .then("o servidor de modelo controlado recebeu 2 pedidos")((world: World) => {
       // communication verification: the tool call and the failure, with no second attempt
       expect(world.controlledSeen?.count).toBe(2);
