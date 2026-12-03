@@ -250,6 +250,17 @@ export class AiSdkAssistantRuntime implements AssistantRuntime {
 
         if (classified.retryable && attempt < maxAttempts) continue;
 
+        // Content-free: the status, the error class and the reason, never the prompt or the reply.
+        console.error(
+          JSON.stringify({
+            event: "assistant_provider_failed",
+            statusCode: APICallError.isInstance(err) ? err.statusCode : undefined,
+            errorClass: err.name,
+            reason: classified.reason,
+            attempt,
+          }),
+        );
+
         return {
           outcome: "unavailable",
           reply: classified.reply,

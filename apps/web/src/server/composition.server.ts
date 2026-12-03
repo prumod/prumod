@@ -8,6 +8,7 @@ import {
   ModelInput,
   ScriptedAssistantRuntime,
   SendMessageUseCase,
+  type AssistantRunResult,
   type AssistantRuntime,
 } from "../pages/assistant/assistant.js";
 import {
@@ -43,6 +44,7 @@ export type AssistantEnvironment = z.input<typeof assistantEnvSchema>;
 
 type AssistantRuntimeChoice =
   | { readonly kind: "scripted" }
+  | { readonly kind: "unconfigured" }
   | { readonly kind: "workers-ai"; readonly binding: WorkersAiBinding; readonly modelId: string }
   | {
       readonly kind: "anthropic";
@@ -56,6 +58,18 @@ type ResolvedRuntimeChoice = {
   readonly dailyLimit: number;
   readonly historyTokenLimit: number;
 };
+
+/** The runtime of a hosted stage that has no model provider: every request is answered as unavailable. */
+class UnconfiguredAssistantRuntime implements AssistantRuntime {
+  async run(): Promise<AssistantRunResult> {
+    return {
+      outcome: "unavailable",
+      reply: "O assistente não está disponível agora.",
+      modelMessages: [],
+      unavailableReason: "error",
+    };
+  }
+}
 
 export type ComposedAssistantRuntime = {
   readonly runtime: AssistantRuntime;
@@ -134,6 +148,11 @@ function resolveRuntimeChoice(env: AssistantEnvironment): ResolvedRuntimeChoice 
     };
   }
 
+  // The scripted fake is for local runs and tests. A hosted stage with no provider says the
+  // assistant is unavailable instead of answering with the fake.
+  if (stage === "testing" || stage === "production")
+    return { ...limits, choice: { kind: "unconfigured" } };
+
   return { ...limits, choice: { kind: "scripted" } };
 }
 
@@ -148,6 +167,9 @@ export function createAssistantRuntime(env: AssistantEnvironment): ComposedAssis
   switch (choice.kind) {
     case "scripted":
       return { runtime: new ScriptedAssistantRuntime(), ...limits };
+
+    case "unconfigured":
+      return { runtime: new UnconfiguredAssistantRuntime(), ...limits };
 
     case "workers-ai": {
       const workersAi = createWorkersAI({ binding: choice.binding });
