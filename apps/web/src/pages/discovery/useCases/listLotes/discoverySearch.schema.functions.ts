@@ -15,18 +15,25 @@ const isoDate = z.string().refine((text) => {
   return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(text);
 });
 
-const dateRange = z.object({ from: isoDate.optional(), to: isoDate.optional() });
+// Each end falls back on its own, so a valid `from` survives a malformed `to`.
+const dateRange = z.object({
+  from: isoDate.optional().catch(undefined),
+  to: isoDate.optional().catch(undefined),
+});
 
 /**
  * Reads the search of the URL: each field that is missing or wrong falls back to its default, so
- * a bad value never spoils the others (design «Discovery view state»).
+ * a bad value never spoils the others (design «Discovery view state»). The bounds keep a crafted
+ * URL from costing the Worker CPU: an estado list longer than 20, or a distance over 2000 km
+ * (more than Portugal spans), falls back too.
  */
 export const discoverySearchSchema = z.object({
-  distanceKm: z.int().min(1).optional().catch(undefined),
+  distanceKm: z.int().min(1).max(2000).optional().catch(undefined),
   publicationDate: dateRange.catch({}),
   deadline: dateRange.catch({}),
   estado: z
     .array(z.enum(filterEstados))
+    .max(20)
     .transform(normaliseEstados)
     .catch([...defaultSearch.estado]),
   sort: z.enum(sorts).catch(defaultSearch.sort),

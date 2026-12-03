@@ -13,7 +13,6 @@ const badRanges = [
   { from: 5 },
   { from: null },
   { from: ["2026-01-01"] },
-  { from: "2026-01-01", to: "x" },
   [1, 2],
   null,
   7,
@@ -38,7 +37,19 @@ describe("discoverySearchSchema", () => {
     });
   });
 
-  it.each(["abc", 0, -5, 1.5, [30], null, {}, Number.MAX_VALUE, "30"])(
+  it.each([
+    [{ from: "2026-01-01", to: "x" }, { from: "2026-01-01" }],
+    [{ from: "x", to: "2026-01-31" }, { to: "2026-01-31" }],
+    [{ from: "2026-01-01", to: "2026-02-31" }, { from: "2026-01-01" }],
+  ])("keeps the valid end of the range %j", (range, kept) => {
+    // result verification
+    const search = discoverySearchSchema.parse({ publicationDate: range, deadline: range });
+
+    expect(search.publicationDate).toEqual(kept);
+    expect(search.deadline).toEqual(kept);
+  });
+
+  it.each(["abc", 0, -5, 1.5, [30], null, {}, Number.MAX_VALUE, "30", 2001])(
     "falls back to the radius for the bad distanceKm %j",
     (bad) => {
       // result verification
@@ -48,13 +59,25 @@ describe("discoverySearchSchema", () => {
     },
   );
 
-  it.each(["abc", ["fechado"], { a: 1 }, [1], null])(
+  it("keeps the longest distance it accepts", () => {
+    // result verification
+    expect(discoverySearchSchema.parse({ distanceKm: 2000 }).distanceKm).toBe(2000);
+  });
+
+  it.each(["abc", ["fechado"], { a: 1 }, [1], null, Array.from({ length: 21 }, () => "aberto")])(
     "falls back to «Aberto» for the bad estado %j",
     (bad) => {
       // result verification
       expect(discoverySearchSchema.parse({ estado: bad }).estado).toEqual(defaultSearch.estado);
     },
   );
+
+  it("falls back to «Aberto» for an estado list of a hundred thousand values", () => {
+    // result verification
+    const estado = Array.from({ length: 100_000 }, () => "prazoTerminado");
+
+    expect(discoverySearchSchema.parse({ estado }).estado).toEqual(defaultSearch.estado);
+  });
 
   it.each(["abc", 5, null, ["deadline"]])("falls back to the default sort for %j", (bad) => {
     // result verification
