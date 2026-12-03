@@ -52,7 +52,7 @@ function PlaceRows(props: {
         <span className="ml-auto text-xs whitespace-nowrap tabular-nums">{countTextOf(node)}</span>
       </div>
       {node.children.length > 0 && (
-        <ul className="mt-0.5 ml-3 grid gap-0.5 border-l border-line pl-2 text-xs">
+        <ul className="mt-0.5 ml-3 grid list-none gap-0.5 border-l border-line pl-2 text-xs">
           {node.children.map((child) => (
             <PlaceRows
               key={child.id}
@@ -110,7 +110,7 @@ export function PlacesFilter(props: PlacesFilterProps) {
             <button
               type="button"
               aria-label="Retirar o filtro de locais"
-              className="cursor-pointer text-muted hover:text-fg"
+              className="cursor-pointer bg-transparent px-1 py-0 text-sm text-muted hover:text-fg"
               onClick={onRemove}
             >
               ×
@@ -125,9 +125,11 @@ export function PlacesFilter(props: PlacesFilterProps) {
           aria-label="Escolher locais"
           className="grid gap-2 rounded-lg border border-line bg-panel p-3"
         >
-          <ul className="grid gap-0.5 text-xs">
-            <PlaceRows node={tree} tree={tree} selection={selection} onToggle={onToggle} />
-          </ul>
+          <div className="max-h-96 overflow-y-auto">
+            <ul className="grid list-none gap-0.5 text-xs">
+              <PlaceRows node={tree} tree={tree} selection={selection} onToggle={onToggle} />
+            </ul>
+          </div>
           <div>
             <button
               type="button"
