@@ -40,6 +40,7 @@ export class GetConversationUseCase {
     return {
       messages,
       nextPosition: loaded.nextPosition,
+      summarizedThrough: loaded.summary?.throughPosition ?? null,
     };
   }
 }

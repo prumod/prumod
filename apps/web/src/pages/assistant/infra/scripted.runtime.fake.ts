@@ -4,10 +4,23 @@ import type {
   AssistantRunRequest,
   AssistantRunResult,
   AssistantRuntime,
+  AssistantSummarizeRequest,
+  AssistantSummarizeResult,
 } from "../useCases/assistant.runtime.js";
 import type { AssistantModelMessage } from "../useCases/conversation.types.js";
 
 export type ScriptedRunHandler = (request: AssistantRunRequest) => Promise<AssistantRunResult>;
+
+export type ScriptedSummarizeHandler = (
+  request: AssistantSummarizeRequest,
+) => Promise<AssistantSummarizeResult>;
+
+/** What the scripted runtime answers when it is asked to summarise a conversation. */
+export const SCRIPTED_SUMMARY_TEXT = "Resumo fixo da conversa anterior.";
+
+async function defaultScriptedSummarizeHandler(): Promise<AssistantSummarizeResult> {
+  return { outcome: "completed", text: SCRIPTED_SUMMARY_TEXT };
+}
 
 const summaryResultSchema = z.object({
   totalConcursos: z.number(),
@@ -129,18 +142,31 @@ async function defaultScriptedHandler(request: AssistantRunRequest): Promise<Ass
 /**
  * Deterministic AssistantRuntime adapter for tests and local/testing runs without a live model
  * (design «Assistant loop»): runs real GuardedTools calls and records every received request.
+ * It summarises with a fixed text, and records every summarising request.
  */
 export class ScriptedAssistantRuntime implements AssistantRuntime {
   readonly calls: AssistantRunRequest[] = [];
+  readonly summaryCalls: AssistantSummarizeRequest[] = [];
   private readonly handler: ScriptedRunHandler;
+  private readonly summarizeHandler: ScriptedSummarizeHandler;
 
-  constructor(handler: ScriptedRunHandler = defaultScriptedHandler) {
+  constructor(
+    handler: ScriptedRunHandler = defaultScriptedHandler,
+    summarizeHandler: ScriptedSummarizeHandler = defaultScriptedSummarizeHandler,
+  ) {
     this.handler = handler;
+    this.summarizeHandler = summarizeHandler;
   }
 
   async run(request: AssistantRunRequest): Promise<AssistantRunResult> {
     this.calls.push(request);
 
     return this.handler(request);
+  }
+
+  async summarize(request: AssistantSummarizeRequest): Promise<AssistantSummarizeResult> {
+    this.summaryCalls.push(request);
+
+    return this.summarizeHandler(request);
   }
 }

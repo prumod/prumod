@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState, type FormEvent } from "react";
+import { Fragment, useState, type FormEvent } from "react";
 import type { StepOutcome } from "../../shared/actions/actions.js";
 import type { DiscoverySearch } from "../discovery/discovery.js";
 import type {
@@ -53,6 +53,15 @@ function StepList({ steps }: { readonly steps: readonly ConversationStepView[] }
   );
 }
 
+/** Marks where the conversation's summary ends: the messages above it reach the model only as the summary. */
+function SummaryNote() {
+  return (
+    <p className="m-0 border-t border-line pt-1.5 text-center text-xs text-muted">
+      Conversa resumida
+    </p>
+  );
+}
+
 function MessageTurn({ message }: { readonly message: ConversationMessageView }) {
   return (
     <div className="flex flex-col gap-2" data-turn-position={message.position}>
@@ -101,6 +110,7 @@ export function AssistantPanel({ view }: { readonly view: DiscoverySearch }) {
         queryClient.setQueryData<ConversationView>(["assistantConversation"], (previous) => ({
           messages: [...(previous?.messages ?? []), response.message],
           nextPosition: response.nextPosition,
+          summarizedThrough: response.summarizedThrough,
         }));
 
         return;
@@ -127,6 +137,7 @@ export function AssistantPanel({ view }: { readonly view: DiscoverySearch }) {
   const isWorking = send.isPending;
   const messages = conversation.data?.messages ?? [];
   const nextPosition = conversation.data?.nextPosition ?? 1;
+  const summarizedThrough = conversation.data?.summarizedThrough ?? null;
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -178,7 +189,10 @@ export function AssistantPanel({ view }: { readonly view: DiscoverySearch }) {
         ) : null}
 
         {messages.map((message) => (
-          <MessageTurn key={message.id} message={message} />
+          <Fragment key={message.id}>
+            <MessageTurn message={message} />
+            {message.position === summarizedThrough ? <SummaryNote /> : null}
+          </Fragment>
         ))}
 
         {pendingText !== null ? (

@@ -30,6 +30,11 @@ export type SaveTurnRecord = {
     readonly createdAt: Date;
   };
   readonly steps: readonly StoredAssistantStep[];
+  /**
+   * A compaction made by this request: the summary of everything up to and including
+   * `messageId`, which replaces the conversation's earlier summary.
+   */
+  readonly summary?: { readonly messageId: string; readonly text: string };
   /** Europe/Lisbon calendar day (YYYY-MM-DD) for daily request usage counting. */
   readonly usageDay: string;
 };
@@ -63,4 +68,10 @@ export interface ConversationRepository {
   releaseRequest(companyId: string, ownerUserId: string, until: Date): Promise<void>;
   /** Commits the turn in one write, counts the request and ends the request's claim. */
   saveTurn(turn: SaveTurnRecord): Promise<void>;
+  /**
+   * Deletes the person's messages from `fromPosition` on, with their runs, steps and the summary
+   * stored with any of them. It is the persistence step of Reverter (the message and the ones
+   * after it) and of «Nova conversa» (from position 1); it never touches the daily usage count.
+   */
+  discardFrom(companyId: string, ownerUserId: string, fromPosition: number): Promise<void>;
 }

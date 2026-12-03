@@ -75,9 +75,21 @@ export type ConversationUsage = {
   readonly requests: number;
 };
 
+/**
+ * The summary of the older part of a conversation (design «Model input», Compaction). It is
+ * stored with the last message it covers, so it covers every message up to that position.
+ */
+export type StoredConversationSummary = {
+  readonly messageId: string;
+  readonly throughPosition: number;
+  readonly text: string;
+};
+
 export type LoadedConversation = {
   readonly conversationId: string | null;
   readonly messages: readonly StoredConversationMessage[];
+  /** Null before a compaction, and after Reverter or «Nova conversa» deleted the covered message. */
+  readonly summary: StoredConversationSummary | null;
   readonly nextPosition: number;
   readonly usage: ConversationUsage;
 };
@@ -116,4 +128,6 @@ export type ConversationMessageView = {
 export type ConversationView = {
   readonly messages: readonly ConversationMessageView[];
   readonly nextPosition: number;
+  /** Position of the last message the conversation's summary covers; the panel shows «Conversa resumida» after it. */
+  readonly summarizedThrough: number | null;
 };

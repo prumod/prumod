@@ -13,6 +13,8 @@ import type {
   AssistantRunRequest,
   AssistantRunResult,
   AssistantRuntime,
+  AssistantSummarizeRequest,
+  AssistantSummarizeResult,
   AssistantUnavailableReason,
 } from "../useCases/assistant.runtime.js";
 import type { AssistantModelMessage, AssistantToolCall } from "../useCases/conversation.types.js";
@@ -160,10 +162,21 @@ function classifyProviderError(error: Error, now: Date): ClassifiedProviderError
   };
 }
 
+type Attempted<T> =
+  | { readonly ok: true; readonly value: T }
+  | { readonly ok: false; readonly classified: ClassifiedProviderError };
+
+const GENERIC_UNAVAILABLE: ClassifiedProviderError = {
+  retryable: false,
+  reason: "error",
+  reply: "O assistente não está disponível agora.",
+};
+
 /**
  * Vercel AI SDK implementation of AssistantRuntime (design «Assistant loop»):
  * converts Prumod tool definitions into AI SDK tools backed by GuardedTools, maps Prumod messages
  * to and from ModelMessage, and handles one transient retry and provider error classification.
+ * `run` and `summarize` call the one model the composition chose.
  */
 export class AiSdkAssistantRuntime implements AssistantRuntime {
   constructor(
@@ -189,61 +202,107 @@ export class AiSdkAssistantRuntime implements AssistantRuntime {
     }
 
     const mappedMessages = toModelMessages(request.messages);
+
+    const attempted = await this.withOneRetry(request.signal, async () => {
+      const result = await generateText({
+        model: this.model,
+        system: request.instructions,
+        messages: mappedMessages,
+        tools: aiTools,
+        stopWhen: stepCountIs(request.maxSteps),
+        maxOutputTokens: MAX_OUTPUT_TOKENS,
+        maxRetries: 0,
+        abortSignal: request.signal,
+      });
+
+      const modelMessages: AssistantModelMessage[] = [];
+
+      for (const step of result.steps) {
+        const toolCalls: AssistantToolCall[] = step.toolCalls.map((call) => {
+          const parsed = jsonPayloadSchema.safeParse(call.input);
+
+          return {
+            toolCallId: call.toolCallId,
+            toolName: call.toolName,
+            input: parsed.success ? parsed.data : {},
+          };
+        });
+
+        if (step.text.length > 0 || toolCalls.length > 0) {
+          modelMessages.push({
+            role: "assistant",
+            content: step.text,
+            toolCalls: toolCalls.length > 0 ? toolCalls : undefined,
+          });
+        }
+
+        for (const toolResult of step.toolResults) {
+          const parsed = jsonPayloadSchema.safeParse(toolResult.output);
+
+          modelMessages.push({
+            role: "tool",
+            toolCallId: toolResult.toolCallId,
+            toolName: toolResult.toolName,
+            result: parsed.success ? parsed.data : { value: String(toolResult.output) },
+          });
+        }
+      }
+
+      return { reply: result.text.trim(), modelMessages };
+    });
+
+    if (!attempted.ok) {
+      return {
+        outcome: "unavailable",
+        reply: attempted.classified.reply,
+        modelMessages: [],
+        unavailableReason: attempted.classified.reason,
+      };
+    }
+
+    return { outcome: "completed", ...attempted.value };
+  }
+
+  /** One call with no tools: the model gets the instructions and the messages and writes text. */
+  async summarize(request: AssistantSummarizeRequest): Promise<AssistantSummarizeResult> {
+    const mappedMessages = toModelMessages(request.messages);
+
+    const attempted = await this.withOneRetry(request.signal, async () => {
+      const result = await generateText({
+        model: this.model,
+        system: request.instructions,
+        messages: mappedMessages,
+        maxOutputTokens: MAX_OUTPUT_TOKENS,
+        maxRetries: 0,
+        abortSignal: request.signal,
+      });
+
+      return result.text.trim();
+    });
+
+    if (!attempted.ok) {
+      return {
+        outcome: "unavailable",
+        reply: attempted.classified.reply,
+        unavailableReason: attempted.classified.reason,
+      };
+    }
+
+    return { outcome: "completed", text: attempted.value };
+  }
+
+  /** Runs one model call; a transient provider error gets one retry, any other error is classified. */
+  private async withOneRetry<T>(
+    signal: AbortSignal | undefined,
+    call: () => Promise<T>,
+  ): Promise<Attempted<T>> {
     const maxAttempts = 2;
 
     for (let attempt = 1; attempt <= maxAttempts; attempt++) {
       try {
-        const result = await generateText({
-          model: this.model,
-          system: request.instructions,
-          messages: mappedMessages,
-          tools: aiTools,
-          stopWhen: stepCountIs(request.maxSteps),
-          maxOutputTokens: MAX_OUTPUT_TOKENS,
-          maxRetries: 0,
-          abortSignal: request.signal,
-        });
-
-        const modelMessages: AssistantModelMessage[] = [];
-
-        for (const step of result.steps) {
-          const toolCalls: AssistantToolCall[] = step.toolCalls.map((call) => {
-            const parsed = jsonPayloadSchema.safeParse(call.input);
-
-            return {
-              toolCallId: call.toolCallId,
-              toolName: call.toolName,
-              input: parsed.success ? parsed.data : {},
-            };
-          });
-
-          if (step.text.length > 0 || toolCalls.length > 0) {
-            modelMessages.push({
-              role: "assistant",
-              content: step.text,
-              toolCalls: toolCalls.length > 0 ? toolCalls : undefined,
-            });
-          }
-
-          for (const toolResult of step.toolResults) {
-            const parsed = jsonPayloadSchema.safeParse(toolResult.output);
-
-            modelMessages.push({
-              role: "tool",
-              toolCallId: toolResult.toolCallId,
-              toolName: toolResult.toolName,
-              result: parsed.success ? parsed.data : { value: String(toolResult.output) },
-            });
-          }
-        }
-
-        return {
-          outcome: "completed",
-          reply: result.text.trim(),
-          modelMessages,
-        };
+        return { ok: true, value: await call() };
       } catch (error) {
-        if (request.signal?.aborted) throw error;
+        if (signal?.aborted) throw error;
 
         const err = error instanceof Error ? error : new Error(String(error));
         const classified = classifyProviderError(err, this.now());
@@ -261,20 +320,10 @@ export class AiSdkAssistantRuntime implements AssistantRuntime {
           }),
         );
 
-        return {
-          outcome: "unavailable",
-          reply: classified.reply,
-          modelMessages: [],
-          unavailableReason: classified.reason,
-        };
+        return { ok: false, classified };
       }
     }
 
-    return {
-      outcome: "unavailable",
-      reply: "O assistente não está disponível agora.",
-      modelMessages: [],
-      unavailableReason: "error",
-    };
+    return { ok: false, classified: GENERIC_UNAVAILABLE };
   }
 }

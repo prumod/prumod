@@ -1,4 +1,5 @@
-import { and, asc, eq, inArray, isNull, lte, or, sql } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, isNull, lte, or, sql } from "drizzle-orm";
+import type { BatchItem } from "drizzle-orm/batch";
 import type { Database } from "@prumod/db";
 import { z } from "zod";
 import type {
@@ -27,6 +28,7 @@ import {
   assistantStepTable,
   assistantUsageTable,
   conversationMessageTable,
+  conversationSummaryTable,
   conversationTable,
 } from "./conversationTable.server.js";
 
@@ -159,21 +161,30 @@ export class DrizzleConversationRepository implements ConversationRepository {
       return {
         conversationId: null,
         messages: [],
+        summary: null,
         nextPosition: 1,
         usage: { day: todayLisbon, requests },
       };
     }
 
-    const messageRows = await this.db
-      .select()
+    // The summary rides on the message query (a left join), so it costs no extra subrequest.
+    const joinedRows = await this.db
+      .select({ message: conversationMessageTable, summaryText: conversationSummaryTable.text })
       .from(conversationMessageTable)
+      .leftJoin(
+        conversationSummaryTable,
+        eq(conversationSummaryTable.messageId, conversationMessageTable.id),
+      )
       .where(eq(conversationMessageTable.conversationId, conversation.id))
       .orderBy(asc(conversationMessageTable.position));
+
+    const messageRows = joinedRows.map((row) => row.message);
 
     if (messageRows.length === 0) {
       return {
         conversationId: conversation.id,
         messages: [],
+        summary: null,
         nextPosition: 1,
         usage: { day: todayLisbon, requests },
       };
@@ -254,10 +265,19 @@ export class DrizzleConversationRepository implements ConversationRepository {
     }));
 
     const last = messages[messages.length - 1];
+    const summarized = joinedRows.find((row) => row.summaryText !== null);
 
     return {
       conversationId: conversation.id,
       messages,
+      summary:
+        summarized?.summaryText == null
+          ? null
+          : {
+              messageId: summarized.message.id,
+              throughPosition: summarized.message.position,
+              text: summarized.summaryText,
+            },
       nextPosition: last === undefined ? 1 : last.position + 1,
       usage: { day: todayLisbon, requests },
     };
@@ -358,29 +378,57 @@ export class DrizzleConversationRepository implements ConversationRepository {
         },
       });
 
-    try {
-      if (turn.steps.length === 0) {
-        await this.db.batch([firstStatement, insertMessage, insertRun, upsertUsage]);
+    const statements: [BatchItem<"pg">, ...BatchItem<"pg">[]] = [
+      firstStatement,
+      insertMessage,
+      insertRun,
+    ];
 
-        return;
-      }
-
-      const insertSteps = this.db.insert(assistantStepTable).values(
-        turn.steps.map((step) => ({
-          id: step.id,
-          runId: turn.run.id,
-          position: step.position,
-          action: step.action,
-          kind: step.kind,
-          input: step.input,
-          outcome: step.outcome,
-          reason: step.reason ?? null,
-          effect: step.effect,
-          createdAt: turn.run.createdAt,
-        })),
+    if (turn.steps.length > 0) {
+      statements.push(
+        this.db.insert(assistantStepTable).values(
+          turn.steps.map((step) => ({
+            id: step.id,
+            runId: turn.run.id,
+            position: step.position,
+            action: step.action,
+            kind: step.kind,
+            input: step.input,
+            outcome: step.outcome,
+            reason: step.reason ?? null,
+            effect: step.effect,
+            createdAt: turn.run.createdAt,
+          })),
+        ),
       );
+    }
 
-      await this.db.batch([firstStatement, insertMessage, insertRun, insertSteps, upsertUsage]);
+    // One row per conversation: a new compaction replaces the earlier summary.
+    if (turn.summary !== undefined) {
+      statements.push(
+        this.db
+          .insert(conversationSummaryTable)
+          .values({
+            conversationId: turn.conversationId,
+            messageId: turn.summary.messageId,
+            text: turn.summary.text,
+            createdAt: turn.run.createdAt,
+          })
+          .onConflictDoUpdate({
+            target: conversationSummaryTable.conversationId,
+            set: {
+              messageId: turn.summary.messageId,
+              text: turn.summary.text,
+              createdAt: turn.run.createdAt,
+            },
+          }),
+      );
+    }
+
+    statements.push(upsertUsage);
+
+    try {
+      await this.db.batch(statements);
     } catch (error) {
       if (error instanceof Error && isPositionConflictError(error)) {
         throw new ConversationPositionConflictError();
@@ -388,5 +436,26 @@ export class DrizzleConversationRepository implements ConversationRepository {
 
       throw error;
     }
+  }
+
+  async discardFrom(companyId: string, ownerUserId: string, fromPosition: number): Promise<void> {
+    // The runs, the steps and the summary of these messages go with them (ON DELETE CASCADE).
+    await this.db.delete(conversationMessageTable).where(
+      and(
+        gte(conversationMessageTable.position, fromPosition),
+        inArray(
+          conversationMessageTable.conversationId,
+          this.db
+            .select({ id: conversationTable.id })
+            .from(conversationTable)
+            .where(
+              and(
+                eq(conversationTable.companyId, companyId),
+                eq(conversationTable.ownerUserId, ownerUserId),
+              ),
+            ),
+        ),
+      ),
+    );
   }
 }

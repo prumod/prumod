@@ -4,6 +4,8 @@ export type {
   AssistantRunRequest,
   AssistantRunResult,
   AssistantRuntime,
+  AssistantSummarizeRequest,
+  AssistantSummarizeResult,
   AssistantUnavailableReason,
   ToolDefinition,
   ToolExecutor,
@@ -25,11 +27,18 @@ export {
   type StoredAssistantRun,
   type StoredAssistantStep,
   type StoredConversationMessage,
+  type StoredConversationSummary,
 } from "./useCases/conversation.types.js";
 
 export { GuardedTools, type GuardedToolsOptions } from "./useCases/guardedTools.js";
 
-export { ModelInput, type BuiltModelInput, type ModelTurnInput } from "./useCases/modelInput.js";
+export {
+  ModelInput,
+  type BuiltModelInput,
+  type CompactionPlan,
+  type CompactionSummary,
+  type ModelTurnInput,
+} from "./useCases/modelInput.js";
 
 export { GetConversationUseCase } from "./useCases/getConversation/getConversation.useCase.js";
 
@@ -48,6 +57,8 @@ export {
 export { InMemoryConversationRepository } from "./infra/conversation.repository.fake.js";
 
 export {
+  SCRIPTED_SUMMARY_TEXT,
   ScriptedAssistantRuntime,
   type ScriptedRunHandler,
+  type ScriptedSummarizeHandler,
 } from "./infra/scripted.runtime.fake.js";
