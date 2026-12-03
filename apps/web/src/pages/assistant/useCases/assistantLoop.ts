@@ -34,6 +34,9 @@ export type AssistantLoopResult =
       readonly compaction?: CompactionSummary;
     };
 
+/** The summarising call and its one retry, counted for GuardedTools' subrequest budget. */
+const SUMMARIZE_SUBREQUESTS = 2;
+
 const SUMMARY_UNAVAILABLE_REPLY = "O assistente não está disponível agora.";
 
 const EMPTY_TOOLS: ToolExecutor = {
@@ -165,6 +168,8 @@ export class AssistantLoop {
     const plan = this.modelInput.planCompaction(input.conversation, input.turn);
 
     if (plan === null) return { kind: "done" };
+
+    input.tools.spend(SUMMARIZE_SUBREQUESTS);
 
     const summarized = await this.runtime.summarize({ ...plan.request, signal: input.signal });
 

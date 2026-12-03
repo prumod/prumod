@@ -37,6 +37,9 @@ const MONTHS_PT = [
 /** Output cap per model call: a concise reply or a few tool calls, with room for reasoning tokens. */
 const MAX_OUTPUT_TOKENS = 4_096;
 
+/** The summary is at most 300 words (about 600 tokens in Portuguese): this leaves room and no more. */
+const SUMMARY_MAX_OUTPUT_TOKENS = 1_024;
+
 const jsonValueSchema: z.ZodType<ActionInputPayload[string]> = z.lazy(() =>
   z.union([
     z.string(),
@@ -207,53 +210,59 @@ export class AiSdkAssistantRuntime implements AssistantRuntime {
 
     const mappedMessages = toModelMessages(request.messages);
 
-    const attempted = await this.withOneRetry(request.signal, async () => {
-      const result = await generateText({
-        model: this.model,
-        system: request.instructions,
-        messages: mappedMessages,
-        tools: aiTools,
-        stopWhen: stepCountIs(request.maxSteps),
-        maxOutputTokens: MAX_OUTPUT_TOKENS,
-        maxRetries: 0,
-        abortSignal: request.signal,
-      });
-
-      const modelMessages: AssistantModelMessage[] = [];
-
-      for (const step of result.steps) {
-        const toolCalls: AssistantToolCall[] = step.toolCalls.map((call) => {
-          const parsed = jsonPayloadSchema.safeParse(call.input);
-
-          return {
-            toolCallId: call.toolCallId,
-            toolName: call.toolName,
-            input: parsed.success ? parsed.data : {},
-          };
+    // A restart replays the whole multi-step call on the same tools: only while no tool has run,
+    // so a mid-loop error never doubles the steps or the subrequests.
+    const attempted = await this.withOneRetry(
+      request.signal,
+      () => toolCallsRun === 0,
+      async () => {
+        const result = await generateText({
+          model: this.model,
+          system: request.instructions,
+          messages: mappedMessages,
+          tools: aiTools,
+          stopWhen: stepCountIs(request.maxSteps),
+          maxOutputTokens: MAX_OUTPUT_TOKENS,
+          maxRetries: 0,
+          abortSignal: request.signal,
         });
 
-        if (step.text.length > 0 || toolCalls.length > 0) {
-          modelMessages.push({
-            role: "assistant",
-            content: step.text,
-            toolCalls: toolCalls.length > 0 ? toolCalls : undefined,
+        const modelMessages: AssistantModelMessage[] = [];
+
+        for (const step of result.steps) {
+          const toolCalls: AssistantToolCall[] = step.toolCalls.map((call) => {
+            const parsed = jsonPayloadSchema.safeParse(call.input);
+
+            return {
+              toolCallId: call.toolCallId,
+              toolName: call.toolName,
+              input: parsed.success ? parsed.data : {},
+            };
           });
+
+          if (step.text.length > 0 || toolCalls.length > 0) {
+            modelMessages.push({
+              role: "assistant",
+              content: step.text,
+              toolCalls: toolCalls.length > 0 ? toolCalls : undefined,
+            });
+          }
+
+          for (const toolResult of step.toolResults) {
+            const parsed = jsonPayloadSchema.safeParse(toolResult.output);
+
+            modelMessages.push({
+              role: "tool",
+              toolCallId: toolResult.toolCallId,
+              toolName: toolResult.toolName,
+              result: parsed.success ? parsed.data : { value: String(toolResult.output) },
+            });
+          }
         }
 
-        for (const toolResult of step.toolResults) {
-          const parsed = jsonPayloadSchema.safeParse(toolResult.output);
-
-          modelMessages.push({
-            role: "tool",
-            toolCallId: toolResult.toolCallId,
-            toolName: toolResult.toolName,
-            result: parsed.success ? parsed.data : { value: String(toolResult.output) },
-          });
-        }
-      }
-
-      return { reply: result.text.trim(), modelMessages };
-    });
+        return { reply: result.text.trim(), modelMessages };
+      },
+    );
 
     if (!attempted.ok) {
       return {
@@ -271,18 +280,22 @@ export class AiSdkAssistantRuntime implements AssistantRuntime {
   async summarize(request: AssistantSummarizeRequest): Promise<AssistantSummarizeResult> {
     const mappedMessages = toModelMessages(request.messages);
 
-    const attempted = await this.withOneRetry(request.signal, async () => {
-      const result = await generateText({
-        model: this.model,
-        system: request.instructions,
-        messages: mappedMessages,
-        maxOutputTokens: MAX_OUTPUT_TOKENS,
-        maxRetries: 0,
-        abortSignal: request.signal,
-      });
+    const attempted = await this.withOneRetry(
+      request.signal,
+      () => true,
+      async () => {
+        const result = await generateText({
+          model: this.model,
+          system: request.instructions,
+          messages: mappedMessages,
+          maxOutputTokens: SUMMARY_MAX_OUTPUT_TOKENS,
+          maxRetries: 0,
+          abortSignal: request.signal,
+        });
 
-      return result.text.trim();
-    });
+        return result.text.trim();
+      },
+    );
 
     if (!attempted.ok) {
       return {
@@ -295,9 +308,13 @@ export class AiSdkAssistantRuntime implements AssistantRuntime {
     return { outcome: "completed", text: attempted.value };
   }
 
-  /** Runs one model call; a transient provider error gets one retry, any other error is classified. */
+  /**
+   * Runs one model call; a transient provider error gets one retry while `canRestart` holds, any
+   * other error is classified.
+   */
   private async withOneRetry<T>(
     signal: AbortSignal | undefined,
+    canRestart: () => boolean,
     call: () => Promise<T>,
   ): Promise<Attempted<T>> {
     const maxAttempts = 2;
@@ -311,9 +328,7 @@ export class AiSdkAssistantRuntime implements AssistantRuntime {
         const err = error instanceof Error ? error : new Error(String(error));
         const classified = classifyProviderError(err, this.now());
 
-        // A restart replays the whole multi-step call on the same tools: only while no tool has
-        // run, so a mid-loop error never doubles the steps or the subrequests.
-        if (classified.retryable && attempt < maxAttempts && toolCallsRun === 0) continue;
+        if (classified.retryable && attempt < maxAttempts && canRestart()) continue;
 
         // Content-free: the status, the error class and the reason, never the prompt or the reply.
         console.error(
