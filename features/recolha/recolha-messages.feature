@@ -6,11 +6,11 @@ Funcionalidade: Mensagens da recolha na descoberta
 
   Contexto:
     Dado que a empresa «Prumod de teste» fica em Leiria e tem o raio de pesquisa de 50 km
-    E que são 10:00 de 02/12/2026, hora de Lisboa
 
   @backend
   Cenário: A listagem devolve o estado da recolha de cada data do intervalo
-    Dado que a recolha de 01/12/2026 correu com concursos
+    Dado que são 10:00 de 02/12/2026, hora de Lisboa
+    E que a recolha de 01/12/2026 correu com concursos
     E que a recolha de 02/12/2026 falhou
     Quando a Ana filtra os lotes por:
       | filtro         | valor      |
@@ -22,8 +22,10 @@ Funcionalidade: Mensagens da recolha na descoberta
       | 02/12/2026 | falhou               |
       | 03/12/2026 | ainda não correu     |
 
+  @backend
   Esquema do Cenário: Um dia mostra a mensagem da sua recolha
-    Dado que a recolha de 02/12/2026 <estado>
+    Dado que são 10:00 de 02/12/2026, hora de Lisboa
+    E que a recolha de 02/12/2026 <estado>
     Quando a Ana filtra os lotes por:
       | filtro         | valor      |
       | publicação de  | 02/12/2026 |
@@ -39,7 +41,8 @@ Funcionalidade: Mensagens da recolha na descoberta
 
   Cenário: Um dia passado sem nenhuma recolha fica «falhou»
     Dado que nenhuma recolha de 01/12/2026 correu
-    Quando a Ana filtra os lotes por:
+    Quando a Ana abre a descoberta
+    E a Ana filtra os lotes por:
       | filtro         | valor      |
       | publicação de  | 01/12/2026 |
       | publicação até | 01/12/2026 |
@@ -50,7 +53,8 @@ Funcionalidade: Mensagens da recolha na descoberta
     E que o Prumod tem os lotes:
       | concurso                                    | lote | distrito | concelho | freguesia                                 |
       | Requalificação da Escola Básica de Marrazes | 1    | Leiria   | Leiria   | União das freguesias de Marrazes e Barosa |
-    Quando a Ana filtra os lotes por:
+    Quando a Ana abre a descoberta
+    E a Ana filtra os lotes por:
       | filtro         | valor      |
       | publicação de  | 02/12/2026 |
       | publicação até | 02/12/2026 |
@@ -62,7 +66,8 @@ Funcionalidade: Mensagens da recolha na descoberta
   Cenário: Um dia que correu com concursos, mas cujos lotes estão fora do raio, mostra «Não há concursos para mostrar»
     Dado que a recolha de 02/12/2026 correu com concursos
     E que o Prumod tem o lote 1 do concurso «Obra distante» a 62 km da empresa
-    Quando a Ana filtra os lotes por:
+    Quando a Ana abre a descoberta
+    E a Ana filtra os lotes por:
       | filtro         | valor      |
       | publicação de  | 02/12/2026 |
       | publicação até | 02/12/2026 |
@@ -74,7 +79,8 @@ Funcionalidade: Mensagens da recolha na descoberta
     E que o Prumod tem os concursos, cada um com o lote 1 em Leiria, Leiria, Marrazes e Barosa:
       | concurso                  | prazo de entrega |
       | Escola Básica de Marrazes | 01/12/2026 17:00 |
-    Quando a Ana filtra os lotes por:
+    Quando a Ana abre a descoberta
+    E a Ana filtra os lotes por:
       | filtro         | valor      |
       | publicação de  | 02/12/2026 |
       | publicação até | 02/12/2026 |
@@ -86,7 +92,8 @@ Funcionalidade: Mensagens da recolha na descoberta
     E que o Prumod tem os lotes:
       | concurso                                    | lote | distrito | concelho | freguesia                                 |
       | Requalificação da Escola Básica de Marrazes | 1    | Leiria   | Leiria   | União das freguesias de Marrazes e Barosa |
-    Quando a Ana filtra os lotes por:
+    Quando a Ana abre a descoberta
+    E a Ana filtra os lotes por:
       | filtro         | valor      |
       | publicação de  | 02/12/2026 |
       | publicação até | 02/12/2026 |
@@ -99,7 +106,8 @@ Funcionalidade: Mensagens da recolha na descoberta
     Dado que a recolha de 30/11/2026 falhou
     E que a recolha de 01/12/2026 falhou
     E que a recolha de 02/12/2026 correu sem concursos
-    Quando a Ana filtra os lotes por:
+    Quando a Ana abre a descoberta
+    E a Ana filtra os lotes por:
       | filtro         | valor      |
       | publicação de  | 30/11/2026 |
       | publicação até | 02/12/2026 |
@@ -114,7 +122,8 @@ Funcionalidade: Mensagens da recolha na descoberta
   Cenário: Um intervalo sem recolhas falhadas não mostra aviso, e a tabela vazia diz que não há concursos para mostrar
     Dado que a recolha de 01/12/2026 correu sem concursos
     E que a recolha de 02/12/2026 correu sem concursos
-    Quando a Ana filtra os lotes por:
+    Quando a Ana abre a descoberta
+    E a Ana filtra os lotes por:
       | filtro         | valor      |
       | publicação de  | 01/12/2026 |
       | publicação até | 02/12/2026 |
