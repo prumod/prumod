@@ -63,8 +63,8 @@ export function ConcursoConsultaView({
             </tr>
           </thead>
           <tbody>
-            {panel.anuncios.map((anuncio) => (
-              <tr key={anuncio.ligacao + anuncio.data + anuncio.numero}>
+            {panel.anuncios.map((anuncio, index) => (
+              <tr key={`${index}:${anuncio.data}:${anuncio.numero}`}>
                 <td className="whitespace-nowrap">{anuncio.tipo}</td>
                 <td className="whitespace-nowrap tabular-nums">{anuncio.numero}</td>
                 <td className="tabular-nums whitespace-nowrap">{anuncio.data}</td>

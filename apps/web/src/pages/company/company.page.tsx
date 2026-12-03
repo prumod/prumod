@@ -71,6 +71,8 @@ export function CompanyProfilePage() {
       onSaved={(updated) => {
         queryClient.setQueryData(["companyProfile"], updated);
         void queryClient.invalidateQueries({ queryKey: ["listLotes"] });
+        // A consulta answered under the old radius, shown or refused, is not true under the new one.
+        queryClient.removeQueries({ queryKey: ["getConcurso"] });
       }}
     />
   );

@@ -89,22 +89,7 @@ export function DiscoveryPage() {
   // still on its way, so two quick changes to different controls both land.
   function change(apply: ViewChange) {
     void navigate({
-      search: (latest) => {
-        const { distanceKm, publicationDate, deadline, estado, placeIds, sort, consultaId } =
-          latest;
-
-        const previous = DiscoveryView.of({
-          distanceKm,
-          publicationDate,
-          deadline,
-          estado,
-          placeIds,
-          sort,
-          consultaId,
-        });
-
-        return apply(previous).search;
-      },
+      search: (latest) => apply(DiscoveryView.of(latest)).search,
       replace: apply(view).historyModeFor(view) === "replace",
     });
   }
@@ -131,6 +116,11 @@ export function DiscoveryPage() {
             panel={presentConcurso(outcome.concurso)}
             onClose={() => change((latest) => latest.closeConcurso())}
           />
+        ) : null}
+        {consultaId !== undefined && consulta.isError ? (
+          <p role="alert" className="mb-4 text-amber">
+            Não foi possível carregar o concurso.
+          </p>
         ) : null}
         {consultaId !== undefined && consulta.isPending ? (
           <p role="status" className="mb-4 text-muted">

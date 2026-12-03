@@ -13,8 +13,7 @@ export type FiltersPatch = {
 
 /**
  * What the person sees of the discovery: the filters, the sort and the concurso in the consulta,
- * which the URL keeps. Each change returns a new view. Slice 10 adds the consulta; the selection
- * and the comparison join it in later slices.
+ * which the URL keeps. Each change returns a new view.
  */
 export class DiscoveryView extends ValueObject<{ search: DiscoverySearch }> {
   static initial() {
