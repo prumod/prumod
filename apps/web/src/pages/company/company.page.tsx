@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useEffect, useState, type FormEvent } from "react";
 import type { AlvaraEntry } from "../../server/modules/company/company.js";
+import { defaultSearch } from "../discovery/discovery.js";
 import { AlvaraEditor } from "./components/alvaraEditor.js";
 import {
   getCompanyProfile,
@@ -57,7 +58,7 @@ export function CompanyProfilePage() {
         <p role="alert" className="mt-0">
           {errorMessageFrom(profileQuery.error)}
         </p>
-        <Link to="/" className={secondaryLink}>
+        <Link to="/" search={defaultSearch} className={secondaryLink}>
           Voltar ao início
         </Link>
       </section>
@@ -160,7 +161,7 @@ function CompanyProfileForm({
             O perfil define o raio e o alvará usados na descoberta de concursos.
           </p>
         </div>
-        <Link to="/" className={secondaryLink}>
+        <Link to="/" search={defaultSearch} className={secondaryLink}>
           Voltar à descoberta
         </Link>
       </div>
