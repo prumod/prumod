@@ -41,3 +41,32 @@ export function roleUrl(ownerUrl: string, role: "cairn_web" | "cairn_collector",
 
   return url.toString();
 }
+
+type CompanySeedInput = {
+  COMPANY_NAME: string;
+  COMPANY_MORADA: string;
+  COMPANY_LOCATION_LABEL: string;
+  COMPANY_LATITUDE: number;
+  COMPANY_LONGITUDE: number;
+};
+
+/**
+ * The company seed's environment, from the deploy's GitHub variables. Throws before any resource
+ * changes when a coordinate is out of range: the seed is insert-only, so a wrong company could
+ * only be repaired by hand.
+ */
+export function companySeedEnvironment(
+  input: CompanySeedInput,
+): Record<keyof CompanySeedInput, string> {
+  if (Math.abs(input.COMPANY_LATITUDE) > 90)
+    throw new RangeError("COMPANY_LATITUDE must be between -90 and 90.");
+
+  if (Math.abs(input.COMPANY_LONGITUDE) > 180)
+    throw new RangeError("COMPANY_LONGITUDE must be between -180 and 180.");
+
+  return {
+    ...input,
+    COMPANY_LATITUDE: String(input.COMPANY_LATITUDE),
+    COMPANY_LONGITUDE: String(input.COMPANY_LONGITUDE),
+  };
+}

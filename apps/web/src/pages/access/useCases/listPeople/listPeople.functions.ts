@@ -1,6 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import type { AccessStatus } from "../../domain/access.entity.js";
-import { approvedContext } from "../context.server.js";
+import { approvedContext } from "../../../../server/modules/access/context.server.js";
 import { ListPeopleUseCase } from "./listPeople.useCase.js";
 
 export type PersonView = {

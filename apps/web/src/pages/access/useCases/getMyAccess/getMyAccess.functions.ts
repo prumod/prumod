@@ -1,6 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import type { AccessStatus } from "../../domain/access.entity.js";
-import { signedInContext } from "../context.server.js";
+import { signedInContext } from "../../../../server/modules/access/context.server.js";
 import { GetMyAccessUseCase } from "./getMyAccess.useCase.js";
 
 export type MyAccessView = {

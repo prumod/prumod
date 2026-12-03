@@ -25,7 +25,7 @@ The local Alchemy stack supplies the app origin from its Worker URL. Do not comm
 
 People sign in with Google. Local sign-in needs a Google OAuth client: set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in `packages/infra/.env.local`. Set `BOOTSTRAP_ADMIN_EMAIL` to the Google address of the first administrator. That person becomes the administrator at their first sign-in, only while no administrator exists. Everyone else starts pending and waits for an administrator to approve them on the home page.
 
-Sign-in also needs one row in the `company` table. There is no seed command that creates it, so insert it by hand in the `dev` database before the first sign-in.
+The installation needs one row in the `company` table. Without it, `/healthz` answers 503 `{"status":"notReady","reason":"company"}`. `bun run dev:db` creates it for the wizard's database; for another database, run `bun run seed:company` after the migrations (see below).
 
 ## Apply migrations and start the app
 
@@ -36,9 +36,20 @@ bun run db:migrate
 bun run dev
 ```
 
-With the wizard's database, run `bun run dev:db` instead of `bun run db:migrate`. It starts the Compose services if they are stopped and applies pending migrations, so run it again after you pull new migrations. `db:migrate` talks the PostgreSQL protocol, so it cannot use the Neon HTTP proxy URL that `.env.local` holds; `dev:db` passes the direct PostgreSQL URL (`127.0.0.1:54320`).
+With the wizard's database, run `bun run dev:db` instead of `bun run db:migrate`. It starts the Compose services if they are stopped, applies pending migrations and seeds the company «Cairn local» in Leiria (through the Neon HTTP proxy, `db.localtest.me:54321`) when the database has none, so run it again after you pull new migrations. `db:migrate` talks the PostgreSQL protocol, so it cannot use the Neon HTTP proxy URL that `.env.local` holds; `dev:db` passes the direct PostgreSQL URL (`127.0.0.1:54320`).
 
-Open `http://localhost:3001`. The root `bun run dev` command starts `packages/infra`'s Alchemy development stage and the TanStack Start app in the local Workers runtime. Standalone Vite dev/preview is not supported; use the Worker stack. The app's database client uses Neon HTTP; a plain PostgreSQL URL is not a substitute for the HTTP endpoint expected by the app. There is no seed command.
+### Seed the company
+
+After the migrations, create the installation's company from the repository root. The script (`apps/web/scripts/seedCompany.ts`) reads these variables from the environment; `DATABASE_URL` is the Neon HTTP URL that the app uses (for the wizard's database, the value in `packages/infra/.env.local`):
+
+```sh
+DATABASE_URL=... COMPANY_NAME=... COMPANY_MORADA=... COMPANY_LOCATION_LABEL=... \
+  COMPANY_LATITUDE=... COMPANY_LONGITUDE=... bun run seed:company
+```
+
+The seed is insert-only and idempotent. It inserts the company, with the default radius of 50 km and an empty alvará, only when the installation has none. It never updates an existing company, so a second run with other values changes nothing. It also gives every `user_access` row without a company the installation's company. Every cloud deploy runs it (see [Cloud stages](#cloud-stages)).
+
+Open `http://localhost:3001`. The root `bun run dev` command starts `packages/infra`'s Alchemy development stage and the TanStack Start app in the local Workers runtime. Standalone Vite dev/preview is not supported; use the Worker stack. The app's database client uses Neon HTTP; a plain PostgreSQL URL is not a substitute for the HTTP endpoint expected by the app.
 
 ## Run local tests
 
@@ -55,6 +66,8 @@ For test boundaries and the current verification status, see [Testing](../../TES
 
 The `testing` and `production` stages are provisioned by Alchemy, not by hand. Each stage gets its own `Neon.Project` named `database` in `aws-eu-central-1` (Frankfurt). `Neon.Project` applies `packages/db/migrations/` on every deploy; on the first deploy, Alchemy takes over drizzle-kit's migration history. The project has Alchemy's `RemovalPolicy.retain()`: `destroy:testing`, `destroy:production`, a removed declaration or a replacement only drops the project from Alchemy's state and never deletes the Neon database. Delete a stage's database by hand in the Neon console, and only on purpose.
 
+After the migrations, the deploy also runs the company seed (`bun run seed:company`, the `Command.Exec` `company-seed`) with the owner's URL and the GitHub environment variables `COMPANY_NAME`, `COMPANY_MORADA`, `COMPANY_LOCATION_LABEL`, `COMPANY_LATITUDE` and `COMPANY_LONGITUDE` (degrees, WGS84). It runs on every deploy and creates the company only when the stage has none; the Worker deploys only after it succeeds. A missing or empty variable, or a coordinate out of range, stops the deploy before anything changes. The seed never updates a company: to correct the location of a stage that already has one, edit the `company` row by hand, with the product owner. Changing the variables afterwards changes nothing.
+
 After the migrations, the deploy runs `packages/db/scripts/giveRoleLogins.ts` as the owner (the `Command.Exec` `database-role-logins`): it gives the roles `cairn_web` and `cairn_collector` a login by SQL, never through the Neon API (which would make them members of `neon_superuser`). `cairn_web`'s password is generated by Alchemy and kept in its state; `cairn_collector`'s is the environment secret `CAIRN_COLLECTOR_PASSWORD`. The Worker receives `cairn_web`'s pooled URL as a secret `DATABASE_URL`, so it reaches only the tables the migrations grant that role, and a generated `BETTER_AUTH_SECRET` that Alchemy keeps in its state. Do not create a Neon database or copy a `DATABASE_URL` for these stages. `bun run db:migrate` is only for the local `dev` database.
 
 Neon Free caps history retention at `21600` seconds (6 hours). `packages/infra/alchemy.run.ts` sets `historyRetentionSeconds: 21600` because Alchemy's default of 86400 seconds (24 hours) is rejected by Neon Free and the project create request fails. A failed request can leave an orphan Neon project outside Alchemy's local state; inspect the Neon console or API and delete that project manually. On 2026-10-22, both deployed environments had their own Neon project in `aws-eu-central-1`, on the Neon organization Free plan ($0/month), with `21600`-second history retention. Free-plan eligibility was verified for both projects.
@@ -67,7 +80,7 @@ Alchemy reads the Worker `domain` and `workersDev` props before resolving Effect
 
 1. Bootstrap the Cloudflare state store once from `packages/infra` with `alchemy provider cloudflare bootstrap`. The store is named `alchemy-state-store`. Its state is encrypted. Its token and encryption key are held in the account's Secrets Store. Preserve the existing testing state when switching stores; an empty store can propose duplicate resources.
 2. Create the GitHub environment `testing`. Allow deployments only from `main`.
-3. Add the environment secrets `CLOUDFLARE_API_TOKEN`, `NEON_API_KEY` and `CAIRN_COLLECTOR_PASSWORD` (see [Configure the collector](#configure-the-collector)). Add the environment variable `CLOUDFLARE_ACCOUNT_ID`. The existing secrets `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` and the variable `BOOTSTRAP_ADMIN_EMAIL` are read by the deployed sign-in. Do not set or change them from this guide: their values are the operator's to supply.
+3. Add the environment secrets `CLOUDFLARE_API_TOKEN`, `NEON_API_KEY` and `CAIRN_COLLECTOR_PASSWORD` (see [Configure the collector](#configure-the-collector)). Add the environment variables `CLOUDFLARE_ACCOUNT_ID`, `COMPANY_NAME`, `COMPANY_MORADA`, `COMPANY_LOCATION_LABEL`, `COMPANY_LATITUDE` and `COMPANY_LONGITUDE` (the company's verified values; check the coordinates on a map before the first deploy, because the seed is insert-only). The existing secrets `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` and the variable `BOOTSTRAP_ADMIN_EMAIL` are read by the deployed sign-in. Do not set or change them from this guide: their values are the operator's to supply.
 4. Give the CI Cloudflare API token Workers scripts edit, Secrets Store edit, and Zone DNS edit permissions. Scope it to the account and the `prumod.eu` zone. Keep all values private.
 5. The testing Google OAuth Web client must list the redirect URI `https://cairn-testing.prumod.eu/api/auth/callback/google` in Google Cloud Console; sign-in fails without it. Registrar nameserver and DNSSEC DS changes remain manual at Spaceship.
 

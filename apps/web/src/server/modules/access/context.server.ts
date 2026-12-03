@@ -1,8 +1,8 @@
 import { getRequest, setResponseHeader } from "@tanstack/react-start/server";
-import { DrizzleAccessRepository } from "../../../server/modules/access/access.repository.server.js";
-import type { AccessRepository } from "../domain/access.repository.js";
-import type { SignedInPerson } from "./getMyAccess/getMyAccess.useCase.js";
-import { getRuntime } from "../../../server/runtime.server.js";
+import { DrizzleAccessRepository } from "./access.repository.server.js";
+import { DrizzleCompanyRepository } from "../company/company.server.js";
+import type { AccessRepository, SignedInPerson } from "../../../pages/access/access.js";
+import { getRuntime } from "../../runtime.server.js";
 
 // A refusal is a Response. TanStack Start returns a thrown Response to the caller unchanged.
 function refusal(status: 401 | 403, message: string) {
@@ -34,7 +34,7 @@ export async function signedInContext(options: { write?: boolean } = {}) {
 }
 
 // Checks in order: the origin of a write (403), the session (401), then approval (403). It only
-// reads the access row; GetMyAccess is the one place that creates rows.
+// reads the access row, then the person's company; GetMyAccess is the one place that creates rows.
 export async function approvedContext(options: { write?: boolean; administrator?: boolean } = {}) {
   setResponseHeader("Cache-Control", "no-store");
 
@@ -55,6 +55,16 @@ export async function approvedContext(options: { write?: boolean; administrator?
 
   if (options.administrator && !access.administrator) throw refusal(403, "Requer administrador.");
 
+  const company = await new DrizzleCompanyRepository(runtime.db).get(access.companyId);
+
+  if (!company) throw new Error("The access row names a company that does not exist.");
+
   // SAFETY: the session comes from better-auth's user table, which has the fields of SignedInPerson.
-  return { user: session.user as SignedInPerson, access, repository };
+  return {
+    user: session.user as SignedInPerson,
+    access,
+    repository,
+    company,
+    database: runtime.db,
+  };
 }

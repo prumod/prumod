@@ -3,6 +3,7 @@ import { authClient } from "./accessAuthClient.js";
 import { getMyAccess, type MyAccessView } from "./useCases/getMyAccess/getMyAccess.functions.js";
 import { listPeople, type PersonView } from "./useCases/listPeople/listPeople.functions.js";
 import { changeAccess } from "./useCases/changeAccess/changeAccess.functions.js";
+import { DiscoveryPage } from "../discovery/discovery.page.js";
 
 type View =
   | { kind: "loading" }
@@ -107,13 +108,16 @@ export function AccessPage() {
     );
 
   return (
-    <section className={panel}>
-      <p>
-        Sessão iniciada como {me.name} ({me.email}).
-      </p>
-      <SignOutButton onSignOut={signOut} />
-      {me.administrator ? <ManageAccess currentUserId={me.userId} /> : null}
-    </section>
+    <>
+      <section className={panel}>
+        <p>
+          Sessão iniciada como {me.name} ({me.email}).
+        </p>
+        <SignOutButton onSignOut={signOut} />
+        {me.administrator ? <ManageAccess currentUserId={me.userId} /> : null}
+      </section>
+      <DiscoveryPage />
+    </>
   );
 }
 

@@ -15,6 +15,7 @@ export default defineConfig({
       "packages/*/src/**/*.{spec,test}.{ts,tsx}",
       "packages/*/scripts/**/*.{spec,test}.ts",
       "apps/web/tests/{acceptance,typical}/integration/**/*.{spec,test}.{ts,tsx}",
+      "tests/system/**/*.{spec,test}.ts",
     ],
     allowOnly: false,
   },

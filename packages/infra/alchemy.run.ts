@@ -8,7 +8,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import "varlock/auto-load";
-import { deploymentConfig, roleUrl } from "./src/deployment";
+import { companySeedEnvironment, deploymentConfig, roleUrl } from "./src/deployment";
 
 const deployment = Effect.gen(function* () {
   const { dev } = yield* Alchemy.AlchemyContext;
@@ -29,6 +29,14 @@ const database = Effect.gen(function* () {
   // Read before any resource is declared: Alchemy evaluates the whole stack before it plans, so a
   // missing value stops the deploy before anything changes.
   const collectorPassword = yield* Config.Redacted("CAIRN_COLLECTOR_PASSWORD");
+
+  const company = companySeedEnvironment({
+    COMPANY_NAME: yield* Config.NonEmptyString("COMPANY_NAME"),
+    COMPANY_MORADA: yield* Config.NonEmptyString("COMPANY_MORADA"),
+    COMPANY_LOCATION_LABEL: yield* Config.NonEmptyString("COMPANY_LOCATION_LABEL"),
+    COMPANY_LATITUDE: yield* Config.Finite("COMPANY_LATITUDE"),
+    COMPANY_LONGITUDE: yield* Config.Finite("COMPANY_LONGITUDE"),
+  });
 
   // Only testing and production are managed. Retained: a destroy, a removed declaration or a
   // replacement forgets the project in Alchemy's state but never deletes the database.
@@ -55,8 +63,17 @@ const database = Effect.gen(function* () {
     memo: false,
   });
 
-  // `roleLogins.hash` is only listed so the Worker deploys after the logins exist.
-  return Output.all(project.pooledConnectionUri, webPassword, roleLogins.hash).pipe(
+  // After the migrations: creates the installation's company unless it has one (insert-only, so a
+  // later deploy with other values changes nothing). Every deploy, so a lost row comes back.
+  const seed = yield* Command.Exec("company-seed", {
+    command: "bun run seed:company",
+    cwd: "../../apps/web",
+    env: { DATABASE_URL: Output.map(project.pooledConnectionUri, Redacted.make), ...company },
+    memo: false,
+  });
+
+  // The hashes are only listed so the Worker deploys after the logins and the company exist.
+  return Output.all(project.pooledConnectionUri, webPassword, roleLogins.hash, seed.hash).pipe(
     Output.map(([ownerUrl, password]) =>
       Redacted.make(roleUrl(ownerUrl, "cairn_web", Redacted.value(password))),
     ),
