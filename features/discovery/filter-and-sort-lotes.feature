@@ -299,3 +299,46 @@ Funcionalidade: Filtrar e ordenar os lotes
     E a Ana vê a descoberta ordenada por prazo de entrega
     E a Ana vê o concurso «Mercado Municipal de Pombal» com o lote 1
     E o endereço da descoberta só indica a ordem por prazo de entrega
+
+  @backend
+  Esquema do Cenário: Um valor mau no endereço cai para o padrão e não afeta a ordem
+    Quando a Ana abre a descoberta por um endereço com <campo> «<valor>» e a ordem por prazo de entrega
+    Então a descoberta usa o valor por omissão de <campo>
+    E a descoberta continua ordenada por prazo de entrega
+
+    Exemplos:
+      | campo                | valor                                  |
+      | a distância          | abc                                    |
+      | a distância          | 0                                      |
+      | a distância          | 1.5                                    |
+      | a distância          | [30]                                   |
+      | a data de publicação | garbage                                |
+      | a data de publicação | {"from":"garbage"}                     |
+      | a data de publicação | {"from":"2026-13-45"}                  |
+      | a data de publicação | {"to":"2026-02-31"}                    |
+      | a data de publicação | {"from":5}                             |
+      | a data de publicação | {"__proto__":{"from":"2026-01-01"}}    |
+      | o prazo de entrega   | {"from":"garbage"}                     |
+      | o prazo de entrega   | {"from":"2026-13-45"}                  |
+      | o prazo de entrega   | {"to":"2026-02-31"}                    |
+      | o prazo de entrega   | [1,2]                                  |
+      | o estado             | abc                                    |
+      | o estado             | ["fechado"]                            |
+
+  Cenário: Duas mudanças seguidas, sem esperar entre elas, ficam ambas
+    Dado que o Prumod tem os concursos:
+      | concurso                    | data de publicação | distrito | concelho | freguesia                                 |
+      | Escola Básica de Marrazes   | 02/12/2026         | Leiria   | Leiria   | União das freguesias de Marrazes e Barosa |
+      | Mercado Municipal de Pombal | 02/12/2026         | Leiria   | Pombal   | Todas                                     |
+      | Pavilhão Desportivo         | 25/11/2026         | Leiria   | Leiria   | União das freguesias de Marrazes e Barosa |
+    E que a Ana tem o e-mail verificado "ana@exemplo.test" e o acesso aprovado
+    E a Ana tem sessão iniciada
+    E a Ana abriu a descoberta
+    Quando a Ana filtra de seguida, sem esperar entre uma e outra, os lotes por:
+      | filtro        | valor      |
+      | distância     | 20 km      |
+      | publicação de | 02/12/2026 |
+    Então a Ana vê o filtro de distância em 20 km
+    E a Ana vê o concurso «Escola Básica de Marrazes» com o lote 1
+    Mas a Ana não vê o concurso «Mercado Municipal de Pombal»
+    E a Ana não vê o concurso «Pavilhão Desportivo»

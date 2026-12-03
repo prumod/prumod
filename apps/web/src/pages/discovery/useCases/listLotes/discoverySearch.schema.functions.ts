@@ -6,10 +6,13 @@ import {
   sorts,
 } from "../../domain/discoverySearch.js";
 
+/** A real calendar day, YYYY-MM-DD. A check that throws is no check: it never reaches toISOString on an invalid Date. */
 const isoDate = z.string().refine((text) => {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) return false;
+
   const date = new Date(`${text}T00:00:00Z`);
 
-  return /^\d{4}-\d{2}-\d{2}$/.test(text) && date.toISOString().startsWith(text);
+  return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(text);
 });
 
 const dateRange = z.object({ from: isoDate.optional(), to: isoDate.optional() });

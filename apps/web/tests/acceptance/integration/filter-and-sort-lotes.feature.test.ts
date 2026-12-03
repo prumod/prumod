@@ -1,6 +1,11 @@
 import { afterAll, beforeAll, describe, expect } from "vitest";
 import { feature } from "../../../../../features/discovery/filter-and-sort-lotes.feature";
-import { presentLoteList } from "../../../src/pages/discovery/discovery.js";
+import {
+  DiscoveryView,
+  defaultSearch,
+  discoverySearchSchema,
+  presentLoteList,
+} from "../../../src/pages/discovery/discovery.js";
 import type { LoteList } from "../../../src/pages/discovery/discovery.js";
 import {
   DatabaseLoteStore,
@@ -22,6 +27,32 @@ type World = { world: DiscoveryWorld };
 type Opened = World & { list: LoteList };
 
 type Rows = readonly Readonly<Record<string, string>>[];
+
+const searchKeys = new Map([
+  ["a distância", "distanceKm"],
+  ["a data de publicação", "publicationDate"],
+  ["o prazo de entrega", "deadline"],
+  ["o estado", "estado"],
+]);
+
+function fieldsOf(search: typeof defaultSearch) {
+  return new Map<string, unknown>([
+    ["distanceKm", search.distanceKm],
+    ["publicationDate", search.publicationDate],
+    ["deadline", search.deadline],
+    ["estado", search.estado],
+  ]);
+}
+
+type Json = string | number | boolean | null | Json[] | { [key: string]: Json };
+
+function urlValue(text: string): Json {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return text;
+  }
+}
 
 const marrazes = { distrito: "Leiria", concelho: "Leiria", freguesia: "Marrazes e Barosa" };
 
@@ -317,6 +348,29 @@ function bind(createStore: () => Promise<LoteStore>) {
         });
       },
     )
+    .and("a descoberta continua ordenada por prazo de entrega")(({ world }: World) => {
+      // state verification
+      expect(world.view.search.sort).toBe("deadline");
+    })
+    .scenario("Um valor mau no endereço cai para o padrão e não afeta a ordem")
+    .when(
+      "a Ana abre a descoberta por um endereço com <campo> «<valor>» e a ordem por prazo de entrega",
+    )(({ world }: World, { rawExample }) => {
+      const key = searchKeys.get(rawExample["campo"]!);
+
+      if (key === undefined) throw new Error("Unknown campo: " + rawExample["campo"]);
+
+      // The router hands the schema what the URL says: JSON when it parses, else the text.
+      world.view = DiscoveryView.of(
+        discoverySearchSchema.parse({ [key]: urlValue(rawExample["valor"]!), sort: "deadline" }),
+      );
+    })
+    .then("a descoberta usa o valor por omissão de <campo>")(({ world }: World, { rawExample }) => {
+      const key = searchKeys.get(rawExample["campo"]!);
+
+      // state verification
+      expect(fieldsOf(world.view.search).get(key!)).toEqual(fieldsOf(defaultSearch).get(key!));
+    })
     .and("a descoberta continua ordenada por prazo de entrega")(({ world }: World) => {
       // state verification
       expect(world.view.search.sort).toBe("deadline");

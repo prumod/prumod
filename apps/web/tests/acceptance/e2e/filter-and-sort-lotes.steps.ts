@@ -202,3 +202,39 @@ Then(/^o endereço da descoberta só indica a ordem por prazo de entrega$/, asyn
     .poll(() => [...new URL(page.url()).searchParams.entries()], SHOW)
     .toEqual([["sort", "deadline"]]);
 });
+
+// Each change is dispatched in the page in one task, so the router has not yet answered the first
+// when the second arrives: the case of a person who changes two controls in quick succession.
+When(
+  /^(?:a|o) (\p{L}+) filtra de seguida, sem esperar entre uma e outra, os lotes por:$/u,
+  async ({ browser }, name, table: DataTable) => {
+    const { page } = await actorFor(browser, name);
+
+    const changes = table.hashes().map((row) => {
+      const filter = row["filtro"]!;
+      const label = filter === "distância" ? "Distância até" : dateFields.get(filter);
+
+      if (label === undefined) throw new Error("Unknown filter " + filter);
+
+      return {
+        label,
+        value: filter === "distância" ? row["valor"]!.replace(" km", "") : isoDate(row["valor"]!),
+      };
+    });
+
+    await page.evaluate((all) => {
+      for (const { label, value } of all) {
+        const input = [...document.querySelectorAll("label")].find(
+          (each) => each.textContent === label,
+        )?.control;
+
+        if (!(input instanceof HTMLInputElement)) throw new Error("No control " + label);
+
+        const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+
+        setter?.call(input, value);
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      }
+    }, changes);
+  },
+);

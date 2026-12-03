@@ -65,17 +65,19 @@ function DateField(props: {
   );
 }
 
+/** A change to the view. The page applies it to the latest view, not to the one this render saw. */
+export type ViewChange = (latest: DiscoveryView) => DiscoveryView;
+
 /**
- * The controls of the filters and the sort: each change builds the next DiscoveryView, which the
- * page puts in the URL. The distance goes from 1 km to the radius and starts at the radius.
+ * The controls of the filters and the sort: each change is a function from the latest view to the
+ * next, so two quick changes to different controls both land. The distance goes from 1 km to the radius and starts at the radius.
  */
 export function FilterControls(props: {
   search: DiscoverySearch;
   radiusKm: number;
-  onChange: (view: DiscoveryView) => void;
+  onChange: (change: ViewChange) => void;
 }) {
   const { search, radiusKm, onChange } = props;
-  const view = DiscoveryView.of(search);
   const radius = { km: radiusKm };
   const [km, setKm] = useMirrored(Math.min(search.distanceKm ?? radiusKm, radiusKm));
   const [estados, setEstados] = useMirrored(search.estado);
@@ -92,7 +94,7 @@ export function FilterControls(props: {
         <button
           type="button"
           className="mt-0 cursor-pointer rounded-[7px] border border-line bg-panel2 px-[7px] py-0.5 text-xs text-fg hover:border-accent"
-          onClick={() => onChange(view.clearFilters())}
+          onClick={() => onChange((latest) => latest.clearFilters())}
         >
           Limpar filtros
         </button>
@@ -115,7 +117,7 @@ export function FilterControls(props: {
             const next = Number(event.target.value);
 
             setKm(next);
-            onChange(view.withFilters({ distanceKm: next }, radius));
+            onChange((latest) => latest.withFilters({ distanceKm: next }, radius));
           }}
         />
         <div className="flex justify-between text-xs text-muted" aria-hidden="true">
@@ -128,9 +130,9 @@ export function FilterControls(props: {
         label="Publicação de"
         value={search.publicationDate.from}
         onChange={(text) =>
-          onChange(
-            view.withFilters(
-              { publicationDate: withEnd(search.publicationDate, "from", text) },
+          onChange((latest) =>
+            latest.withFilters(
+              { publicationDate: withEnd(latest.search.publicationDate, "from", text) },
               radius,
             ),
           )
@@ -141,9 +143,9 @@ export function FilterControls(props: {
         label="Publicação até"
         value={search.publicationDate.to}
         onChange={(text) =>
-          onChange(
-            view.withFilters(
-              { publicationDate: withEnd(search.publicationDate, "to", text) },
+          onChange((latest) =>
+            latest.withFilters(
+              { publicationDate: withEnd(latest.search.publicationDate, "to", text) },
               radius,
             ),
           )
@@ -154,7 +156,9 @@ export function FilterControls(props: {
         label="Prazo de entrega de"
         value={search.deadline.from}
         onChange={(text) =>
-          onChange(view.withFilters({ deadline: withEnd(search.deadline, "from", text) }, radius))
+          onChange((latest) =>
+            latest.withFilters({ deadline: withEnd(latest.search.deadline, "from", text) }, radius),
+          )
         }
       />
       <DateField
@@ -162,7 +166,9 @@ export function FilterControls(props: {
         label="Prazo de entrega até"
         value={search.deadline.to}
         onChange={(text) =>
-          onChange(view.withFilters({ deadline: withEnd(search.deadline, "to", text) }, radius))
+          onChange((latest) =>
+            latest.withFilters({ deadline: withEnd(latest.search.deadline, "to", text) }, radius),
+          )
         }
       />
       <fieldset className={`${field} m-0 border-0 p-0`}>
@@ -175,12 +181,15 @@ export function FilterControls(props: {
                 className="m-0 inline-block w-auto p-0 accent-accent"
                 checked={estados.includes(estado)}
                 onChange={(event) => {
-                  const next = event.target.checked
-                    ? [...estados, estado]
-                    : estados.filter((each) => each !== estado);
+                  const toggled = (marked: readonly FilterEstado[]) =>
+                    event.target.checked
+                      ? [...marked, estado]
+                      : marked.filter((each) => each !== estado);
 
-                  setEstados(next);
-                  onChange(view.withFilters({ estado: next }, radius));
+                  setEstados(toggled(estados));
+                  onChange((latest) =>
+                    latest.withFilters({ estado: toggled(latest.search.estado) }, radius),
+                  );
                 }}
               />
               {estadoLabels[estado]}
@@ -202,7 +211,7 @@ export function FilterControls(props: {
             if (next === undefined) return;
 
             setSort(next);
-            onChange(view.withSort(next));
+            onChange((latest) => latest.withSort(next));
           }}
         >
           {sorts.map((each) => (

@@ -1,6 +1,7 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { getRouteApi } from "@tanstack/react-router";
 import { FilterControls } from "./components/filterControls.js";
+import type { ViewChange } from "./components/filterControls.js";
 import { SearchProfileHeader } from "./components/searchProfile.js";
 import { LoteTableView } from "./components/loteTable.js";
 import { DiscoveryView } from "./domain/discoveryView.valueObject.js";
@@ -28,8 +29,18 @@ export function DiscoveryPage() {
 
   const table = presentLoteList(result.data.list);
 
-  function change(next: DiscoveryView) {
-    void navigate({ search: next.search, replace: next.historyModeFor(view) === "replace" });
+  // The change is applied to the search the router holds when it runs, which includes a change
+  // still on its way, so two quick changes to different controls both land.
+  function change(apply: ViewChange) {
+    void navigate({
+      search: (latest) => {
+        const { distanceKm, publicationDate, deadline, estado, sort } = latest;
+        const previous = DiscoveryView.of({ distanceKm, publicationDate, deadline, estado, sort });
+
+        return apply(previous).search;
+      },
+      replace: apply(view).historyModeFor(view) === "replace",
+    });
   }
 
   return (
