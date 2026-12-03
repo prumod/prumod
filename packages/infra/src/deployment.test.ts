@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { assistantSettings, collectorPassword, companySeedEnvironment, roleUrl } from "./deployment";
+import {
+  assistantSettings,
+  collectorPassword,
+  companySeedEnvironment,
+  roleUrl,
+} from "./deployment";
 
 describe("roleUrl", () => {
   it("keeps the owner URL's host, database and options, and signs in as the role", () => {

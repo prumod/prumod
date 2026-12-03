@@ -89,11 +89,14 @@ When(
   },
 );
 
-When(/^(?:a|o) (\p{L}+) abre o concurso «([^»]+)» na tabela$/u, async ({ browser }, name, titulo) => {
-  const { page } = await actorFor(browser, name);
+When(
+  /^(?:a|o) (\p{L}+) abre o concurso «([^»]+)» na tabela$/u,
+  async ({ browser }, name, titulo) => {
+    const { page } = await actorFor(browser, name);
 
-  await page.getByRole("button", { name: `Consultar o concurso «${titulo}»` }).click();
-});
+    await page.getByRole("button", { name: `Consultar o concurso «${titulo}»` }).click();
+  },
+);
 
 // Observations
 
