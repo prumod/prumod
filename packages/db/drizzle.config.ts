@@ -7,6 +7,7 @@ export default defineConfig({
     "./src/schema/concursos.ts",
     "./src/schema/recolha.ts",
     "../../apps/web/src/server/modules/*/persistence/*Table.ts",
+    "../../apps/web/src/pages/*/infra/*Table.server.ts",
     "../../apps/collector/src/modules/*/infra/*Table.ts",
   ],
   out: "./migrations",

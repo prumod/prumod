@@ -159,8 +159,34 @@ try {
   prove("apps/web/src/pages/two/probe.ts", rpc, "entrypoint-boundary-apps-web-src-pages");
   prove(useCase, adapter, "feature-usecase-cannot-import-adapters");
   prove(useCase, rpc, "feature-usecase-cannot-import-adapters");
-  write(otherUseCase, "export const value = 1;\n");
+  const useCaseHelper = "apps/web/src/pages/one/useCases/helper.ts";
+  write(otherUseCase, "export type Other = number; export const value = 1;\n");
+  write(useCaseHelper, "export const value = 1;\n");
+  // Same-feature use case → use-case helper (allowed), type-only → other use case (allowed), value → other use case (rejected).
+  write(useCase, importing(useCase, useCaseHelper));
+  cruise();
+  write(useCase, 'import type { Other } from "../other/other"; export type T = Other;\n');
+  cruise();
+  write(useCase, "export const value = 1;\n");
   prove(useCase, otherUseCase, "feature-usecase-is-independent");
+  // Use-case helper gets the same isolation as a use case: no infra or server/RPC adapters.
+  prove(useCaseHelper, adapter, "feature-usecase-cannot-import-adapters");
+  prove(useCaseHelper, rpc, "feature-usecase-cannot-import-adapters");
+  prove(useCaseHelper, "packages/db/src/index.ts", "feature-usecase-helper-is-independent");
+  // Cross-feature: another feature's use case is rejected; its framework-free root file is allowed.
+  write("apps/web/src/pages/two/two.ts", "export const value = 1;\n");
+  write("apps/web/src/pages/two/useCases/secret/secret.ts", "export const value = 1;\n");
+  write(useCase, importing(useCase, "apps/web/src/pages/two/two.ts"));
+  cruise();
+  write(useCase, "export const value = 1;\n");
+  prove(
+    useCase,
+    "apps/web/src/pages/two/useCases/secret/secret.ts",
+    "entrypoint-boundary-apps-web-src-pages",
+  );
+  console.log(
+    "PASS: use-case helper role, same-feature type-only use-case import, and cross-feature root import.",
+  );
   const domainRule = "apps/web/src/pages/one/domain/rule.ts";
   write(domainRule, "export const value = 1;\n");
   write(useCase, importing(useCase, domainRule));
@@ -238,6 +264,81 @@ try {
   cruise();
   write("apps/web/src/server/modules/two/probe.ts", "export const value = 1;\n");
   console.log("PASS: server-cannot-import-client allows a feature root file.");
+
+  // Isomorphic shared/actions/actions.ts and server module domain roots (server/modules/<m>/<m>.ts)
+  // are allowed for use cases, RPC adapters and server composition; server adapters remain rejected.
+  write("apps/web/src/shared/actions/actions.ts", "export const value = 1;\n");
+  write("apps/web/src/server/modules/one/domain/entity.ts", "export const value = 1;\n");
+  write(
+    "apps/web/src/server/modules/one/one.ts",
+    importing(
+      "apps/web/src/server/modules/one/one.ts",
+      "apps/web/src/server/modules/one/domain/entity.ts",
+    ),
+  );
+  write("apps/web/src/server/modules/one/one.server.ts", "export const value = 1;\n");
+  write("apps/web/src/server/modules/one/persistence/table.ts", "export const value = 1;\n");
+  write(
+    "apps/web/src/server/modules/billing.server/billing.server.ts",
+    "export const value = 1;\n",
+  );
+  write(useCase, importing(useCase, "apps/web/src/shared/actions/actions.ts"));
+  cruise();
+  write(useCase, importing(useCase, "apps/web/src/server/modules/one/one.ts"));
+  cruise();
+  write(useCase, "export const value = 1;\n");
+  write(rpc, importing(rpc, "apps/web/src/shared/actions/actions.ts"));
+  cruise();
+  write(rpc, "export const value = 1;\n");
+  write(
+    "apps/web/src/server/modules/two/probe.ts",
+    importing("apps/web/src/server/modules/two/probe.ts", "apps/web/src/shared/actions/actions.ts"),
+  );
+  cruise();
+  write("apps/web/src/server/modules/two/probe.ts", "export const value = 1;\n");
+  prove(
+    useCase,
+    "apps/web/src/server/modules/one/one.server.ts",
+    "feature-usecase-cannot-import-adapters",
+  );
+  prove(
+    "apps/web/src/server/modules/one/one.ts",
+    "apps/web/src/server/modules/one/one.server.ts",
+    "server-module-domain-root-is-independent",
+  );
+  prove(
+    "apps/web/src/server/modules/one/one.ts",
+    "apps/web/src/server/modules/one/persistence/table.ts",
+    "server-module-domain-root-is-independent",
+  );
+  prove(
+    "apps/web/src/server/modules/one/one.ts",
+    "packages/db/src/index.ts",
+    "server-module-domain-root-is-independent",
+  );
+  prove(
+    "apps/web/src/server/modules/one/one.ts",
+    "node_modules/drizzle-orm/index.ts",
+    "server-module-domain-root-is-independent",
+  );
+  prove(
+    "apps/web/src/server/modules/one/domain/entity.ts",
+    "apps/web/src/server/modules/one/one.server.ts",
+    "server-module-domain-is-independent",
+  );
+  prove(
+    "apps/web/src/pages/two/probe.ts",
+    "apps/web/src/server/modules/billing.server/billing.server.ts",
+    "client-cannot-import-server",
+  );
+  prove(
+    useCase,
+    "apps/web/src/server/modules/billing.server/billing.server.ts",
+    "feature-usecase-is-independent",
+  );
+  console.log(
+    "PASS: shared/actions and server module domain roots allowed; server re-exports and .server slugs rejected.",
+  );
   write("apps/web/src/pages/one/accessAuthClient.ts", "export const value = 1;\n");
   prove(
     "apps/web/src/server/modules/two/probe.ts",

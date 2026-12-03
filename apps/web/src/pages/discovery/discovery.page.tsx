@@ -1,29 +1,154 @@
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { getRouteApi } from "@tanstack/react-router";
+import { useEffect, useState } from "react";
+import { AssistantPanel } from "../assistant/assistantPanel.js";
+import { ConcursoConsultaView } from "./components/consultaPanel.js";
+import { FilterControls } from "./components/filterControls.js";
+import type { ViewChange } from "./components/filterControls.js";
+import { PlacesFilter } from "./components/placesFilter.js";
 import { SearchProfileHeader } from "./components/searchProfile.js";
 import { LoteTableView } from "./components/loteTable.js";
+import { prunePlaces, togglePlace } from "./discovery.js";
+import { presentConcurso, presentConcursoRefusal } from "./domain/concurso.presenter.js";
+import { DiscoveryView } from "./domain/discoveryView.valueObject.js";
 import { presentLoteList } from "./domain/loteList.presenter.js";
+import { getConcurso } from "./useCases/getConcurso/getConcurso.functions.js";
 import { listLotes } from "./useCases/listLotes/listLotes.functions.js";
 
-// The first screen of Now: the lotes within the company's radius in one table.
+const route = getRouteApi("/");
+
+// The first screen of Now: the lotes within the company's radius in one table, and the concurso
+// open in the consulta. The filters, the sort and the consulta are the URL's search. Filters and
+// the sort replace the history entry; opening or closing the consulta adds one, so Back closes it.
 export function DiscoveryPage() {
-  const result = useQuery({ queryKey: ["listLotes"], queryFn: () => listLotes() });
+  const { distanceKm, publicationDate, deadline, estado, placeIds, sort, consultaId } =
+    route.useSearch();
+
+  const navigate = route.useNavigate();
+
+  const view = DiscoveryView.of({
+    distanceKm,
+    publicationDate,
+    deadline,
+    estado,
+    placeIds,
+    sort,
+    consultaId,
+  });
+
+  // The places ticked in the location filter. They are in memory, so a reload empties them.
+  const [selection, setSelection] = useState<readonly string[]>([]);
+
+  const result = useQuery({
+    queryKey: ["listLotes", view.listing],
+    queryFn: () => listLotes({ data: view.listing }),
+    placeholderData: keepPreviousData,
+  });
+
+  const consulta = useQuery({
+    queryKey: ["getConcurso", consultaId],
+    queryFn: () => getConcurso({ data: { concursoId: consultaId ?? "" } }),
+    enabled: consultaId !== undefined,
+  });
+
+  const [refusal, setRefusal] = useState<string | null>(null);
+  const outcome = consulta.data;
+
+  // A concurso that does not open shows why, and the URL drops it (design «Stale ids»). The
+  // message stays after the field is gone; a concurso that opens clears it.
+  useEffect(() => {
+    if (outcome === undefined) return;
+
+    if (outcome.outcome === "shown") {
+      setRefusal(null);
+
+      return;
+    }
+
+    setRefusal(presentConcursoRefusal(outcome));
+
+    // The refusal belongs to the concurso it answered; a newer consulta opened meanwhile stays.
+    void navigate({
+      search: (latest) =>
+        latest.consultaId === consultaId
+          ? DiscoveryView.of(latest).withConsultaOutcome(outcome).search
+          : latest,
+      replace: true,
+    });
+  }, [outcome, consultaId, navigate]);
 
   if (result.isPending) return <p>A carregar os lotes…</p>;
 
   if (result.isError) return <p role="alert">Não foi possível carregar os lotes.</p>;
 
   const table = presentLoteList(result.data.list);
+  const tree = result.data.list.placeTree;
+  const ticked = prunePlaces(tree, selection);
+
+  // The change is applied to the search the router holds when it runs, which includes a change
+  // still on its way, so two quick changes to different controls both land.
+  function change(apply: ViewChange) {
+    void navigate({
+      search: (latest) => apply(DiscoveryView.of(latest)).search,
+      replace: apply(view).historyModeFor(view) === "replace",
+    });
+  }
+
+  function openConcurso(concursoId: string) {
+    setRefusal(null);
+    change((latest) => latest.openConcurso(concursoId));
+  }
 
   return (
-    <section aria-labelledby="discovery-title">
-      <h1 id="discovery-title" className="mb-3 text-xl font-semibold">
-        Concursos dentro do raio
-      </h1>
-      <SearchProfileHeader profile={result.data.profile} />
-      <p role="status" className="mb-2 text-muted">
-        {table.count}
-      </p>
-      <LoteTableView table={table} />
-    </section>
+    <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_24rem] lg:items-start">
+      <section aria-labelledby="discovery-title" className="min-w-0">
+        <h1 id="discovery-title" className="mb-3 text-xl font-semibold">
+          Concursos dentro do raio
+        </h1>
+        <SearchProfileHeader profile={result.data.profile} />
+        {refusal === null ? null : (
+          <p role="alert" className="mb-4 text-amber">
+            {refusal}
+          </p>
+        )}
+        {consultaId !== undefined && outcome?.outcome === "shown" ? (
+          <ConcursoConsultaView
+            panel={presentConcurso(outcome.concurso)}
+            onClose={() => change((latest) => latest.closeConcurso())}
+          />
+        ) : null}
+        {consultaId !== undefined && consulta.isError ? (
+          <p role="alert" className="mb-4 text-amber">
+            Não foi possível carregar o concurso.
+          </p>
+        ) : null}
+        {consultaId !== undefined && consulta.isPending ? (
+          <p role="status" className="mb-4 text-muted">
+            A carregar o concurso…
+          </p>
+        ) : null}
+        <FilterControls
+          search={view.search}
+          radiusKm={result.data.profile.radiusKm}
+          onChange={change}
+        />
+        <PlacesFilter
+          tree={tree}
+          applied={result.data.list.filters.placeIds}
+          selection={ticked}
+          onToggle={(placeId) => setSelection(togglePlace(tree, ticked, placeId))}
+          onApply={() => {
+            change((latest) => latest.filterByPlaces(ticked));
+            setSelection([]);
+          }}
+          onRemove={() => change((latest) => latest.filterByPlaces([]))}
+        />
+        <p role="status" className="mb-2 text-muted">
+          {table.count}
+        </p>
+        <LoteTableView table={table} onOpen={openConcurso} />
+      </section>
+      <AssistantPanel view={view.search} />
+    </div>
   );
 }

@@ -46,6 +46,11 @@ jobs:
           COMPANY_LOCATION_LABEL: ${{ vars.COMPANY_LOCATION_LABEL }}
           COMPANY_LATITUDE: ${{ vars.COMPANY_LATITUDE }}
           COMPANY_LONGITUDE: ${{ vars.COMPANY_LONGITUDE }}
+          # Optional. Production's assistant uses Workers AI until ANTHROPIC_API_KEY is set; then it
+          # uses Anthropic (ANTHROPIC_MODEL, default claude-haiku-5-5).
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          ANTHROPIC_MODEL: ${{ vars.ANTHROPIC_MODEL }}
+          ASSISTANT_DAILY_REQUESTS: ${{ vars.ASSISTANT_DAILY_REQUESTS }}
           POSTHOG_PROJECT_TOKEN: ${{ secrets.POSTHOG_PROJECT_TOKEN }}
           GIT_SHA: ${{ github.sha }}
           CI: "true"

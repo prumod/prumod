@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { authClient } from "./accessAuthClient.js";
 import { getMyAccess, type MyAccessView } from "./useCases/getMyAccess/getMyAccess.functions.js";
@@ -29,6 +30,7 @@ function signInFailedFromUrl() {
 }
 
 export function AccessPage() {
+  const queryClient = useQueryClient();
   const [view, setView] = useState<View>({ kind: "loading" });
 
   useEffect(() => {
@@ -72,6 +74,8 @@ export function AccessPage() {
 
   async function signOut() {
     await authClient.signOut();
+    // The next person to sign in on this tab must not see what the last person's queries held.
+    queryClient.clear();
     setView({ kind: "signedOut", signInFailed: false });
   }
 

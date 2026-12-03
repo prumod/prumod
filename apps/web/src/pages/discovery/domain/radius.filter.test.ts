@@ -18,6 +18,7 @@ function loteAt(kmNorth: number, overrides: Partial<CandidateLote> = {}): Candid
     longitude: leiria.location.longitude,
     pointApproximate: false,
     valorCents: null,
+    prazoExecucaoDias: null,
     categoriaCpv: null,
     concurso: {
       id: "concurso",
@@ -74,5 +75,23 @@ describe("RadiusFilter", () => {
     });
 
     expect(new RadiusFilter(leiria, places).admits(lote)).toBe(inside);
+  });
+
+  describe("a place of the catalogue", () => {
+    it("admits a concelho whose own point is outside the radius when a freguesia of it is inside", () => {
+      const filter = new RadiusFilter(leiria, places);
+
+      // Figueira da Foz: its point is 51 km from Leiria, a freguesia of it is inside 50 km.
+      // result verification
+      expect(filter.admitsPlace("0605")).toBe(true);
+    });
+
+    it("does not admit a concelho with nothing inside the radius, nor an unknown place", () => {
+      const filter = new RadiusFilter(leiria, places);
+
+      // result verification
+      expect(filter.admitsPlace("1301")).toBe(false);
+      expect(filter.admitsPlace("999999")).toBe(false);
+    });
   });
 });

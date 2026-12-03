@@ -1,11 +1,12 @@
 import { Link, Outlet } from "@tanstack/react-router";
+import { defaultSearch } from "./pages/discovery/discovery.js";
 import { ThemeToggle } from "./shared/theme/theme.js";
 
 export function AppLayout() {
   return (
     <>
       <header>
-        <Link className="text-2xl font-bold no-underline" to="/">
+        <Link className="text-2xl font-bold no-underline" to="/" search={defaultSearch}>
           Prumod
         </Link>
         <ThemeToggle />

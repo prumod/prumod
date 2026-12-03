@@ -1,5 +1,20 @@
 import type { CategoriaOfCpv } from "@prumod/shared/categorias";
+import type { RecolhaState } from "@prumod/shared/recolha";
+import type { PlaceKind } from "@prumod/shared/places";
 import type { Estado } from "./estado.js";
+
+/**
+ * A place of the radius's tree, with the lotes of the current filters on it: a leaf counts its own
+ * lotes, and any other place counts its places below it. «Todo o país» counts its own lotes only.
+ */
+export type PlaceNode = {
+  readonly id: string;
+  readonly kind: PlaceKind;
+  readonly name: string;
+  readonly lotes: number;
+  /** The places inside the radius directly below this one, in tree order. */
+  readonly children: readonly PlaceNode[];
+};
 
 /** A reason to look twice at a lote: data the anúncio lacks, or a change to its lotes (⚠). */
 export type LoteWarning =
@@ -38,8 +53,28 @@ export type ConcursoGroup = {
   readonly lotes: readonly ListedLote[];
 };
 
-/** The lotes within the company's radius, grouped by concurso, in the default order. */
+/** The state of the recolha of one publication date. */
+export type RecolhaDate = {
+  /** YYYY-MM-DD, Lisbon. */
+  readonly date: string;
+  readonly state: RecolhaState;
+};
+
+/** The lotes within the company's radius, grouped by concurso, in the order that the search chose. */
 export type LoteList = {
+  /** The filters as applied: the distance is the effective one, never past the radius. */
+  readonly filters: {
+    readonly distanceKm: number;
+    /** The place filter as applied: only the chosen places that are still inside the radius. */
+    readonly placeIds: readonly string[];
+  };
+  /** «Todo o país», with every place inside the radius below it, counted under the current filters. */
+  readonly placeTree: PlaceNode;
   readonly count: number;
   readonly groups: readonly ConcursoGroup[];
+  /**
+   * The recolha state of each date of the publication range, when the range has both ends and at
+   * most a year; empty otherwise.
+   */
+  readonly recolhas: readonly RecolhaDate[];
 };

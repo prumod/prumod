@@ -4,6 +4,7 @@ import { createBdd, type DataTable } from "playwright-bdd";
 import { addSessionCookies, signInWithFakeGoogle } from "../../support/testAuth.js";
 import { database } from "./support/database.js";
 import { actorFor, ORIGIN } from "./support/actors.js";
+import { lastRefusalStatus, recordRefusalStatus, resetRefusalStatus } from "./support/refusal.js";
 
 const SHOW = { timeout: 30_000 };
 
@@ -48,6 +49,30 @@ const places = new Map<string, Place>([
     },
   ],
   [
+    "Coimbra|Soure|Todas",
+    {
+      placeKind: "todoConcelho",
+      placeId: "0615:todo",
+      distritoCode: "06",
+      concelhoCode: "0615",
+      freguesiaCode: null,
+      latitude: 40.07305,
+      longitude: -8.64507,
+    },
+  ],
+  [
+    "Coimbra|Coimbra|Todas",
+    {
+      placeKind: "todoConcelho",
+      placeId: "0603:todo",
+      distritoCode: "06",
+      concelhoCode: "0603",
+      freguesiaCode: null,
+      latitude: 40.21141,
+      longitude: -8.43631,
+    },
+  ],
+  [
     "Faro|Faro|Todas",
     {
       placeKind: "todoConcelho",
@@ -63,18 +88,17 @@ const places = new Map<string, Place>([
 
 // The request the discovery page makes for the listing, learned once from an approved person.
 let listLotesRequest: { url: string; headers: Record<string, string> } | undefined;
-let statusOfLastRefusal: number | undefined;
 
 Before(async () => {
-  statusOfLastRefusal = undefined;
+  resetRefusalStatus();
   await database().query(
-    "DELETE FROM lote; DELETE FROM concurso; DELETE FROM entidade_adjudicante",
+    "DELETE FROM lote; DELETE FROM anuncio; DELETE FROM concurso; DELETE FROM entidade_adjudicante",
   );
 });
 
 After(async () => {
   await database().query(
-    "DELETE FROM lote; DELETE FROM concurso; DELETE FROM entidade_adjudicante",
+    "DELETE FROM lote; DELETE FROM anuncio; DELETE FROM concurso; DELETE FROM entidade_adjudicante",
   );
 });
 
@@ -96,7 +120,7 @@ async function entidadeId() {
   return id;
 }
 
-async function concursoId(titulo: string) {
+export async function concursoId(titulo: string) {
   const existing = await database().query<{ id: string }>(
     "SELECT id FROM concurso WHERE titulo = $1",
     [titulo],
@@ -116,7 +140,7 @@ async function concursoId(titulo: string) {
   return id;
 }
 
-async function insertLote(concurso: string, row: Readonly<Record<string, string>>) {
+export async function insertLote(concurso: string, row: Readonly<Record<string, string>>) {
   const key = [row["distrito"], row["concelho"], row["freguesia"]].join("|");
   const place = places.get(key);
 
@@ -243,7 +267,7 @@ When(
       maxRedirects: 0,
     });
 
-    statusOfLastRefusal = response.status();
+    recordRefusalStatus(response.status());
     await response.dispose();
   },
 );
@@ -312,5 +336,5 @@ Then(/^(?:a|o) (\p{L}+) vê a contagem «([^»]+)»$/u, async ({ browser }, name
 });
 
 Then(/^o servidor recusa o pedido com o código (\d+)$/, async ({}, code) => {
-  expect(statusOfLastRefusal).toBe(Number(code));
+  expect(lastRefusalStatus()).toBe(Number(code));
 });

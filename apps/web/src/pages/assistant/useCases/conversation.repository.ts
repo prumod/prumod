@@ -1,0 +1,66 @@
+import type { DiscoverySearch } from "../../discovery/discovery.js";
+import type {
+  AssistantModelMessage,
+  AssistantRunOutcome,
+  LoadedConversation,
+  StoredAssistantStep,
+} from "./conversation.types.js";
+
+/** Complete turn payload committed atomically by ConversationRepository.saveTurn. */
+export type SaveTurnRecord = {
+  readonly companyId: string;
+  readonly ownerUserId: string;
+  readonly conversationId: string;
+  readonly createConversation: boolean;
+  readonly message: {
+    readonly id: string;
+    readonly position: number;
+    readonly kind: "request" | "comment";
+    readonly text: string;
+    readonly viewAtSend: DiscoverySearch;
+    readonly turnInput: string;
+    readonly createdAt: Date;
+  };
+  readonly run: {
+    readonly id: string;
+    readonly position: number;
+    readonly modelMessages: readonly AssistantModelMessage[];
+    readonly outcome: AssistantRunOutcome;
+    readonly reply: string;
+    readonly createdAt: Date;
+  };
+  readonly steps: readonly StoredAssistantStep[];
+  /** Europe/Lisbon calendar day (YYYY-MM-DD) for daily request usage counting. */
+  readonly usageDay: string;
+};
+
+/** A request's claim on its person's conversation (design «One request at a time per conversation»). */
+export type RequestClaim = {
+  readonly companyId: string;
+  readonly ownerUserId: string;
+  /** Europe/Lisbon calendar day (YYYY-MM-DD), used only when the person has no usage row yet. */
+  readonly usageDay: string;
+  readonly now: Date;
+  /** When the claim expires if the request never saves or releases it, for example after a crash. */
+  readonly until: Date;
+};
+
+/**
+ * Private per-person conversation store (design «Data model», «Server functions»).
+ * Every operation scopes strictly by (companyId, ownerUserId).
+ */
+export interface ConversationRepository {
+  load(companyId: string, ownerUserId: string, todayLisbon: string): Promise<LoadedConversation>;
+  /**
+   * Claims the person's conversation for one request before any model call. Returns false while
+   * another unexpired claim holds it. saveTurn and releaseRequest end the claim.
+   */
+  claimRequest(claim: RequestClaim): Promise<boolean>;
+  /**
+   * Ends the request's own claim, the one that expires at `until`. A request that outlived its
+   * claim leaves a later request's claim in place.
+   */
+  releaseRequest(companyId: string, ownerUserId: string, until: Date): Promise<void>;
+  /** Commits the turn in one write, counts the request and ends the request's claim. */
+  saveTurn(turn: SaveTurnRecord): Promise<void>;
+}

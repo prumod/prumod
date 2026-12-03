@@ -8,7 +8,12 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import "varlock/auto-load";
-import { companySeedEnvironment, deploymentConfig, roleUrl } from "./src/deployment";
+import {
+  assistantSettings,
+  companySeedEnvironment,
+  deploymentConfig,
+  roleUrl,
+} from "./src/deployment";
 
 const deployment = Effect.gen(function* () {
   const { dev } = yield* Alchemy.AlchemyContext;
@@ -88,6 +93,41 @@ const authSecret = Effect.gen(function* () {
     : yield* Config.Redacted("BETTER_AUTH_SECRET");
 });
 
+// The assistant's model on the cloud stages: the Workers AI binding on both, and Anthropic instead
+// once its API key is set (owner decision, 2026-12-03). The Anthropic inputs are optional: an
+// unset GitHub secret or variable arrives empty and is left out. Local development has neither.
+type AssistantWorkerEnv = {
+  AI: Cloudflare.Workers.AIBinding;
+  ANTHROPIC_API_KEY?: Redacted.Redacted<string>;
+  ANTHROPIC_MODEL?: string;
+  ASSISTANT_DAILY_REQUESTS?: string;
+};
+
+const assistant = Effect.gen(function* () {
+  const { managed } = yield* deployment;
+
+  if (!managed) return {};
+
+  const optional = (name: string) => Config.String(name).pipe(Config.withDefault(""));
+
+  const settings = assistantSettings({
+    anthropicApiKey: yield* optional("ANTHROPIC_API_KEY"),
+    anthropicModel: yield* optional("ANTHROPIC_MODEL"),
+    dailyRequests: yield* optional("ASSISTANT_DAILY_REQUESTS"),
+  });
+
+  const env: AssistantWorkerEnv = { AI: Cloudflare.Workers.AI() };
+
+  if (settings.anthropicApiKey !== undefined)
+    env.ANTHROPIC_API_KEY = Redacted.make(settings.anthropicApiKey);
+
+  if (settings.anthropicModel !== undefined) env.ANTHROPIC_MODEL = settings.anthropicModel;
+
+  if (settings.dailyRequests !== undefined) env.ASSISTANT_DAILY_REQUESTS = settings.dailyRequests;
+
+  return env;
+});
+
 // Alchemy does not resolve Effect-valued `domain`/`workersDev` props before it reads them to build
 // the Worker's own URL, so the deployment config is resolved here and passed as plain values.
 export const web = Effect.gen(function* () {
@@ -122,6 +162,7 @@ export const web = Effect.gen(function* () {
       GIT_SHA: revision,
       DEPLOYMENT_STAGE: stage,
       POSTHOG_PROJECT_TOKEN: posthogToken,
+      ...(yield* assistant),
     },
     dev: {
       port: 3001,

@@ -1,0 +1,106 @@
+import { randomUUID } from "node:crypto";
+import { expect } from "@playwright/test";
+import { createBdd } from "playwright-bdd";
+import { actorFor, ORIGIN } from "./support/actors.js";
+import { concursoId, insertLote } from "./discovery.steps.js";
+
+const SHOW = { timeout: 30_000 };
+
+const { Given, When, Then } = createBdd();
+
+// The freguesia names that the scenarios write in short form, as the CAOP prints them.
+const freguesias = new Map([
+  ["Marrazes e Barosa", "União das freguesias de Marrazes e Barosa"],
+  ["Todas", "Todas"],
+]);
+
+// The concurso that a scenario names by an id which no concurso has.
+let missingConcursoId = randomUUID();
+
+function consultaRegion(page: import("@playwright/test").Page, titulo: string) {
+  return page.getByRole("region", { name: titulo });
+}
+
+// Preconditions
+
+Given(
+  /^que o Prumod tem o lote 1 do concurso «([^»]+)» em ([^,]+), ([^,]+), (.+)$/,
+  async ({}, titulo, distrito, concelho, freguesia) => {
+    await insertLote(titulo, {
+      lote: "1",
+      distrito,
+      concelho,
+      freguesia: freguesias.get(freguesia) ?? freguesia,
+    });
+  },
+);
+
+Given(/^que a distância da tabela é de (\d+) km$/, async ({ browser }, km) => {
+  const { page } = await actorFor(browser, "Ana");
+
+  await page.goto(`${ORIGIN}/?distanceKm=${km}`);
+  await expect(page.getByRole("slider", { name: "Distância até" })).toHaveValue(String(km), SHOW);
+});
+
+Given(
+  /^(?:que )?(?:a|o) (\p{L}+) tem o concurso «([^»]+)» em consulta$/u,
+  async ({ browser }, name, titulo) => {
+    const { page } = await actorFor(browser, name);
+
+    await page.getByRole("button", { name: `Consultar o concurso «${titulo}»` }).click();
+    await expect(consultaRegion(page, titulo)).toBeVisible(SHOW);
+  },
+);
+
+Given(/^que o endereço da descoberta leva um concurso que não existe$/, async () => {
+  missingConcursoId = randomUUID();
+});
+
+// Actions
+
+When(/^(?:a|o) (\p{L}+) abre a descoberta com esse endereço$/u, async ({ browser }, name) => {
+  const { page } = await actorFor(browser, name);
+
+  await page.goto(`${ORIGIN}/?consultaId=${missingConcursoId}`);
+});
+
+When(
+  /^(?:a|o) (\p{L}+) abre a descoberta com o concurso «([^»]+)» no endereço$/u,
+  async ({ browser }, name, titulo) => {
+    const { page } = await actorFor(browser, name);
+
+    await page.goto(`${ORIGIN}/?consultaId=${await concursoId(titulo)}`);
+  },
+);
+
+// Observations
+
+Then(/^a consulta não está aberta$/, async ({ browser }) => {
+  const { page } = await actorFor(browser, "Ana");
+
+  await expect(page.getByRole("button", { name: "Fechar consulta" })).toHaveCount(0, SHOW);
+});
+
+Then(/^a distância da tabela continua a ser de (\d+) km$/, async ({ browser }, km) => {
+  const { page } = await actorFor(browser, "Ana");
+
+  await expect(page.getByRole("slider", { name: "Distância até" })).toHaveValue(String(km), SHOW);
+});
+
+Then(/^a consulta continua a mostrar o concurso «([^»]+)»$/, async ({ browser }, titulo) => {
+  const { page } = await actorFor(browser, "Ana");
+
+  await expect(consultaRegion(page, titulo)).toBeVisible(SHOW);
+});
+
+Then(/^a descoberta mostra a recusa «([^»]+)»$/, async ({ browser }, message) => {
+  const { page } = await actorFor(browser, "Ana");
+
+  await expect(page.getByRole("alert")).toHaveText(message, SHOW);
+});
+
+Then(/^o endereço da descoberta deixa de levar um concurso$/, async ({ browser }) => {
+  const { page } = await actorFor(browser, "Ana");
+
+  await expect.poll(() => new URL(page.url()).searchParams.has("consultaId"), SHOW).toBe(false);
+});

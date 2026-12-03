@@ -74,6 +74,126 @@ function contract(name: string, createHarness: () => Promise<Harness>) {
       // result verification
       expect(await harness.repository.get(randomUUID())).toBeUndefined();
     });
+
+    it("saves name, morada, radius and alvará without moving the location or touching another company", async () => {
+      const company = aCompany(50);
+
+      const other = new Company(
+        randomUUID(),
+        "Outra empresa",
+        "Rua do Sul, 9",
+        CompanyLocation.of("Faro", 37.0194, -7.9304),
+        Radius.of(40),
+        Alvara.of([{ subcategoria: "1.1", classe: 2 }]),
+      );
+
+      await harness.add(company);
+      await harness.add(other);
+
+      const updated = company.updateProfile({
+        name: "Construções Leiria, Lda.",
+        morada: "Av. Marquês de Pombal, 12",
+        radius: Radius.of(25),
+        alvara: Alvara.of([{ subcategoria: "5.1", classe: 4 }]),
+      });
+
+      await harness.repository.save(updated);
+
+      const reloaded = await harness.repository.get(company.id);
+      const reloadedOther = await harness.repository.get(other.id);
+
+      // state verification
+      expect(reloaded?.name).toBe("Construções Leiria, Lda.");
+      expect(reloaded?.morada).toBe("Av. Marquês de Pombal, 12");
+      expect(reloaded?.radius.km).toBe(25);
+      expect(reloaded?.location.equals(company.location)).toBe(true);
+      expect(reloaded?.alvara.entries).toEqual([{ subcategoria: "5.1", classe: 4 }]);
+      expect(reloadedOther?.name).toBe("Outra empresa");
+      expect(reloadedOther?.radius.km).toBe(40);
+      expect(reloadedOther?.alvara.entries).toEqual([{ subcategoria: "1.1", classe: 2 }]);
+    });
+
+    it("clears the alvará when saved empty", async () => {
+      const company = aCompany(50);
+
+      await harness.add(company);
+
+      const cleared = company.updateProfile({ alvara: Alvara.empty() });
+
+      await harness.repository.save(cleared);
+
+      const reloaded = await harness.repository.get(company.id);
+
+      // state verification
+      expect(reloaded?.alvara.entries).toEqual([]);
+    });
+
+    it("preserves concurrent edits to radius and alvará when a stale snapshot saves a name change", async () => {
+      const company = aCompany(50);
+
+      await harness.add(company);
+
+      const firstSnapshot = await harness.repository.get(company.id);
+      const staleSnapshot = await harness.repository.get(company.id);
+
+      expect(firstSnapshot).toBeDefined();
+      expect(staleSnapshot).toBeDefined();
+
+      const radiusAndAlvaraSaved = firstSnapshot!.updateProfile({
+        radius: Radius.of(80),
+        alvara: Alvara.of([{ subcategoria: "5.1", classe: 4 }]),
+      });
+
+      await harness.repository.save(radiusAndAlvaraSaved);
+
+      const nameSavedFromStale = staleSnapshot!.updateProfile({
+        name: "Construções Leiria, Lda.",
+      });
+
+      await harness.repository.save(nameSavedFromStale);
+
+      const reloaded = await harness.repository.get(company.id);
+
+      // state verification
+      expect(reloaded?.name).toBe("Construções Leiria, Lda.");
+      expect(reloaded?.morada).toBe(company.morada);
+      expect(reloaded?.radius.km).toBe(80);
+      expect(reloaded?.alvara.entries).toEqual([{ subcategoria: "5.1", classe: 4 }]);
+    });
+
+    it("preserves concurrent edits to name, morada and radius when a stale snapshot saves an alvará change", async () => {
+      const company = aCompany(50);
+
+      await harness.add(company);
+
+      const firstSnapshot = await harness.repository.get(company.id);
+      const staleSnapshot = await harness.repository.get(company.id);
+
+      expect(firstSnapshot).toBeDefined();
+      expect(staleSnapshot).toBeDefined();
+
+      const fieldsSaved = firstSnapshot!.updateProfile({
+        name: "Construções Leiria, Lda.",
+        morada: "Av. Marquês de Pombal, 12",
+        radius: Radius.of(80),
+      });
+
+      await harness.repository.save(fieldsSaved);
+
+      const alvaraSavedFromStale = staleSnapshot!.updateProfile({
+        alvara: Alvara.of([{ subcategoria: "5.1", classe: 4 }]),
+      });
+
+      await harness.repository.save(alvaraSavedFromStale);
+
+      const reloaded = await harness.repository.get(company.id);
+
+      // state verification
+      expect(reloaded?.name).toBe("Construções Leiria, Lda.");
+      expect(reloaded?.morada).toBe("Av. Marquês de Pombal, 12");
+      expect(reloaded?.radius.km).toBe(80);
+      expect(reloaded?.alvara.entries).toEqual([{ subcategoria: "5.1", classe: 4 }]);
+    });
   });
 }
 

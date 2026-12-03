@@ -1,0 +1,327 @@
+import { randomUUID } from "node:crypto";
+import { createDb } from "@prumod/db";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import {
+  createDisposableDatabase,
+  type DisposableDatabase,
+} from "../../../../tests/support/disposableDatabase.js";
+import { defaultSearch } from "../../discovery/discovery.js";
+import type {
+  ConversationRepository,
+  SaveTurnRecord,
+} from "../useCases/conversation.repository.js";
+import { ConversationPositionConflictError } from "../useCases/conversation.types.js";
+import { InMemoryConversationRepository } from "./conversation.repository.fake.js";
+import { DrizzleConversationRepository } from "./conversation.repository.server.js";
+
+// Shared contract test for both ConversationRepository adapters (design «Seams», A28, A3, R3):
+// runs against InMemoryConversationRepository and DrizzleConversationRepository as cairn_web.
+
+interface ConversationFixture {
+  companyA: string;
+  companyB: string;
+  userA: string;
+  userB: string;
+  repository(): ConversationRepository;
+  reset(): Promise<void>;
+  removeUser(userId: string): Promise<void>;
+  close(): Promise<void>;
+}
+
+function createInMemoryFixture(): ConversationFixture {
+  let repo = new InMemoryConversationRepository();
+
+  return {
+    companyA: randomUUID(),
+    companyB: randomUUID(),
+    userA: "user-ana",
+    userB: "user-bruno",
+    repository() {
+      return repo;
+    },
+    async reset() {
+      repo = new InMemoryConversationRepository();
+    },
+    async removeUser(userId) {
+      repo.anonymizeOwner(userId);
+    },
+    async close() {},
+  };
+}
+
+async function createDrizzleFixture(): Promise<ConversationFixture> {
+  const database: DisposableDatabase = await createDisposableDatabase();
+  const webDb = createDb({ DATABASE_URL: database.urlAs("cairn_web") });
+  const repo = new DrizzleConversationRepository(webDb);
+  const companyA = randomUUID();
+  const companyB = randomUUID();
+  const userA = "user-ana";
+  const userB = "user-bruno";
+
+  async function seed() {
+    await database.admin.query(
+      'TRUNCATE TABLE assistant_step, assistant_run, conversation_message, conversation, assistant_usage, company_alvara, company, session, account, verification, user_access, "user" RESTART IDENTITY CASCADE',
+    );
+    await database.admin.query(
+      `INSERT INTO company (id, name, morada, location_label, latitude, longitude, radius_km)
+       VALUES
+         ($1, 'Empresa A', 'Rua A', 'Leiria', 39.7436, -8.8071, 50),
+         ($2, 'Empresa B', 'Rua B', 'Faro', 37.0194, -7.9304, 40)`,
+      [companyA, companyB],
+    );
+    await database.admin.query(
+      `INSERT INTO "user" (id, name, email, "emailVerified")
+       VALUES
+         ($1, 'Ana', 'ana@exemplo.test', true),
+         ($2, 'Bruno', 'bruno@exemplo.test', true)`,
+      [userA, userB],
+    );
+  }
+
+  await seed();
+
+  return {
+    companyA,
+    companyB,
+    userA,
+    userB,
+    repository() {
+      return repo;
+    },
+    reset: seed,
+    async removeUser(userId) {
+      await database.admin.query('DELETE FROM "user" WHERE id = $1', [userId]);
+    },
+    close: () => database.close(),
+  };
+}
+
+function sampleTurn(
+  companyId: string,
+  ownerUserId: string,
+  conversationId: string,
+  position: number,
+  createConversation: boolean,
+  usageDay = "2026-12-02",
+): SaveTurnRecord {
+  const now = new Date("2026-12-02T10:00:00Z");
+
+  return {
+    companyId,
+    ownerUserId,
+    conversationId,
+    createConversation,
+    message: {
+      id: randomUUID(),
+      position,
+      kind: "request",
+      text: `Pedido ${position}`,
+      viewAtSend: defaultSearch,
+      turnInput: `Bloco + Pedido ${position}`,
+      createdAt: now,
+    },
+    run: {
+      id: randomUUID(),
+      position: 1,
+      modelMessages: [{ role: "assistant", content: `Resposta ${position}` }],
+      outcome: "completed",
+      reply: `Resposta ${position}`,
+      createdAt: now,
+    },
+    steps: [
+      {
+        id: randomUUID(),
+        position: 1,
+        action: "searchLotes",
+        kind: "read",
+        input: { distanceKm: 30 },
+        outcome: "applied",
+        effect: "Pesquisar lotes (até 30 km) → 2 concursos (2 lotes)",
+      },
+    ],
+    usageDay,
+  };
+}
+
+function describeContract(name: string, createFixture: () => Promise<ConversationFixture>) {
+  describe(name, () => {
+    let fixture: ConversationFixture;
+
+    beforeAll(async () => {
+      fixture = await createFixture();
+    });
+
+    beforeEach(async () => {
+      await fixture.reset();
+    });
+
+    afterAll(async () => {
+      await fixture?.close();
+    });
+
+    it("starts empty and stores a turn atomically with steps and daily usage", async () => {
+      const repo = fixture.repository();
+      const empty = await repo.load(fixture.companyA, fixture.userA, "2026-12-02");
+
+      // state verification
+      expect(empty.conversationId).toBeNull();
+      expect(empty.messages).toEqual([]);
+      expect(empty.nextPosition).toBe(1);
+      expect(empty.usage.requests).toBe(0);
+
+      const conversationId = randomUUID();
+
+      await repo.saveTurn(sampleTurn(fixture.companyA, fixture.userA, conversationId, 1, true));
+
+      const loaded = await repo.load(fixture.companyA, fixture.userA, "2026-12-02");
+
+      expect(loaded.conversationId).toBe(conversationId);
+      expect(loaded.nextPosition).toBe(2);
+      expect(loaded.usage.requests).toBe(1);
+      expect(loaded.messages).toHaveLength(1);
+      expect(loaded.messages[0]?.text).toBe("Pedido 1");
+      expect(loaded.messages[0]?.runs[0]?.reply).toBe("Resposta 1");
+      expect(loaded.messages[0]?.runs[0]?.steps).toHaveLength(1);
+      expect(loaded.messages[0]?.runs[0]?.steps[0]?.action).toBe("searchLotes");
+    });
+
+    it("scopes conversations strictly by company and owner", async () => {
+      const repo = fixture.repository();
+      const conversationId = randomUUID();
+
+      await repo.saveTurn(sampleTurn(fixture.companyA, fixture.userA, conversationId, 1, true));
+
+      const brunoInSameCompany = await repo.load(fixture.companyA, fixture.userB, "2026-12-02");
+      const anaInOtherCompany = await repo.load(fixture.companyB, fixture.userA, "2026-12-02");
+
+      // state verification
+      expect(brunoInSameCompany.conversationId).toBeNull();
+      expect(brunoInSameCompany.messages).toEqual([]);
+      expect(anaInOtherCompany.conversationId).toBeNull();
+      expect(anaInOtherCompany.messages).toEqual([]);
+    });
+
+    it("rejects a duplicate position and rolls back the entire turn without partial writes", async () => {
+      const repo = fixture.repository();
+      const conversationId = randomUUID();
+
+      await repo.saveTurn(sampleTurn(fixture.companyA, fixture.userA, conversationId, 1, true));
+
+      // result verification
+      await expect(
+        repo.saveTurn(sampleTurn(fixture.companyA, fixture.userA, conversationId, 1, false)),
+      ).rejects.toBeInstanceOf(ConversationPositionConflictError);
+
+      // state verification: usage count and messages stay unchanged from the failed batch
+      const loaded = await repo.load(fixture.companyA, fixture.userA, "2026-12-02");
+
+      expect(loaded.messages).toHaveLength(1);
+      expect(loaded.nextPosition).toBe(2);
+      expect(loaded.usage.requests).toBe(1);
+    });
+
+    it("resets daily usage count on a new Lisbon day", async () => {
+      const repo = fixture.repository();
+      const conversationId = randomUUID();
+
+      await repo.saveTurn(
+        sampleTurn(fixture.companyA, fixture.userA, conversationId, 1, true, "2026-12-02"),
+      );
+
+      const nextDayBefore = await repo.load(fixture.companyA, fixture.userA, "2026-12-03");
+
+      // state verification
+      expect(nextDayBefore.usage.requests).toBe(0);
+
+      await repo.saveTurn(
+        sampleTurn(fixture.companyA, fixture.userA, conversationId, 2, false, "2026-12-03"),
+      );
+
+      const nextDayAfter = await repo.load(fixture.companyA, fixture.userA, "2026-12-03");
+
+      expect(nextDayAfter.usage.requests).toBe(1);
+    });
+
+    it("lets one request at a time claim a person's conversation until it saves, releases or expires", async () => {
+      const repo = fixture.repository();
+      const now = new Date("2026-12-02T10:00:00Z");
+      const until = new Date("2026-12-02T10:03:00Z");
+
+      const claim = (ownerUserId: string, at: Date) =>
+        repo.claimRequest({
+          companyId: fixture.companyA,
+          ownerUserId,
+          usageDay: "2026-12-02",
+          now: at,
+          until: new Date(at.getTime() + 180_000),
+        });
+
+      // result verification
+      expect(await claim(fixture.userA, now)).toBe(true);
+      expect(await claim(fixture.userA, now)).toBe(false);
+      expect(await claim(fixture.userB, now)).toBe(true);
+
+      await repo.releaseRequest(fixture.companyA, fixture.userA, until);
+      expect(await claim(fixture.userA, now)).toBe(true);
+
+      await repo.saveTurn(sampleTurn(fixture.companyA, fixture.userA, randomUUID(), 1, true));
+      expect(await claim(fixture.userA, now)).toBe(true);
+      expect(await claim(fixture.userA, new Date(until.getTime() - 1_000))).toBe(false);
+      expect(await claim(fixture.userA, until)).toBe(true);
+
+      // state verification: a claim alone counts no request
+      const loaded = await repo.load(fixture.companyA, fixture.userB, "2026-12-02");
+
+      expect(loaded.usage.requests).toBe(0);
+    });
+
+    it("releases only the request's own claim, never a later request's", async () => {
+      const repo = fixture.repository();
+      const first = new Date("2026-12-02T10:00:00Z");
+      const firstUntil = new Date("2026-12-02T10:03:00Z");
+      const later = new Date("2026-12-02T10:04:00Z");
+      const laterUntil = new Date("2026-12-02T10:07:00Z");
+
+      const claim = (at: Date, until: Date) =>
+        repo.claimRequest({
+          companyId: fixture.companyA,
+          ownerUserId: fixture.userA,
+          usageDay: "2026-12-02",
+          now: at,
+          until,
+        });
+
+      expect(await claim(first, firstUntil)).toBe(true);
+      // The first request stalls past its claim; a later one claims the conversation.
+      expect(await claim(later, laterUntil)).toBe(true);
+
+      // The stalled request fails and releases: the later claim stays.
+      await repo.releaseRequest(fixture.companyA, fixture.userA, firstUntil);
+
+      // result verification
+      expect(await claim(later, new Date(later.getTime() + 180_000))).toBe(false);
+
+      await repo.releaseRequest(fixture.companyA, fixture.userA, laterUntil);
+      expect(await claim(later, new Date(later.getTime() + 180_000))).toBe(true);
+    });
+
+    it("keeps private rows inaccessible after the owning account is removed", async () => {
+      const repo = fixture.repository();
+      const conversationId = randomUUID();
+
+      await repo.saveTurn(sampleTurn(fixture.companyA, fixture.userA, conversationId, 1, true));
+      await fixture.removeUser(fixture.userA);
+
+      const afterRemoval = await repo.load(fixture.companyA, fixture.userA, "2026-12-02");
+
+      // state verification
+      expect(afterRemoval.conversationId).toBeNull();
+      expect(afterRemoval.messages).toEqual([]);
+      expect(afterRemoval.usage.requests).toBe(0);
+    });
+  });
+}
+
+describeContract("InMemoryConversationRepository contract", async () => createInMemoryFixture());
+
+describeContract("DrizzleConversationRepository contract", createDrizzleFixture);

@@ -1,7 +1,9 @@
 import { PlaceCatalogue } from "@prumod/shared/places";
 import { describe, expect, it } from "vitest";
 import type { CandidateLote } from "../../domain/candidateLote.js";
+import { defaultSearch } from "../../domain/discoverySearch.js";
 import { InMemoryLoteRepository } from "../../infra/lote.repository.fake.js";
+import { InMemoryRecolhaRepository } from "../../infra/recolha.repository.fake.js";
 import { ListLotesUseCase } from "./listLotes.useCase.js";
 
 // Typical test of the pure pass (design «Lote listing», CPU): 10 000 lotes are listed in a time
@@ -19,6 +21,7 @@ describe("ListLotesUseCase over 10 000 lotes", () => {
       longitude: -8.8071,
       pointApproximate: false,
       valorCents: 1_000_000,
+      prazoExecucaoDias: null,
       categoriaCpv: "1",
       concurso: {
         id: "concurso-" + Math.floor(index / 5),
@@ -32,15 +35,19 @@ describe("ListLotesUseCase over 10 000 lotes", () => {
 
     const useCase = new ListLotesUseCase({
       lotes: new InMemoryLoteRepository(lotes),
+      recolhas: new InMemoryRecolhaRepository([]),
       places: PlaceCatalogue.caop2025(),
     });
 
     const started = performance.now();
 
-    const list = await useCase.execute({
-      company: { location: { latitude: 39.7436, longitude: -8.8071 }, radius: { km: 50 } },
-      now: new Date("2026-12-02T10:00:00Z"),
-    });
+    const list = await useCase.execute(
+      {
+        company: { location: { latitude: 39.7436, longitude: -8.8071 }, radius: { km: 50 } },
+        now: new Date("2026-12-02T10:00:00Z"),
+      },
+      defaultSearch,
+    );
 
     // result verification
     expect(list.count).toBeGreaterThan(0);

@@ -1,0 +1,190 @@
+import type {
+  ConversationRepository,
+  RequestClaim,
+  SaveTurnRecord,
+} from "../useCases/conversation.repository.js";
+import {
+  ConversationPositionConflictError,
+  type LoadedConversation,
+  type StoredConversationMessage,
+} from "../useCases/conversation.types.js";
+
+type StoredConversation = {
+  readonly id: string;
+  readonly companyId: string;
+  ownerUserId: string | null;
+  messages: StoredConversationMessage[];
+};
+
+type StoredUsage = {
+  companyId: string;
+  day: string;
+  requests: number;
+  inFlightUntil: Date | null;
+};
+
+/**
+ * In-memory ConversationRepository matching DrizzleConversationRepository's private scoping,
+ * atomic batch semantics, unique position enforcement, request claim, and daily Lisbon usage counter.
+ */
+export class InMemoryConversationRepository implements ConversationRepository {
+  private readonly conversations = new Map<string, StoredConversation>();
+  private readonly usage = new Map<string, StoredUsage>();
+
+  private findByOwner(companyId: string, ownerUserId: string): StoredConversation | undefined {
+    for (const conversation of this.conversations.values()) {
+      if (conversation.companyId === companyId && conversation.ownerUserId === ownerUserId) {
+        return conversation;
+      }
+    }
+
+    return undefined;
+  }
+
+  async load(
+    companyId: string,
+    ownerUserId: string,
+    todayLisbon: string,
+  ): Promise<LoadedConversation> {
+    const conversation = this.findByOwner(companyId, ownerUserId);
+    const usageRow = this.usage.get(ownerUserId);
+
+    const requests =
+      usageRow !== undefined && usageRow.companyId === companyId && usageRow.day === todayLisbon
+        ? usageRow.requests
+        : 0;
+
+    if (!conversation) {
+      return {
+        conversationId: null,
+        messages: [],
+        nextPosition: 1,
+        usage: { day: todayLisbon, requests },
+      };
+    }
+
+    const sorted = [...conversation.messages].sort((a, b) => a.position - b.position);
+    const last = sorted[sorted.length - 1];
+
+    return {
+      conversationId: conversation.id,
+      messages: sorted,
+      nextPosition: last === undefined ? 1 : last.position + 1,
+      usage: { day: todayLisbon, requests },
+    };
+  }
+
+  async claimRequest(claim: RequestClaim): Promise<boolean> {
+    const usage = this.usage.get(claim.ownerUserId);
+
+    if (usage === undefined) {
+      this.usage.set(claim.ownerUserId, {
+        companyId: claim.companyId,
+        day: claim.usageDay,
+        requests: 0,
+        inFlightUntil: claim.until,
+      });
+
+      return true;
+    }
+
+    if (usage.inFlightUntil !== null && usage.inFlightUntil > claim.now) return false;
+
+    usage.inFlightUntil = claim.until;
+
+    return true;
+  }
+
+  async releaseRequest(companyId: string, ownerUserId: string, until: Date): Promise<void> {
+    const usage = this.usage.get(ownerUserId);
+
+    if (usage?.companyId === companyId && usage.inFlightUntil?.getTime() === until.getTime())
+      usage.inFlightUntil = null;
+  }
+
+  async saveTurn(turn: SaveTurnRecord): Promise<void> {
+    const existingForOwner = this.findByOwner(turn.companyId, turn.ownerUserId);
+
+    if (turn.createConversation && existingForOwner !== undefined) {
+      throw new ConversationPositionConflictError();
+    }
+
+    const target = existingForOwner ?? this.conversations.get(turn.conversationId);
+
+    if (!turn.createConversation && target === undefined) {
+      throw new ConversationPositionConflictError();
+    }
+
+    if (
+      target !== undefined &&
+      target.messages.some((message) => message.position === turn.message.position)
+    ) {
+      throw new ConversationPositionConflictError();
+    }
+
+    // All preconditions succeeded: apply the whole turn atomically.
+    const conversation: StoredConversation = target ?? {
+      id: turn.conversationId,
+      companyId: turn.companyId,
+      ownerUserId: turn.ownerUserId,
+      messages: [],
+    };
+
+    const nextMessage: StoredConversationMessage = {
+      id: turn.message.id,
+      position: turn.message.position,
+      kind: turn.message.kind,
+      text: turn.message.text,
+      viewAtSend: turn.message.viewAtSend,
+      turnInput: turn.message.turnInput,
+      createdAt: turn.message.createdAt,
+      runs: [
+        {
+          id: turn.run.id,
+          position: turn.run.position,
+          modelMessages: turn.run.modelMessages,
+          outcome: turn.run.outcome,
+          reply: turn.run.reply,
+          steps: turn.steps,
+          createdAt: turn.run.createdAt,
+        },
+      ],
+    };
+
+    conversation.messages = [...conversation.messages, nextMessage];
+    this.conversations.set(conversation.id, conversation);
+
+    const previousUsage = this.usage.get(turn.ownerUserId);
+
+    const nextRequests =
+      previousUsage !== undefined &&
+      previousUsage.companyId === turn.companyId &&
+      previousUsage.day === turn.usageDay
+        ? previousUsage.requests + 1
+        : 1;
+
+    this.usage.set(turn.ownerUserId, {
+      companyId: turn.companyId,
+      day: turn.usageDay,
+      requests: nextRequests,
+      inFlightUntil: null,
+    });
+  }
+
+  /**
+   * Simulates account removal (`ON DELETE SET NULL` on conversation, `CASCADE` on usage): the
+   * conversation and its text stay, without an owner.
+   */
+  anonymizeOwner(ownerUserId: string): void {
+    for (const conversation of this.conversations.values()) {
+      if (conversation.ownerUserId === ownerUserId) conversation.ownerUserId = null;
+    }
+
+    this.usage.delete(ownerUserId);
+  }
+
+  /** Seeds a daily usage count directly for acceptance scenarios. */
+  setUsage(companyId: string, ownerUserId: string, day: string, requests: number): void {
+    this.usage.set(ownerUserId, { companyId, day, requests, inFlightUntil: null });
+  }
+}

@@ -1,7 +1,7 @@
 import { asc, eq } from "drizzle-orm";
 import type { Database } from "@prumod/db";
 import { Alvara } from "../domain/alvara.valueObject.js";
-import { Company } from "../domain/company.entity.js";
+import { Company, type CompanyProfileUpdate } from "../domain/company.entity.js";
 import type { CompanyRepository } from "../domain/company.repository.js";
 import { CompanyLocation } from "../domain/companyLocation.valueObject.js";
 import { Radius } from "../domain/radius.valueObject.js";
@@ -42,5 +42,49 @@ export class DrizzleCompanyRepository implements CompanyRepository {
     const rows = await this.db.select({ id: companyTable.id }).from(companyTable).limit(1);
 
     return rows.length > 0;
+  }
+
+  async save({ company, changes }: CompanyProfileUpdate) {
+    if (changes.length === 0) return;
+
+    const changed = new Set(changes.map((change) => change.field));
+    const columns: Partial<typeof companyTable.$inferInsert> = { updatedAt: new Date() };
+
+    if (changed.has("name")) columns.name = company.name;
+
+    if (changed.has("morada")) columns.morada = company.morada;
+
+    if (changed.has("radiusKm")) columns.radiusKm = company.radius.km;
+
+    const updateCompany = this.db
+      .update(companyTable)
+      .set(columns)
+      .where(eq(companyTable.id, company.id));
+
+    if (!changed.has("alvara")) {
+      await this.db.batch([updateCompany]);
+
+      return;
+    }
+
+    const deleteAlvara = this.db
+      .delete(companyAlvaraTable)
+      .where(eq(companyAlvaraTable.companyId, company.id));
+
+    if (company.alvara.entries.length === 0) {
+      await this.db.batch([updateCompany, deleteAlvara]);
+
+      return;
+    }
+
+    const insertAlvara = this.db.insert(companyAlvaraTable).values(
+      company.alvara.entries.map((entry) => ({
+        companyId: company.id,
+        subcategoria: entry.subcategoria,
+        classe: entry.classe,
+      })),
+    );
+
+    await this.db.batch([updateCompany, deleteAlvara, insertAlvara]);
   }
 }

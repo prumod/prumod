@@ -28,6 +28,8 @@ export type CandidateLote = {
   readonly pointApproximate: boolean;
   /** Null is «Valor não indicado no anúncio». */
   readonly valorCents: number | null;
+  /** Null is «Prazo de execução não indicado no anúncio». */
+  readonly prazoExecucaoDias: number | null;
   /** Null is «Por classificar». */
   readonly categoriaCpv: CategoriaId | null;
   readonly concurso: {

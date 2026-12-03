@@ -37,6 +37,37 @@ export class RadiusFilter implements LoteFilter {
     }
   }
 
+  /**
+   * Whether a place of the catalogue is inside the radius, by the same test as a lote on it: a
+   * place with a point by its point, a «Todo o distrito» by its distrito, «Todo o país» always, a
+   * concelho when any place under it is. An unknown id is not inside.
+   */
+  admitsPlace(placeId: string): boolean {
+    const place = this.places.get(placeId);
+
+    if (place === undefined) return false;
+
+    switch (place.kind) {
+      case "todoPais":
+        return true;
+      case "distrito":
+        return this.distritoIsInside(place.id);
+      case "todoDistrito":
+        return this.distritoIsInside(place.parent ?? "");
+      case "concelho":
+        // A concelho is inside when any place under it is, as the place tree lists it: a concelho
+        // whose own point is outside the radius can still have a freguesia inside.
+        return this.places.childrenOf(place.id).some((child) => this.admitsPlace(child.id));
+      case "todoConcelho":
+      case "freguesia":
+      case "freguesiaPorIdentificar": {
+        const point = this.places.pointOf(place.id);
+
+        return point !== undefined && this.isInside(point);
+      }
+    }
+  }
+
   /** The distance from the company, in whole km, of a lote with a point. */
   distanceKmOf(lote: CandidateLote) {
     if (lote.latitude === null || lote.longitude === null) return null;

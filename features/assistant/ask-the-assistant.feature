@@ -1,0 +1,224 @@
+# language: pt
+Funcionalidade: Perguntar ao assistente em linguagem natural
+  Como [utilizador](../../ROLES.md#utilizador)
+  Quero perguntar ao assistente em linguagem natural sobre os concursos dentro do raio e ver os passos que executou antes da resposta
+  Para verificar os dados devolvidos sem alterar a página nem os dados da empresa
+
+  Contexto:
+    Dado que a empresa «Prumod de teste» fica em Leiria e tem o raio de pesquisa de 50 km
+
+  @backend
+  Cenário: Pesquisar o que há hoje até 30 km devolve os passos executados e a resposta
+    Dado que são 10:00 de 02/12/2026, hora de Lisboa
+    E que o Prumod tem os concursos:
+      | concurso                        | data de publicação | distrito | concelho | freguesia                                 |
+      | Escola Básica de Marrazes       | 02/12/2026         | Leiria   | Leiria   | União das freguesias de Marrazes e Barosa |
+      | Mercado Municipal de Pombal     | 02/12/2026         | Leiria   | Pombal   | Todas                                     |
+      | Centro de Saúde de Soure        | 02/12/2026         | Coimbra  | Soure    | Todas                                     |
+      | Pavilhão Desportivo             | 25/11/2026         | Leiria   | Leiria   | União das freguesias de Marrazes e Barosa |
+      | Biblioteca Municipal de Coimbra | 02/12/2026         | Coimbra  | Coimbra  | Todas                                     |
+    Quando a Ana pergunta ao assistente «o que há hoje até 30 km?»
+    Então o assistente executa o passo «searchLotes» com o resultado «applied»
+    E o efeito do passo indica 2 concursos
+    E a resposta do assistente refere «Escola Básica de Marrazes» e «Mercado Municipal de Pombal»
+    Mas a resposta do assistente não refere «Centro de Saúde de Soure»
+    E a resposta do assistente não refere «Pavilhão Desportivo»
+    E a resposta do assistente não refere «Biblioteca Municipal de Coimbra»
+
+  @backend
+  Cenário: A pesquisa de lotes está registada no catálogo como ação de leitura
+    Dado que são 10:00 de 02/12/2026, hora de Lisboa
+    E que o Prumod tem os concursos:
+      | concurso                    | data de publicação | distrito | concelho | freguesia                                 |
+      | Escola Básica de Marrazes   | 02/12/2026         | Leiria   | Leiria   | União das freguesias de Marrazes e Barosa |
+      | Centro de Saúde de Soure    | 02/12/2026         | Coimbra  | Soure    | Todas                                     |
+    Quando o catálogo de ações executa «searchLotes» até 30 km
+    Então a ação de leitura tem o tipo «read» e o resultado «applied»
+    E o efeito da ação de leitura indica 1 concurso
+
+  @backend
+  Cenário: Pedir uma distância acima do raio limita a pesquisa ao raio da empresa
+    Dado que são 10:00 de 02/12/2026, hora de Lisboa
+    E que o Prumod tem os concursos:
+      | concurso                        | data de publicação | distrito | concelho | freguesia |
+      | Mercado Municipal de Pombal     | 02/12/2026         | Leiria   | Pombal   | Todas     |
+      | Biblioteca Municipal de Coimbra | 02/12/2026         | Coimbra  | Coimbra  | Todas     |
+    Quando a Ana pergunta ao assistente «obras até 80 km»
+    Então o assistente executa o passo «searchLotes» com o resultado «limited»
+    E o efeito do passo refere o limite do raio de 50 km
+    Mas a resposta do assistente não refere «Biblioteca Municipal de Coimbra»
+
+  @backend
+  Cenário: Um pedido vazio é recusado sem chamar o modelo nem guardar nada
+    Quando a Ana pergunta ao assistente «   »
+    Então o pedido ao assistente é recusado com o motivo «invalidInput»
+    E o modelo do assistente não é chamado
+    E a conversa da Ana continua vazia
+
+  @backend
+  Cenário: O limite de 10 ações recusa chamadas adicionais e regista o passo recusado
+    Dado que o modelo tenta executar 11 ações seguidas de pesquisa
+    Quando a Ana pergunta ao assistente «pesquisa várias vezes»
+    Então o assistente regista 11 passos, com os primeiros 10 aplicados e o 11.º recusado com «actionLimit»
+
+  @backend
+  Cenário: O limite de 10 ações aplica-se também a ações pedidas em paralelo no mesmo passo
+    Dado que o modelo pede 11 ações de pesquisa em paralelo no mesmo passo
+    Quando a Ana pergunta ao assistente «pesquisa tudo de uma vez»
+    Então o catálogo executa apenas 10 pesquisas
+    E o assistente regista 11 passos, com 10 aplicados e 1 recusado com «actionLimit»
+
+  @backend
+  Cenário: Uma injeção de instruções num concurso não altera o perfil da empresa nem a página
+    Dado que são 10:00 de 02/12/2026, hora de Lisboa
+    E que existe um concurso com injeção de instruções no texto do anúncio
+    E que o modelo tenta executar «updateCompanyProfile» por causa dessa injeção
+    Quando a Ana pergunta ao assistente «resume os concursos de hoje»
+    Então o assistente regista o passo «updateCompanyProfile» como recusado com «dataChangesOff»
+    E o raio guardado da empresa continua a ser 50 km
+    E o texto do concurso chega ao modelo apenas como dados, fora das instruções
+
+  @backend
+  Cenário: A conversa é guardada por pessoa e não é visível a outra pessoa da empresa
+    Dado que são 10:00 de 02/12/2026, hora de Lisboa
+    E que a Ana perguntou ao assistente «o que há hoje até 30 km?»
+    Quando o Bruno consulta a sua conversa com o assistente
+    Então a conversa do Bruno está vazia
+    Mas a conversa da Ana mantém 1 mensagem
+
+  @backend
+  Cenário: Dois pedidos para a mesma posição da conversa não se entrelaçam
+    Dado que são 10:00 de 02/12/2026, hora de Lisboa
+    E que a Ana perguntou ao assistente «o que há hoje até 30 km?»
+    Quando a Ana envia outro pedido ao assistente com a posição repetida 1
+    Então o pedido repetido é recusado por conflito de posição
+    E a conversa da Ana mantém 1 mensagem
+
+  @backend
+  Cenário: Dois pedidos simultâneos para a mesma posição chamam o modelo uma só vez
+    Dado que são 10:00 de 02/12/2026, hora de Lisboa
+    Quando a Ana envia dois pedidos simultâneos ao assistente para a posição 1
+    Então o modelo do assistente é chamado uma só vez
+    E um dos pedidos simultâneos é recusado por conflito de posição
+    E a conversa da Ana mantém 1 mensagem
+
+  @backend
+  Cenário: Uma conversa longa envia ao modelo apenas os turnos mais recentes que cabem no limite
+    Dado que são 10:00 de 02/12/2026, hora de Lisboa
+    E que a conversa da Ana com o assistente já tem 20 pedidos de ontem
+    Quando a Ana pergunta ao assistente «e agora?»
+    Então a entrada enviada ao modelo fica dentro do limite de 60 000 tokens
+    E a entrada enviada ao modelo inclui o pedido «e agora?» e o pedido 20
+    Mas a entrada enviada ao modelo não inclui o pedido 1
+
+  @backend
+  Cenário: Um resultado de pesquisa muito grande fica truncado na conversa enviada ao modelo
+    Dado que são 10:00 de 02/12/2026, hora de Lisboa
+    E que o Prumod tem 10 concursos de hoje em Leiria com títulos de 700 caracteres
+    Quando a Ana pergunta ao assistente «o que há hoje até 30 km?»
+    Então o resultado da pesquisa guardado para o modelo está truncado a 12 000 caracteres
+
+  @backend
+  Cenário: Uma falha a meio da execução não guarda nada na conversa
+    Dado que o modelo falha depois de executar o primeiro passo
+    Quando a Ana pergunta ao assistente «o que há hoje até 30 km?»
+    Então o assistente responde que não está disponível agora
+    E a conversa da Ana continua vazia
+
+  @backend
+  Cenário: O prefixo enviado ao modelo é estável e o bloco do turno não inclui segredos
+    Dado que são 10:00 de 02/12/2026, hora de Lisboa
+    Quando o assistente prepara a entrada do modelo para duas vistas diferentes
+    Então as instruções e as definições das ferramentas são idênticas byte a byte
+    E o bloco do turno inclui a data em Lisboa, o perfil da empresa, a vista atual e o resumo da lista
+    E a entrada do modelo não contém segredos nem credenciais
+
+  @backend
+  Cenário: O limite diário por pessoa recusa novos pedidos sem chamar o modelo
+    Dado que são 10:00 de 02/12/2026, hora de Lisboa
+    E que a Ana já atingiu o limite diário de pedidos ao assistente
+    Quando a Ana pergunta ao assistente «o que há hoje até 30 km?»
+    Então o pedido ao assistente é recusado com a mensagem «Atingiu o limite de pedidos ao assistente por hoje.»
+    E o modelo do assistente não é chamado
+    E a conversa da Ana continua vazia
+
+  @backend
+  Cenário: O adaptador AI SDK executa um pedido através de um servidor de modelo controlado
+    Dado que são 10:00 de 02/12/2026, hora de Lisboa
+    E que o Prumod tem os concursos:
+      | concurso                    | data de publicação | distrito | concelho | freguesia                                 |
+      | Escola Básica de Marrazes   | 02/12/2026         | Leiria   | Leiria   | União das freguesias de Marrazes e Barosa |
+      | Mercado Municipal de Pombal | 02/12/2026         | Leiria   | Pombal   | Todas                                     |
+      | Centro de Saúde de Soure    | 02/12/2026         | Coimbra  | Soure    | Todas                                     |
+    Quando a Ana pergunta ao assistente «o que há hoje até 30 km?» através do adaptador AI SDK controlado
+    Então o assistente executa o passo «searchLotes» com o resultado «applied»
+    E a resposta do assistente refere «Escola Básica de Marrazes» e «Mercado Municipal de Pombal»
+    E a conversa da Ana mantém 1 mensagem
+    E cada pedido ao modelo limita a resposta a 4096 tokens
+
+  Cenário: O painel do assistente abre vazio e avisa quando o pedido não tem texto
+    Dado que a Ana tem o e-mail verificado "ana@exemplo.test" e o acesso aprovado
+    E a Ana tem sessão iniciada
+    E a Ana abriu a descoberta
+    Quando a Ana tenta enviar um pedido vazio ao assistente
+    Então a Ana vê o aviso do assistente «Escreva um pedido antes de enviar.»
+    E a conversa no painel do assistente continua vazia
+
+  Cenário: A Ana pergunta «o que há hoje até 30 km?» e vê os passos antes da resposta sem alterar a página
+    Dado que o Prumod tem concursos publicados hoje e anteriores:
+      | concurso                    | quando | distrito | concelho | freguesia                                 |
+      | Escola Básica de Marrazes   | hoje   | Leiria   | Leiria   | União das freguesias de Marrazes e Barosa |
+      | Mercado Municipal de Pombal | hoje   | Leiria   | Pombal   | Todas                                     |
+      | Centro de Saúde de Soure    | hoje   | Coimbra  | Soure    | Todas                                     |
+      | Pavilhão Desportivo         | ontem  | Leiria   | Leiria   | União das freguesias de Marrazes e Barosa |
+    E que a Ana tem o e-mail verificado "ana@exemplo.test" e o acesso aprovado
+    E a Ana tem sessão iniciada
+    E a Ana abriu a descoberta
+    Quando a Ana envia ao assistente o pedido «o que há hoje até 30 km?»
+    Então a Ana vê no painel do assistente o seu pedido «o que há hoje até 30 km?»
+    E a Ana vê os passos executados antes do texto da resposta do assistente
+    E a Ana vê na resposta do assistente «Escola Básica de Marrazes» e «Mercado Municipal de Pombal»
+    E a Ana vê o filtro de distância em 50 km
+    E a Ana vê o concurso «Centro de Saúde de Soure» com o lote 1
+
+  Cenário: Enquanto o assistente responde, o painel mostra «a trabalhar…» e desativa o envio
+    Dado que a Ana tem o e-mail verificado "ana@exemplo.test" e o acesso aprovado
+    E a Ana tem sessão iniciada
+    E a Ana abriu a descoberta
+    Quando a Ana envia ao assistente o pedido «o que há hoje até 30 km?» enquanto o servidor ainda responde
+    Então a Ana vê «a trabalhar…» no painel do assistente com o envio desativado
+    E assim que a resposta chega, a Ana vê a resposta do assistente
+
+  Cenário: A conversa do assistente mantém-se ao recarregar a página
+    Dado que o Prumod tem concursos publicados hoje e anteriores:
+      | concurso                  | quando | distrito | concelho | freguesia                                 |
+      | Escola Básica de Marrazes | hoje   | Leiria   | Leiria   | União das freguesias de Marrazes e Barosa |
+    E que a Ana tem o e-mail verificado "ana@exemplo.test" e o acesso aprovado
+    E a Ana tem sessão iniciada
+    E a Ana abriu a descoberta
+    E a Ana enviou ao assistente o pedido «o que há hoje até 30 km?»
+    Quando a Ana recarrega a página
+    Então a Ana vê no painel do assistente o seu pedido «o que há hoje até 30 km?»
+    E a Ana vê os passos executados antes do texto da resposta do assistente
+
+  Cenário: Sem sessão iniciada, o servidor recusa enviar um pedido ao assistente
+    Dado que a Ana não tem sessão iniciada
+    Quando a Ana envia um pedido ao assistente diretamente ao servidor
+    Então o servidor recusa o pedido com o código 401
+
+  Esquema do Cenário: Sem o acesso aprovado, o servidor recusa enviar um pedido ao assistente
+    Dado que a Ana tem o e-mail verificado "ana@exemplo.test" e o acesso <acesso>
+    E a Ana tem sessão iniciada
+    Quando a Ana envia um pedido ao assistente diretamente ao servidor
+    Então o servidor recusa o pedido com o código 403
+
+    Exemplos:
+      | acesso   |
+      | pendente |
+      | revogado |
+
+  Cenário: O servidor recusa enviar um pedido ao assistente com origem externa
+    Dado que a Ana tem o e-mail verificado "ana@exemplo.test" e o acesso aprovado
+    E a Ana tem sessão iniciada
+    Quando a Ana envia um pedido ao assistente diretamente ao servidor com origem externa
+    Então o servidor recusa o pedido com o código 403

@@ -37,6 +37,8 @@ describe("DrizzleLoteRepository's query", () => {
     // SAFETY: the repository only calls select().from().innerJoin().where() on the database.
     await new DrizzleLoteRepository(database as never).findCandidates({
       box: { minLatitude: 39, maxLatitude: 40, minLongitude: -9, maxLongitude: -8 },
+      publicationDate: {},
+      deadlineNotBefore: null,
     });
 
     const values = Object.values(selections[0] ?? {});
@@ -57,6 +59,7 @@ describe("DrizzleLoteRepository's query", () => {
         "longitude",
         "point_approximate",
         "valor_cents",
+        "prazo_execucao_dias",
         "categoria_cpv",
         "id",
         "titulo",

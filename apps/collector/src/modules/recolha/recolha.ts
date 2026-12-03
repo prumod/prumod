@@ -15,9 +15,9 @@ export type { ConcursoRepository } from "./domain/concurso.repository";
 
 export type { Recolha, RecolhaItem, RecolhaRepository } from "./domain/recolha.repository";
 
-export type { RecolhaState } from "./domain/recolhaState";
+export type { RecolhaState } from "@prumod/shared/recolha";
 
-export { recolhaState } from "./domain/recolhaState";
+export { recolhaState } from "@prumod/shared/recolha";
 
 export type { WriteBatches } from "./domain/writeBatch";
 

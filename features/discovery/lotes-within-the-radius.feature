@@ -166,7 +166,9 @@ Funcionalidade: Lotes dentro do raio da empresa
     Dado que são 10:00 de 02/12/2026, hora de Lisboa
     E que o Prumod tem o lote 1 do concurso «Obra de teste» em Leiria, Leiria, Marrazes e Barosa
     E que o concurso «Obra de teste» tem o prazo de entrega <prazo de entrega> e <intenção>
-    Quando a Ana abre a descoberta
+    Quando a Ana filtra os lotes por:
+      | filtro | valor                                             |
+      | estado | Aberto, Prazo terminado, Intenção de cancelamento |
     Então o concurso «Obra de teste» aparece com o estado «<estado>»
 
     Exemplos:
