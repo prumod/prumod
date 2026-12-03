@@ -10,6 +10,17 @@ import {
 
 const EMPTY = "—";
 
+/** A stored anúncio link opens only when it is an https address; any other scheme is shown as text. */
+export function httpsLinkOf(link: string | null) {
+  if (link === null) return null;
+
+  try {
+    return new URL(link).protocol === "https:" ? link : null;
+  } catch {
+    return null;
+  }
+}
+
 export type ConcursoFact = { readonly label: string; readonly value: string };
 
 export type ConcursoAnuncioRow = {
@@ -77,7 +88,7 @@ export function presentConcurso(concurso: ConcursoDetail): ConcursoPanel {
       motivo: anuncio.motivo ?? "",
       descricao: anuncio.descricaoAlteracoes ?? "",
       ligacao: anuncio.link ?? "sem ligação",
-      link: anuncio.link,
+      link: httpsLinkOf(anuncio.link),
     })),
     lotes: concurso.lotes.map((lote) => ({
       numero: lote.numero,

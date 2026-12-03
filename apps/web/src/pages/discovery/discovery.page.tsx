@@ -67,11 +67,15 @@ export function DiscoveryPage() {
 
     setRefusal(presentConcursoRefusal(outcome));
 
+    // The refusal belongs to the concurso it answered; a newer consulta opened meanwhile stays.
     void navigate({
-      search: (latest) => DiscoveryView.of(latest).withConsultaOutcome(outcome).search,
+      search: (latest) =>
+        latest.consultaId === consultaId
+          ? DiscoveryView.of(latest).withConsultaOutcome(outcome).search
+          : latest,
       replace: true,
     });
-  }, [outcome, navigate]);
+  }, [outcome, consultaId, navigate]);
 
   if (result.isPending) return <p>A carregar os lotes…</p>;
 
