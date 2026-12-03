@@ -168,7 +168,10 @@ export class DatabaseLoteStore implements LoteStore {
           designacaoNormalizada: designacao.toLowerCase(),
         })),
       )
-      .returning({ id: entidadeAdjudicanteTable.id, designacao: entidadeAdjudicanteTable.designacao });
+      .returning({
+        id: entidadeAdjudicanteTable.id,
+        designacao: entidadeAdjudicanteTable.designacao,
+      });
 
     const entidadeOf = new Map(entidades.map((entidade) => [entidade.designacao, entidade.id]));
 
@@ -470,16 +473,14 @@ export class DiscoveryWorld {
       lotesAlterados: seed.lotesAlterados,
       anuncios: seed.anuncios
         .toSorted((one, other) => one.publicationDate.localeCompare(other.publicationDate))
-        .map(
-          (anuncio): AnuncioRecord => ({
-            numero: anuncio.numero,
-            publicationDate: anuncio.publicationDate,
-            link: anuncio.link,
-            altera: anuncio.altera,
-            motivo: anuncio.motivo,
-            descricaoAlteracoes: null,
-          }),
-        ),
+        .map((anuncio): AnuncioRecord => ({
+          numero: anuncio.numero,
+          publicationDate: anuncio.publicationDate,
+          link: anuncio.link,
+          altera: anuncio.altera,
+          motivo: anuncio.motivo,
+          descricaoAlteracoes: null,
+        })),
     }));
   }
 

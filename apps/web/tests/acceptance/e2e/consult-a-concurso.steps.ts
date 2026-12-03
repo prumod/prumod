@@ -108,7 +108,5 @@ Then(/^a descoberta mostra a recusa «([^»]+)»$/, async ({ browser }, message)
 Then(/^o endereço da descoberta deixa de levar um concurso$/, async ({ browser }) => {
   const { page } = await actorFor(browser, "Ana");
 
-  await expect
-    .poll(() => new URL(page.url()).searchParams.has("consultaId"), SHOW)
-    .toBe(false);
+  await expect.poll(() => new URL(page.url()).searchParams.has("consultaId"), SHOW).toBe(false);
 });

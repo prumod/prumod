@@ -59,6 +59,7 @@ export function DiscoveryPage() {
 
     if (outcome.outcome === "shown") {
       setRefusal(null);
+
       return;
     }
 

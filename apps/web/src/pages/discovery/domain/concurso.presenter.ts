@@ -1,6 +1,12 @@
 import { lisbonDateTime } from "./lisbon.js";
 import type { ConcursoDetail, ConcursoOutcome } from "./concurso.js";
-import { categoriaName, distanceText, estadoLabels, formatEuros, warningLabels } from "./loteList.presenter.js";
+import {
+  categoriaName,
+  distanceText,
+  estadoLabels,
+  formatEuros,
+  warningLabels,
+} from "./loteList.presenter.js";
 
 const EMPTY = "—";
 
@@ -78,8 +84,7 @@ export function presentConcurso(concurso: ConcursoDetail): ConcursoPanel {
       obra: lote.obra,
       categoria: categoriaName(lote.categoria),
       valor: lote.valorCents === null ? EMPTY : formatEuros(lote.valorCents),
-      prazoExecucao:
-        lote.prazoExecucaoDias === null ? EMPTY : `${lote.prazoExecucaoDias} dias`,
+      prazoExecucao: lote.prazoExecucaoDias === null ? EMPTY : `${lote.prazoExecucaoDias} dias`,
       distrito: lote.place.distrito ?? EMPTY,
       concelho: lote.place.concelho ?? EMPTY,
       freguesia: lote.place.freguesia ?? EMPTY,

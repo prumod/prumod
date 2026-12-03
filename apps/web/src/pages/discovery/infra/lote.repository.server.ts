@@ -146,7 +146,10 @@ export class DrizzleLoteRepository implements LoteRepository {
         lotesAlterados: concursoTable.lotesAlterados,
       })
       .from(concursoTable)
-      .innerJoin(entidadeAdjudicanteTable, eq(entidadeAdjudicanteTable.id, concursoTable.entidadeId))
+      .innerJoin(
+        entidadeAdjudicanteTable,
+        eq(entidadeAdjudicanteTable.id, concursoTable.entidadeId),
+      )
       .where(eq(concursoTable.id, concursoId));
 
     if (header === undefined) return null;
@@ -166,16 +169,14 @@ export class DrizzleLoteRepository implements LoteRepository {
 
     const concurso: ConcursoRecord = {
       ...header,
-      anuncios: anuncios.map(
-        (row): AnuncioRecord => ({
-          numero: row.numero,
-          publicationDate: row.publicationDate,
-          link: row.link,
-          altera: row.altersAnuncioId !== null,
-          motivo: row.motivo,
-          descricaoAlteracoes: row.descricaoAlteracoes,
-        }),
-      ),
+      anuncios: anuncios.map((row): AnuncioRecord => ({
+        numero: row.numero,
+        publicationDate: row.publicationDate,
+        link: row.link,
+        altera: row.altersAnuncioId !== null,
+        motivo: row.motivo,
+        descricaoAlteracoes: row.descricaoAlteracoes,
+      })),
     };
 
     const lotes = await this.db

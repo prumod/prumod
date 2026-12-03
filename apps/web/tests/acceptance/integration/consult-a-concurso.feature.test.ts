@@ -1,10 +1,7 @@
 import { categorias } from "@prumod/shared/categorias";
 import { afterAll, beforeAll, describe, expect } from "vitest";
 import { feature } from "../../../../../features/discovery/consult-a-concurso.feature";
-import {
-  presentConcurso,
-  presentConcursoRefusal,
-} from "../../../src/pages/discovery/discovery.js";
+import { presentConcurso, presentConcursoRefusal } from "../../../src/pages/discovery/discovery.js";
 import type { ConcursoOutcome } from "../../../src/pages/discovery/discovery.js";
 import type { ConcursoPanel } from "../../../src/pages/discovery/discovery.js";
 import {
@@ -200,9 +197,7 @@ function bind(createStore: () => Promise<LoteStore>) {
         world.ensureLote("Requalificação do Moinho", marrazes);
       },
     )
-    .when("a Ana abre o concurso «Requalificação do Moinho»")(
-      open("Requalificação do Moinho"),
-    )
+    .when("a Ana abre o concurso «Requalificação do Moinho»")(open("Requalificação do Moinho"))
     .then("a consulta lista os anúncios por esta ordem:")((opened: Opened, { table }) => {
       // result verification
       expect(
@@ -246,16 +241,18 @@ function bind(createStore: () => Promise<LoteStore>) {
         expect(factsOf(concursoOf(opened)).get("estado")).toBe(rawExample["estado"]);
       },
     )
-    .scenario("A consulta só lista os lotes dentro do raio, mesmo que o concurso tenha lotes fora dele")
+    .scenario(
+      "A consulta só lista os lotes dentro do raio, mesmo que o concurso tenha lotes fora dele",
+    )
     .given("que o Prumod tem os lotes:")(({ world }: World, { table }) => {
       addLotes(world, table);
     })
     .when("a Ana abre o concurso «Obra de teste»")(open("Obra de teste"))
     .then("a consulta lista os lotes:")((opened: Opened, { table }) => {
       // result verification
-      expect(
-        concursoOf(opened).lotes.map((lote) => [String(lote.numero), lote.distancia]),
-      ).toEqual(table.map((row) => [row["lote"], row["distância"]]));
+      expect(concursoOf(opened).lotes.map((lote) => [String(lote.numero), lote.distancia])).toEqual(
+        table.map((row) => [row["lote"], row["distância"]]),
+      );
     })
     .but("a consulta não lista o lote 2")((opened: Opened) => {
       // result verification
@@ -275,7 +272,8 @@ function bind(createStore: () => Promise<LoteStore>) {
       "a descoberta recusa abrir o concurso com a mensagem «O concurso está fora do raio de pesquisa de 50 km»",
     )((opened: Opened) => {
       // result verification
-      if (opened.outcome.outcome !== "refused") throw new Error("The consulta opened the concurso.");
+      if (opened.outcome.outcome !== "refused")
+        throw new Error("The consulta opened the concurso.");
 
       expect(presentConcursoRefusal(opened.outcome)).toBe(
         "O concurso está fora do raio de pesquisa de 50 km",

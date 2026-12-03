@@ -44,12 +44,10 @@ export class GetConcursoUseCase {
         estado: estadoOf(concurso, context.now),
         alterado: concurso.alterado,
         anuncios: concurso.anuncios,
-        lotes: inside.map(
-          (lote): ConcursoLote => ({
-            ...listedLoteOf(lote, radius, places),
-            prazoExecucaoDias: lote.prazoExecucaoDias,
-          }),
-        ),
+        lotes: inside.map((lote): ConcursoLote => ({
+          ...listedLoteOf(lote, radius, places),
+          prazoExecucaoDias: lote.prazoExecucaoDias,
+        })),
       },
     };
   }
