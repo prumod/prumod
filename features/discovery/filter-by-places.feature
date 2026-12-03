@@ -117,8 +117,8 @@ Funcionalidade: Filtrar os lotes por locais
     Quando a Ana limpa os filtros
     Então a tabela lista os concursos:
       | concurso                                    |
-      | Requalificação da Escola Básica de Marrazes |
       | Mercado Municipal de Pombal                 |
+      | Requalificação da Escola Básica de Marrazes |
     E a descoberta não tem filtro de local
 
   @backend
@@ -129,7 +129,7 @@ Funcionalidade: Filtrar os lotes por locais
       | Mercado Municipal de Pombal                 | 1    | Leiria   | Pombal   | Todas                                     |
     E que a Ana filtrou os lotes por:
       | filtro | valor              |
-      | locais | concelho de Pombal |
+      | locais | concelho de Soure |
     E que o raio de pesquisa da empresa desce para 20 km
     Quando a Ana abre a descoberta
     Então a descoberta não tem filtro de local
@@ -176,7 +176,7 @@ Funcionalidade: Filtrar os lotes por locais
       | filtro    | valor |
       | distância | 20 km |
     Quando a Ana abre o filtro de locais
-    Então a árvore de locais começa por «Todo o país»
+    Então a Ana vê a árvore de locais começar por «Todo o país»
     E a Ana vê «sem lotes» no concelho de Pombal
     E a Ana vê «1 lote» no concelho de Leiria
 
