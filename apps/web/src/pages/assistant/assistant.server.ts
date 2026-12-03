@@ -8,5 +8,6 @@ export {
   assistantStepTable,
   assistantUsageTable,
   conversationMessageTable,
+  conversationSummaryTable,
   conversationTable,
 } from "./infra/conversationTable.server.js";

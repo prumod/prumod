@@ -64,6 +64,26 @@ export const conversationMessageTable = pgTable(
   ],
 );
 
+/**
+ * The summary of the older part of a conversation (design «Model input», Compaction): one row
+ * per conversation, stored with the last message it covers. Deleting that message (Reverter,
+ * «Nova conversa») cascades to the row, so no summary outlives a message it covers.
+ */
+export const conversationSummaryTable = pgTable(
+  "conversation_summary",
+  {
+    conversationId: uuid("conversation_id")
+      .primaryKey()
+      .references(() => conversationTable.id, { onDelete: "cascade" }),
+    messageId: uuid("message_id")
+      .notNull()
+      .references(() => conversationMessageTable.id, { onDelete: "cascade" }),
+    text: text("text").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [uniqueIndex("conversation_summary_message_unique").on(table.messageId)],
+);
+
 /** One assistant run for a message, storing its Prumod-format model messages and reply. */
 export const assistantRunTable = pgTable(
   "assistant_run",
