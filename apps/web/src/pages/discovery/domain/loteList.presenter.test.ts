@@ -82,6 +82,7 @@ describe("the text of the table", () => {
             ],
           },
         ],
+        recolhas: [],
       };
 
       expect(presentLoteList(list).groups[0]?.lotes[0]?.distancia).toBe(text);

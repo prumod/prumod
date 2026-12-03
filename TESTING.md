@@ -131,6 +131,12 @@ Slice 08 ([#262](https://github.com/prumod/prumod/issues/262)) adds the read-onl
 - `apps/web/src/pages/assistant/infra/conversation.repository.contract.test.ts` runs the shared contract test on both `ConversationRepository` adapters (`InMemoryConversationRepository` and `DrizzleConversationRepository` as `cairn_web`).
 - `apps/web/tests/acceptance/e2e/assistant.steps.ts` binds the browser scenarios for the assistant panel: empty state, working «a trabalhar…», reply with steps before text, persistence across reload, and 401/403/foreign-Origin refusals.
 
+Slice 07 ([#261](https://github.com/prumod/prumod/issues/261)) adds the recolha messages:
+
+- `apps/web/tests/acceptance/integration/recolha-messages.feature.test.ts` binds the `@backend` scenarios of `features/recolha/recolha-messages.feature` on both adapters: `InMemoryRecolhaRepository` and `DrizzleRecolhaRepository` (read as `cairn_web`), each with the lote repository of its pair.
+- `apps/web/tests/acceptance/e2e/recolha-messages.steps.ts` binds the browser scenarios of the same feature.
+- `recolhaState` moved from the collector to `packages/shared/src/recolha/recolha.ts`; the collector's tests and the web listing both use it.
+
 Lint rejects module mocking (`vi.mock`); tests inject fake dependencies through the public interface instead.
 
 ## How local tests run

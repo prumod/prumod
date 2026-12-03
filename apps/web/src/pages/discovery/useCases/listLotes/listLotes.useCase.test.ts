@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { CandidateLote } from "../../domain/candidateLote.js";
 import { defaultSearch } from "../../domain/discoverySearch.js";
 import { InMemoryLoteRepository } from "../../infra/lote.repository.fake.js";
+import { InMemoryRecolhaRepository } from "../../infra/recolha.repository.fake.js";
 import { ListLotesUseCase } from "./listLotes.useCase.js";
 
 // Typical test of the pure pass (design «Lote listing», CPU): 10 000 lotes are listed in a time
@@ -33,6 +34,7 @@ describe("ListLotesUseCase over 10 000 lotes", () => {
 
     const useCase = new ListLotesUseCase({
       lotes: new InMemoryLoteRepository(lotes),
+      recolhas: new InMemoryRecolhaRepository([]),
       places: PlaceCatalogue.caop2025(),
     });
 

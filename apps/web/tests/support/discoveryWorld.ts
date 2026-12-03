@@ -1,8 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { concursoTable, entidadeAdjudicanteTable, loteTable } from "@prumod/db/schema/concursos";
+import { recolhaTable } from "@prumod/db/schema/recolha";
 import { createDb } from "@prumod/db";
 import { PlaceCatalogue } from "@prumod/shared/places";
 import type { CategoriaId } from "@prumod/shared/categorias";
+import type { RecolhaRun } from "@prumod/shared/recolha";
 import {
   Alvara,
   Company,
@@ -12,14 +14,20 @@ import {
 import {
   DiscoveryView,
   InMemoryLoteRepository,
+  InMemoryRecolhaRepository,
   ListLotesUseCase,
 } from "../../src/pages/discovery/discovery.js";
 import type {
   CandidateLote,
   LoteList,
   LoteRepository,
+  RecolhaRepository,
+  RecolhaRow,
 } from "../../src/pages/discovery/discovery.js";
-import { DrizzleLoteRepository } from "../../src/pages/discovery/discovery.server.js";
+import {
+  DrizzleLoteRepository,
+  DrizzleRecolhaRepository,
+} from "../../src/pages/discovery/discovery.server.js";
 import { createDisposableDatabase } from "./disposableDatabase.js";
 import type { DisposableDatabase } from "./disposableDatabase.js";
 
@@ -51,23 +59,30 @@ export type ConcursoSeed = {
   lotesAlterados: boolean;
 };
 
-/** Where the lotes live: the in-memory repository, or the disposable database read as cairn_web. */
+/** Where the lotes and the recolha rows live: the in-memory repositories, or the disposable database read as cairn_web. */
 export interface LoteStore {
-  /** Replaces what the store holds with these lotes. */
-  save(lotes: readonly CandidateLote[]): Promise<void>;
+  /** Replaces what the store holds with these lotes and recolha rows. */
+  save(lotes: readonly CandidateLote[], recolhas: readonly RecolhaRow[]): Promise<void>;
   repository(): LoteRepository;
+  recolhaRepository(): RecolhaRepository;
   close(): Promise<void>;
 }
 
 export class InMemoryLoteStore implements LoteStore {
   private lotes: readonly CandidateLote[] = [];
+  private recolhas: readonly RecolhaRow[] = [];
 
-  async save(lotes: readonly CandidateLote[]) {
+  async save(lotes: readonly CandidateLote[], recolhas: readonly RecolhaRow[]) {
     this.lotes = lotes;
+    this.recolhas = recolhas;
   }
 
   repository() {
     return new InMemoryLoteRepository(this.lotes);
+  }
+
+  recolhaRepository() {
+    return new InMemoryRecolhaRepository(this.recolhas);
   }
 
   async close() {}
@@ -80,10 +95,22 @@ export class DatabaseLoteStore implements LoteStore {
     return new DatabaseLoteStore(await createDisposableDatabase());
   }
 
-  async save(lotes: readonly CandidateLote[]) {
+  async save(lotes: readonly CandidateLote[], recolhas: readonly RecolhaRow[]) {
     const { admin, db } = this.database;
 
-    await admin.query("DELETE FROM lote; DELETE FROM concurso; DELETE FROM entidade_adjudicante");
+    await admin.query(
+      "DELETE FROM lote; DELETE FROM concurso; DELETE FROM entidade_adjudicante; DELETE FROM recolha_item; DELETE FROM recolha",
+    );
+
+    if (recolhas.length > 0)
+      await db.insert(recolhaTable).values(
+        recolhas.map((recolha) => ({
+          publicationDate: recolha.publicationDate,
+          lastOutcome: recolha.lastOutcome,
+          lastRunAt: new Date(`${recolha.publicationDate}T10:00:00Z`),
+          empreitadaAnuncios: recolha.empreitadaAnuncios,
+        })),
+      );
 
     if (lotes.length === 0) return;
 
@@ -133,6 +160,12 @@ export class DatabaseLoteStore implements LoteStore {
 
   repository() {
     return new DrizzleLoteRepository(createDb({ DATABASE_URL: this.database.urlAs("cairn_web") }));
+  }
+
+  recolhaRepository() {
+    return new DrizzleRecolhaRepository(
+      createDb({ DATABASE_URL: this.database.urlAs("cairn_web") }),
+    );
   }
 
   async close() {
@@ -264,6 +297,7 @@ export class DiscoveryWorld {
   now = winterInstant(2, 12, 10, 0);
   private readonly lotes: LoteSeed[] = [];
   private readonly concursos = new Map<string, ConcursoSeed>();
+  private readonly recolhas = new Map<string, RecolhaRun>();
 
   /** What the person has chosen to see; the Given steps that name a filter or a sort change it. */
   view = DiscoveryView.initial();
@@ -272,6 +306,11 @@ export class DiscoveryWorld {
     public company: Company,
     private readonly store: LoteStore,
   ) {}
+
+  /** The recolha of a publication date, by its latest run. A date never set has no run. */
+  recolha(publicationDate: string, run: RecolhaRun) {
+    this.recolhas.set(publicationDate, run);
+  }
 
   concurso(titulo: string): ConcursoSeed {
     const found = this.concursos.get(titulo) ?? {
@@ -333,11 +372,15 @@ export class DiscoveryWorld {
       };
     });
 
-    await this.store.save(candidates);
-
-    return new ListLotesUseCase({ lotes: this.store.repository(), places }).execute(
-      { company: this.company, now: this.now },
-      this.view.search,
+    await this.store.save(
+      candidates,
+      [...this.recolhas].map(([publicationDate, run]) => ({ publicationDate, ...run })),
     );
+
+    return new ListLotesUseCase({
+      lotes: this.store.repository(),
+      recolhas: this.store.recolhaRepository(),
+      places,
+    }).execute({ company: this.company, now: this.now }, this.view.search);
   }
 }

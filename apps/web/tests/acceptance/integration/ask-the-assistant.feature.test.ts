@@ -25,12 +25,17 @@ import {
 import {
   DiscoveryView,
   InMemoryLoteRepository,
+  InMemoryRecolhaRepository,
   ListLotesUseCase,
   defaultSearch,
   type CandidateLote,
   type LoteRepository,
+  type RecolhaRepository,
 } from "../../../src/pages/discovery/discovery.js";
-import { DrizzleLoteRepository } from "../../../src/pages/discovery/discovery.server.js";
+import {
+  DrizzleLoteRepository,
+  DrizzleRecolhaRepository,
+} from "../../../src/pages/discovery/discovery.server.js";
 import {
   createActionCatalogue,
   createAssistantRuntime,
@@ -83,6 +88,7 @@ interface AssistantStore {
   reset(company: Company, concursos: readonly ConcursoInput[]): Promise<void>;
   setDailyUsage(companyId: string, userId: string, day: string, requests: number): Promise<void>;
   lotes(): LoteRepository;
+  recolhas(): RecolhaRepository;
   companies(): CompanyRepository;
   conversations(): ConversationRepository;
   close(): Promise<void>;
@@ -174,6 +180,10 @@ class InMemoryAssistantStore implements AssistantStore {
 
   lotes() {
     return this.loteRepo;
+  }
+
+  recolhas() {
+    return new InMemoryRecolhaRepository([]);
   }
 
   companies() {
@@ -291,6 +301,10 @@ class DatabaseAssistantStore implements AssistantStore {
 
   lotes() {
     return new DrizzleLoteRepository(this.webDb);
+  }
+
+  recolhas() {
+    return new DrizzleRecolhaRepository(this.webDb);
   }
 
   companies() {
@@ -475,7 +489,11 @@ async function ensureSeeded(world: World) {
 }
 
 function makeListLotes(world: World) {
-  return new ListLotesUseCase({ lotes: world.store.lotes(), places });
+  return new ListLotesUseCase({
+    lotes: world.store.lotes(),
+    recolhas: world.store.recolhas(),
+    places,
+  });
 }
 
 function makeSendUseCase(

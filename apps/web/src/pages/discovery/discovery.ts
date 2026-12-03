@@ -33,7 +33,13 @@ export type { Estado } from "./domain/estado.js";
 
 export { lisbonDate, lisbonDateTime } from "./domain/lisbon.js";
 
-export type { ConcursoGroup, ListedLote, LoteList, LoteWarning } from "./domain/loteList.js";
+export type {
+  ConcursoGroup,
+  ListedLote,
+  LoteList,
+  LoteWarning,
+  RecolhaDate,
+} from "./domain/loteList.js";
 
 export type { LoteTable } from "./domain/loteList.presenter.js";
 
@@ -44,6 +50,10 @@ export { RadiusFilter } from "./domain/radius.filter.js";
 export type { SearchArea } from "./domain/searchArea.js";
 
 export { InMemoryLoteRepository } from "./infra/lote.repository.fake.js";
+
+export { InMemoryRecolhaRepository } from "./infra/recolha.repository.fake.js";
+
+export type { RecolhaRepository, RecolhaRow } from "./useCases/listLotes/recolha.repository.js";
 
 export type { ListLotesContext } from "./useCases/listLotes/listLotes.useCase.js";
 

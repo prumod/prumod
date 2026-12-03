@@ -10,7 +10,10 @@ import {
   defaultSearch,
   presentLoteList,
 } from "../../apps/web/src/pages/discovery/discovery";
-import { DrizzleLoteRepository } from "../../apps/web/src/pages/discovery/discovery.server";
+import {
+  DrizzleLoteRepository,
+  DrizzleRecolhaRepository,
+} from "../../apps/web/src/pages/discovery/discovery.server";
 import {
   DrizzleCompanyRepository,
   seedCompany,
@@ -85,6 +88,7 @@ feature
 
     const list = await new ListLotesUseCase({
       lotes: new DrizzleLoteRepository(db),
+      recolhas: new DrizzleRecolhaRepository(db),
       places: PlaceCatalogue.caop2025(),
     }).execute({ company: company!, now: system.clock.now() }, defaultSearch);
 

@@ -17,7 +17,7 @@ import {
 } from "../pages/assistant/assistant.server.js";
 import { companyActions, UpdateCompanyProfileUseCase } from "../pages/company/company.js";
 import { discoveryActions, ListLotesUseCase } from "../pages/discovery/discovery.js";
-import { DrizzleLoteRepository } from "../pages/discovery/discovery.server.js";
+import { DrizzleLoteRepository, DrizzleRecolhaRepository } from "../pages/discovery/discovery.server.js";
 import { ActionCatalogue, type ActionContext } from "../shared/actions/actions.js";
 import type { Company, CompanyRepository } from "./modules/company/company.js";
 import { DrizzleCompanyRepository } from "./modules/company/company.server.js";
@@ -211,7 +211,8 @@ export function createActionCatalogue(companies: CompanyRepository, listLotes?: 
 export function createAssistantServices(database: Database, env: AssistantEnvironment) {
   const places = PlaceCatalogue.caop2025();
   const lotes = new DrizzleLoteRepository(database);
-  const listLotes = new ListLotesUseCase({ lotes, places });
+  const recolhas = new DrizzleRecolhaRepository(database);
+  const listLotes = new ListLotesUseCase({ lotes, recolhas, places });
   const companies = new DrizzleCompanyRepository(database);
   const catalogue = createActionCatalogue(companies, listLotes);
   const conversations = new DrizzleConversationRepository(database);

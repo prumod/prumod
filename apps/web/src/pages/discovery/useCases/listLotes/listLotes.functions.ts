@@ -5,6 +5,7 @@ import { discoverySearchSchema } from "./discoverySearch.schema.functions.js";
 import type { LoteList } from "../../domain/loteList.js";
 import type { SearchProfile } from "../../domain/searchProfile.js";
 import { DrizzleLoteRepository } from "../../infra/lote.repository.server.js";
+import { DrizzleRecolhaRepository } from "../../infra/recolha.repository.server.js";
 import { ListLotesUseCase } from "./listLotes.useCase.js";
 
 /** The lotes within the radius that the search keeps, and the profile of the company that the search used. */
@@ -17,6 +18,7 @@ export const listLotes = createServerFn({ method: "GET" })
 
     const list = await new ListLotesUseCase({
       lotes: new DrizzleLoteRepository(context.database),
+      recolhas: new DrizzleRecolhaRepository(context.database),
       places: PlaceCatalogue.caop2025(),
     }).execute({ company: context.company, now: new Date() }, data);
 
