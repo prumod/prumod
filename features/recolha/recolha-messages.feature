@@ -40,6 +40,8 @@ Funcionalidade: Mensagens da recolha na descoberta
       | ainda não correu     | A recolha de 02/12/2026 ainda não correu.                                        |
 
   Cenário: Um dia passado sem nenhuma recolha fica «falhou»
+    Dado que a Ana tem o e-mail verificado "ana@exemplo.test" e o acesso aprovado
+    E a Ana tem sessão iniciada
     Dado que nenhuma recolha de 01/12/2026 correu
     Quando a Ana abre a descoberta
     E a Ana filtra os lotes por:
@@ -49,6 +51,8 @@ Funcionalidade: Mensagens da recolha na descoberta
     Então a descoberta mostra a mensagem «A recolha de 01/12/2026 falhou; os concursos desse dia podem estar incompletos.»
 
   Cenário: Um dia com a recolha correta e lotes dentro do raio mostra a tabela, sem mensagem de recolha
+    Dado que a Ana tem o e-mail verificado "ana@exemplo.test" e o acesso aprovado
+    E a Ana tem sessão iniciada
     Dado que a recolha de 02/12/2026 correu com concursos
     E que o Prumod tem os lotes:
       | concurso                                    | lote | distrito | concelho | freguesia                                 |
@@ -64,6 +68,8 @@ Funcionalidade: Mensagens da recolha na descoberta
     E a descoberta não mostra nenhuma mensagem de recolha
 
   Cenário: Um dia que correu com concursos, mas cujos lotes estão fora do raio, mostra «Não há concursos para mostrar»
+    Dado que a Ana tem o e-mail verificado "ana@exemplo.test" e o acesso aprovado
+    E a Ana tem sessão iniciada
     Dado que a recolha de 02/12/2026 correu com concursos
     E que o Prumod tem o lote 1 do concurso «Obra distante» a 62 km da empresa
     Quando a Ana abre a descoberta
@@ -75,6 +81,8 @@ Funcionalidade: Mensagens da recolha na descoberta
     E a descoberta não mostra «Não houve concursos publicados em 02/12/2026.»
 
   Cenário: Um dia que correu com concursos, mas cujos lotes o filtro de estado esconde, mostra «Não há concursos para mostrar»
+    Dado que a Ana tem o e-mail verificado "ana@exemplo.test" e o acesso aprovado
+    E a Ana tem sessão iniciada
     Dado que a recolha de 02/12/2026 correu com concursos
     E que o Prumod tem os concursos, cada um com o lote 1 em Leiria, Leiria, Marrazes e Barosa:
       | concurso                  | prazo de entrega |
@@ -88,6 +96,8 @@ Funcionalidade: Mensagens da recolha na descoberta
     E a tabela não lista o concurso «Escola Básica de Marrazes»
 
   Cenário: Uma recolha falhada mostra a mensagem junto com os concursos já recolhidos
+    Dado que a Ana tem o e-mail verificado "ana@exemplo.test" e o acesso aprovado
+    E a Ana tem sessão iniciada
     Dado que a recolha de 02/12/2026 falhou
     E que o Prumod tem os lotes:
       | concurso                                    | lote | distrito | concelho | freguesia                                 |
@@ -103,6 +113,8 @@ Funcionalidade: Mensagens da recolha na descoberta
       | Requalificação da Escola Básica de Marrazes | 1    | 4 km      |
 
   Cenário: Um intervalo mostra um só aviso com as datas cuja recolha falhou, cada uma com a sua ligação
+    Dado que a Ana tem o e-mail verificado "ana@exemplo.test" e o acesso aprovado
+    E a Ana tem sessão iniciada
     Dado que a recolha de 30/11/2026 falhou
     E que a recolha de 01/12/2026 falhou
     E que a recolha de 02/12/2026 correu sem concursos
@@ -120,6 +132,8 @@ Funcionalidade: Mensagens da recolha na descoberta
     E a descoberta não mostra «Não há concursos para mostrar»
 
   Cenário: Um intervalo sem recolhas falhadas não mostra aviso, e a tabela vazia diz que não há concursos para mostrar
+    Dado que a Ana tem o e-mail verificado "ana@exemplo.test" e o acesso aprovado
+    E a Ana tem sessão iniciada
     Dado que a recolha de 01/12/2026 correu sem concursos
     E que a recolha de 02/12/2026 correu sem concursos
     Quando a Ana abre a descoberta
@@ -131,6 +145,8 @@ Funcionalidade: Mensagens da recolha na descoberta
     E a descoberta não mostra nenhum aviso de recolha falhada
 
   Cenário: Sem filtro de data de publicação, uma recolha falhada não mostra aviso
+    Dado que a Ana tem o e-mail verificado "ana@exemplo.test" e o acesso aprovado
+    E a Ana tem sessão iniciada
     Dado que a recolha de 01/12/2026 falhou
     Quando a Ana abre a descoberta
     Então a descoberta mostra a mensagem «Não há concursos para mostrar»
