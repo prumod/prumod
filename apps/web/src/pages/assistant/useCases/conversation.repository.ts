@@ -56,7 +56,11 @@ export interface ConversationRepository {
    * another unexpired claim holds it. saveTurn and releaseRequest end the claim.
    */
   claimRequest(claim: RequestClaim): Promise<boolean>;
-  releaseRequest(companyId: string, ownerUserId: string): Promise<void>;
+  /**
+   * Ends the request's own claim, the one that expires at `until`. A request that outlived its
+   * claim leaves a later request's claim in place.
+   */
+  releaseRequest(companyId: string, ownerUserId: string, until: Date): Promise<void>;
   /** Commits the turn in one write, counts the request and ends the request's claim. */
   saveTurn(turn: SaveTurnRecord): Promise<void>;
 }

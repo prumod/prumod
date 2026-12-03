@@ -286,7 +286,7 @@ export class DrizzleConversationRepository implements ConversationRepository {
     return claimed.length === 1;
   }
 
-  async releaseRequest(companyId: string, ownerUserId: string): Promise<void> {
+  async releaseRequest(companyId: string, ownerUserId: string, until: Date): Promise<void> {
     await this.db
       .update(assistantUsageTable)
       .set({ inFlightUntil: null })
@@ -294,6 +294,7 @@ export class DrizzleConversationRepository implements ConversationRepository {
         and(
           eq(assistantUsageTable.companyId, companyId),
           eq(assistantUsageTable.userId, ownerUserId),
+          eq(assistantUsageTable.inFlightUntil, until),
         ),
       );
   }

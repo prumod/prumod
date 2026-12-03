@@ -261,7 +261,7 @@ function describeContract(name: string, createFixture: () => Promise<Conversatio
       expect(await claim(fixture.userA, now)).toBe(false);
       expect(await claim(fixture.userB, now)).toBe(true);
 
-      await repo.releaseRequest(fixture.companyA, fixture.userA);
+      await repo.releaseRequest(fixture.companyA, fixture.userA, until);
       expect(await claim(fixture.userA, now)).toBe(true);
 
       await repo.saveTurn(sampleTurn(fixture.companyA, fixture.userA, randomUUID(), 1, true));
@@ -273,6 +273,36 @@ function describeContract(name: string, createFixture: () => Promise<Conversatio
       const loaded = await repo.load(fixture.companyA, fixture.userB, "2026-12-02");
 
       expect(loaded.usage.requests).toBe(0);
+    });
+
+    it("releases only the request's own claim, never a later request's", async () => {
+      const repo = fixture.repository();
+      const first = new Date("2026-12-02T10:00:00Z");
+      const firstUntil = new Date("2026-12-02T10:03:00Z");
+      const later = new Date("2026-12-02T10:04:00Z");
+      const laterUntil = new Date("2026-12-02T10:07:00Z");
+
+      const claim = (at: Date, until: Date) =>
+        repo.claimRequest({
+          companyId: fixture.companyA,
+          ownerUserId: fixture.userA,
+          usageDay: "2026-12-02",
+          now: at,
+          until,
+        });
+
+      expect(await claim(first, firstUntil)).toBe(true);
+      // The first request stalls past its claim; a later one claims the conversation.
+      expect(await claim(later, laterUntil)).toBe(true);
+
+      // The stalled request fails and releases: the later claim stays.
+      await repo.releaseRequest(fixture.companyA, fixture.userA, firstUntil);
+
+      // result verification
+      expect(await claim(later, new Date(later.getTime() + 180_000))).toBe(false);
+
+      await repo.releaseRequest(fixture.companyA, fixture.userA, laterUntil);
+      expect(await claim(later, new Date(later.getTime() + 180_000))).toBe(true);
     });
 
     it("keeps private rows inaccessible after the owning account is removed", async () => {

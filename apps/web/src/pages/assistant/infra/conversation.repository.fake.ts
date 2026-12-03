@@ -95,10 +95,11 @@ export class InMemoryConversationRepository implements ConversationRepository {
     return true;
   }
 
-  async releaseRequest(companyId: string, ownerUserId: string): Promise<void> {
+  async releaseRequest(companyId: string, ownerUserId: string, until: Date): Promise<void> {
     const usage = this.usage.get(ownerUserId);
 
-    if (usage?.companyId === companyId) usage.inFlightUntil = null;
+    if (usage?.companyId === companyId && usage.inFlightUntil?.getTime() === until.getTime())
+      usage.inFlightUntil = null;
   }
 
   async saveTurn(turn: SaveTurnRecord): Promise<void> {

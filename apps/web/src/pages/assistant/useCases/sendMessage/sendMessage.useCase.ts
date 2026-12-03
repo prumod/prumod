@@ -96,12 +96,14 @@ export class SendMessageUseCase {
     const today = lisbonDate(context.now);
     const { conversations } = this.dependencies;
 
+    const until = new Date(context.now.getTime() + REQUEST_CLAIM_MS);
+
     const claimed = await conversations.claimRequest({
       companyId: context.company.id,
       ownerUserId: context.actor.userId,
       usageDay: today,
       now: context.now,
-      until: new Date(context.now.getTime() + REQUEST_CLAIM_MS),
+      until,
     });
 
     if (!claimed) return { kind: "conflict", message: CONFLICT_MESSAGE };
@@ -114,7 +116,7 @@ export class SendMessageUseCase {
       return result;
     } finally {
       if (result?.kind !== "replied") {
-        await conversations.releaseRequest(context.company.id, context.actor.userId);
+        await conversations.releaseRequest(context.company.id, context.actor.userId, until);
       }
     }
   }
