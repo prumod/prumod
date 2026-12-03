@@ -12,7 +12,7 @@ const paths = [
   "packages/infra/alchemy.run.ts",
   "packages/infra/src",
   "packages/infra/test",
-  "shared/src",
+  "packages/shared/src",
 ].filter((path) => existsSync(path));
 
 if (paths.length === 0) throw new Error("No application source found for boundary checks.");

@@ -40,3 +40,4 @@ infra/**/*.tfplan
 
 # Local PRD workflow drafts (prd-research, prd-design)
 .rpi/
+packages/shared/.cache/
