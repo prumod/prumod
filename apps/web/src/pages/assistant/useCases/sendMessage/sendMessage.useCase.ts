@@ -24,10 +24,11 @@ const REQUEST_CLAIM_MS = 3 * 60_000;
 
 /**
  * Subrequests made before the loop starts, counted for GuardedTools' budget: the sign-in before
- * the use case (session, access, company: 4 at most), the claim, `load`, the turn block's listing,
- * and the first model call with its one retry.
+ * the use case (session, session refresh, access, company: 4 at most), the claim, `load` (one
+ * batch), the turn block's listing (2 queries: the lotes and the recolha dates), and the first
+ * model call with its one retry.
  */
-const SUBREQUESTS_BEFORE_LOOP = 4 + 1 + 1 + 1 + 2;
+const SUBREQUESTS_BEFORE_LOOP = 4 + 1 + 1 + 2 + 2;
 
 const CONFLICT_MESSAGE = "A conversa foi atualizada por outro pedido.";
 
