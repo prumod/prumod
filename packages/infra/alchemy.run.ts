@@ -10,6 +10,7 @@ import * as Redacted from "effect/Redacted";
 import "varlock/auto-load";
 import {
   assistantSettings,
+  collectorPassword as checkedCollectorPassword,
   companySeedEnvironment,
   deploymentConfig,
   roleUrl,
@@ -31,9 +32,12 @@ const database = Effect.gen(function* () {
 
   if (!managed) return yield* Config.Redacted("DATABASE_URL");
 
-  // Read before any resource is declared: Alchemy evaluates the whole stack before it plans, so a
-  // missing value stops the deploy before anything changes.
-  const collectorPassword = yield* Config.Redacted("CAIRN_COLLECTOR_PASSWORD");
+  // Read and checked before any resource is declared: Alchemy evaluates the whole stack before it
+  // plans, so a missing, empty or malformed value (`Config.Redacted` accepts an empty string)
+  // stops the deploy before anything changes.
+  const collectorPassword = yield* Config.Redacted("CAIRN_COLLECTOR_PASSWORD").pipe(
+    Effect.map((secret) => Redacted.make(checkedCollectorPassword(Redacted.value(secret)))),
+  );
 
   const company = companySeedEnvironment({
     COMPANY_NAME: yield* Config.NonEmptyString("COMPANY_NAME"),

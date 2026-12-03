@@ -93,3 +93,18 @@ export function assistantSettings(input: {
     dailyRequests,
   };
 }
+
+/**
+ * The collector role's password, checked before the deploy declares any resource. It becomes part
+ * of a SQL statement and of a URL, so only letters, digits and hyphens are accepted. The message
+ * never quotes the value.
+ */
+export function collectorPassword(value: string) {
+  if (!/^[A-Za-z0-9-]{32,128}$/.test(value)) {
+    throw new Error(
+      "CAIRN_COLLECTOR_PASSWORD must be 32 to 128 characters: letters, digits or hyphens",
+    );
+  }
+
+  return value;
+}
