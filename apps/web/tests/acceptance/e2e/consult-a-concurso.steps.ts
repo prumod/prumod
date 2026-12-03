@@ -24,16 +24,32 @@ function consultaRegion(page: import("@playwright/test").Page, titulo: string) {
 // Preconditions
 
 Given(
-  /^que o Prumod tem o lote 1 do concurso «([^»]+)» em ([^,]+), ([^,]+), (.+)$/,
-  async ({}, titulo, distrito, concelho, freguesia) => {
+  /^que o Prumod (?:tem|passa a ter) o lote (\d+) do concurso «([^»]+)» em ([^,]+), ([^,]+), (.+)$/,
+  async ({}, lote, titulo, distrito, concelho, freguesia) => {
     await insertLote(titulo, {
-      lote: "1",
+      lote,
       distrito,
       concelho,
       freguesia: freguesias.get(freguesia) ?? freguesia,
     });
   },
 );
+
+Given(
+  /^(?:a|o) (\p{L}+) abriu a descoberta com o concurso «([^»]+)» no endereço$/u,
+  async ({ browser }, name, titulo) => {
+    const { page } = await actorFor(browser, name);
+
+    await page.goto(`${ORIGIN}/?consultaId=${await concursoId(titulo)}`);
+  },
+);
+
+Given(/^a descoberta mostrou a recusa «([^»]+)»$/, async ({ browser }, message) => {
+  const { page } = await actorFor(browser, "Ana");
+
+  await expect(page.getByRole("alert")).toHaveText(message, SHOW);
+  await expect.poll(() => new URL(page.url()).searchParams.has("consultaId"), SHOW).toBe(false);
+});
 
 Given(/^que a distância da tabela é de (\d+) km$/, async ({ browser }, km) => {
   const { page } = await actorFor(browser, "Ana");
@@ -73,6 +89,12 @@ When(
   },
 );
 
+When(/^(?:a|o) (\p{L}+) abre o concurso «([^»]+)» na tabela$/u, async ({ browser }, name, titulo) => {
+  const { page } = await actorFor(browser, name);
+
+  await page.getByRole("button", { name: `Consultar o concurso «${titulo}»` }).click();
+});
+
 // Observations
 
 Then(/^a consulta não está aberta$/, async ({ browser }) => {
@@ -97,6 +119,12 @@ Then(/^a descoberta mostra a recusa «([^»]+)»$/, async ({ browser }, message)
   const { page } = await actorFor(browser, "Ana");
 
   await expect(page.getByRole("alert")).toHaveText(message, SHOW);
+});
+
+Then(/^a descoberta já não mostra nenhuma recusa$/, async ({ browser }) => {
+  const { page } = await actorFor(browser, "Ana");
+
+  await expect(page.getByRole("alert")).toHaveCount(0, SHOW);
 });
 
 Then(/^o endereço da descoberta deixa de levar um concurso$/, async ({ browser }) => {

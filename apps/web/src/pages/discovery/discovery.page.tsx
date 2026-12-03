@@ -55,9 +55,10 @@ export function DiscoveryPage() {
   const outcome = consulta.data;
 
   // A concurso that does not open shows why, and the URL drops it (design «Stale ids»). The
-  // message stays after the field is gone; a concurso that opens clears it.
+  // message stays after the field is gone; a concurso that opens clears it. While the concurso is
+  // being fetched again, the outcome is the stored one from an earlier opening: it waits.
   useEffect(() => {
-    if (outcome === undefined) return;
+    if (outcome === undefined || consulta.isFetching) return;
 
     if (outcome.outcome === "shown") {
       setRefusal(null);
@@ -75,7 +76,7 @@ export function DiscoveryPage() {
           : latest,
       replace: true,
     });
-  }, [outcome, consultaId, navigate]);
+  }, [outcome, consulta.isFetching, consultaId, navigate]);
 
   if (result.isPending) return <p>A carregar os lotes…</p>;
 
