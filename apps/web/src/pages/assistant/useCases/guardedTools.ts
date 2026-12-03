@@ -18,11 +18,29 @@ const TRUNCATION_NOTE = "Resultado truncado: o resultado completo excede o taman
 
 const DEFAULT_ALLOWED_KINDS: readonly ActionKind[] = ["read"];
 
+/** Subrequests one invocation may make on Cloudflare Workers Free; every database query and model call is one. */
+export const SUBREQUEST_LIMIT = 50;
+
+/**
+ * Kept for the end of the request: the final model call, the write that stores the turn (or ends
+ * the claim) and the alert event (design «Assistant loop», Limits).
+ */
+export const SUBREQUEST_RESERVE = 3;
+
+/** The most queries one tool call makes (design «Assistant loop», Limits). */
+const QUERIES_PER_TOOL_CALL = 2;
+
+const SUBREQUEST_NOTE = "Limite de pedidos externos atingido neste pedido.";
+
 export type GuardedToolsOptions = {
   readonly catalogue: ActionCatalogue<ActionContext<Company>>;
   readonly context: ActionContext<Company>;
   readonly allowedKinds?: readonly ActionKind[];
   readonly maxActions?: number;
+  /** Subrequests the request has already made or reserved before the first tool call. */
+  readonly subrequestsSpent?: number;
+  /** The subrequests the whole request may make; the Worker's limit unless a test lowers it. */
+  readonly subrequestLimit?: number;
 };
 
 /**
@@ -32,6 +50,10 @@ export type GuardedToolsOptions = {
  * the 10-action ceiling (including refused calls), step recording, and the tool-result size cap.
  * Each call takes its slot in the count before it awaits, so parallel calls in one model step
  * cannot pass the ceiling together.
+ * Counts the request's subrequests the same way: every call pays for the model call that follows
+ * it, and a call that runs pays for its queries. A call that would leave less than
+ * SUBREQUEST_RESERVE is refused as a step, so the final reply, the write and the alert event
+ * still fit under the Worker's limit.
  */
 export class GuardedTools implements ToolExecutor {
   private readonly catalogue: ActionCatalogue<ActionContext<Company>>;
@@ -40,6 +62,9 @@ export class GuardedTools implements ToolExecutor {
   private readonly maxActions: number;
   /** One slot per call, taken synchronously; a slot stays empty until its call finishes. */
   private readonly slots: (RecordedStep | undefined)[] = [];
+  private readonly subrequestLimit: number;
+  private subrequestsSpent: number;
+  private subrequestsExhausted = false;
 
   constructor(options: GuardedToolsOptions) {
     this.catalogue = options.catalogue;
@@ -50,6 +75,8 @@ export class GuardedTools implements ToolExecutor {
     };
     this.allowedKinds = new Set(options.allowedKinds ?? DEFAULT_ALLOWED_KINDS);
     this.maxActions = options.maxActions ?? DEFAULT_MAX_ACTIONS;
+    this.subrequestLimit = options.subrequestLimit ?? SUBREQUEST_LIMIT;
+    this.subrequestsSpent = options.subrequestsSpent ?? 0;
   }
 
   definitions(): readonly ToolDefinition[] {
@@ -72,8 +99,21 @@ export class GuardedTools implements ToolExecutor {
     return this.slots.filter((step) => step !== undefined);
   }
 
+  /** Zero once the action ceiling or the subrequest budget is reached: only the final reply is left. */
   remainingActions(): number {
+    if (this.subrequestsExhausted) return 0;
+
     return Math.max(0, this.maxActions - this.slots.length);
+  }
+
+  /** Subrequests counted so far, for the request's alert and for tests. */
+  subrequests(): number {
+    return this.subrequestsSpent;
+  }
+
+  /** Counts subrequests the loop makes outside a tool call, such as a compaction call. */
+  spend(count: number): void {
+    this.subrequestsSpent += count;
   }
 
   async call(
@@ -129,6 +169,16 @@ export class GuardedTools implements ToolExecutor {
       );
     }
 
+    const cost = 1 + QUERIES_PER_TOOL_CALL;
+
+    if (this.subrequestsSpent + cost + SUBREQUEST_RESERVE > this.subrequestLimit) {
+      this.subrequestsExhausted = true;
+
+      return this.refuse(name, entry.kind, rawInput, "actionLimit", SUBREQUEST_NOTE);
+    }
+
+    this.subrequestsSpent += cost;
+
     const slot = this.slots.push(undefined) - 1;
     const executed = await this.catalogue.call(name, this.context, rawInput);
     const step: RecordedStep = { ...executed.step, input: rawInput, kind: entry.kind };
@@ -155,6 +205,8 @@ export class GuardedTools implements ToolExecutor {
     };
 
     this.slots.push(step);
+    // The model call that reads this refusal.
+    this.subrequestsSpent += 1;
 
     return {
       step,
