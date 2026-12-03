@@ -49,11 +49,22 @@ describe("the place selection of the location filter", () => {
     expect(togglePlace(tree, ["100901", "080101"], "1009")).toEqual(["080101", "1009"]);
   });
 
-  it("chooses «Todo o país» with every distrito under it", () => {
+  it("chooses «Todo o país» alone, covering no distrito under it", () => {
     // result verification
     const selection = togglePlace(tree, [], "pais:todo");
 
-    expect(isPlaceChecked(tree, selection, "080101")).toBe(true);
+    expect(selection).toEqual(["pais:todo"]);
+    expect(isPlaceChecked(tree, selection, "pais:todo")).toBe(true);
+    expect(isPlaceChecked(tree, selection, "08")).toBe(false);
+    expect(isPlaceChecked(tree, selection, "080101")).toBe(false);
+  });
+
+  it("keeps the places chosen below when «Todo o país» is ticked, and unticks a place below it on its own", () => {
+    // result verification
+    const selection = togglePlace(tree, ["1009"], "pais:todo");
+
+    expect(selection.toSorted()).toEqual(["1009", "pais:todo"]);
+    expect(togglePlace(tree, selection, "1009")).toEqual(["pais:todo"]);
   });
 
   it("ignores a place that is not in the tree", () => {

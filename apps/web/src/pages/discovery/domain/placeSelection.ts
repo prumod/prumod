@@ -21,11 +21,17 @@ export function containsPlace(root: PlaceNode, id: string) {
   return pathTo(root, id) !== undefined;
 }
 
-/** A place is checked when it, or a place above it, is in the selection. */
+/**
+ * A place is checked when it, or a place above it, is in the selection. The root, «Todo o país», is
+ * a leaf of its own: the place filter includes it only for the lotes on it, so it covers no place below.
+ */
 export function isPlaceChecked(root: PlaceNode, selection: readonly string[], id: string) {
   const path = pathTo(root, id);
 
-  return path !== undefined && path.some((place) => selection.includes(place.id));
+  return (
+    path !== undefined &&
+    path.some((place, index) => (index > 0 || path.length === 1) && selection.includes(place.id))
+  );
 }
 
 /**
@@ -40,9 +46,13 @@ export function togglePlace(root: PlaceNode, selection: readonly string[], id: s
 
   if (selection.includes(id)) return selection.filter((chosen) => chosen !== id);
 
-  const coveredAt = path.findIndex((place) => selection.includes(place.id));
+  // The root covers no place below it, so a place under it is covered only by a place below the root.
+  const coveredAt = path.findIndex((place, index) => index > 0 && selection.includes(place.id));
 
   if (coveredAt === -1) {
+    // Ticking the root adds only the root: the places below stay as they are.
+    if (path.length === 1) return [...selection, id];
+
     const notBelow = selection.filter((chosen) => {
       const chosenPath = pathTo(root, chosen);
 
