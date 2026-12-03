@@ -23,7 +23,6 @@ export type BuiltModelInput = {
   readonly turnBlock: string;
   readonly turnInput: string;
   readonly turnTokens: number;
-  readonly totalTokens: number;
 };
 
 const STATIC_INSTRUCTIONS = [
@@ -41,6 +40,25 @@ const STATIC_INSTRUCTIONS = [
 
 function estimateTokens(text: string): number {
   return Math.ceil(text.length / 3);
+}
+
+function estimateMessageTokens(messages: readonly AssistantModelMessage[]): number {
+  return messages.reduce((total, message) => total + estimateTokens(JSON.stringify(message)), 0);
+}
+
+/** One stored exchange as model messages: the request, then its runs' calls, results and reply. */
+function storedTurnMessages(stored: LoadedConversation["messages"][number]) {
+  const messages: AssistantModelMessage[] = [{ role: "user", content: stored.turnInput }];
+
+  for (const run of stored.runs) {
+    if (run.modelMessages.length > 0) {
+      messages.push(...run.modelMessages);
+    } else if (run.reply.length > 0) {
+      messages.push({ role: "assistant", content: run.reply });
+    }
+  }
+
+  return messages;
 }
 
 function formatAlvaraSummary(company: Company): string {
@@ -73,9 +91,17 @@ function buildTurnBlock(turn: ModelTurnInput): string {
  * Pure builder for Prumod's model input (design «Model input»):
  * keeps the cached prefix (tools + instructions) byte-stable across views and renders the
  * per-turn facts block without touching repositories or secrets.
+ *
+ * The instructions, history and current turn stay within `historyTokenLimit` (the design's
+ * compaction threshold): the newest whole exchanges that fit are sent, older ones are left out.
+ * Model-written compaction is not built yet; leaving the oldest exchanges out bounds the cost until it is.
  */
 export class ModelInput {
   static readonly MAX_TURN_TOKENS = 8_000;
+  static readonly PRODUCTION_HISTORY_TOKENS = 60_000;
+  static readonly TESTING_HISTORY_TOKENS = 12_000;
+
+  constructor(private readonly historyTokenLimit = ModelInput.PRODUCTION_HISTORY_TOKENS) {}
 
   instructions(): string {
     return STATIC_INSTRUCTIONS;
@@ -85,34 +111,29 @@ export class ModelInput {
     const instructions = this.instructions();
     const turnBlock = buildTurnBlock(turn);
     const turnInput = `${turnBlock}\n\nPedido do utilizador:\n${turn.text}`;
-    const messages: AssistantModelMessage[] = [];
+    const current: AssistantModelMessage = { role: "user", content: turnInput };
 
-    for (const stored of conversation.messages) {
-      messages.push({ role: "user", content: stored.turnInput });
+    let budget =
+      this.historyTokenLimit - estimateTokens(instructions) - estimateMessageTokens([current]);
 
-      for (const run of stored.runs) {
-        if (run.modelMessages.length > 0) {
-          messages.push(...run.modelMessages);
-        } else if (run.reply.length > 0) {
-          messages.push({ role: "assistant", content: run.reply });
-        }
-      }
+    const kept: AssistantModelMessage[][] = [];
+
+    for (const stored of [...conversation.messages].reverse()) {
+      const turnMessages = storedTurnMessages(stored);
+      const tokens = estimateMessageTokens(turnMessages);
+
+      if (tokens > budget) break;
+
+      budget -= tokens;
+      kept.unshift(turnMessages);
     }
-
-    messages.push({ role: "user", content: turnInput });
-
-    const turnTokens = estimateTokens(turnInput);
-    let totalChars = instructions.length;
-
-    for (const message of messages) totalChars += JSON.stringify(message).length;
 
     return {
       instructions,
-      messages,
+      messages: [...kept.flat(), current],
       turnBlock,
       turnInput,
-      turnTokens,
-      totalTokens: Math.ceil(totalChars / 3),
+      turnTokens: estimateTokens(turnInput),
     };
   }
 

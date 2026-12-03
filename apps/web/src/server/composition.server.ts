@@ -5,6 +5,7 @@ import { createWorkersAI, type WorkersAISettings } from "workers-ai-provider";
 import { z } from "zod";
 import {
   GetConversationUseCase,
+  ModelInput,
   ScriptedAssistantRuntime,
   SendMessageUseCase,
   type AssistantRuntime,
@@ -53,17 +54,27 @@ type AssistantRuntimeChoice =
 type ResolvedRuntimeChoice = {
   readonly choice: AssistantRuntimeChoice;
   readonly dailyLimit: number;
+  readonly historyTokenLimit: number;
 };
 
 export type ComposedAssistantRuntime = {
   readonly runtime: AssistantRuntime;
   readonly dailyLimit: number;
+  /** Model-input token threshold: testing 12 000, every other stage 60 000 (design «Model input»). */
+  readonly historyTokenLimit: number;
 };
 
 function resolveRuntimeChoice(env: AssistantEnvironment): ResolvedRuntimeChoice {
   const parsed = assistantEnvSchema.parse(env);
-  const dailyLimit = parsed.ASSISTANT_DAILY_REQUESTS ?? DEFAULT_DAILY_REQUESTS;
   const stage = parsed.DEPLOYMENT_STAGE;
+
+  const limits = {
+    dailyLimit: parsed.ASSISTANT_DAILY_REQUESTS ?? DEFAULT_DAILY_REQUESTS,
+    historyTokenLimit:
+      stage === "testing"
+        ? ModelInput.TESTING_HISTORY_TOKENS
+        : ModelInput.PRODUCTION_HISTORY_TOKENS,
+  };
 
   if (parsed.ASSISTANT_PROVIDER === "workers-ai") {
     if (stage !== "testing" || !parsed.AI) {
@@ -71,7 +82,7 @@ function resolveRuntimeChoice(env: AssistantEnvironment): ResolvedRuntimeChoice 
     }
 
     return {
-      dailyLimit,
+      ...limits,
       choice: {
         kind: "workers-ai",
         binding: parsed.AI,
@@ -86,7 +97,7 @@ function resolveRuntimeChoice(env: AssistantEnvironment): ResolvedRuntimeChoice 
     }
 
     return {
-      dailyLimit,
+      ...limits,
       choice: {
         kind: "anthropic",
         apiKey: parsed.ANTHROPIC_API_KEY,
@@ -97,12 +108,12 @@ function resolveRuntimeChoice(env: AssistantEnvironment): ResolvedRuntimeChoice 
   }
 
   if (parsed.ASSISTANT_PROVIDER === "scripted") {
-    return { dailyLimit, choice: { kind: "scripted" } };
+    return { ...limits, choice: { kind: "scripted" } };
   }
 
   if (stage === "testing" && parsed.AI) {
     return {
-      dailyLimit,
+      ...limits,
       choice: {
         kind: "workers-ai",
         binding: parsed.AI,
@@ -113,7 +124,7 @@ function resolveRuntimeChoice(env: AssistantEnvironment): ResolvedRuntimeChoice 
 
   if (parsed.ANTHROPIC_API_KEY) {
     return {
-      dailyLimit,
+      ...limits,
       choice: {
         kind: "anthropic",
         apiKey: parsed.ANTHROPIC_API_KEY,
@@ -123,7 +134,7 @@ function resolveRuntimeChoice(env: AssistantEnvironment): ResolvedRuntimeChoice 
     };
   }
 
-  return { dailyLimit, choice: { kind: "scripted" } };
+  return { ...limits, choice: { kind: "scripted" } };
 }
 
 /**
@@ -132,16 +143,16 @@ function resolveRuntimeChoice(env: AssistantEnvironment): ResolvedRuntimeChoice 
  * Workers AI is permitted only in the testing environment.
  */
 export function createAssistantRuntime(env: AssistantEnvironment): ComposedAssistantRuntime {
-  const { choice, dailyLimit } = resolveRuntimeChoice(env);
+  const { choice, ...limits } = resolveRuntimeChoice(env);
 
   switch (choice.kind) {
     case "scripted":
-      return { runtime: new ScriptedAssistantRuntime(), dailyLimit };
+      return { runtime: new ScriptedAssistantRuntime(), ...limits };
 
     case "workers-ai": {
       const workersAi = createWorkersAI({ binding: choice.binding });
 
-      return { runtime: new AiSdkAssistantRuntime(workersAi(choice.modelId)), dailyLimit };
+      return { runtime: new AiSdkAssistantRuntime(workersAi(choice.modelId)), ...limits };
     }
 
     case "anthropic": {
@@ -150,7 +161,7 @@ export function createAssistantRuntime(env: AssistantEnvironment): ComposedAssis
         baseURL: choice.baseURL,
       });
 
-      return { runtime: new AiSdkAssistantRuntime(anthropic(choice.modelId)), dailyLimit };
+      return { runtime: new AiSdkAssistantRuntime(anthropic(choice.modelId)), ...limits };
     }
   }
 }
@@ -177,7 +188,7 @@ export function createAssistantServices(database: Database, env: AssistantEnviro
   const companies = new DrizzleCompanyRepository(database);
   const catalogue = createActionCatalogue(companies, listLotes);
   const conversations = new DrizzleConversationRepository(database);
-  const { runtime, dailyLimit } = createAssistantRuntime(env);
+  const { runtime, dailyLimit, historyTokenLimit } = createAssistantRuntime(env);
 
   return {
     getConversation: new GetConversationUseCase(conversations),
@@ -186,6 +197,7 @@ export function createAssistantServices(database: Database, env: AssistantEnviro
       listLotes,
       catalogue,
       runtime,
+      modelInput: new ModelInput(historyTokenLimit),
       dailyLimit,
     }),
   };

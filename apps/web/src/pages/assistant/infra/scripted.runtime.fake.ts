@@ -4,7 +4,6 @@ import type {
   AssistantRunRequest,
   AssistantRunResult,
   AssistantRuntime,
-  AssistantSummarizeRequest,
 } from "../useCases/assistant.runtime.js";
 import type { AssistantModelMessage } from "../useCases/conversation.types.js";
 
@@ -143,9 +142,5 @@ export class ScriptedAssistantRuntime implements AssistantRuntime {
     this.calls.push(request);
 
     return this.handler(request);
-  }
-
-  async summarize(_request: AssistantSummarizeRequest): Promise<string> {
-    return "Resumo fixo da conversa anterior.";
   }
 }

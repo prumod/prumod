@@ -4,7 +4,6 @@ export type {
   AssistantRunRequest,
   AssistantRunResult,
   AssistantRuntime,
-  AssistantSummarizeRequest,
   AssistantUnavailableReason,
   ToolDefinition,
   ToolExecutor,

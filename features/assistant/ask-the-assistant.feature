@@ -62,6 +62,13 @@ Funcionalidade: Perguntar ao assistente em linguagem natural
     Então o assistente regista 11 passos, com os primeiros 10 aplicados e o 11.º recusado com «actionLimit»
 
   @backend
+  Cenário: O limite de 10 ações aplica-se também a ações pedidas em paralelo no mesmo passo
+    Dado que o modelo pede 11 ações de pesquisa em paralelo no mesmo passo
+    Quando a Ana pergunta ao assistente «pesquisa tudo de uma vez»
+    Então o catálogo executa apenas 10 pesquisas
+    E o assistente regista 11 passos, com 10 aplicados e 1 recusado com «actionLimit»
+
+  @backend
   Cenário: Uma injeção de instruções num concurso não altera o perfil da empresa nem a página
     Dado que são 10:00 de 02/12/2026, hora de Lisboa
     E que existe um concurso com injeção de instruções no texto do anúncio
@@ -69,6 +76,7 @@ Funcionalidade: Perguntar ao assistente em linguagem natural
     Quando a Ana pergunta ao assistente «resume os concursos de hoje»
     Então o assistente regista o passo «updateCompanyProfile» como recusado com «dataChangesOff»
     E o raio guardado da empresa continua a ser 50 km
+    E o texto do concurso chega ao modelo apenas como dados, fora das instruções
 
   @backend
   Cenário: A conversa é guardada por pessoa e não é visível a outra pessoa da empresa
@@ -85,6 +93,30 @@ Funcionalidade: Perguntar ao assistente em linguagem natural
     Quando a Ana envia outro pedido ao assistente com a posição repetida 1
     Então o pedido repetido é recusado por conflito de posição
     E a conversa da Ana mantém 1 mensagem
+
+  @backend
+  Cenário: Dois pedidos simultâneos para a mesma posição chamam o modelo uma só vez
+    Dado que são 10:00 de 02/12/2026, hora de Lisboa
+    Quando a Ana envia dois pedidos simultâneos ao assistente para a posição 1
+    Então o modelo do assistente é chamado uma só vez
+    E um dos pedidos simultâneos é recusado por conflito de posição
+    E a conversa da Ana mantém 1 mensagem
+
+  @backend
+  Cenário: Uma conversa longa envia ao modelo apenas os turnos mais recentes que cabem no limite
+    Dado que são 10:00 de 02/12/2026, hora de Lisboa
+    E que a conversa da Ana com o assistente já tem 20 pedidos de ontem
+    Quando a Ana pergunta ao assistente «e agora?»
+    Então a entrada enviada ao modelo fica dentro do limite de 60 000 tokens
+    E a entrada enviada ao modelo inclui o pedido «e agora?» e o pedido 20
+    Mas a entrada enviada ao modelo não inclui o pedido 1
+
+  @backend
+  Cenário: Um resultado de pesquisa muito grande fica truncado na conversa enviada ao modelo
+    Dado que são 10:00 de 02/12/2026, hora de Lisboa
+    E que o Prumod tem 10 concursos de hoje em Leiria com títulos de 700 caracteres
+    Quando a Ana pergunta ao assistente «o que há hoje até 30 km?»
+    Então o resultado da pesquisa guardado para o modelo está truncado a 12 000 caracteres
 
   @backend
   Cenário: Uma falha a meio da execução não guarda nada na conversa
@@ -122,6 +154,7 @@ Funcionalidade: Perguntar ao assistente em linguagem natural
     Então o assistente executa o passo «searchLotes» com o resultado «applied»
     E a resposta do assistente refere «Escola Básica de Marrazes» e «Mercado Municipal de Pombal»
     E a conversa da Ana mantém 1 mensagem
+    E cada pedido ao modelo limita a resposta a 4096 tokens
 
   Cenário: O painel do assistente abre vazio e avisa quando o pedido não tem texto
     Dado que a Ana tem o e-mail verificado "ana@exemplo.test" e o acesso aprovado

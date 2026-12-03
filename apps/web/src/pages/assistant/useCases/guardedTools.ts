@@ -11,6 +11,11 @@ import type { RecordedStep } from "./conversation.types.js";
 
 const DEFAULT_MAX_ACTIONS = 10;
 
+/** Largest serialized tool result handed to the model; longer results are cut (design «Model input»). */
+export const MAX_TOOL_RESULT_CHARS = 12_000;
+
+const TRUNCATION_NOTE = "Resultado truncado: o resultado completo excede o tamanho máximo.";
+
 const DEFAULT_ALLOWED_KINDS: readonly ActionKind[] = ["read"];
 
 export type GuardedToolsOptions = {
@@ -24,14 +29,17 @@ export type GuardedToolsOptions = {
  * Single boundary through which the assistant inspects and calls catalogue actions
  * (design «Assistant loop», «Action catalogue»).
  * Enforces allowed action kinds, Zod input validation, assistant actor attribution,
- * the 10-action ceiling (including refused calls), and step recording.
+ * the 10-action ceiling (including refused calls), step recording, and the tool-result size cap.
+ * Each call takes its slot in the count before it awaits, so parallel calls in one model step
+ * cannot pass the ceiling together.
  */
 export class GuardedTools implements ToolExecutor {
   private readonly catalogue: ActionCatalogue<ActionContext<Company>>;
   private readonly context: ActionContext<Company>;
   private readonly allowedKinds: ReadonlySet<ActionKind>;
   private readonly maxActions: number;
-  private readonly recorded: RecordedStep[] = [];
+  /** One slot per call, taken synchronously; a slot stays empty until its call finishes. */
+  private readonly slots: (RecordedStep | undefined)[] = [];
 
   constructor(options: GuardedToolsOptions) {
     this.catalogue = options.catalogue;
@@ -61,11 +69,11 @@ export class GuardedTools implements ToolExecutor {
   }
 
   steps(): readonly RecordedStep[] {
-    return [...this.recorded];
+    return this.slots.filter((step) => step !== undefined);
   }
 
   remainingActions(): number {
-    return Math.max(0, this.maxActions - this.recorded.length);
+    return Math.max(0, this.maxActions - this.slots.length);
   }
 
   async call(
@@ -75,7 +83,7 @@ export class GuardedTools implements ToolExecutor {
     const entry = this.catalogue.get(name);
     const kind: ActionKind = entry?.kind ?? "read";
 
-    if (this.recorded.length >= this.maxActions) {
+    if (this.slots.length >= this.maxActions) {
       return this.refuse(
         name,
         kind,
@@ -121,12 +129,13 @@ export class GuardedTools implements ToolExecutor {
       );
     }
 
+    const slot = this.slots.push(undefined) - 1;
     const executed = await this.catalogue.call(name, this.context, rawInput);
     const step: RecordedStep = { ...executed.step, input: rawInput, kind: entry.kind };
 
-    this.recorded.push(step);
+    this.slots[slot] = step;
 
-    return { result: executed.result, step };
+    return { result: capResult(executed.result), step };
   }
 
   private refuse(
@@ -145,11 +154,28 @@ export class GuardedTools implements ToolExecutor {
       effect,
     };
 
-    this.recorded.push(step);
+    this.slots.push(step);
 
     return {
       step,
       result: { outcome: "refused", reason, effect } satisfies ActionInputPayload,
     };
   }
+}
+
+function capResult(result: ActionInputPayload): ActionInputPayload {
+  const serialized = JSON.stringify(result);
+
+  if (serialized.length <= MAX_TOOL_RESULT_CHARS) return result;
+
+  const capped = { truncated: true, note: TRUNCATION_NOTE, partial: "" };
+  const room = MAX_TOOL_RESULT_CHARS - JSON.stringify(capped).length;
+  let partial = serialized.slice(0, room);
+
+  // Escaping can lengthen the partial text, so shorten it until the whole result fits.
+  while (JSON.stringify({ ...capped, partial }).length > MAX_TOOL_RESULT_CHARS) {
+    partial = partial.slice(0, partial.length - 100);
+  }
+
+  return { ...capped, partial };
 }

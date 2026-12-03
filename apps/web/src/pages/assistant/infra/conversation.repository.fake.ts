@@ -1,5 +1,6 @@
 import type {
   ConversationRepository,
+  RequestClaim,
   SaveTurnRecord,
 } from "../useCases/conversation.repository.js";
 import {
@@ -19,11 +20,12 @@ type StoredUsage = {
   companyId: string;
   day: string;
   requests: number;
+  inFlightUntil: Date | null;
 };
 
 /**
  * In-memory ConversationRepository matching DrizzleConversationRepository's private scoping,
- * atomic batch semantics, unique position enforcement, and daily Lisbon usage counter.
+ * atomic batch semantics, unique position enforcement, request claim, and daily Lisbon usage counter.
  */
 export class InMemoryConversationRepository implements ConversationRepository {
   private readonly conversations = new Map<string, StoredConversation>();
@@ -70,6 +72,33 @@ export class InMemoryConversationRepository implements ConversationRepository {
       nextPosition: last === undefined ? 1 : last.position + 1,
       usage: { day: todayLisbon, requests },
     };
+  }
+
+  async claimRequest(claim: RequestClaim): Promise<boolean> {
+    const usage = this.usage.get(claim.ownerUserId);
+
+    if (usage === undefined) {
+      this.usage.set(claim.ownerUserId, {
+        companyId: claim.companyId,
+        day: claim.usageDay,
+        requests: 0,
+        inFlightUntil: claim.until,
+      });
+
+      return true;
+    }
+
+    if (usage.inFlightUntil !== null && usage.inFlightUntil > claim.now) return false;
+
+    usage.inFlightUntil = claim.until;
+
+    return true;
+  }
+
+  async releaseRequest(companyId: string, ownerUserId: string): Promise<void> {
+    const usage = this.usage.get(ownerUserId);
+
+    if (usage?.companyId === companyId) usage.inFlightUntil = null;
   }
 
   async saveTurn(turn: SaveTurnRecord): Promise<void> {
@@ -137,10 +166,14 @@ export class InMemoryConversationRepository implements ConversationRepository {
       companyId: turn.companyId,
       day: turn.usageDay,
       requests: nextRequests,
+      inFlightUntil: null,
     });
   }
 
-  /** Simulates account removal (`ON DELETE SET NULL` on conversation, `CASCADE` on usage). */
+  /**
+   * Simulates account removal (`ON DELETE SET NULL` on conversation, `CASCADE` on usage): the
+   * conversation and its text stay, without an owner.
+   */
   anonymizeOwner(ownerUserId: string): void {
     for (const conversation of this.conversations.values()) {
       if (conversation.ownerUserId === ownerUserId) conversation.ownerUserId = null;
@@ -151,6 +184,6 @@ export class InMemoryConversationRepository implements ConversationRepository {
 
   /** Seeds a daily usage count directly for acceptance scenarios. */
   setUsage(companyId: string, ownerUserId: string, day: string, requests: number): void {
-    this.usage.set(ownerUserId, { companyId, day, requests });
+    this.usage.set(ownerUserId, { companyId, day, requests, inFlightUntil: null });
   }
 }

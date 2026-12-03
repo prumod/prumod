@@ -13,7 +13,6 @@ import type {
   AssistantRunRequest,
   AssistantRunResult,
   AssistantRuntime,
-  AssistantSummarizeRequest,
   AssistantUnavailableReason,
 } from "../useCases/assistant.runtime.js";
 import type { AssistantModelMessage, AssistantToolCall } from "../useCases/conversation.types.js";
@@ -32,6 +31,9 @@ const MONTHS_PT = [
   "novembro",
   "dezembro",
 ] as const;
+
+/** Output cap per model call: a concise reply or a few tool calls, with room for reasoning tokens. */
+const MAX_OUTPUT_TOKENS = 4_096;
 
 const jsonValueSchema: z.ZodType<ActionInputPayload[string]> = z.lazy(() =>
   z.union([
@@ -197,6 +199,7 @@ export class AiSdkAssistantRuntime implements AssistantRuntime {
           messages: mappedMessages,
           tools: aiTools,
           stopWhen: stepCountIs(request.maxSteps),
+          maxOutputTokens: MAX_OUTPUT_TOKENS,
           maxRetries: 0,
           abortSignal: request.signal,
         });
@@ -262,18 +265,5 @@ export class AiSdkAssistantRuntime implements AssistantRuntime {
       modelMessages: [],
       unavailableReason: "error",
     };
-  }
-
-  async summarize(request: AssistantSummarizeRequest): Promise<string> {
-    const result = await generateText({
-      model: this.model,
-      system:
-        "Summarize the earlier conversation in European Portuguese, keeping requests, actions, decisions and open questions without repeating raw tender data.",
-      messages: toModelMessages(request.messages),
-      maxRetries: 0,
-      abortSignal: request.signal,
-    });
-
-    return result.text.trim();
   }
 }

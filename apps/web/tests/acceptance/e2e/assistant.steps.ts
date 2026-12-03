@@ -298,7 +298,11 @@ Then(
     releaseHeldRequest?.();
     releaseHeldRequest = undefined;
 
-    await expect(panel.getByRole("list", { name: "Passos dados" })).toBeVisible(SHOW);
+    const steps = panel.getByRole("list", { name: "Passos dados" });
+
+    await expect(steps).toBeVisible(SHOW);
+    // The reply text follows the step list in the assistant's bubble.
+    await expect(steps.locator("xpath=following-sibling::div[1]")).toHaveText(/\S/, SHOW);
     await expect(panel.getByRole("button", { name: "Enviar" })).toBeEnabled(SHOW);
   },
 );

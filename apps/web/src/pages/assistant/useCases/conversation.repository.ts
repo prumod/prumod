@@ -34,11 +34,29 @@ export type SaveTurnRecord = {
   readonly usageDay: string;
 };
 
+/** A request's claim on its person's conversation (design «One request at a time per conversation»). */
+export type RequestClaim = {
+  readonly companyId: string;
+  readonly ownerUserId: string;
+  /** Europe/Lisbon calendar day (YYYY-MM-DD), used only when the person has no usage row yet. */
+  readonly usageDay: string;
+  readonly now: Date;
+  /** When the claim expires if the request never saves or releases it, for example after a crash. */
+  readonly until: Date;
+};
+
 /**
  * Private per-person conversation store (design «Data model», «Server functions»).
  * Every operation scopes strictly by (companyId, ownerUserId).
  */
 export interface ConversationRepository {
   load(companyId: string, ownerUserId: string, todayLisbon: string): Promise<LoadedConversation>;
+  /**
+   * Claims the person's conversation for one request before any model call. Returns false while
+   * another unexpired claim holds it. saveTurn and releaseRequest end the claim.
+   */
+  claimRequest(claim: RequestClaim): Promise<boolean>;
+  releaseRequest(companyId: string, ownerUserId: string): Promise<void>;
+  /** Commits the turn in one write, counts the request and ends the request's claim. */
   saveTurn(turn: SaveTurnRecord): Promise<void>;
 }

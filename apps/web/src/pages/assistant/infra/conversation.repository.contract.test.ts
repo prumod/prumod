@@ -242,6 +242,39 @@ function describeContract(name: string, createFixture: () => Promise<Conversatio
       expect(nextDayAfter.usage.requests).toBe(1);
     });
 
+    it("lets one request at a time claim a person's conversation until it saves, releases or expires", async () => {
+      const repo = fixture.repository();
+      const now = new Date("2026-12-02T10:00:00Z");
+      const until = new Date("2026-12-02T10:03:00Z");
+
+      const claim = (ownerUserId: string, at: Date) =>
+        repo.claimRequest({
+          companyId: fixture.companyA,
+          ownerUserId,
+          usageDay: "2026-12-02",
+          now: at,
+          until: new Date(at.getTime() + 180_000),
+        });
+
+      // result verification
+      expect(await claim(fixture.userA, now)).toBe(true);
+      expect(await claim(fixture.userA, now)).toBe(false);
+      expect(await claim(fixture.userB, now)).toBe(true);
+
+      await repo.releaseRequest(fixture.companyA, fixture.userA);
+      expect(await claim(fixture.userA, now)).toBe(true);
+
+      await repo.saveTurn(sampleTurn(fixture.companyA, fixture.userA, randomUUID(), 1, true));
+      expect(await claim(fixture.userA, now)).toBe(true);
+      expect(await claim(fixture.userA, new Date(until.getTime() - 1_000))).toBe(false);
+      expect(await claim(fixture.userA, until)).toBe(true);
+
+      // state verification: a claim alone counts no request
+      const loaded = await repo.load(fixture.companyA, fixture.userB, "2026-12-02");
+
+      expect(loaded.usage.requests).toBe(0);
+    });
+
     it("keeps private rows inaccessible after the owning account is removed", async () => {
       const repo = fixture.repository();
       const conversationId = randomUUID();

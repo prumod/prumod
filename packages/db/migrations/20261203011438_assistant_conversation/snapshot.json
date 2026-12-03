@@ -1964,6 +1964,19 @@
       "table": "assistant_usage"
     },
     {
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "name": "in_flight_until",
+      "entityType": "columns",
+      "schema": "public",
+      "table": "assistant_usage"
+    },
+    {
       "type": "uuid",
       "typeSchema": null,
       "notNull": true,

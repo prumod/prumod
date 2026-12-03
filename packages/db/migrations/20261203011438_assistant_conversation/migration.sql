@@ -31,6 +31,7 @@ CREATE TABLE "assistant_usage" (
 	"user_id" text PRIMARY KEY,
 	"day" date NOT NULL,
 	"requests" smallint DEFAULT 0 NOT NULL,
+	"in_flight_until" timestamp with time zone,
 	CONSTRAINT "assistant_usage_requests_non_negative" CHECK ("requests" >= 0)
 );
 --> statement-breakpoint

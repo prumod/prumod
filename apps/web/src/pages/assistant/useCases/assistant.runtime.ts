@@ -35,16 +35,10 @@ export type AssistantRunResult = {
   readonly unavailableReason?: AssistantUnavailableReason;
 };
 
-export type AssistantSummarizeRequest = {
-  readonly messages: readonly AssistantModelMessage[];
-  readonly signal?: AbortSignal;
-};
-
 /**
  * Seam for model execution (design «Assistant loop»):
  * AiSdkAssistantRuntime for Workers AI / Anthropic, ScriptedAssistantRuntime for deterministic runs.
  */
 export interface AssistantRuntime {
   run(request: AssistantRunRequest): Promise<AssistantRunResult>;
-  summarize(request: AssistantSummarizeRequest): Promise<string>;
 }

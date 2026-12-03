@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import type { Database } from "@prumod/db";
 import { z } from "zod";
 import type {
@@ -10,6 +10,7 @@ import type {
 import { discoverySearchSchema } from "../../discovery/discovery.js";
 import type {
   ConversationRepository,
+  RequestClaim,
   SaveTurnRecord,
 } from "../useCases/conversation.repository.js";
 import {
@@ -262,6 +263,41 @@ export class DrizzleConversationRepository implements ConversationRepository {
     };
   }
 
+  async claimRequest(claim: RequestClaim): Promise<boolean> {
+    const claimed = await this.db
+      .insert(assistantUsageTable)
+      .values({
+        companyId: claim.companyId,
+        userId: claim.ownerUserId,
+        day: claim.usageDay,
+        requests: 0,
+        inFlightUntil: claim.until,
+      })
+      .onConflictDoUpdate({
+        target: assistantUsageTable.userId,
+        set: { inFlightUntil: claim.until },
+        setWhere: or(
+          isNull(assistantUsageTable.inFlightUntil),
+          lte(assistantUsageTable.inFlightUntil, claim.now),
+        ),
+      })
+      .returning({ userId: assistantUsageTable.userId });
+
+    return claimed.length === 1;
+  }
+
+  async releaseRequest(companyId: string, ownerUserId: string): Promise<void> {
+    await this.db
+      .update(assistantUsageTable)
+      .set({ inFlightUntil: null })
+      .where(
+        and(
+          eq(assistantUsageTable.companyId, companyId),
+          eq(assistantUsageTable.userId, ownerUserId),
+        ),
+      );
+  }
+
   async saveTurn(turn: SaveTurnRecord): Promise<void> {
     const firstStatement = turn.createConversation
       ? this.db.insert(conversationTable).values({
@@ -316,6 +352,7 @@ export class DrizzleConversationRepository implements ConversationRepository {
         set: {
           companyId: turn.companyId,
           day: turn.usageDay,
+          inFlightUntil: null,
           requests: sql`CASE WHEN ${assistantUsageTable.day} = ${turn.usageDay}::date THEN ${assistantUsageTable.requests} + 1 ELSE 1 END`,
         },
       });

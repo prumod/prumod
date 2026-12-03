@@ -16,6 +16,14 @@ import { sendMessageInputSchema, type SendMessageInput } from "./sendMessage.sch
 const DEFAULT_DAILY_LIMIT = 20;
 const DEFAULT_MAX_ACTIONS = 10;
 
+/**
+ * How long a request holds its person's conversation if it never saves or releases it (a crash):
+ * longer than a full 10-action run, short enough that the person is not blocked for long.
+ */
+const REQUEST_CLAIM_MS = 3 * 60_000;
+
+const CONFLICT_MESSAGE = "A conversa foi atualizada por outro pedido.";
+
 export type SendMessageDependencies = {
   readonly conversations: ConversationRepository;
   readonly listLotes: ListLotesUseCase;
@@ -51,8 +59,10 @@ export type SendMessageResult =
 
 /**
  * Handles one natural-language request from an approved person (PRD stories 33, 36; design «Assistant loop»):
- * validates input, enforces the per-person daily limit and single-request position guard, runs
- * AssistantLoop with read-only GuardedTools, and commits the turn in one atomic write.
+ * validates input, claims the person's conversation before any model call (one request at a time),
+ * enforces the per-person daily limit and the position guard, runs AssistantLoop with read-only
+ * GuardedTools, and commits the turn in one atomic write that also ends the claim. Every other
+ * outcome releases the claim; a claim left by a crash expires after REQUEST_CLAIM_MS.
  */
 export class SendMessageUseCase {
   private readonly loop: AssistantLoop;
@@ -83,8 +93,39 @@ export class SendMessageUseCase {
       };
     }
 
-    const { text, view, position } = parsed.data;
     const today = lisbonDate(context.now);
+    const { conversations } = this.dependencies;
+
+    const claimed = await conversations.claimRequest({
+      companyId: context.company.id,
+      ownerUserId: context.actor.userId,
+      usageDay: today,
+      now: context.now,
+      until: new Date(context.now.getTime() + REQUEST_CLAIM_MS),
+    });
+
+    if (!claimed) return { kind: "conflict", message: CONFLICT_MESSAGE };
+
+    let result: SendMessageResult | undefined;
+
+    try {
+      result = await this.answer(context, parsed.data, today, signal);
+
+      return result;
+    } finally {
+      if (result?.kind !== "replied") {
+        await conversations.releaseRequest(context.company.id, context.actor.userId);
+      }
+    }
+  }
+
+  private async answer(
+    context: ActionContext<Company>,
+    input: SendMessageInput,
+    today: string,
+    signal: AbortSignal | undefined,
+  ): Promise<SendMessageResult> {
+    const { text, view, position } = input;
 
     const loaded = await this.dependencies.conversations.load(
       context.company.id,
@@ -101,10 +142,7 @@ export class SendMessageUseCase {
     }
 
     if (position !== loaded.nextPosition) {
-      return {
-        kind: "conflict",
-        message: "A conversa foi atualizada por outro pedido.",
-      };
+      return { kind: "conflict", message: CONFLICT_MESSAGE };
     }
 
     const currentList = await this.dependencies.listLotes.execute(

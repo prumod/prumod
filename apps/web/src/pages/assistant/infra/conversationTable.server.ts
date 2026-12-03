@@ -17,7 +17,9 @@ import { companyTable } from "../../../server/modules/company/company.server.js"
 
 /**
  * One conversation per person in a company (design «Data model», Person-private).
- * Account removal sets owner_user_id to null so rows stay anonymized and private.
+ * Account removal sets owner_user_id to null: the conversation stays with the company without
+ * its author, and no one can load it (D18: «a removed account keeps its data, author
+ * anonymised»). The text the person wrote, the turn input and the model messages stay.
  */
 export const conversationTable = pgTable(
   "conversation",
@@ -115,7 +117,10 @@ export const assistantStepTable = pgTable(
   ],
 );
 
-/** Daily assistant request count per person (Europe/Lisbon day; design Q9). */
+/**
+ * Daily assistant request count per person (Europe/Lisbon day; design Q9), and the claim of the
+ * person's one request in flight (`in_flight_until`; null or past means free).
+ */
 export const assistantUsageTable = pgTable(
   "assistant_usage",
   {
@@ -127,6 +132,7 @@ export const assistantUsageTable = pgTable(
       .references(() => user.id, { onDelete: "cascade" }),
     day: date("day").notNull(),
     requests: smallint("requests").notNull().default(0),
+    inFlightUntil: timestamp("in_flight_until", { withTimezone: true }),
   },
   (table) => [check("assistant_usage_requests_non_negative", sql`${table.requests} >= 0`)],
 );
