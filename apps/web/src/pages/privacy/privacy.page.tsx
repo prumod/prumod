@@ -22,11 +22,22 @@ export function PrivacyPage() {
         aos dados do perfil depende do estado de aprovação; um administrador pode aprovar ou revogar
         o acesso.
       </p>
+      <h2>Assistente</h2>
+      <p>
+        Para produzir cada resposta do assistente, o Prumod envia ao Cloudflare Workers AI, o
+        serviço da Cloudflare que executa o modelo de linguagem, o pedido escrito, o histórico da
+        conversa, o perfil da empresa (nome, localização, raio de pesquisa e alvará) e os dados dos
+        concursos que o assistente consulta.
+      </p>
+      <p>
+        As conversas com o assistente ficam guardadas na base de dados do Prumod, associadas à conta
+        de quem as escreveu.
+      </p>
       <h2>Armazenamento</h2>
       <p>
-        O código guarda os registos de autenticação, sessão, aprovação e perfil numa base de dados
-        PostgreSQL através do cliente Neon HTTP. A aplicação corre num Cloudflare Worker e liga-se à
-        base de dados configurada.
+        O código guarda os registos de autenticação, sessão, aprovação, perfil e conversas com o
+        assistente numa base de dados PostgreSQL através do cliente Neon HTTP. A aplicação corre num
+        Cloudflare Worker e liga-se à base de dados configurada.
       </p>
       <h2>Utilização e diagnóstico</h2>
       <p>
