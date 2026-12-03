@@ -24,9 +24,14 @@ const serverTarget =
   "^(?:apps/web/src/(?:server/|env\\.server|services)|.*\\.server\\.[jt]sx?$|packages/(?:db|infra)/|@prumod/(?:db|infra)(?:/|$)|cloudflare:)";
 
 const pureUseCase = "^apps/web/src/pages/([^/]+)/useCases/([^/]+)/[^/]+\\.ts$";
+const pureUseCaseHelper = "^apps/web/src/pages/([^/]+)/useCases/[^/]+\\.ts$";
 const pureDomain = "^apps/web/src/pages/([^/]+)/domain/[^/]+\\.ts$";
+const featureDomainRoot = "^apps/web/src/pages/(?<feat>[a-z][A-Za-z0-9]*)/\\k<feat>\\.ts$";
 const sharedActionsRoot = "^apps/web/src/shared/actions/actions\\.ts$";
-const serverModuleDomainRoot = "^apps/web/src/server/modules/([a-z][A-Za-z0-9]*)/\\1\\.ts$";
+
+const serverModuleDomainRoot =
+  "^apps/web/src/server/modules/(?<mod>[a-z][A-Za-z0-9]*)/\\k<mod>\\.ts$";
+
 const serverModuleDomain = "^apps/web/src/server/modules/([a-z][A-Za-z0-9]*)/domain/[^/]+\\.ts$";
 
 const serverModulePureDomainTarget =
@@ -102,7 +107,61 @@ module.exports = {
       to: {
         pathNot: [
           "^apps/web/src/pages/$1/useCases/$2/[^/]+\\.ts$",
+          "^apps/web/src/pages/$1/useCases/[^/]+\\.ts$",
           "^apps/web/src/pages/$1/domain/[^/]+\\.ts$",
+          featureDomainRoot,
+          "^packages/shared/src/",
+          sharedActionsRoot,
+          serverModuleDomainRoot,
+          "^(?:zod(?:/|$)|.*node_modules/zod/)",
+        ],
+        dependencyTypesNot: ["type-only"],
+      },
+    },
+    {
+      name: "feature-usecase-type-only-boundary",
+      severity: "error",
+      from: { path: pureUseCase, pathNot: ["\\.(?:server|functions)\\.ts$", tests] },
+      to: {
+        pathNot: [
+          "^apps/web/src/pages/$1/useCases/[^/]+/[^/]+\\.ts$",
+          "^apps/web/src/pages/$1/useCases/[^/]+\\.ts$",
+          "^apps/web/src/pages/$1/domain/[^/]+\\.ts$",
+          featureDomainRoot,
+          "^packages/shared/src/",
+          sharedActionsRoot,
+          serverModuleDomainRoot,
+          "^(?:zod(?:/|$)|.*node_modules/zod/)",
+        ],
+      },
+    },
+    {
+      name: "feature-usecase-helper-is-independent",
+      severity: "error",
+      from: { path: pureUseCaseHelper, pathNot: ["\\.(?:server|functions)\\.ts$", tests] },
+      to: {
+        pathNot: [
+          "^apps/web/src/pages/$1/useCases/[^/]+\\.ts$",
+          "^apps/web/src/pages/$1/domain/[^/]+\\.ts$",
+          featureDomainRoot,
+          "^packages/shared/src/",
+          sharedActionsRoot,
+          serverModuleDomainRoot,
+          "^(?:zod(?:/|$)|.*node_modules/zod/)",
+        ],
+        dependencyTypesNot: ["type-only"],
+      },
+    },
+    {
+      name: "feature-usecase-helper-type-only-boundary",
+      severity: "error",
+      from: { path: pureUseCaseHelper, pathNot: ["\\.(?:server|functions)\\.ts$", tests] },
+      to: {
+        pathNot: [
+          "^apps/web/src/pages/$1/useCases/[^/]+/[^/]+\\.ts$",
+          "^apps/web/src/pages/$1/useCases/[^/]+\\.ts$",
+          "^apps/web/src/pages/$1/domain/[^/]+\\.ts$",
+          featureDomainRoot,
           "^packages/shared/src/",
           sharedActionsRoot,
           serverModuleDomainRoot,
@@ -119,7 +178,10 @@ module.exports = {
     {
       name: "feature-usecase-cannot-import-adapters",
       severity: "error",
-      from: { path: pureUseCase, pathNot: ["\\.(?:server|functions)\\.ts$", tests] },
+      from: {
+        path: [pureUseCase, pureUseCaseHelper],
+        pathNot: ["\\.(?:server|functions)\\.ts$", tests],
+      },
       to: { path: "\\.(?:server|functions)\\.ts$" },
     },
     {
@@ -200,7 +262,7 @@ module.exports = {
         pathNot: [
           featureServer,
           featureFunctions,
-          "^apps/web/src/pages/[^/]+/(?:useCases/[^/]+|domain)/[^/]+\\.ts$",
+          "^apps/web/src/pages/[^/]+/(?:useCases/[^/]+|useCases|domain)/[^/]+\\.ts$",
           // A feature root file (pages/<feature>/<feature>.ts) is its public entry; other files at
           // the feature's top level are not.
           "^apps/web/src/pages/([^/]+)/\\1\\.ts$",

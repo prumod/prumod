@@ -159,8 +159,34 @@ try {
   prove("apps/web/src/pages/two/probe.ts", rpc, "entrypoint-boundary-apps-web-src-pages");
   prove(useCase, adapter, "feature-usecase-cannot-import-adapters");
   prove(useCase, rpc, "feature-usecase-cannot-import-adapters");
-  write(otherUseCase, "export const value = 1;\n");
+  const useCaseHelper = "apps/web/src/pages/one/useCases/helper.ts";
+  write(otherUseCase, "export type Other = number; export const value = 1;\n");
+  write(useCaseHelper, "export const value = 1;\n");
+  // Same-feature use case → use-case helper (allowed), type-only → other use case (allowed), value → other use case (rejected).
+  write(useCase, importing(useCase, useCaseHelper));
+  cruise();
+  write(useCase, 'import type { Other } from "../other/other"; export type T = Other;\n');
+  cruise();
+  write(useCase, "export const value = 1;\n");
   prove(useCase, otherUseCase, "feature-usecase-is-independent");
+  // Use-case helper gets the same isolation as a use case: no infra or server/RPC adapters.
+  prove(useCaseHelper, adapter, "feature-usecase-cannot-import-adapters");
+  prove(useCaseHelper, rpc, "feature-usecase-cannot-import-adapters");
+  prove(useCaseHelper, "packages/db/src/index.ts", "feature-usecase-helper-is-independent");
+  // Cross-feature: another feature's use case is rejected; its framework-free root file is allowed.
+  write("apps/web/src/pages/two/two.ts", "export const value = 1;\n");
+  write("apps/web/src/pages/two/useCases/secret/secret.ts", "export const value = 1;\n");
+  write(useCase, importing(useCase, "apps/web/src/pages/two/two.ts"));
+  cruise();
+  write(useCase, "export const value = 1;\n");
+  prove(
+    useCase,
+    "apps/web/src/pages/two/useCases/secret/secret.ts",
+    "entrypoint-boundary-apps-web-src-pages",
+  );
+  console.log(
+    "PASS: use-case helper role, same-feature type-only use-case import, and cross-feature root import.",
+  );
   const domainRule = "apps/web/src/pages/one/domain/rule.ts";
   write(domainRule, "export const value = 1;\n");
   write(useCase, importing(useCase, domainRule));

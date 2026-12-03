@@ -1,8 +1,8 @@
 import { ValueObject } from "@prumod/shared/model";
 import type { z } from "zod";
 
-/** The three kinds of actions in the catalogue (design «Action catalogue»). */
-export type ActionKind = "view" | "context" | "data";
+/** The four kinds of actions in the catalogue (design «Action catalogue» + slice 08 read tools). */
+export type ActionKind = "read" | "view" | "context" | "data";
 
 /** Reasons an action may refuse a request without changing state. */
 export type RefusalReason =
@@ -14,7 +14,8 @@ export type RefusalReason =
   | "ambiguous"
   | "excerptNotInField"
   | "nothingToChange"
-  | "invalidInput";
+  | "invalidInput"
+  | "actionLimit";
 
 export type StepOutcome = "applied" | "limited" | "refused" | "awaitingConfirmation";
 
@@ -82,6 +83,12 @@ export type Step = {
   readonly dataChanges?: readonly DataChange[];
 };
 
+/** Result returned by an action call: the recorded step plus structured data for the model. */
+export type ActionCallResult = {
+  readonly step: Step;
+  readonly result: ActionInputPayload;
+};
+
 /** One registered entry in the action catalogue. */
 export type ActionEntry<TContext = ActionContext, TInput = unknown> = {
   readonly name: string;
@@ -89,6 +96,7 @@ export type ActionEntry<TContext = ActionContext, TInput = unknown> = {
   readonly description: string;
   readonly inputSchema: z.ZodType<TInput>;
   execute(context: TContext, input: TInput): Promise<Step> | Step;
+  call?(context: TContext, input: TInput): Promise<ActionCallResult> | ActionCallResult;
 };
 
 export type ActionInputValue =
@@ -127,30 +135,59 @@ export class ActionCatalogue<TContext = ActionContext> {
   }
 
   async execute(name: string, context: TContext, rawInput: ActionInputPayload): Promise<Step> {
+    const { step } = await this.call(name, context, rawInput);
+
+    return step;
+  }
+
+  async call(
+    name: string,
+    context: TContext,
+    rawInput: ActionInputPayload,
+  ): Promise<ActionCallResult> {
     const entry = this.entries.get(name);
 
     if (!entry) {
-      return {
+      const step: Step = {
         action: name,
         input: rawInput,
         outcome: "refused",
         reason: "notFound",
         effect: `Ação desconhecida: ${name}.`,
       };
+
+      return {
+        step,
+        result: { outcome: step.outcome, reason: "notFound", effect: step.effect },
+      };
     }
 
     const parsed = entry.inputSchema.safeParse(rawInput);
 
     if (!parsed.success) {
-      return {
+      const step: Step = {
         action: name,
         input: rawInput,
         outcome: "refused",
         reason: "invalidInput",
         effect: "Os dados fornecidos para a ação são inválidos.",
       };
+
+      return {
+        step,
+        result: { outcome: step.outcome, reason: "invalidInput", effect: step.effect },
+      };
     }
 
-    return entry.execute(context, parsed.data);
+    if (entry.call) return entry.call(context, parsed.data);
+
+    const step = await entry.execute(context, parsed.data);
+
+    const result: ActionInputPayload =
+      step.reason === undefined
+        ? { outcome: step.outcome, effect: step.effect }
+        : { outcome: step.outcome, reason: step.reason, effect: step.effect };
+
+    return { step, result };
   }
 }

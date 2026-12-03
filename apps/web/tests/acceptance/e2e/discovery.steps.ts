@@ -49,6 +49,18 @@ const places = new Map<string, Place>([
     },
   ],
   [
+    "Coimbra|Soure|Todas",
+    {
+      placeKind: "todoConcelho",
+      placeId: "0615:todo",
+      distritoCode: "06",
+      concelhoCode: "0615",
+      freguesiaCode: null,
+      latitude: 40.07305,
+      longitude: -8.64507,
+    },
+  ],
+  [
     "Coimbra|Coimbra|Todas",
     {
       placeKind: "todoConcelho",

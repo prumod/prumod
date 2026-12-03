@@ -30,7 +30,7 @@ export async function closeDatabase() {
 // Same tables the application's reset truncates (apps/web/tests/support/testSupport.ts).
 export async function resetDatabase() {
   await database().query(
-    'TRUNCATE TABLE company_alvara, company, session, account, verification, user_access, "user" RESTART IDENTITY CASCADE',
+    'TRUNCATE TABLE assistant_step, assistant_run, conversation_message, conversation, assistant_usage, company_alvara, company, session, account, verification, user_access, "user" RESTART IDENTITY CASCADE',
   );
   // The installation's company must exist before anyone signs in (GetMyAccess reads it).
   await database().query(

@@ -1,14 +1,192 @@
-import type { Company, CompanyRepository } from "./modules/company/company.js";
+import { createAnthropic } from "@ai-sdk/anthropic";
+import type { Database } from "@prumod/db";
+import { PlaceCatalogue } from "@prumod/shared/places";
+import { createWorkersAI, type WorkersAISettings } from "workers-ai-provider";
+import { z } from "zod";
+import {
+  GetConversationUseCase,
+  ScriptedAssistantRuntime,
+  SendMessageUseCase,
+  type AssistantRuntime,
+} from "../pages/assistant/assistant.js";
+import {
+  AiSdkAssistantRuntime,
+  DrizzleConversationRepository,
+} from "../pages/assistant/assistant.server.js";
 import { companyActions, UpdateCompanyProfileUseCase } from "../pages/company/company.js";
-import { ActionCatalogue } from "../shared/actions/actions.js";
-import type { ActionContext } from "../shared/actions/actions.js";
+import { discoveryActions, ListLotesUseCase } from "../pages/discovery/discovery.js";
+import { DrizzleLoteRepository } from "../pages/discovery/discovery.server.js";
+import { ActionCatalogue, type ActionContext } from "../shared/actions/actions.js";
+import type { Company, CompanyRepository } from "./modules/company/company.js";
+import { DrizzleCompanyRepository } from "./modules/company/company.server.js";
+
+const DEFAULT_ANTHROPIC_MODEL = "claude-haiku-5-5";
+const DEFAULT_WORKERS_AI_MODEL = "@cf/openai/gpt-oss-120b";
+const DEFAULT_DAILY_REQUESTS = 20;
+
+type WorkersAiBinding = NonNullable<WorkersAISettings["binding"]>;
+
+const assistantEnvSchema = z.object({
+  DEPLOYMENT_STAGE: z.string().optional(),
+  APP_ENV: z.string().optional(),
+  ASSISTANT_PROVIDER: z.enum(["scripted", "workers-ai", "anthropic"]).optional(),
+  ASSISTANT_DAILY_REQUESTS: z.coerce.number().int().min(1).max(1000).optional(),
+  ANTHROPIC_API_KEY: z.string().trim().min(1).optional(),
+  ANTHROPIC_BASE_URL: z.string().trim().min(1).optional(),
+  ANTHROPIC_MODEL: z.string().trim().min(1).optional(),
+  WORKERS_AI_MODEL: z.string().trim().min(1).optional(),
+  AI: z.custom<WorkersAiBinding>((value) => value !== null && value !== undefined).optional(),
+});
+
+export type AssistantEnvironment = z.input<typeof assistantEnvSchema>;
+
+type AssistantRuntimeChoice =
+  | { readonly kind: "scripted" }
+  | { readonly kind: "workers-ai"; readonly binding: WorkersAiBinding; readonly modelId: string }
+  | {
+      readonly kind: "anthropic";
+      readonly apiKey: string;
+      readonly baseURL?: string;
+      readonly modelId: string;
+    };
+
+type ResolvedRuntimeChoice = {
+  readonly choice: AssistantRuntimeChoice;
+  readonly dailyLimit: number;
+};
+
+export type ComposedAssistantRuntime = {
+  readonly runtime: AssistantRuntime;
+  readonly dailyLimit: number;
+};
+
+function resolveRuntimeChoice(env: AssistantEnvironment): ResolvedRuntimeChoice {
+  const parsed = assistantEnvSchema.parse(env);
+  const dailyLimit = parsed.ASSISTANT_DAILY_REQUESTS ?? DEFAULT_DAILY_REQUESTS;
+  const stage = parsed.DEPLOYMENT_STAGE;
+
+  if (parsed.ASSISTANT_PROVIDER === "workers-ai") {
+    if (stage !== "testing" || !parsed.AI) {
+      throw new Error("Workers AI is allowed only in the testing environment with an AI binding.");
+    }
+
+    return {
+      dailyLimit,
+      choice: {
+        kind: "workers-ai",
+        binding: parsed.AI,
+        modelId: parsed.WORKERS_AI_MODEL ?? DEFAULT_WORKERS_AI_MODEL,
+      },
+    };
+  }
+
+  if (parsed.ASSISTANT_PROVIDER === "anthropic") {
+    if (!parsed.ANTHROPIC_API_KEY) {
+      throw new Error("ANTHROPIC_API_KEY is required when ASSISTANT_PROVIDER=anthropic.");
+    }
+
+    return {
+      dailyLimit,
+      choice: {
+        kind: "anthropic",
+        apiKey: parsed.ANTHROPIC_API_KEY,
+        baseURL: parsed.ANTHROPIC_BASE_URL,
+        modelId: parsed.ANTHROPIC_MODEL ?? DEFAULT_ANTHROPIC_MODEL,
+      },
+    };
+  }
+
+  if (parsed.ASSISTANT_PROVIDER === "scripted") {
+    return { dailyLimit, choice: { kind: "scripted" } };
+  }
+
+  if (stage === "testing" && parsed.AI) {
+    return {
+      dailyLimit,
+      choice: {
+        kind: "workers-ai",
+        binding: parsed.AI,
+        modelId: parsed.WORKERS_AI_MODEL ?? DEFAULT_WORKERS_AI_MODEL,
+      },
+    };
+  }
+
+  if (parsed.ANTHROPIC_API_KEY) {
+    return {
+      dailyLimit,
+      choice: {
+        kind: "anthropic",
+        apiKey: parsed.ANTHROPIC_API_KEY,
+        baseURL: parsed.ANTHROPIC_BASE_URL,
+        modelId: parsed.ANTHROPIC_MODEL ?? DEFAULT_ANTHROPIC_MODEL,
+      },
+    };
+  }
+
+  return { dailyLimit, choice: { kind: "scripted" } };
+}
+
+/**
+ * Picks the AssistantRuntime adapter from typed environment configuration
+ * (design «Assistant loop», CODING_STANDARDS.md «Constructor injection, wired by hand»).
+ * Workers AI is permitted only in the testing environment.
+ */
+export function createAssistantRuntime(env: AssistantEnvironment): ComposedAssistantRuntime {
+  const { choice, dailyLimit } = resolveRuntimeChoice(env);
+
+  switch (choice.kind) {
+    case "scripted":
+      return { runtime: new ScriptedAssistantRuntime(), dailyLimit };
+
+    case "workers-ai": {
+      const workersAi = createWorkersAI({ binding: choice.binding });
+
+      return { runtime: new AiSdkAssistantRuntime(workersAi(choice.modelId)), dailyLimit };
+    }
+
+    case "anthropic": {
+      const anthropic = createAnthropic({
+        apiKey: choice.apiKey,
+        baseURL: choice.baseURL,
+      });
+
+      return { runtime: new AiSdkAssistantRuntime(anthropic(choice.modelId)), dailyLimit };
+    }
+  }
+}
 
 /**
  * Builds the web app's ActionCatalogue from its feature action registrations
  * (design «Action catalogue», «Module map»).
  */
-export function createActionCatalogue(companies: CompanyRepository) {
+export function createActionCatalogue(companies: CompanyRepository, listLotes?: ListLotesUseCase) {
   const updateCompanyProfile = new UpdateCompanyProfileUseCase(companies);
+  const discovery = listLotes ? discoveryActions<Company>(listLotes) : [];
 
-  return new ActionCatalogue<ActionContext<Company>>([...companyActions(updateCompanyProfile)]);
+  return new ActionCatalogue<ActionContext<Company>>([
+    ...discovery,
+    ...companyActions(updateCompanyProfile),
+  ]);
+}
+
+/** Composes the request-scoped assistant use cases for server functions. */
+export function createAssistantServices(database: Database, env: AssistantEnvironment) {
+  const places = PlaceCatalogue.caop2025();
+  const lotes = new DrizzleLoteRepository(database);
+  const listLotes = new ListLotesUseCase({ lotes, places });
+  const companies = new DrizzleCompanyRepository(database);
+  const catalogue = createActionCatalogue(companies, listLotes);
+  const conversations = new DrizzleConversationRepository(database);
+  const { runtime, dailyLimit } = createAssistantRuntime(env);
+
+  return {
+    getConversation: new GetConversationUseCase(conversations),
+    sendMessage: new SendMessageUseCase({
+      conversations,
+      listLotes,
+      catalogue,
+      runtime,
+      dailyLimit,
+    }),
+  };
 }

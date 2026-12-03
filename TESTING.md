@@ -125,6 +125,12 @@ Slice 06 ([#260](https://github.com/prumod/prumod/issues/260)) adds the filter a
 - `apps/web/tests/acceptance/e2e/filter-and-sort-lotes.steps.ts` binds the other scenarios in the browser: the controls, the URL, Back and «Limpar filtros».
 - The estado scenario of `features/discovery/lotes-within-the-radius.feature` now asks for every estado, because the default estado filter («Aberto») would hide two of its examples.
 
+Slice 08 ([#262](https://github.com/prumod/prumod/issues/262)) adds the read-only assistant tests:
+
+- `apps/web/tests/acceptance/integration/ask-the-assistant.feature.test.ts` binds all 12 `@backend` scenarios of `features/assistant/ask-the-assistant.feature` on both repository adapters (in-memory, and Drizzle on the disposable database as `cairn_web`), including `AiSdkAssistantRuntime` against a local controlled Anthropic Messages API server.
+- `apps/web/src/pages/assistant/infra/conversation.repository.contract.test.ts` runs the shared contract test on both `ConversationRepository` adapters (`InMemoryConversationRepository` and `DrizzleConversationRepository` as `cairn_web`).
+- `apps/web/tests/acceptance/e2e/assistant.steps.ts` binds the browser scenarios for the assistant panel: empty state, working «a trabalhar…», reply with steps before text, persistence across reload, and 401/403/foreign-Origin refusals.
+
 Lint rejects module mocking (`vi.mock`); tests inject fake dependencies through the public interface instead.
 
 ## How local tests run

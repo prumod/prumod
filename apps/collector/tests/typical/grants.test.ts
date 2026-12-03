@@ -23,8 +23,13 @@ const collectorOnly = ["cpv_table_state", "feed_cursor"];
 
 const web = [
   "account",
+  "assistant_run",
+  "assistant_step",
+  "assistant_usage",
   "company",
   "company_alvara",
+  "conversation",
+  "conversation_message",
   "session",
   "user",
   "user_access",
