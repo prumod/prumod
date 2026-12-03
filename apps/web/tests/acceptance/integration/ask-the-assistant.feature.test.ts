@@ -150,6 +150,7 @@ function toCandidateLotes(concursos: readonly ConcursoInput[]): CandidateLote[] 
       obra: item.titulo,
       ...resolved,
       valorCents: 22_000_000,
+      prazoExecucaoDias: null,
       categoriaCpv: "1",
       concurso: {
         id: concursoId,
