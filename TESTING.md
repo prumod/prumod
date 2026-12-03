@@ -137,6 +137,12 @@ Slice 07 ([#261](https://github.com/prumod/prumod/issues/261)) adds the recolha 
 - `apps/web/tests/acceptance/e2e/recolha-messages.steps.ts` binds the browser scenarios of the same feature.
 - `recolhaState` moved from the collector to `packages/shared/src/recolha/recolha.ts`; the collector's tests and the web listing both use it.
 
+Slice 10 ([#264](https://github.com/prumod/prumod/issues/264)) adds the consulta:
+
+- `apps/web/tests/acceptance/integration/consult-a-concurso.feature.test.ts` binds the `@backend` scenarios of `features/discovery/consult-a-concurso.feature` on both `LoteRepository` adapters (in-memory, and Drizzle read as `cairn_web`).
+- `apps/web/tests/acceptance/e2e/consult-a-concurso.steps.ts` binds the browser scenarios of the same feature. The step «a tabela não lista o concurso» is defined once, in `recolha-messages.steps.ts`, and both features use it.
+- Two typical tests stay by a risk decision, with no scenario: `apps/web/src/pages/discovery/domain/concurso.presenter.test.ts` (only an `https` anúncio link opens; any other stored value, such as `javascript:`, shows as text) and `apps/web/src/server/composition.server.test.ts` (a hosted stage with no model provider answers as unavailable and never runs the scripted fake).
+
 Lint rejects module mocking (`vi.mock`); tests inject fake dependencies through the public interface instead.
 
 ## How local tests run
