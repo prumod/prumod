@@ -65,8 +65,8 @@ export function ConcursoConsultaView({
           <tbody>
             {panel.anuncios.map((anuncio) => (
               <tr key={anuncio.ligacao + anuncio.data + anuncio.numero}>
-                <td>{anuncio.tipo}</td>
-                <td className="tabular-nums">{anuncio.numero}</td>
+                <td className="whitespace-nowrap">{anuncio.tipo}</td>
+                <td className="whitespace-nowrap tabular-nums">{anuncio.numero}</td>
                 <td className="tabular-nums whitespace-nowrap">{anuncio.data}</td>
                 <td>
                   {anuncio.motivo}
@@ -105,7 +105,7 @@ export function ConcursoConsultaView({
             {panel.lotes.map((lote) => (
               <tr key={lote.numero}>
                 <td className="tabular-nums">{lote.numero}</td>
-                <td>
+                <td className="min-w-[14rem]">
                   {lote.obra}
                   {lote.avisos.map((aviso) => (
                     <span key={aviso} className="block text-xs text-amber">
@@ -118,7 +118,7 @@ export function ConcursoConsultaView({
                 <td className="whitespace-nowrap tabular-nums">{lote.prazoExecucao}</td>
                 <td className="whitespace-nowrap">{lote.distrito}</td>
                 <td className="whitespace-nowrap">{lote.concelho}</td>
-                <td>{lote.freguesia}</td>
+                <td className="min-w-[10rem]">{lote.freguesia}</td>
                 <td className="whitespace-nowrap tabular-nums">{lote.distancia}</td>
               </tr>
             ))}

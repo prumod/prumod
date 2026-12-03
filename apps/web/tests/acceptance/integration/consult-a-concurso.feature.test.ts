@@ -182,8 +182,12 @@ function bind(createStore: () => Promise<LoteStore>) {
         // result verification
         const lote = loteOf(concursoOf(opened), 1);
 
-        for (const [label, value] of pairsOf(table))
-          expect(loteFieldOf[label as LoteField](lote)).toBe(value);
+        for (const [label, value] of pairsOf(table)) {
+          // SAFETY: the scenario's table names only the lote fields that loteFieldOf has.
+          const field = loteFieldOf[label as LoteField];
+
+          expect(field(lote)).toBe(value);
+        }
       },
     )
     .scenario(

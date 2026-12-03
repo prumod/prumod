@@ -60,13 +60,10 @@ export class DiscoveryView extends ValueObject<{ search: DiscoverySearch }> {
   /** Back to the defaults of the filters; the sort and the open consulta stay (PRD stories 19, 23). */
   clearFilters() {
     const { consultaId } = this.props.search;
+    const cleared: DiscoverySearch = { ...defaultSearch, sort: this.props.search.sort };
 
     return new DiscoveryView({
-      search: {
-        ...defaultSearch,
-        sort: this.props.search.sort,
-        ...(consultaId === undefined ? {} : { consultaId }),
-      },
+      search: consultaId === undefined ? cleared : { ...cleared, consultaId },
     });
   }
 

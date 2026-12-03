@@ -24,6 +24,7 @@ export function DiscoveryPage() {
   const { distanceKm, publicationDate, deadline, estado, placeIds, sort, consultaId } =
     route.useSearch();
   const navigate = route.useNavigate();
+
   const view = DiscoveryView.of({
     distanceKm,
     publicationDate,
@@ -62,6 +63,7 @@ export function DiscoveryPage() {
     }
 
     setRefusal(presentConcursoRefusal(outcome));
+
     void navigate({
       search: (latest) => DiscoveryView.of(latest).withConsultaOutcome(outcome).search,
       replace: true,
