@@ -46,6 +46,12 @@ jobs:
           # The password the deploy gives cairn_collector; COLLECTOR_DATABASE_URL in the collector's
           # environment holds the same one.
           CAIRN_COLLECTOR_PASSWORD: ${{ secrets.CAIRN_COLLECTOR_PASSWORD }}
+          # The installation's company, created once by the deploy's insert-only seed.
+          COMPANY_NAME: ${{ vars.COMPANY_NAME }}
+          COMPANY_MORADA: ${{ vars.COMPANY_MORADA }}
+          COMPANY_LOCATION_LABEL: ${{ vars.COMPANY_LOCATION_LABEL }}
+          COMPANY_LATITUDE: ${{ vars.COMPANY_LATITUDE }}
+          COMPANY_LONGITUDE: ${{ vars.COMPANY_LONGITUDE }}
           GIT_SHA: ${{ github.event.workflow_run.head_sha }}
           CI: "true"
         run: bun run --cwd packages/infra deploy:testing --yes

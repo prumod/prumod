@@ -115,7 +115,7 @@ apps/web/
   src/style.css                       # the one stylesheet: Tailwind, Fontsource, initial-visual's tokens, @theme, base rules
   src/server/modules/<domain>/        # server capabilities shared across feature/route consumers (access, company; access/context.server.ts is the request context)
   src/server/shared/<module>/         # server-only support
-  scripts/seedCompany.ts              # the CLI of `bun run seed:company`; not run by the deploy
+  scripts/seedCompany.ts              # the CLI of `bun run seed:company`; every cloud deploy and `dev:db` run it
   tests/acceptance/integration/       # Vitest bindings of root .feature contracts (*.feature.test.ts)
   tests/typical/integration/          # technical HTTP/database integration tests without a scenario
   tests/support/                      # shared test application fixtures
