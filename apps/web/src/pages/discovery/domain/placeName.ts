@@ -52,54 +52,94 @@ function candidateOf(node: PlaceNode, parent: PlaceNode | undefined): PlaceCandi
 }
 
 /**
- * Finds the place that a name or a code stands for among the places inside the radius, the same
- * tree the page shows (design «Places inside the radius»: the assistant names places from it).
- * A code is taken as it is. A name matches ignoring case, accents and extra spaces, either alone
- * («Pombal») or as the page labels it («concelho de Pombal», «Todo o concelho de Pombal»). A name
- * that two places inside share is ambiguous. A name or code outside the tree is outside the
- * radius when the catalogue has it; only distritos and concelhos are searched outside the tree,
- * because a pass over every freguesia costs more CPU than a Worker request may use.
+ * Finds the places that names or codes stand for among the places inside the radius, the same tree
+ * the page shows (design «Places inside the radius»: the assistant names places from it). The
+ * constructor folds every name in the tree once into a map, so each name asked costs one lookup
+ * instead of a pass over the tree. A code is taken as it is, before any name. A name matches
+ * ignoring case, accents and extra spaces, either alone («Pombal») or as the page labels it
+ * («concelho de Pombal», «Todo o concelho de Pombal»). A name that two places inside share is
+ * ambiguous. A name or code outside the tree is outside the radius when the catalogue has it; only
+ * distritos and concelhos are searched outside the tree, because a pass over every freguesia
+ * costs more CPU than a Worker request may use.
  */
+export class PlaceNameIndex {
+  private readonly byId = new Map<string, PlaceNode>();
+  private readonly byName = new Map<string, PlaceCandidate[]>();
+  private outsideNames: Set<string> | undefined;
+
+  constructor(
+    tree: PlaceNode,
+    private readonly places: PlaceCatalogue,
+  ) {
+    const visit = (node: PlaceNode, parent: PlaceNode | undefined) => {
+      this.byId.set(node.id, node);
+
+      // A key that a node repeats (a concelho named as its label) still lists the node once.
+      for (const key of new Set(keysOf(node, parent))) {
+        const candidates = this.byName.get(key) ?? [];
+
+        candidates.push(candidateOf(node, parent));
+        this.byName.set(key, candidates);
+      }
+
+      for (const child of node.children) visit(child, node);
+    };
+
+    visit(tree, undefined);
+  }
+
+  resolve(text: string): PlaceResolution {
+    const code = this.byId.get(text.trim());
+
+    if (code !== undefined) return { kind: "found", id: code.id };
+
+    const wanted = fold(text);
+    const matches = this.byName.get(wanted) ?? [];
+    const [only, ...others] = matches;
+
+    if (only !== undefined && others.length === 0) return { kind: "found", id: only.id };
+
+    if (only !== undefined) return { kind: "ambiguous", candidates: matches };
+
+    if (this.places.get(text.trim()) !== undefined || this.outside().has(wanted))
+      return { kind: "outsideRadius" };
+
+    return { kind: "unknown" };
+  }
+
+  /** The folded names a distrito or a concelho goes by, built when the first name needs them. */
+  private outside(): Set<string> {
+    if (this.outsideNames !== undefined) return this.outsideNames;
+
+    const names = new Set<string>();
+
+    for (const distrito of this.places.roots()) {
+      const folded = fold(distrito.name);
+
+      names.add(folded);
+      names.add(`distrito de ${folded}`);
+
+      for (const concelho of this.places.childrenOf(distrito.id)) {
+        if (concelho.kind !== "concelho") continue;
+
+        const concelhoName = fold(concelho.name);
+
+        names.add(concelhoName);
+        names.add(`concelho de ${concelhoName}`);
+      }
+    }
+
+    this.outsideNames = names;
+
+    return names;
+  }
+}
+
+/** One name against the tree; several names against one tree go through a `PlaceNameIndex`. */
 export function resolvePlace(
   text: string,
   tree: PlaceNode,
   places: PlaceCatalogue,
 ): PlaceResolution {
-  const wanted = fold(text);
-  const matches: PlaceCandidate[] = [];
-  let byId: PlaceNode | undefined;
-
-  const visit = (node: PlaceNode, parent: PlaceNode | undefined) => {
-    if (node.id === text.trim()) byId = node;
-
-    if (keysOf(node, parent).includes(wanted)) matches.push(candidateOf(node, parent));
-
-    for (const child of node.children) visit(child, node);
-  };
-
-  visit(tree, undefined);
-
-  if (byId !== undefined) return { kind: "found", id: byId.id };
-
-  const [only, ...others] = matches;
-
-  if (only !== undefined && others.length === 0) return { kind: "found", id: only.id };
-
-  if (only !== undefined) return { kind: "ambiguous", candidates: matches };
-
-  if (places.get(text.trim()) !== undefined) return { kind: "outsideRadius" };
-
-  for (const distrito of places.roots()) {
-    if (fold(distrito.name) === wanted || `distrito de ${fold(distrito.name)}` === wanted)
-      return { kind: "outsideRadius" };
-
-    for (const concelho of places.childrenOf(distrito.id))
-      if (
-        concelho.kind === "concelho" &&
-        (fold(concelho.name) === wanted || `concelho de ${fold(concelho.name)}` === wanted)
-      )
-        return { kind: "outsideRadius" };
-  }
-
-  return { kind: "unknown" };
+  return new PlaceNameIndex(tree, places).resolve(text);
 }
