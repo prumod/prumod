@@ -21,6 +21,7 @@ describe("ListLotesUseCase over 10 000 lotes", () => {
       longitude: -8.8071,
       pointApproximate: false,
       valorCents: 1_000_000,
+      prazoExecucaoDias: null,
       categoriaCpv: "1",
       concurso: {
         id: "concurso-" + Math.floor(index / 5),

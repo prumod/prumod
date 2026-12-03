@@ -1,5 +1,4 @@
-import { POR_CLASSIFICAR } from "@prumod/shared/categorias";
-import type { Place, PlaceCatalogue } from "@prumod/shared/places";
+import type { PlaceCatalogue } from "@prumod/shared/places";
 import { recolhaState } from "@prumod/shared/recolha";
 import { boundingBoxOf } from "../../domain/boundingBox.js";
 import type { CandidateLote } from "../../domain/candidateLote.js";
@@ -8,15 +7,10 @@ import { DistanceFilter } from "../../domain/distance.filter.js";
 import type { DiscoverySearch } from "../../domain/discoverySearch.js";
 import { estadoOf } from "../../domain/estado.js";
 import { EstadoFilter } from "../../domain/estado.filter.js";
-import type {
-  ConcursoGroup,
-  ListedLote,
-  LoteList,
-  LoteWarning,
-  RecolhaDate,
-} from "../../domain/loteList.js";
+import type { ConcursoGroup, ListedLote, LoteList, RecolhaDate } from "../../domain/loteList.js";
 import type { LoteFilter } from "../../domain/lote.filter.js";
 import { lisbonDate } from "../../domain/lisbon.js";
+import { listedLoteOf } from "../../domain/listedLote.js";
 import { PlaceFilter } from "../../domain/place.filter.js";
 import { containsPlace } from "../../domain/placeSelection.js";
 import { placeTreeOf } from "../../domain/placeTree.js";
@@ -89,32 +83,6 @@ function byOrder(sort: DiscoverySearch["sort"]) {
     const second = other.concurso.deadline?.getTime() ?? Infinity;
 
     return (first === second ? 0 : first < second ? -1 : 1) || byTitle(one, other);
-  };
-}
-
-function warningsOf(lote: CandidateLote): LoteWarning[] {
-  const warnings: LoteWarning[] = [];
-
-  if (lote.placeKind === "variosLocais" || lote.placeKind === "localizacaoDesconhecida")
-    warnings.push(lote.placeKind);
-
-  if (lote.valorCents === null) warnings.push("valorNaoIndicado");
-
-  if (lote.concurso.lotesAlterados) warnings.push("lotesAlterados");
-
-  return warnings;
-}
-
-/** The distrito, concelho and freguesia names of a lote's leaf; «Todo o país» fills the first. */
-function placeNames(leaf: Place | undefined, places: PlaceCatalogue) {
-  if (leaf === undefined) return { distrito: null, concelho: null, freguesia: null };
-
-  const path = [...places.parentsOf(leaf.id).reverse(), leaf];
-
-  return {
-    distrito: path[0]?.name ?? null,
-    concelho: path[1]?.name ?? null,
-    freguesia: path[2]?.name ?? null,
   };
 }
 
@@ -198,17 +166,7 @@ export class ListLotesUseCase {
 
       const group = groups.get(lote.concurso.id) ?? { concurso: lote.concurso, listed: [] };
 
-      group.listed.push({
-        id: lote.id,
-        numero: lote.numero,
-        obra: lote.obra,
-        categoria: lote.categoriaCpv ?? POR_CLASSIFICAR,
-        valorCents: lote.valorCents,
-        place: placeNames(lote.placeId === null ? undefined : places.get(lote.placeId), places),
-        distanceKm: radius.distanceKmOf(lote),
-        pointApproximate: lote.pointApproximate,
-        warnings: warningsOf(lote),
-      });
+      group.listed.push(listedLoteOf(lote, radius, places));
       groups.set(lote.concurso.id, group);
     }
 

@@ -18,6 +18,7 @@ function loteAt(kmNorth: number, overrides: Partial<CandidateLote> = {}): Candid
     longitude: leiria.location.longitude,
     pointApproximate: false,
     valorCents: null,
+    prazoExecucaoDias: null,
     categoriaCpv: null,
     concurso: {
       id: "concurso",

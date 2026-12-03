@@ -14,8 +14,8 @@ export type DateRange = { readonly from?: string; readonly to?: string };
 export const maxPlaceIds = 50;
 
 /**
- * The part of the discovery view that the URL holds: the filters and the sort. Every field has a
- * default, and the URL carries only what differs from it.
+ * The part of the discovery view that the URL holds: the filters, the sort and the concurso open
+ * in the consulta. Every field has a default, and the URL carries only what differs from it.
  */
 export type DiscoverySearch = {
   /** A whole number of km; absent is the company's radius. */
@@ -30,6 +30,8 @@ export type DiscoverySearch = {
    */
   readonly placeIds: string[];
   readonly sort: Sort;
+  /** The concurso in the consulta; absent is none. It never limits the listing. */
+  readonly consultaId?: string;
 };
 
 export const defaultSearch: DiscoverySearch = {

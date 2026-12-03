@@ -1,33 +1,72 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { getRouteApi } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { AssistantPanel } from "../assistant/assistantPanel.js";
+import { ConcursoConsultaView } from "./components/consultaPanel.js";
 import { FilterControls } from "./components/filterControls.js";
 import type { ViewChange } from "./components/filterControls.js";
 import { PlacesFilter } from "./components/placesFilter.js";
 import { SearchProfileHeader } from "./components/searchProfile.js";
 import { LoteTableView } from "./components/loteTable.js";
 import { prunePlaces, togglePlace } from "./discovery.js";
+import { presentConcurso, presentConcursoRefusal } from "./domain/concurso.presenter.js";
 import { DiscoveryView } from "./domain/discoveryView.valueObject.js";
 import { presentLoteList } from "./domain/loteList.presenter.js";
+import { getConcurso } from "./useCases/getConcurso/getConcurso.functions.js";
 import { listLotes } from "./useCases/listLotes/listLotes.functions.js";
 
 const route = getRouteApi("/");
 
-// The first screen of Now: the lotes within the company's radius in one table. The filters and
-// the sort are the URL's search; changing them replaces the history entry instead of adding one.
+// The first screen of Now: the lotes within the company's radius in one table, and the concurso
+// open in the consulta. The filters, the sort and the consulta are the URL's search. Filters and
+// the sort replace the history entry; opening or closing the consulta adds one, so Back closes it.
 export function DiscoveryPage() {
-  const { distanceKm, publicationDate, deadline, estado, placeIds, sort } = route.useSearch();
+  const { distanceKm, publicationDate, deadline, estado, placeIds, sort, consultaId } =
+    route.useSearch();
   const navigate = route.useNavigate();
-  const view = DiscoveryView.of({ distanceKm, publicationDate, deadline, estado, placeIds, sort });
+  const view = DiscoveryView.of({
+    distanceKm,
+    publicationDate,
+    deadline,
+    estado,
+    placeIds,
+    sort,
+    consultaId,
+  });
   // The places ticked in the location filter. They are in memory, so a reload empties them.
   const [selection, setSelection] = useState<readonly string[]>([]);
 
   const result = useQuery({
-    queryKey: ["listLotes", view.search],
-    queryFn: () => listLotes({ data: view.search }),
+    queryKey: ["listLotes", view.listing],
+    queryFn: () => listLotes({ data: view.listing }),
     placeholderData: keepPreviousData,
   });
+
+  const consulta = useQuery({
+    queryKey: ["getConcurso", consultaId],
+    queryFn: () => getConcurso({ data: { concursoId: consultaId ?? "" } }),
+    enabled: consultaId !== undefined,
+  });
+
+  const [refusal, setRefusal] = useState<string | null>(null);
+  const outcome = consulta.data;
+
+  // A concurso that does not open shows why, and the URL drops it (design «Stale ids»). The
+  // message stays after the field is gone; a concurso that opens clears it.
+  useEffect(() => {
+    if (outcome === undefined) return;
+
+    if (outcome.outcome === "shown") {
+      setRefusal(null);
+      return;
+    }
+
+    setRefusal(presentConcursoRefusal(outcome));
+    void navigate({
+      search: (latest) => DiscoveryView.of(latest).withConsultaOutcome(outcome).search,
+      replace: true,
+    });
+  }, [outcome, navigate]);
 
   if (result.isPending) return <p>A carregar os lotes…</p>;
 
@@ -42,7 +81,7 @@ export function DiscoveryPage() {
   function change(apply: ViewChange) {
     void navigate({
       search: (latest) => {
-        const { distanceKm, publicationDate, deadline, estado, placeIds, sort } = latest;
+        const { distanceKm, publicationDate, deadline, estado, placeIds, sort, consultaId } = latest;
 
         const previous = DiscoveryView.of({
           distanceKm,
@@ -51,12 +90,18 @@ export function DiscoveryPage() {
           estado,
           placeIds,
           sort,
+          consultaId,
         });
 
         return apply(previous).search;
       },
       replace: apply(view).historyModeFor(view) === "replace",
     });
+  }
+
+  function openConcurso(concursoId: string) {
+    setRefusal(null);
+    change((latest) => latest.openConcurso(concursoId));
   }
 
   return (
@@ -66,6 +111,22 @@ export function DiscoveryPage() {
           Concursos dentro do raio
         </h1>
         <SearchProfileHeader profile={result.data.profile} />
+        {refusal === null ? null : (
+          <p role="alert" className="mb-4 text-amber">
+            {refusal}
+          </p>
+        )}
+        {consultaId !== undefined && outcome?.outcome === "shown" ? (
+          <ConcursoConsultaView
+            panel={presentConcurso(outcome.concurso)}
+            onClose={() => change((latest) => latest.closeConcurso())}
+          />
+        ) : null}
+        {consultaId !== undefined && consulta.isPending ? (
+          <p role="status" className="mb-4 text-muted">
+            A carregar o concurso…
+          </p>
+        ) : null}
         <FilterControls
           search={view.search}
           radiusKm={result.data.profile.radiusKm}
@@ -85,7 +146,7 @@ export function DiscoveryPage() {
         <p role="status" className="mb-2 text-muted">
           {table.count}
         </p>
-        <LoteTableView table={table} />
+        <LoteTableView table={table} onOpen={openConcurso} />
       </section>
       <AssistantPanel view={view.search} />
     </div>

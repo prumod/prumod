@@ -46,4 +46,5 @@ export const discoverySearchSchema = z.object({
     .transform(normalisePlaceIds)
     .catch([]),
   sort: z.enum(sorts).catch(defaultSearch.sort),
+  consultaId: z.uuid().optional().catch(undefined),
 });

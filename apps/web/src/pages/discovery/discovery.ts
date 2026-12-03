@@ -81,7 +81,25 @@ export type { ListLotesContext } from "./useCases/listLotes/listLotes.useCase.js
 
 export { ListLotesUseCase } from "./useCases/listLotes/listLotes.useCase.js";
 
-export type { LoteRepository, Narrowing } from "./useCases/listLotes/lote.repository.js";
+export type {
+  ConcursoFind,
+  LoteRepository,
+  Narrowing,
+} from "./useCases/listLotes/lote.repository.js";
+
+export type {
+  AnuncioRecord,
+  ConcursoDetail,
+  ConcursoLote,
+  ConcursoOutcome,
+  ConcursoRecord,
+} from "./domain/concurso.js";
+
+export { presentConcurso, presentConcursoRefusal } from "./domain/concurso.presenter.js";
+
+export type { ConcursoPanel } from "./domain/concurso.presenter.js";
+
+export { GetConcursoUseCase } from "./useCases/getConcurso/getConcurso.useCase.js";
 
 export type { SearchProfile, SearchProfileView } from "./domain/searchProfile.js";
 

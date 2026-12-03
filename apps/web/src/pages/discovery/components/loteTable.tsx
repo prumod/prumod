@@ -1,3 +1,4 @@
+import { Button } from "@ui-sdk/react/button";
 import type { LoteTable, RecolhaNotice } from "../domain/loteList.presenter.js";
 
 const columns = [
@@ -36,8 +37,15 @@ function RecolhaNoticeView({ notice }: { notice: RecolhaNotice }) {
   );
 }
 
-// One table: each concurso is a group with its estado and prazo de entrega, then its lotes.
-export function LoteTableView({ table }: { table: LoteTable }) {
+// One table: each concurso is a group with its estado and prazo de entrega, then its lotes. The
+// group's «Consultar» button opens the concurso in the consulta.
+export function LoteTableView({
+  table,
+  onOpen,
+}: {
+  table: LoteTable;
+  onOpen: (concursoId: string) => void;
+}) {
   return (
     <>
       {table.recolha === null ? null : <RecolhaNoticeView notice={table.recolha} />}
@@ -64,9 +72,15 @@ export function LoteTableView({ table }: { table: LoteTable }) {
                   <th scope="rowgroup" colSpan={columns.length}>
                     <span className="flex flex-wrap items-baseline justify-between gap-x-4">
                       <span className="font-semibold">{group.titulo}</span>
-                      <span className="flex flex-wrap gap-x-4 text-xs text-muted">
+                      <span className="flex flex-wrap items-center gap-x-4 text-xs text-muted">
                         <span>{group.estado}</span>
                         <span>{group.prazo}</span>
+                        <Button
+                          aria-label={`Consultar o concurso «${group.titulo}»`}
+                          onClick={() => onOpen(group.concursoId)}
+                        >
+                          Consultar
+                        </Button>
                       </span>
                     </span>
                   </th>

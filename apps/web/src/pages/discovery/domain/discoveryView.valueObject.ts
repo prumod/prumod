@@ -1,6 +1,7 @@
 import { ValueObject } from "@prumod/shared/model";
 import { defaultSearch, normalisePlaceIds, normaliseEstados } from "./discoverySearch.js";
 import type { DateRange, DiscoverySearch, FilterEstado, Sort } from "./discoverySearch.js";
+import type { ConcursoOutcome } from "./concurso.js";
 
 /** What a change to the filters says: only the filters it names change. */
 export type FiltersPatch = {
@@ -11,9 +12,9 @@ export type FiltersPatch = {
 };
 
 /**
- * What the person sees of the discovery: the filters and the sort, which the URL keeps. Each
- * change returns a new view. Slice 06 holds the search alone; the selection, the consulta and the
- * comparison join it in later slices.
+ * What the person sees of the discovery: the filters, the sort and the concurso in the consulta,
+ * which the URL keeps. Each change returns a new view. Slice 10 adds the consulta; the selection
+ * and the comparison join it in later slices.
  */
 export class DiscoveryView extends ValueObject<{ search: DiscoverySearch }> {
   static initial() {
@@ -26,6 +27,13 @@ export class DiscoveryView extends ValueObject<{ search: DiscoverySearch }> {
 
   get search() {
     return this.props.search;
+  }
+
+  /** The search the listing depends on: the open consulta does not change which lotes are listed. */
+  get listing(): DiscoverySearch {
+    const { consultaId: _open, ...filters } = this.props.search;
+
+    return filters;
   }
 
   /** A distance at or above the radius is no filter, because the search never goes past it. */
@@ -49,9 +57,17 @@ export class DiscoveryView extends ValueObject<{ search: DiscoverySearch }> {
     });
   }
 
-  /** Back to the defaults of the filters; the sort stays (PRD story 19). */
+  /** Back to the defaults of the filters; the sort and the open consulta stay (PRD stories 19, 23). */
   clearFilters() {
-    return new DiscoveryView({ search: { ...defaultSearch, sort: this.props.search.sort } });
+    const { consultaId } = this.props.search;
+
+    return new DiscoveryView({
+      search: {
+        ...defaultSearch,
+        sort: this.props.search.sort,
+        ...(consultaId === undefined ? {} : { consultaId }),
+      },
+    });
   }
 
   withSort(sort: Sort) {
@@ -65,12 +81,26 @@ export class DiscoveryView extends ValueObject<{ search: DiscoverySearch }> {
     });
   }
 
+  openConcurso(concursoId: string) {
+    return new DiscoveryView({ search: { ...this.props.search, consultaId: concursoId } });
+  }
+
+  closeConcurso() {
+    const { consultaId: _closed, ...others } = this.props.search;
+
+    return new DiscoveryView({ search: others });
+  }
+
+  /** A concurso that does not open, from the server, drops out of the view (design «Stale ids»). */
+  withConsultaOutcome(outcome: ConcursoOutcome) {
+    return outcome.outcome === "refused" ? this.closeConcurso() : this;
+  }
+
   /**
-   * How the browser records this view after `previous`. Filters, the sort and «Limpar filtros»
-   * replace the history entry; only a change of screen, consulta or comparison pushes one, and
-   * this view holds none of those yet.
+   * How the browser records this view after `previous`: a change of the open concurso pushes an
+   * entry, so Back closes it; filters, the sort and «Limpar filtros» replace the entry.
    */
-  historyModeFor(_previous: DiscoveryView): "push" | "replace" {
-    return "replace";
+  historyModeFor(previous: DiscoveryView): "push" | "replace" {
+    return this.search.consultaId === previous.search.consultaId ? "replace" : "push";
   }
 }

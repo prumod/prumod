@@ -1,7 +1,7 @@
 import { POR_CLASSIFICAR, categorias } from "@prumod/shared/categorias";
 import type { Estado } from "./estado.js";
 import { lisbonDateTime } from "./lisbon.js";
-import type { LoteList, LoteWarning, RecolhaDate } from "./loteList.js";
+import type { ListedLote, LoteList, LoteWarning, RecolhaDate } from "./loteList.js";
 
 export const estadoLabels = {
   aberto: "Aberto",
@@ -77,7 +77,7 @@ export function formatCount(count: number) {
   return `${count} ${count === 1 ? "lote" : "lotes"}`;
 }
 
-function categoriaName(categoria: string) {
+export function categoriaName(categoria: string) {
   if (categoria === POR_CLASSIFICAR) return "Por classificar";
 
   return categorias.find((each) => each.id === categoria)?.name ?? "Por classificar";
@@ -132,6 +132,13 @@ function recolhaNoticeOf(recolhas: readonly RecolhaDate[]): RecolhaNotice | null
   };
 }
 
+/** «4 km», or «≈ 23 km» when the lote's point is the concelho's; the dash when it has no point. */
+export function distanceText(lote: Pick<ListedLote, "distanceKm" | "pointApproximate">) {
+  if (lote.distanceKm === null) return EMPTY;
+
+  return `${lote.pointApproximate ? "≈ " : ""}${lote.distanceKm} km`;
+}
+
 /** The Portuguese text of the table that the discovery page draws. */
 export function presentLoteList(list: LoteList): LoteTable {
   const recolha = recolhaNoticeOf(list.recolhas);
@@ -157,10 +164,7 @@ export function presentLoteList(list: LoteList): LoteTable {
         distrito: lote.place.distrito ?? EMPTY,
         concelho: lote.place.concelho ?? EMPTY,
         freguesia: lote.place.freguesia ?? EMPTY,
-        distancia:
-          lote.distanceKm === null
-            ? EMPTY
-            : `${lote.pointApproximate ? "≈ " : ""}${lote.distanceKm} km`,
+        distancia: distanceText(lote),
         avisos: lote.warnings.map((warning) => warningLabels[warning]),
       })),
     })),
