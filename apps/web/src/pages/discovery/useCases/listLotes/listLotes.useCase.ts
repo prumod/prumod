@@ -17,6 +17,9 @@ import type {
 } from "../../domain/loteList.js";
 import type { LoteFilter } from "../../domain/lote.filter.js";
 import { lisbonDate } from "../../domain/lisbon.js";
+import { PlaceFilter } from "../../domain/place.filter.js";
+import { containsPlace } from "../../domain/placeSelection.js";
+import { placeTreeOf } from "../../domain/placeTree.js";
 import { PublicationDateFilter } from "../../domain/publicationDate.filter.js";
 import { RadiusFilter } from "../../domain/radius.filter.js";
 import type { SearchArea } from "../../domain/searchArea.js";
@@ -159,6 +162,7 @@ export class ListLotesUseCase {
       context.company.radius.km,
     );
 
+    // Every filter but the place filter: the place tree counts the lotes that pass these.
     const filters: LoteFilter[] = [
       radius,
       new DistanceFilter(radius, distanceKm),
@@ -171,10 +175,26 @@ export class ListLotesUseCase {
       narrowingOf(context.company, search, context.now),
     );
 
+    const passing = candidates.filter((lote) => filters.every((filter) => filter.admits(lote)));
+
+    const lotesByPlace = new Map<string, number>();
+
+    for (const lote of passing) {
+      if (lote.placeId === null) continue;
+
+      lotesByPlace.set(lote.placeId, (lotesByPlace.get(lote.placeId) ?? 0) + 1);
+    }
+
+    const placeTree = placeTreeOf(places, radius, lotesByPlace);
+
+    // A chosen place that is no longer inside the radius drops out of the filter.
+    const placeIds = search.placeIds.filter((id) => containsPlace(placeTree, id));
+    const placeFilter = new PlaceFilter(placeIds, places);
+
     const groups = new Map<string, Group>();
 
-    for (const lote of candidates) {
-      if (!filters.every((filter) => filter.admits(lote))) continue;
+    for (const lote of passing) {
+      if (!placeFilter.admits(lote)) continue;
 
       const group = groups.get(lote.concurso.id) ?? { concurso: lote.concurso, listed: [] };
 
@@ -204,7 +224,8 @@ export class ListLotesUseCase {
       }));
 
     return {
-      filters: { distanceKm },
+      filters: { distanceKm, placeIds },
+      placeTree,
       count: ordered.reduce((sum, group) => sum + group.lotes.length, 0),
       groups: ordered,
       recolhas: await this.recolhaDates(search, context.now),

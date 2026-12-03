@@ -70,6 +70,10 @@ export function presentSearchLotesStep(
     if (described !== null) parts.push(described);
   }
 
+  if (input.placeIds !== undefined && input.placeIds.length > 0) {
+    parts.push(input.placeIds.length === 1 ? "um local" : `${input.placeIds.length} locais`);
+  }
+
   if (input.estado !== undefined) {
     parts.push(
       input.estado.length === 0

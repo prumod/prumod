@@ -2,6 +2,8 @@ import { z } from "zod";
 import {
   defaultSearch,
   filterEstados,
+  maxPlaceIds,
+  normalisePlaceIds,
   normaliseEstados,
   sorts,
 } from "../../domain/discoverySearch.js";
@@ -57,6 +59,13 @@ export const searchLotesInputSchema = z
       .describe(
         "Ordenação: 'publicationDate' (mais recente primeiro) ou 'deadline' (mais próximo primeiro).",
       ),
+    placeIds: z
+      .array(z.string().min(1).max(24))
+      .max(maxPlaceIds)
+      .optional()
+      .describe(
+        "Códigos dos locais a filtrar, dentro do raio: distrito, concelho ou freguesia (código CAOP), 'pais:todo', ou o código de um local especial ('<código>:todo', '<código>:porIdentificar'). Um código de local que não existe é recusado.",
+      ),
   })
   .strict();
 
@@ -68,6 +77,7 @@ export function toDiscoverySearch(input: SearchLotesInput): DiscoverySearch {
     publicationDate: input.publicationDate ?? defaultSearch.publicationDate,
     deadline: input.deadline ?? defaultSearch.deadline,
     estado: input.estado === undefined ? [...defaultSearch.estado] : normaliseEstados(input.estado),
+    placeIds: normalisePlaceIds(input.placeIds ?? defaultSearch.placeIds),
     sort: input.sort ?? defaultSearch.sort,
   };
 

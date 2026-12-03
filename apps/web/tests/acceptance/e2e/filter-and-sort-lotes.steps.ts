@@ -5,6 +5,7 @@ import type { Page } from "@playwright/test";
 import { isoDate } from "../../support/tables.js";
 import { actorFor } from "./support/actors.js";
 import { database } from "./support/database.js";
+import { applyPlaces } from "./support/places.js";
 import { concursoId, insertLote } from "./discovery.steps.js";
 
 const SHOW = { timeout: 30_000 };
@@ -57,6 +58,8 @@ async function filterBy(page: Page, table: DataTable) {
 
     if (filter === "distância") {
       await page.getByRole("slider", { name: /Distância até/ }).fill(value.replace(" km", ""));
+    } else if (filter === "locais") {
+      await applyPlaces(page, value.split(", "));
     } else if (filter === "estado") {
       const wanted = value === "nenhum" ? [] : value.split(", ");
 

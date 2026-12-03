@@ -99,7 +99,26 @@ describe("discoverySearchSchema", () => {
       publicationDate: { from: "2026-12-02" },
       deadline: { to: "2027-01-31" },
       estado: ["aberto", "prazoTerminado"],
+      placeIds: [],
       sort: "deadline",
     });
+  });
+
+  it("keeps the chosen places, each once, in the order chosen", () => {
+    // result verification
+    expect(
+      discoverySearchSchema.parse({ placeIds: ["1015", "10", "1015", "pais:todo"] }).placeIds,
+    ).toEqual(["1015", "10", "pais:todo"]);
+  });
+
+  it.each([
+    ["a place id with a space", ["10 "]],
+    ["a place id with a dash", ["10-1015"]],
+    ["a list that is not of text", [1015]],
+    ["more places than the filter takes", Array.from({ length: 51 }, (_, index) => `${index}`)],
+    ["a value that is not a list", "1015"],
+  ])("falls back to no place filter for %s", (_label, placeIds) => {
+    // result verification
+    expect(discoverySearchSchema.parse({ placeIds, sort: "deadline" }).placeIds).toEqual([]);
   });
 });

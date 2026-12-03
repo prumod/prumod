@@ -2,6 +2,8 @@ import { z } from "zod";
 import {
   defaultSearch,
   filterEstados,
+  maxPlaceIds,
+  normalisePlaceIds,
   normaliseEstados,
   sorts,
 } from "../../domain/discoverySearch.js";
@@ -36,5 +38,12 @@ export const discoverySearchSchema = z.object({
     .max(20)
     .transform(normaliseEstados)
     .catch([...defaultSearch.estado]),
+  // A place id is a CAOP code, «pais:todo» or a special leaf's «:todo» / «:porIdentificar» id;
+  // one that the catalogue or the radius does not have is dropped by the listing.
+  placeIds: z
+    .array(z.string().regex(/^[A-Za-z0-9:]{1,24}$/))
+    .max(maxPlaceIds)
+    .transform(normalisePlaceIds)
+    .catch([]),
   sort: z.enum(sorts).catch(defaultSearch.sort),
 });

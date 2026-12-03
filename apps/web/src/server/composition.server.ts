@@ -202,7 +202,10 @@ export function createAssistantRuntime(env: AssistantEnvironment): ComposedAssis
  */
 export function createActionCatalogue(companies: CompanyRepository, listLotes?: ListLotesUseCase) {
   const updateCompanyProfile = new UpdateCompanyProfileUseCase(companies);
-  const discovery = listLotes ? discoveryActions<Company>(listLotes) : [];
+
+  const discovery = listLotes
+    ? discoveryActions<Company>(listLotes, PlaceCatalogue.caop2025())
+    : [];
 
   return new ActionCatalogue<ActionContext<Company>>([
     ...discovery,

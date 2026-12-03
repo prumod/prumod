@@ -1,5 +1,5 @@
 import { ValueObject } from "@prumod/shared/model";
-import { defaultSearch, normaliseEstados } from "./discoverySearch.js";
+import { defaultSearch, normalisePlaceIds, normaliseEstados } from "./discoverySearch.js";
 import type { DateRange, DiscoverySearch, FilterEstado, Sort } from "./discoverySearch.js";
 
 /** What a change to the filters says: only the filters it names change. */
@@ -56,6 +56,13 @@ export class DiscoveryView extends ValueObject<{ search: DiscoverySearch }> {
 
   withSort(sort: Sort) {
     return new DiscoveryView({ search: { ...this.props.search, sort } });
+  }
+
+  /** The chosen places become the place filter, replacing the one before; none removes it. */
+  filterByPlaces(placeIds: readonly string[]) {
+    return new DiscoveryView({
+      search: { ...this.props.search, placeIds: normalisePlaceIds(placeIds) },
+    });
   }
 
   /**
