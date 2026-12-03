@@ -164,6 +164,43 @@ Funcionalidade: Filtrar os lotes por locais
     Quando o assistente pesquisa os lotes nos locais com os códigos «08»
     Então o pedido do assistente é recusado por «local fora do raio»
 
+  @backend
+  Esquema do Cenário: O assistente pesquisa os lotes de um local dentro do raio pelo seu nome
+    Dado que o Prumod tem os lotes:
+      | concurso                                    | lote | distrito | concelho | freguesia                                 |
+      | Requalificação da Escola Básica de Marrazes | 1    | Leiria   | Leiria   | União das freguesias de Marrazes e Barosa |
+      | Mercado Municipal de Pombal                 | 1    | Leiria   | Pombal   | Todas                                     |
+    Quando o assistente pesquisa os lotes no local «<local>»
+    Então o resultado do assistente lista os concursos «<concursos>»
+
+    Exemplos:
+      | local                     | concursos                                                                |
+      | concelho de Pombal        | Mercado Municipal de Pombal                                              |
+      | Todo o concelho de Pombal | Mercado Municipal de Pombal                                              |
+      | marrazes e barosa         | Requalificação da Escola Básica de Marrazes                              |
+      | distrito de Leiria        | Mercado Municipal de Pombal, Requalificação da Escola Básica de Marrazes |
+
+  @backend
+  Cenário: O assistente recusa um nome que serve a mais de um local dentro do raio, e diz quais são
+    Dado que o Prumod tem os lotes:
+      | concurso                    | lote | distrito | concelho | freguesia |
+      | Mercado Municipal de Pombal | 1    | Leiria   | Pombal   | Todas     |
+    Quando o assistente pesquisa os lotes no local «Pombal»
+    Então o pedido do assistente é recusado por «pedido ambíguo», com os locais «concelho de Pombal» e «freguesia de Pombal (concelho de Pombal)»
+
+  @backend
+  Esquema do Cenário: O assistente recusa o nome de um local que não conhece ou que está fora do raio
+    Dado que o Prumod tem os lotes:
+      | concurso                    | lote | distrito | concelho | freguesia |
+      | Mercado Municipal de Pombal | 1    | Leiria   | Pombal   | Todas     |
+    Quando o assistente pesquisa os lotes no local «<local>»
+    Então o pedido do assistente é recusado por «<motivo>»
+
+    Exemplos:
+      | local     | motivo             |
+      | Atlântida | pedido inválido    |
+      | Faro      | local fora do raio |
+
   Cenário: A árvore de locais mostra os locais dentro do raio com os seus lotes, e marca os que não têm nenhum
     Dado que o Prumod tem os lotes:
       | concurso                                    | lote | distrito | concelho | freguesia                                 |

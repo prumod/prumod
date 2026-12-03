@@ -151,7 +151,7 @@ function bind(createStore: () => Promise<LoteStore>) {
   }
 
   /** The searchLotes action as the assistant's tools call it, with the lotes the scenario saved. */
-  async function assistantSearch(world: DiscoveryWorld, placeIds: string[]) {
+  async function assistantSearch(world: DiscoveryWorld, names: string[]) {
     await world.list();
 
     const listLotes = new ListLotesUseCase({
@@ -167,7 +167,7 @@ function bind(createStore: () => Promise<LoteStore>) {
     return catalogue.call(
       "searchLotes",
       { company: world.company, actor: { kind: "assistant", userId: "ana" }, now: world.now },
-      { placeIds },
+      { places: names },
     );
   }
 
@@ -276,6 +276,54 @@ function bind(createStore: () => Promise<LoteStore>) {
       ({ step }: { step: Step }) => {
         // result verification
         expect(step).toMatchObject({ outcome: "refused", reason: "outsideRadius" });
+      },
+    )
+    .scenario("O assistente pesquisa os lotes de um local dentro do raio pelo seu nome")
+    .given("que o Prumod tem os lotes:")(addLotes)
+    .when("o assistente pesquisa os lotes no local «<local>»")(
+      async ({ world }: World, { rawExample }: { rawExample: Record<string, string> }) =>
+        assistantSearch(world, [rawExample["local"]!]),
+    )
+    .then("o resultado do assistente lista os concursos «<concursos>»")(
+      (
+        { step, result }: { step: Step; result: ActionInputPayload },
+        { rawExample }: { rawExample: Record<string, string> },
+      ) => {
+        // result verification
+        expect(step.outcome).toBe("applied");
+        expect(titlesOfResult(result).sort()).toEqual(rawExample["concursos"]!.split(", ").sort());
+      },
+    )
+    .scenario(
+      "O assistente recusa um nome que serve a mais de um local dentro do raio, e diz quais são",
+    )
+    .given("que o Prumod tem os lotes:")(addLotes)
+    .when("o assistente pesquisa os lotes no local «Pombal»")(async ({ world }: World) =>
+      assistantSearch(world, ["Pombal"]),
+    )
+    .then(
+      "o pedido do assistente é recusado por «pedido ambíguo», com os locais «concelho de Pombal» e «freguesia de Pombal (concelho de Pombal)»",
+    )(({ step }: { step: Step }) => {
+      // result verification
+      expect(step).toMatchObject({ outcome: "refused", reason: "ambiguous" });
+      expect(step.effect).toContain("concelho de Pombal (código 1015)");
+      expect(step.effect).toContain("freguesia de Pombal (concelho de Pombal) (código 101509)");
+    })
+    .scenario("O assistente recusa o nome de um local que não conhece ou que está fora do raio")
+    .given("que o Prumod tem os lotes:")(addLotes)
+    .when("o assistente pesquisa os lotes no local «<local>»")(
+      async ({ world }: World, { rawExample }: { rawExample: Record<string, string> }) =>
+        assistantSearch(world, [rawExample["local"]!]),
+    )
+    .then("o pedido do assistente é recusado por «<motivo>»")(
+      ({ step }: { step: Step }, { rawExample }: { rawExample: Record<string, string> }) => {
+        const reason = new Map([
+          ["pedido inválido", "invalidInput"],
+          ["local fora do raio", "outsideRadius"],
+        ]).get(rawExample["motivo"]!);
+
+        // result verification
+        expect(step).toMatchObject({ outcome: "refused", reason });
       },
     )
     .run({ includeTags: ["@backend"] });

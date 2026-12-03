@@ -59,25 +59,31 @@ export const searchLotesInputSchema = z
       .describe(
         "Ordenação: 'publicationDate' (mais recente primeiro) ou 'deadline' (mais próximo primeiro).",
       ),
-    placeIds: z
-      .array(z.string().min(1).max(24))
+    places: z
+      .array(z.string().trim().min(1).max(120))
       .max(maxPlaceIds)
       .optional()
       .describe(
-        "Códigos dos locais a filtrar, dentro do raio: distrito, concelho ou freguesia (código CAOP), 'pais:todo', ou o código de um local especial ('<código>:todo', '<código>:porIdentificar'). Um código de local que não existe é recusado.",
+        "Locais a filtrar, dentro do raio: o nome do distrito, concelho ou freguesia ('Pombal', 'concelho de Pombal', 'freguesia de Pombal', 'Todo o concelho de Pombal', 'Todo o país'), ou o seu código CAOP. Um nome que serve a vários locais é recusado com os locais possíveis e os seus códigos; repita com o nome completo ou o código. Um local desconhecido ou fora do raio é recusado.",
       ),
   })
   .strict();
 
 export type SearchLotesInput = z.infer<typeof searchLotesInputSchema>;
 
-/** Converts a read-tool search input into a complete DiscoverySearch with page defaults. */
-export function toDiscoverySearch(input: SearchLotesInput): DiscoverySearch {
+/**
+ * Converts a read-tool search input into a complete DiscoverySearch with page defaults, with the
+ * place ids its `places` resolved to.
+ */
+export function toDiscoverySearch(
+  input: SearchLotesInput,
+  placeIds: readonly string[],
+): DiscoverySearch {
   const base: DiscoverySearch = {
     publicationDate: input.publicationDate ?? defaultSearch.publicationDate,
     deadline: input.deadline ?? defaultSearch.deadline,
     estado: input.estado === undefined ? [...defaultSearch.estado] : normaliseEstados(input.estado),
-    placeIds: normalisePlaceIds(input.placeIds ?? defaultSearch.placeIds),
+    placeIds: normalisePlaceIds(placeIds),
     sort: input.sort ?? defaultSearch.sort,
   };
 

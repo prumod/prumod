@@ -3,6 +3,8 @@
 import type { PlaceCatalogue } from "@prumod/shared/places";
 import type { ActionContext, ActionEntry, Step } from "../../shared/actions/actions.js";
 import type { SearchArea } from "./domain/searchArea.js";
+import { resolvePlace } from "./domain/placeName.js";
+import { placeTreeOf } from "./domain/placeTree.js";
 import { RadiusFilter } from "./domain/radius.filter.js";
 import type { ListLotesUseCase } from "./useCases/listLotes/listLotes.useCase.js";
 import {
@@ -89,21 +91,50 @@ export { presentListingSummary, presentSearchLotesStep, searchLotesInputSchema }
 
 export type { SearchLotesInput };
 
-/** The first chosen place that the catalogue does not have, or that the radius leaves out. */
-function refusedPlace(
-  placeIds: readonly string[],
-  places: PlaceCatalogue,
-  radius: RadiusFilter,
-): { reason: "invalidInput" | "outsideRadius"; effect: string } | undefined {
-  for (const id of placeIds) {
-    if (places.get(id) === undefined)
-      return { reason: "invalidInput", effect: `Local desconhecido: ${id}.` };
+type PlaceRefusal = { reason: "invalidInput" | "outsideRadius" | "ambiguous"; effect: string };
 
-    if (!radius.admitsPlace(id))
-      return { reason: "outsideRadius", effect: `Local fora do raio: ${id}.` };
+/**
+ * The place ids that the assistant's place names or codes stand for, inside the radius, or the
+ * refusal of the first one it cannot use.
+ */
+function resolvePlaces(
+  names: readonly string[],
+  places: PlaceCatalogue,
+  company: SearchArea,
+): { placeIds: string[] } | { refusal: PlaceRefusal } {
+  if (names.length === 0) return { placeIds: [] };
+
+  const tree = placeTreeOf(places, new RadiusFilter(company, places), new Map());
+  const placeIds: string[] = [];
+
+  for (const name of names) {
+    const resolution = resolvePlace(name, tree, places);
+
+    switch (resolution.kind) {
+      case "found":
+        placeIds.push(resolution.id);
+        break;
+      case "ambiguous": {
+        const candidates = resolution.candidates
+          .map((candidate) => `${candidate.label} (código ${candidate.id})`)
+          .join("; ");
+
+        return {
+          refusal: {
+            reason: "ambiguous",
+            effect: `O local «${name}» é ambíguo; pode ser: ${candidates}.`,
+          },
+        };
+      }
+
+      case "outsideRadius":
+        return { refusal: { reason: "outsideRadius", effect: `Local fora do raio: ${name}.` } };
+      case "unknown":
+        return { refusal: { reason: "invalidInput", effect: `Local desconhecido: ${name}.` } };
+    }
   }
 
-  return undefined;
+  return { placeIds };
 }
 
 /** Registers the discovery module's read actions for the shared ActionCatalogue. */
@@ -123,13 +154,11 @@ export function discoveryActions<TCompany extends SearchArea = SearchArea>(
       return step;
     },
     async call(context, input) {
-      const refusal = refusedPlace(
-        input.placeIds ?? [],
-        places,
-        new RadiusFilter(context.company, places),
-      );
+      const resolved = resolvePlaces(input.places ?? [], places, context.company);
 
-      if (refusal !== undefined) {
+      if ("refusal" in resolved) {
+        const { refusal } = resolved;
+
         const step: Step = {
           action: "searchLotes",
           input,
@@ -146,7 +175,7 @@ export function discoveryActions<TCompany extends SearchArea = SearchArea>(
 
       const list = await listLotes.execute(
         { company: context.company, now: context.now },
-        toDiscoverySearch(input),
+        toDiscoverySearch(input, resolved.placeIds),
       );
 
       const presented = presentSearchLotesStep(input, list, context.company.radius.km);
