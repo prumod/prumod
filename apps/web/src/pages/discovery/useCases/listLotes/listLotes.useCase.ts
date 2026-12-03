@@ -144,6 +144,7 @@ export class ListLotesUseCase {
         run,
       ]),
     );
+
     const today = lisbonDate(now);
 
     return dates.map((date) => ({ date, state: recolhaState(runs.get(date), date, today) }));
