@@ -40,16 +40,16 @@ Funcionalidade: Consultar um concurso e os seus anúncios
   Cenário: A consulta lista os anúncios do concurso do mais antigo ao mais recente, cada um com a sua ligação, e marca o concurso como alterado
     Dado que são 10:00 de 02/12/2026, hora de Lisboa
     E que o Prumod tem o concurso «Requalificação do Moinho» com os anúncios:
-      | tipo       | número    | data de publicação | motivo                 | ligação                                          |
+      | tipo       | número    | data de publicação | motivo                 | ligação                                           |
       | Alteração  | 2002/2026 | 01/12/2026         | Prorrogação do prazo   | https://diariodarepublica.pt/dr/detalhe/2002-2026 |
       | Anúncio    | 1001/2026 | 25/11/2026         |                        | https://diariodarepublica.pt/dr/detalhe/1001-2026 |
-      | Alteração  | 2003/2026 | 02/12/2026         | Retificação de lotes   | sem ligação                                      |
+      | Alteração  | 2003/2026 | 02/12/2026         | Retificação de lotes   | sem ligação                                       |
     Quando a Ana abre o concurso «Requalificação do Moinho»
     Então a consulta lista os anúncios por esta ordem:
-      | tipo       | número    | data de publicação | motivo                 | ligação                                          |
+      | tipo       | número    | data de publicação | motivo                 | ligação                                           |
       | Anúncio    | 1001/2026 | 25/11/2026         |                        | https://diariodarepublica.pt/dr/detalhe/1001-2026 |
       | Alteração  | 2002/2026 | 01/12/2026         | Prorrogação do prazo   | https://diariodarepublica.pt/dr/detalhe/2002-2026 |
-      | Alteração  | 2003/2026 | 02/12/2026         | Retificação de lotes   | sem ligação                                      |
+      | Alteração  | 2003/2026 | 02/12/2026         | Retificação de lotes   | sem ligação                                       |
     E a consulta marca o concurso como «Alterado»
 
   @backend
@@ -60,11 +60,11 @@ Funcionalidade: Consultar um concurso e os seus anúncios
     Então a consulta mostra o estado «<estado>»
 
     Exemplos:
-      | prazo de entrega | intenção de cancelamento | estado                      |
-      | 14/12/2026 17:00 | não                      | Aberto                      |
-      | 01/12/2026 17:00 | não                      | Prazo terminado             |
-      | 14/12/2026 17:00 | sim                      | Intenção de cancelamento    |
-      | não indicado     | não                      | Prazo não indicado          |
+      | prazo de entrega | intenção de cancelamento | estado                   |
+      | 14/12/2026 17:00 | não                      | Aberto                   |
+      | 01/12/2026 17:00 | não                      | Prazo terminado          |
+      | 14/12/2026 17:00 | sim                      | Intenção de cancelamento |
+      | não indicado     | não                      | Prazo não indicado       |
 
   @backend
   Cenário: A consulta só lista os lotes dentro do raio, mesmo que o concurso tenha lotes fora dele
@@ -86,14 +86,22 @@ Funcionalidade: Consultar um concurso e os seus anúncios
     E a consulta não abre nenhum concurso
 
   Cenário: Voltar atrás no navegador fecha o concurso em consulta e mantém os filtros
-    Dado que a Ana tem o concurso «Obra de teste» em consulta
+    Dado que o Prumod tem o lote 1 do concurso «Obra de teste» em Leiria, Leiria, Marrazes e Barosa
+    E que a Ana tem o e-mail verificado "ana@exemplo.test" e o acesso aprovado
+    E a Ana tem sessão iniciada
+    E a Ana abriu a descoberta
     E que a distância da tabela é de 30 km
+    E que a Ana tem o concurso «Obra de teste» em consulta
     Quando a Ana volta atrás no navegador
     Então a consulta não está aberta
     E a distância da tabela continua a ser de 30 km
 
   Cenário: Alterar um filtro mantém a consulta aberta, mesmo quando o concurso deixa de estar listado
-    Dado que a Ana tem o concurso «Obra de teste» em consulta
+    Dado que o Prumod tem o lote 1 do concurso «Obra de teste» em Leiria, Leiria, Marrazes e Barosa
+    E que a Ana tem o e-mail verificado "ana@exemplo.test" e o acesso aprovado
+    E a Ana tem sessão iniciada
+    E a Ana abriu a descoberta
+    E que a Ana tem o concurso «Obra de teste» em consulta
     Quando a Ana filtra os lotes por:
       | filtro | valor           |
       | estado | Prazo terminado |
@@ -101,18 +109,28 @@ Funcionalidade: Consultar um concurso e os seus anúncios
     Mas a tabela não lista o concurso «Obra de teste»
 
   Cenário: Recarregar a página mantém a consulta do concurso
-    Dado que a Ana tem o concurso «Obra de teste» em consulta
+    Dado que o Prumod tem o lote 1 do concurso «Obra de teste» em Leiria, Leiria, Marrazes e Barosa
+    E que a Ana tem o e-mail verificado "ana@exemplo.test" e o acesso aprovado
+    E a Ana tem sessão iniciada
+    E a Ana abriu a descoberta
+    E que a Ana tem o concurso «Obra de teste» em consulta
     Quando a Ana recarrega a página
     Então a consulta continua a mostrar o concurso «Obra de teste»
 
   Cenário: Um endereço com um concurso que já não existe mostra a recusa e deixa o concurso de fora do endereço
     Dado que o endereço da descoberta leva um concurso que não existe
+    E que a Ana tem o e-mail verificado "ana@exemplo.test" e o acesso aprovado
+    E a Ana tem sessão iniciada
+    E a Ana abriu a descoberta
     Quando a Ana abre a descoberta com esse endereço
     Então a descoberta mostra a recusa «O concurso já não existe»
     E o endereço da descoberta deixa de levar um concurso
 
   Cenário: Um endereço com um concurso fora do raio mostra a recusa e deixa o concurso de fora do endereço
     Dado que o Prumod tem o lote 1 do concurso «Obra distante» em Coimbra, Coimbra, Todas
+    E que a Ana tem o e-mail verificado "ana@exemplo.test" e o acesso aprovado
+    E a Ana tem sessão iniciada
+    E a Ana abriu a descoberta
     Quando a Ana abre a descoberta com o concurso «Obra distante» no endereço
     Então a descoberta mostra a recusa «O concurso está fora do raio de pesquisa de 50 km»
     E o endereço da descoberta deixa de levar um concurso
