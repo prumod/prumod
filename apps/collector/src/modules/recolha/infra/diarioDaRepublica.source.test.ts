@@ -192,6 +192,19 @@ describe("DiarioDaRepublicaSource", () => {
     });
   });
 
+  it("waits between feed attempts through its injected sleep", async () => {
+    const waits: number[] = [];
+
+    diario.handler = (_, response) => response.writeHead(503).end();
+
+    await expect(
+      source({ feedAttempts: 3, retryDelayMs: 300_000 }, async (ms) => {
+        waits.push(ms);
+      }).listToday(),
+    ).rejects.toBeInstanceOf(FeedUnavailable);
+    expect(waits).toEqual([300_000, 300_000]);
+  });
+
   it("pauses between one PDF request and the next", async () => {
     const arrivals: number[] = [];
 
