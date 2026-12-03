@@ -129,6 +129,19 @@ Given(
   },
 );
 
+Given(
+  /^que a conversa d(?:a|o) (\p{L}+) ficou resumida até ao pedido «([^»]+)»$/u,
+  async ({}, _name, text) => {
+    // The summary is stored with the last message it covers, as a compaction would have done.
+    await database().query(
+      `INSERT INTO conversation_summary (conversation_id, message_id, text)
+       SELECT conversation_id, id, 'Resumo do que foi pedido antes.'
+         FROM conversation_message WHERE text = $1`,
+      [text],
+    );
+  },
+);
+
 // Actions
 
 When(
@@ -239,6 +252,20 @@ Then(
     const panel = page.getByRole("region", { name: "Assistente" });
 
     await expect(panel.getByRole("log", { name: "Conversa" })).toContainText(text, SHOW);
+  },
+);
+
+Then(
+  /^(?:a|o) (\p{L}+) vê «Conversa resumida» no painel do assistente depois do pedido «([^»]+)»$/u,
+  async ({ browser }, name, text) => {
+    const { page } = await actorFor(browser, name);
+    const panel = page.getByRole("region", { name: "Assistente" });
+    const turn = panel.locator("[data-turn-position]", { hasText: text });
+
+    await expect(turn.locator("xpath=following-sibling::*[1]")).toHaveText(
+      "Conversa resumida",
+      SHOW,
+    );
   },
 );
 
