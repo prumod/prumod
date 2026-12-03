@@ -81,6 +81,7 @@ describe("ModelInput", () => {
 
     it("reaches a later summary in full, after the compaction that covers its turn", async () => {
       const input = new ModelInput();
+
       const first = input.build(
         { conversationId: null, messages: [], summary: null, nextPosition: 1, usage: usage() },
         await turn("primeiro pedido", comment),
@@ -123,10 +124,12 @@ describe("ModelInput", () => {
 
   it("joins a summary, the stored turns after it and the current turn into one user message, by blank lines", async () => {
     const input = new ModelInput();
+
     const older = stored(
       1,
       "--- Bloco do turno ---\nvelho\n--- Fim do bloco do turno ---\n\nPedido do utilizador:\nvelho",
     );
+
     const kept = stored(
       2,
       "--- Bloco do turno ---\nseguinte\n--- Fim do bloco do turno ---\n\nPedido do utilizador:\nseguinte",

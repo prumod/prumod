@@ -45,6 +45,9 @@ export type CompactionSummary = {
   readonly text: string;
 };
 
+/** The current turn's message, and the turn block inside it. */
+type CurrentTurn = { readonly message: UserModelMessage; readonly turnBlock: string };
+
 /** A compaction this request needs: what to summarise, and the last message the summary covers. */
 export type CompactionPlan = {
   readonly coversMessageId: string;
@@ -325,7 +328,7 @@ export class ModelInput {
    * The current turn as stored and sent: the turn block, the sent context, then the request. The
    * texts a person wrote cannot carry a marker of this layout (see `neutralised`).
    */
-  private currentTurn(turn: ModelTurnInput): { message: UserModelMessage; turnBlock: string } {
+  private currentTurn(turn: ModelTurnInput): CurrentTurn {
     const turnBlock = buildTurnBlock(turn);
 
     const sentContext =
