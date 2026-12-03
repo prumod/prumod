@@ -1,6 +1,7 @@
 export const collectionFailureReasons = [
   "feedUnavailable",
   "anuncioUnavailable",
+  "anuncioUnreadable",
   "schemaBehind",
   "unexpected",
 ] as const;

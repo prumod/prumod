@@ -32,6 +32,8 @@ export interface RecolhaRepository {
   find(publicationDate: string): Promise<Recolha | undefined>;
   findItem(fonte: "dr", identificacao: string): Promise<RecolhaItem | undefined>;
   countItems(publicationDate: string, status: RecolhaItemStatus): Promise<number>;
+  /** The distinct `lastError` codes of the date's «por ler» items. */
+  porLerReasons(publicationDate: string): Promise<(string | null)[]>;
   /**
    * Marks the date's run failed, creating its row when missing, so a run that stops before
    * `recordRun` reads «falhou» even after an earlier run that went well. Keeps the count.

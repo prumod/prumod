@@ -47,8 +47,18 @@ export type ConcursoProps = {
   readonly lotes: readonly Lote[];
 };
 
-/** Why this slice stores an empreitada anúncio as «por ler» instead of merging it. */
-export type NotMergedYet = "alteracao" | "semLotes" | "variosLocais" | "localizacaoDesconhecida";
+/**
+ * Why this slice stores an empreitada anúncio as «por ler» instead of merging it: a deliberate
+ * deferral, not a failure. Any other «por ler» reason is one the recolha did not expect.
+ */
+export const notMergedYetReasons = [
+  "alteracao",
+  "semLotes",
+  "variosLocais",
+  "localizacaoDesconhecida",
+] as const;
+
+export type NotMergedYet = (typeof notMergedYetReasons)[number];
 
 /** What a new concurso needs besides its first anúncio. */
 export type FirstAnuncioContext = {

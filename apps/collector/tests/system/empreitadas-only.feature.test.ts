@@ -172,7 +172,13 @@ feature
   .skip()
   .scenario("Um anúncio que a recolha ainda não junta fica por ler, com a sua ligação")
   .skip()
-  .scenario("Um anúncio que a base de dados recusa fica por ler e a recolha continua")
+  .scenario(
+    "Um anúncio que a recolha não consegue ler ou guardar fica por ler, e a recolha guarda os outros, falha e avisa",
+  )
+  .skip()
+  .scenario(
+    "A recolha de uma data continua «falhou» enquanto tiver um anúncio que não conseguiu ler",
+  )
   .skip()
   .scenario("A recolha de uma data fica com o estado da sua última execução")
   .skip()

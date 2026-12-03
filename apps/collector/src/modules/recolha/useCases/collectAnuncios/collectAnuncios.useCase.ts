@@ -5,7 +5,7 @@ import type { AnuncioSource, FeedItem } from "../../domain/anuncio.source";
 import type { Clock } from "../../domain/clock";
 import { lisbonDate } from "../../domain/clock";
 import type { CollectionFailureReason } from "../../domain/collectionFailed.event";
-import { Concurso } from "../../domain/concurso.entity";
+import { Concurso, notMergedYetReasons } from "../../domain/concurso.entity";
 import type { ConcursoRepository } from "../../domain/concurso.repository";
 import { entidadeKey } from "../../domain/entidadeAdjudicante";
 import type {
@@ -32,7 +32,11 @@ export type CollectionResult =
  * a row, and records «ok» only when it ends, so a run that stops halfway reads «falhou». An item
  * whose data the database refuses stays «por ler» and the run goes on, so one document cannot block
  * a day. An item the source cannot fetch this time stays unrecorded: the run stores the others,
- * then fails, and the next run reads it again.
+ * then fails, and the next run reads it again. An item stored «por ler» for a reason this slice
+ * does not defer on purpose (an unreadable PDF, a text the parser no longer recognises, data the
+ * database refuses) means the source's format changed: every run of that date fails with
+ * `anuncioUnreadable`, so the alert keeps firing and the date never reads «correu sem concursos»,
+ * until the parser reads the item again (#310).
  */
 export class CollectAnunciosUseCase {
   constructor(
@@ -116,6 +120,12 @@ export class CollectAnunciosUseCase {
       return { outcome: "failed", publicationDate, reason: "anuncioUnavailable" };
     }
 
+    if (await this.hasUnreadable(publicationDate)) {
+      await this.recordFailed(publicationDate, clock.now());
+
+      return { outcome: "failed", publicationDate, reason: "anuncioUnreadable" };
+    }
+
     const finished = batches.open();
 
     recolhas.recordRun(
@@ -131,6 +141,13 @@ export class CollectAnunciosUseCase {
     await listing.confirm();
 
     return { outcome: "ok", publicationDate };
+  }
+
+  private async hasUnreadable(publicationDate: string) {
+    const deferred: readonly (string | null)[] = notMergedYetReasons;
+    const reasons = await this.dependencies.recolhas.porLerReasons(publicationDate);
+
+    return reasons.some((reason) => !deferred.includes(reason));
   }
 
   private async recordFailed(publicationDate: string, at: Date) {

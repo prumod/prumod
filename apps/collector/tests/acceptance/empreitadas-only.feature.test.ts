@@ -61,8 +61,6 @@ function readOf(caso: string): AnuncioRead {
       };
     case "é de empreitada e não tem nenhum lote":
       return { kind: "empreitada", anuncio: empreitada(numero, { lotes: [] }) };
-    case "não se consegue ler":
-      return { kind: "unreadable", reason: "unreadable" };
     default:
       throw new Error("Unknown case: " + caso);
   }
@@ -285,40 +283,95 @@ feature
     expect(await world.concursoWith("28460/2026")).toBeUndefined();
     expect(world.concursos.all()).toHaveLength(0);
   })
-  .scenario("Um anúncio que a base de dados recusa fica por ler e a recolha continua")
+  .scenario(
+    "Um anúncio que a recolha não consegue ler ou guardar fica por ler, e a recolha guarda os outros, falha e avisa",
+  )
   .given(
     "que o Diário da República publicou em 02/12/2026 os anúncios de empreitada 28442/2026 e 28460/2026",
   )(({ world }: World) => {
     for (const numero of ["28442/2026", "28460/2026"])
       world.publish(numero, { kind: "empreitada", anuncio: empreitada(numero) });
   })
-  .and("a base de dados recusa os dados do anúncio 28442/2026")(({ world }: World) => {
-    // PostgreSQL refuses a NUL character in text; the in-memory repository refuses it the same way.
-    world.publish("28442/2026", {
-      kind: "empreitada",
-      anuncio: empreitada("28442/2026", { texto: "Anúncio de procedimento n.º 28442/2026\u0000" }),
-    });
+  .and("<problema>")(({ world }: World, { rawExample }) => {
+    switch (rawExample.problema) {
+      case "o anúncio 28442/2026 não se consegue ler":
+        // The parser no longer finds the contract type: the source's format changed.
+        world.publish("28442/2026", { kind: "unreadable", reason: "noContractType" });
+
+        return { lastError: "noContractType" };
+      case "a base de dados recusa os dados do anúncio 28442/2026":
+        // PostgreSQL refuses a NUL character in text; the in-memory repository refuses it the same way.
+        world.publish("28442/2026", {
+          kind: "empreitada",
+          anuncio: empreitada("28442/2026", {
+            texto: "Anúncio de procedimento n.º 28442/2026\u0000",
+          }),
+        });
+
+        return { lastError: "writeRejected 22021" };
+      default:
+        throw new Error("Unknown problema: " + rawExample.problema);
+    }
   })
   .when("a recolha de 02/12/2026 corre")(async ({ world }: World) => {
     // state verification
-    expect(await world.collect()).toBe(0);
+    expect(await world.collect()).toBe(1);
   })
   .then(
     "a recolha de 02/12/2026 tem o anúncio 28442/2026 por ler, com a sua ligação ao Diário da República",
-  )(async ({ world }: World) => {
+  )(async ({ world, lastError }) => {
     const item = await world.recolhas.findItem("dr", idIncmOf("28442/2026"));
 
     expect(item?.status).toBe("porLer");
     expect(item?.link).toBe(world.source.linkOf(idIncmOf("28442/2026")));
-    expect(item?.lastError).toBe("writeRejected 22021");
+    expect(item?.lastError).toBe(lastError);
     expect(await world.concursoWith("28442/2026")).toBeUndefined();
   })
   .and("o Prumod tem o concurso do anúncio 28460/2026")(async ({ world }: World) => {
     expect(await world.concursoWith("28460/2026")).toBeDefined();
   })
-  .and("a recolha de 02/12/2026 fica «correu com concursos»")(async ({ world }: World) => {
-    expect(await world.stateOf("2026-12-02")).toBe("correuComConcursos");
+  .and("a recolha de 02/12/2026 fica «falhou»")(async ({ world }: World) => {
+    expect(await world.stateOf("2026-12-02")).toBe("falhou");
   })
+  .and("é enviado o alerta de recolha falhada, sem o conteúdo de nenhum anúncio")(
+    ({ world }: World) => {
+      expectContentFreeAlert(world.log);
+      expect(JSON.parse(world.log.at(-1)!)).toEqual({
+        event: "collection_failed",
+        reason: "anuncioUnreadable",
+      });
+    },
+  )
+  .scenario(
+    "A recolha de uma data continua «falhou» enquanto tiver um anúncio que não conseguiu ler",
+  )
+  .given(
+    "que a recolha de 02/12/2026 falhou porque não conseguiu ler o anúncio de empreitada 28442/2026",
+  )(async ({ world }: World) => {
+    world.publish("28442/2026", { kind: "unreadable", reason: "unparseableText" });
+    expect(await world.collect()).toBe(1);
+    expect(await world.stateOf("2026-12-02")).toBe("falhou");
+    world.log.length = 0;
+  })
+  .when("a recolha de 02/12/2026 corre outra vez")(async ({ world }: World) => {
+    // state verification
+    expect(await world.collect()).toBe(1);
+  })
+  .then("a recolha não lê outra vez o anúncio 28442/2026")(({ world }: World) => {
+    expect(world.source.readCount(idIncmOf("28442/2026"))).toBe(1);
+  })
+  .and("a recolha de 02/12/2026 fica «falhou»")(async ({ world }: World) => {
+    expect(await world.stateOf("2026-12-02")).toBe("falhou");
+  })
+  .and("é enviado o alerta de recolha falhada, sem o conteúdo de nenhum anúncio")(
+    ({ world }: World) => {
+      expectContentFreeAlert(world.log);
+      expect(JSON.parse(world.log.at(-1)!)).toEqual({
+        event: "collection_failed",
+        reason: "anuncioUnreadable",
+      });
+    },
+  )
   .scenario("A recolha de uma data fica com o estado da sua última execução")
   .given("que o Diário da República publicou em 02/12/2026 <anúncios>")(
     ({ world }: World, { rawExample }) => {

@@ -113,6 +113,40 @@ function contract(name: string, createHarness: () => Promise<Harness>) {
       expect(await harness.repository.countItems("2026-12-02", "porLer")).toBe(0);
     });
 
+    it("lists the distinct reasons of a date's «por ler» items, and only that date's", async () => {
+      await inBatch(harness, (batch) => {
+        harness.repository.start("2026-12-01", morning, batch);
+        harness.repository.start("2026-12-02", morning, batch);
+        harness.repository.saveItem(
+          item("419900001", { status: "porLer", lastError: "alteracao" }),
+          batch,
+        );
+        harness.repository.saveItem(
+          item("419900002", { status: "porLer", lastError: "alteracao" }),
+          batch,
+        );
+        harness.repository.saveItem(
+          item("419900003", { status: "porLer", lastError: "noContractType" }),
+          batch,
+        );
+        harness.repository.saveItem(item("419900004"), batch);
+        harness.repository.saveItem(
+          item("419900005", {
+            publicationDate: "2026-12-01",
+            status: "porLer",
+            lastError: "unreadablePdf",
+          }),
+          batch,
+        );
+      });
+
+      expect((await harness.repository.porLerReasons("2026-12-02")).sort()).toEqual([
+        "alteracao",
+        "noContractType",
+      ]);
+      expect(await harness.repository.porLerReasons("2026-11-30")).toEqual([]);
+    });
+
     it("refuses an item whose date has no recolha, and stores nothing of that batch", async () => {
       await expect(
         inBatch(harness, (batch) => {

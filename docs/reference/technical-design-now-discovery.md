@@ -494,6 +494,7 @@ Base: [Which failures harm data or users, and which check covers each?](https://
 - The CPV recompute is reversible (re-run with the earlier table; `cpv` is stored): no review.
 - Production collection stops while a merged migration waits for the user's production deploy approval, and a day is lost → the collector and the backup run the commit deployed to their environment, not `main` (audit); Healthchecks.io still alerts after 3 h.
 - A skipped alteração between slices 0b and 7 is lost → stored `porLer` with its link; slice 7 replay, `@system` test ([#235](https://github.com/prumod/prumod/issues/235#issuecomment-6726996956)).
+- The Diário changes its PDF format and every anúncio becomes unreadable → a «por ler» item whose reason is not one of the deliberate deferrals (`alteracao`, `semLotes`, `variosLocais`, `localizacaoDesconhecida`) fails every run of its date with `collection_failed` reason `anuncioUnreadable` (exit 1, so Healthchecks alerts), and the date reads «falhou» rather than «Não houve concursos publicados»; collector scenarios in `features/recolha/empreitadas-only.feature`. An agent then adapts the parser ([#310](https://github.com/prumod/prumod/issues/310)).
 
 ### Company data and scoping
 

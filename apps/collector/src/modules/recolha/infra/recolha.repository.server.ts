@@ -66,6 +66,20 @@ export class DrizzleRecolhaRepository implements RecolhaRepository {
     return row?.value ?? 0;
   }
 
+  async porLerReasons(publicationDate: string) {
+    const rows = await this.db
+      .selectDistinct({ lastError: recolhaItemTable.lastError })
+      .from(recolhaItemTable)
+      .where(
+        and(
+          eq(recolhaItemTable.publicationDate, publicationDate),
+          eq(recolhaItemTable.status, "porLer"),
+        ),
+      );
+
+    return rows.map((row) => row.lastError);
+  }
+
   start(publicationDate: string, at: Date, batch: WriteBatch) {
     neonBatch(batch).add(
       this.db

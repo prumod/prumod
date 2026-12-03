@@ -26,6 +26,16 @@ export class InMemoryRecolhaRepository implements RecolhaRepository, Restorable 
     ).length;
   }
 
+  async porLerReasons(publicationDate: string) {
+    const reasons = new Set<string | null>();
+
+    for (const item of this.items.values())
+      if (item.publicationDate === publicationDate && item.status === "porLer")
+        reasons.add(item.lastError);
+
+    return [...reasons];
+  }
+
   start(publicationDate: string, at: Date, batch: WriteBatch) {
     inMemoryBatch(batch).add(this, () => {
       const existing = this.recolhas.get(publicationDate);
