@@ -3,7 +3,8 @@
 # The job's secrets live in its own GitHub environment (collector-testing, collector-production):
 # the production environment requires a reviewer, which an hourly job cannot wait for, and a job
 # in the testing or production environment would record a deployment of its own.
-#   COLLECTOR_DATABASE_URL  the cairn_collector role's Neon URL (never the owner's)
+#   COLLECTOR_DATABASE_URL  the cairn_collector role's pooled Neon URL (never the owner's), with the
+#                           password the deploy's CAIRN_COLLECTOR_PASSWORD gives it
 #   HEALTHCHECKS_PING_URL   optional; pinged after a successful run, /fail after a failed one
 
 name: Collect anúncios in one environment

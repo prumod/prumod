@@ -1,5 +1,6 @@
 import * as Alchemy from "alchemy";
 import * as Cloudflare from "alchemy/Cloudflare";
+import * as Command from "alchemy/Command";
 import * as Neon from "alchemy/Neon";
 import * as Output from "alchemy/Output";
 import * as Config from "effect/Config";
@@ -7,7 +8,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import "varlock/auto-load";
-import { deploymentConfig } from "./src/deployment";
+import { deploymentConfig, roleUrl } from "./src/deployment";
 
 const deployment = Effect.gen(function* () {
   const { dev } = yield* Alchemy.AlchemyContext;
@@ -19,21 +20,47 @@ const deployment = Effect.gen(function* () {
 
 // Cloud stages provision their own Neon project (migrations applied on deploy) and auth secret, so
 // the database URL and secret never pass through a developer's machine. Local development reads
-// them from the environment.
+// them from the environment. The Worker signs in as cairn_web, never as the owner.
 const database = Effect.gen(function* () {
   const { managed } = yield* deployment;
 
   if (!managed) return yield* Config.Redacted("DATABASE_URL");
 
+  // Read before any resource is declared: Alchemy evaluates the whole stack before it plans, so a
+  // missing value stops the deploy before anything changes.
+  const collectorPassword = yield* Config.Redacted("CAIRN_COLLECTOR_PASSWORD");
+
+  // Only testing and production are managed. Retained: a destroy, a removed declaration or a
+  // replacement forgets the project in Alchemy's state but never deletes the database.
   const project = yield* Neon.Project("database", {
     region: "aws-eu-central-1",
     // Alchemy asks for 24 h by default; Neon Free caps history retention at 6 h and rejects the
     // create request otherwise.
     historyRetentionSeconds: 21600,
     migrations: "../db/migrations",
+  }).pipe(Alchemy.RemovalPolicy.retain());
+
+  const webPassword = yield* Alchemy.makeRandom("cairn-web-password");
+
+  // After the migrations, which create the roles: gives cairn_web and cairn_collector their
+  // logins by SQL as the owner (the Neon API would make them neon_superuser). Every deploy.
+  const roleLogins = yield* Command.Exec("database-role-logins", {
+    command: "bun scripts/giveRoleLogins.ts",
+    cwd: "../db",
+    env: {
+      DATABASE_URL: Output.map(project.pooledConnectionUri, Redacted.make),
+      CAIRN_WEB_PASSWORD: webPassword,
+      CAIRN_COLLECTOR_PASSWORD: collectorPassword,
+    },
+    memo: false,
   });
 
-  return Output.map(project.pooledConnectionUri, Redacted.make);
+  // `roleLogins.hash` is only listed so the Worker deploys after the logins exist.
+  return Output.all(project.pooledConnectionUri, webPassword, roleLogins.hash).pipe(
+    Output.map(([ownerUrl, password]) =>
+      Redacted.make(roleUrl(ownerUrl, "cairn_web", Redacted.value(password))),
+    ),
+  );
 });
 
 const authSecret = Effect.gen(function* () {

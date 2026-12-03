@@ -37,6 +37,9 @@ jobs:
           GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
           GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
           BOOTSTRAP_ADMIN_EMAIL: ${{ vars.BOOTSTRAP_ADMIN_EMAIL }}
+          # The password the deploy gives cairn_collector; COLLECTOR_DATABASE_URL in the collector's
+          # environment holds the same one.
+          CAIRN_COLLECTOR_PASSWORD: ${{ secrets.CAIRN_COLLECTOR_PASSWORD }}
           POSTHOG_PROJECT_TOKEN: ${{ secrets.POSTHOG_PROJECT_TOKEN }}
           GIT_SHA: ${{ github.sha }}
           CI: "true"
