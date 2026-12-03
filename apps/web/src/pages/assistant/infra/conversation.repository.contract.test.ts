@@ -357,6 +357,70 @@ function describeContract(name: string, createFixture: () => Promise<Conversatio
       }
     });
 
+    it("stores a summary with the last message it covers, replaces it, and drops it with that message", async () => {
+      const repo = fixture.repository();
+      const conversationId = randomUUID();
+      const ids = new Map<number, string>();
+      const messageIdAt = (position: number) => ids.get(position) ?? "";
+
+      const person = (position: number, summaryOn?: number, text = "") => ({
+        ...sampleTurn(fixture.companyA, fixture.userA, conversationId, position, position === 1),
+        summary: summaryOn === undefined ? undefined : { messageId: messageIdAt(summaryOn), text },
+      });
+
+      for (const position of [1, 2, 3]) {
+        const turn = person(position);
+
+        ids.set(position, turn.message.id);
+        await repo.saveTurn(turn);
+      }
+
+      expect((await repo.load(fixture.companyA, fixture.userA, "2026-12-02")).summary).toBeNull();
+
+      await repo.saveTurn(person(4, 2, "Primeiro resumo"));
+
+      // state verification: stored with message 2, which it covers up to
+      const first = await repo.load(fixture.companyA, fixture.userA, "2026-12-02");
+
+      expect(first.summary).toEqual({
+        messageId: messageIdAt(2),
+        throughPosition: 2,
+        text: "Primeiro resumo",
+      });
+
+      // A later compaction replaces it: one summary per conversation.
+      await repo.saveTurn(person(5, 3, "Segundo resumo"));
+
+      const second = await repo.load(fixture.companyA, fixture.userA, "2026-12-02");
+
+      expect(second.summary?.throughPosition).toBe(3);
+      expect(second.summary?.text).toBe("Segundo resumo");
+
+      // Another person's discard touches nothing of this conversation.
+      await repo.discardFrom(fixture.companyA, fixture.userB, 1);
+      expect(
+        (await repo.load(fixture.companyA, fixture.userA, "2026-12-02")).messages,
+      ).toHaveLength(5);
+
+      // Discarding after the covered message keeps the summary.
+      await repo.discardFrom(fixture.companyA, fixture.userA, 4);
+
+      const kept = await repo.load(fixture.companyA, fixture.userA, "2026-12-02");
+
+      expect(kept.messages).toHaveLength(3);
+      expect(kept.summary?.throughPosition).toBe(3);
+
+      // Discarding from the covered message deletes the summary with it, and the daily count stays.
+      await repo.discardFrom(fixture.companyA, fixture.userA, 3);
+
+      const dropped = await repo.load(fixture.companyA, fixture.userA, "2026-12-02");
+
+      expect(dropped.messages).toHaveLength(2);
+      expect(dropped.summary).toBeNull();
+      expect(dropped.nextPosition).toBe(3);
+      expect(dropped.usage.requests).toBe(5);
+    });
+
     it("keeps private rows inaccessible after the owning account is removed", async () => {
       const repo = fixture.repository();
       const conversationId = randomUUID();

@@ -10,6 +10,7 @@ import {
   SendMessageUseCase,
   type AssistantRunResult,
   type AssistantRuntime,
+  type AssistantSummarizeResult,
 } from "../pages/assistant/assistant.js";
 import {
   AiSdkAssistantRuntime,
@@ -69,6 +70,14 @@ class UnconfiguredAssistantRuntime implements AssistantRuntime {
       outcome: "unavailable",
       reply: "O assistente não está disponível agora.",
       modelMessages: [],
+      unavailableReason: "error",
+    };
+  }
+
+  async summarize(): Promise<AssistantSummarizeResult> {
+    return {
+      outcome: "unavailable",
+      reply: "O assistente não está disponível agora.",
       unavailableReason: "error",
     };
   }

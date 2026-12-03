@@ -15,6 +15,8 @@ type StoredConversation = {
   readonly companyId: string;
   ownerUserId: string | null;
   messages: StoredConversationMessage[];
+  /** The summary stored with the last message it covers; goes with that message. */
+  summary: { messageId: string; text: string } | undefined;
 };
 
 type StoredUsage = {
@@ -59,6 +61,7 @@ export class InMemoryConversationRepository implements ConversationRepository {
       return {
         conversationId: null,
         messages: [],
+        summary: null,
         nextPosition: 1,
         usage: { day: todayLisbon, requests },
       };
@@ -66,10 +69,26 @@ export class InMemoryConversationRepository implements ConversationRepository {
 
     const sorted = [...conversation.messages].sort((a, b) => a.position - b.position);
     const last = sorted[sorted.length - 1];
+    const covered = sorted.find((message) => message.id === conversation.summary?.messageId);
+
+    // As the Drizzle adapter reads them: a message the summary covers has no runs.
+    const messages = sorted.map((message) =>
+      covered !== undefined && message.position <= covered.position
+        ? { ...message, runs: [] }
+        : message,
+    );
 
     return {
       conversationId: conversation.id,
-      messages: sorted,
+      messages,
+      summary:
+        conversation.summary === undefined || covered === undefined
+          ? null
+          : {
+              messageId: covered.id,
+              throughPosition: covered.position,
+              text: conversation.summary.text,
+            },
       nextPosition: last === undefined ? 1 : last.position + 1,
       usage: { day: todayLisbon, requests },
     };
@@ -79,6 +98,7 @@ export class InMemoryConversationRepository implements ConversationRepository {
     const conversation = this.findByOwner(companyId, ownerUserId);
     const sorted = [...(conversation?.messages ?? [])].sort((a, b) => a.position - b.position);
     const last = sorted[sorted.length - 1];
+    const covered = sorted.find((message) => message.id === conversation?.summary?.messageId);
 
     return {
       messages: sorted.map((message) => ({
@@ -96,6 +116,7 @@ export class InMemoryConversationRepository implements ConversationRepository {
           steps: run.steps.map(({ input: _input, ...step }) => step),
         })),
       })),
+      summarizedThrough: covered?.position ?? null,
       nextPosition: last === undefined ? 1 : last.position + 1,
     };
   }
@@ -154,6 +175,7 @@ export class InMemoryConversationRepository implements ConversationRepository {
       companyId: turn.companyId,
       ownerUserId: turn.ownerUserId,
       messages: [],
+      summary: undefined,
     };
 
     const nextMessage: StoredConversationMessage = {
@@ -178,6 +200,8 @@ export class InMemoryConversationRepository implements ConversationRepository {
     };
 
     conversation.messages = [...conversation.messages, nextMessage];
+
+    if (turn.summary !== undefined) conversation.summary = { ...turn.summary };
     this.conversations.set(conversation.id, conversation);
 
     const previousUsage = this.usage.get(turn.ownerUserId);
@@ -195,6 +219,21 @@ export class InMemoryConversationRepository implements ConversationRepository {
       requests: nextRequests,
       inFlightUntil: null,
     });
+  }
+
+  async discardFrom(companyId: string, ownerUserId: string, fromPosition: number): Promise<void> {
+    const conversation = this.findByOwner(companyId, ownerUserId);
+
+    if (conversation === undefined) return;
+
+    conversation.messages = conversation.messages.filter(
+      (message) => message.position < fromPosition,
+    );
+
+    // The summary goes with the message it covers, as the row cascades from that message.
+    if (!conversation.messages.some((message) => message.id === conversation.summary?.messageId)) {
+      conversation.summary = undefined;
+    }
   }
 
   /**

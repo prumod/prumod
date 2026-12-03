@@ -127,7 +127,7 @@ Slice 06 ([#260](https://github.com/prumod/prumod/issues/260)) adds the filter a
 
 Slice 08 ([#262](https://github.com/prumod/prumod/issues/262)) adds the read-only assistant tests:
 
-- `apps/web/tests/acceptance/integration/ask-the-assistant.feature.test.ts` binds all 12 `@backend` scenarios of `features/assistant/ask-the-assistant.feature` on both repository adapters (in-memory, and Drizzle on the disposable database as `cairn_web`), including `AiSdkAssistantRuntime` against a local controlled Anthropic Messages API server.
+- `apps/web/tests/acceptance/integration/ask-the-assistant.feature.test.ts` binds all `@backend` scenarios of `features/assistant/ask-the-assistant.feature` on both repository adapters (in-memory, and Drizzle on the disposable database as `cairn_web`), including `AiSdkAssistantRuntime` against a local controlled Anthropic Messages API server.
 - `apps/web/src/pages/assistant/infra/conversation.repository.contract.test.ts` runs the shared contract test on both `ConversationRepository` adapters (`InMemoryConversationRepository` and `DrizzleConversationRepository` as `cairn_web`).
 - `apps/web/tests/acceptance/e2e/assistant.steps.ts` binds the browser scenarios for the assistant panel: empty state, working «a trabalhar…», reply with steps before text, persistence across reload, and 401/403/foreign-Origin refusals.
 
@@ -142,6 +142,13 @@ Slice 10 ([#264](https://github.com/prumod/prumod/issues/264)) adds the consulta
 - `apps/web/tests/acceptance/integration/consult-a-concurso.feature.test.ts` binds the `@backend` scenarios of `features/discovery/consult-a-concurso.feature` on both `LoteRepository` adapters (in-memory, and Drizzle read as `cairn_web`).
 - `apps/web/tests/acceptance/e2e/consult-a-concurso.steps.ts` binds the browser scenarios of the same feature. The step «a tabela não lista o concurso» is defined once, in `recolha-messages.steps.ts`, and both features use it.
 - Two typical tests stay by a risk decision, with no scenario: `apps/web/src/pages/discovery/domain/concurso.presenter.test.ts` (only an `https` anúncio link opens; any other stored value, such as `javascript:`, shows as text) and `apps/web/src/server/composition.server.test.ts` (a hosted stage with no model provider answers as unavailable and never runs the scripted fake).
+
+The conversation compaction adds, on top of the assistant's tests:
+
+- `apps/web/tests/acceptance/integration/summarise-the-conversation.feature.test.ts` binds the `@backend` scenarios of `features/assistant/summarise-the-conversation.feature` on both repository adapters: past the threshold the older exchanges are summarised in one tool-less call and the last 4 stay; a stored summary is reused and replaced; a sent comment or citation in the summarised part always reaches the model in full; Reverter to a covered message and «Nova conversa» delete the summary, and Reverter after it keeps it; a failed summary stops the request with nothing stored; the text of the conversation reaches the summary only as quoted data; and `AiSdkAssistantRuntime` summarises through the controlled Anthropic server. It is a separate feature, and a separate test file, because one TypeScript chain of every assistant scenario is too deep for the compiler.
+- `apps/web/tests/support/assistantWorld.ts` holds the world that both assistant test files share (the two adapter pairs, the seeded company and concursos, the send use case and the controlled model server).
+- The contract test of `ConversationRepository` also checks that a summary is stored with its covered message, replaced by a later one, and deleted with that message by `discardFrom`.
+- `apps/web/tests/acceptance/e2e/assistant.steps.ts` also binds the browser scenario that shows «Conversa resumida» after the covered message.
 
 Lint rejects module mocking (`vi.mock`); tests inject fake dependencies through the public interface instead.
 

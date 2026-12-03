@@ -49,6 +49,8 @@ export type SendMessageResult =
       readonly kind: "replied";
       readonly message: ConversationMessageView;
       readonly nextPosition: number;
+      /** Position of the last message the conversation's summary covers after this request, or null. */
+      readonly summarizedThrough: number | null;
     }
   | {
       readonly kind: "refused";
@@ -71,7 +73,8 @@ export type SendMessageResult =
  * Handles one natural-language request from an approved person (PRD stories 33, 36; design «Assistant loop»):
  * validates input, claims the person's conversation before any model call (one request at a time),
  * enforces the per-person daily limit and the position guard, runs AssistantLoop with read-only
- * GuardedTools, and commits the turn in one atomic write that also ends the claim. Every other
+ * GuardedTools, and commits the turn, with the summary a compaction wrote, in one atomic write
+ * that also ends the claim. Every other
  * outcome releases the claim; a claim left by a crash expires after REQUEST_CLAIM_MS.
  */
 export class SendMessageUseCase {
@@ -253,6 +256,13 @@ export class SendMessageUseCase {
           createdAt,
         },
         steps: storedSteps,
+        summary:
+          loopResult.compaction === undefined
+            ? undefined
+            : {
+                messageId: loopResult.compaction.coversMessageId,
+                text: loopResult.compaction.text,
+              },
         usageDay: today,
       });
     } catch (error) {
@@ -266,6 +276,8 @@ export class SendMessageUseCase {
     return {
       kind: "replied",
       nextPosition: position + 1,
+      summarizedThrough:
+        loopResult.compaction?.coversPosition ?? loaded.summary?.throughPosition ?? null,
       message: {
         id: messageId,
         position,
