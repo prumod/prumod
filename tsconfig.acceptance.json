@@ -2,6 +2,10 @@
   "extends": "./tsconfig.checks.json",
   "contentMappers": [{ "package": "vitest-cucumber-context-mapper", "extensions": [".feature"] }],
   // The bindings import testSupport.ts; listing it keeps the check valid while no binding exists.
-  "include": ["apps/web/tests/**/*.feature.test.ts", "apps/web/tests/support/testSupport.ts"],
+  "include": [
+    "apps/web/tests/**/*.feature.test.ts",
+    "apps/collector/tests/**/*.feature.test.ts",
+    "apps/web/tests/support/testSupport.ts"
+  ],
   "exclude": []
 }

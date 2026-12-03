@@ -1,0 +1,89 @@
+# One environment's recolha, called by collect.yml.
+#
+# The job's secrets live in its own GitHub environment (collector-testing, collector-production):
+# the production environment requires a reviewer, which an hourly job cannot wait for, and a job
+# in the testing or production environment would record a deployment of its own.
+#   COLLECTOR_DATABASE_URL  the cairn_collector role's pooled Neon URL (never the owner's), with the
+#                           password the deploy's CAIRN_COLLECTOR_PASSWORD gives it
+#   HEALTHCHECKS_PING_URL   optional; pinged after a successful run, /fail after a failed one
+
+name: Collect anúncios in one environment
+
+on:
+  workflow_call:
+    inputs:
+      deployed-environment:
+        description: The environment whose deployed revision the job runs; names the concurrency group.
+        required: true
+        type: string
+      healthz-url:
+        description: The deployed app's /healthz, whose revision deploy.yml checks after each deploy.
+        required: true
+        type: string
+      collector-environment:
+        description: The environment that holds the collector's secrets.
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  collect:
+    name: Collect
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: ${{ inputs.collector-environment }}
+    concurrency:
+      group: collect-${{ inputs.deployed-environment }}
+      cancel-in-progress: false
+    steps:
+      # Not the GitHub deployment's sha: deploy.yml runs on workflow_run, whose deployment records
+      # main's newest commit, while it deploys the checked commit (workflow_run.head_sha). The
+      # running app's /healthz names the revision really deployed; deploy.yml waits for it.
+      - name: Find the commit deployed to ${{ inputs.deployed-environment }}
+        id: deployed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          HEALTHZ_URL: ${{ inputs.healthz-url }}
+          DEPLOYED_ENVIRONMENT: ${{ inputs.deployed-environment }}
+        run: |
+          body=$(curl --silent --show-error --fail --max-time 10 --retry 3 "$HEALTHZ_URL")
+          sha=$(jq -r 'if type == "object" and .status == "ready" and (.revision | type) == "string"
+            and (.revision | test("^[0-9a-f]{40}$")) then .revision else "" end' <<< "$body" 2> /dev/null) || sha=""
+          if [[ -z "$sha" ]]; then
+            echo "::error::$DEPLOYED_ENVIRONMENT's /healthz names no ready revision."
+            exit 1
+          fi
+          # Only a commit of main: never one that only a fork or a pull request holds.
+          status=$(gh api "repos/$REPOSITORY/compare/$sha...main" --jq '.status') || status=""
+          if [[ "$status" != ahead && "$status" != identical ]]; then
+            echo "::error::The revision deployed to $DEPLOYED_ENVIRONMENT is not a commit of main."
+            exit 1
+          fi
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "Running the commit deployed to $DEPLOYED_ENVIRONMENT: $sha"
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ steps.deployed.outputs.sha }}
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: "1.3.14"
+      - name: Install locked dependencies
+        run: bun install --frozen-lockfile --ignore-scripts
+      - name: Collect
+        env:
+          DATABASE_URL: ${{ secrets.COLLECTOR_DATABASE_URL }}
+        run: bun run --cwd apps/collector collect
+      - name: Ping Healthchecks.io
+        if: success()
+        env:
+          PING_URL: ${{ secrets.HEALTHCHECKS_PING_URL }}
+        run: if [[ -n "$PING_URL" ]]; then curl -fsS -m 10 --retry 3 "$PING_URL" > /dev/null; fi
+      - name: Report the failure to Healthchecks.io
+        if: failure()
+        env:
+          PING_URL: ${{ secrets.HEALTHCHECKS_PING_URL }}
+        run: if [[ -n "$PING_URL" ]]; then curl -fsS -m 10 --retry 3 "${PING_URL%/}/fail" > /dev/null; fi

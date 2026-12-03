@@ -11,6 +11,8 @@ export default defineConfig({
     steps: "apps/web/tests/acceptance/e2e/**/*.steps.ts",
     outputDir: ".features-gen",
     missingSteps: "fail-on-gen",
+    // @backend scenarios run in Vitest (apps/*/tests); the browser suite binds only the others.
+    tags: "not @backend",
   }),
   forbidOnly: true,
   retries: 0,

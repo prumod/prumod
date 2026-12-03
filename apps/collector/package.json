@@ -1,0 +1,23 @@
+{
+  "name": "@prumod/collector",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "check-types": "tsc --noEmit",
+    "collect": "bun src/main.ts"
+  },
+  "dependencies": {
+    "@neondatabase/serverless": "^1.1.0",
+    "@prumod/db": "workspace:*",
+    "@prumod/shared": "workspace:*",
+    "drizzle-orm": "catalog:",
+    "unpdf": "2.2.1",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@prumod/config": "workspace:*",
+    "@types/pg": "8.23.1",
+    "pg": "8.23.1",
+    "typescript": "catalog:"
+  }
+}

@@ -81,6 +81,9 @@ async function stop(child: ChildProcess | undefined) {
   }
 }
 
+/** The password the test databases give the program roles; the roles stay NOLOGIN elsewhere. */
+const webRolePassword = "local-test-only";
+
 export async function createTestApplication(requestedPort = 0, databaseName?: string) {
   const connectionString = process.env.TEST_DATABASE_URL;
 
@@ -155,6 +158,15 @@ export async function createTestApplication(requestedPort = 0, databaseName?: st
       ),
     });
 
+    // The Worker signs in as cairn_web, as on the cloud stages, so a missing grant fails here. The
+    // role is the cluster's, shared by every test database, so every fixture gives it this password.
+    await rootPool.query(
+      `ALTER ROLE cairn_web LOGIN PASSWORD ${pg.escapeLiteral(webRolePassword)}`,
+    );
+    const workerURL = new URL(neonURL);
+    workerURL.username = "cairn_web";
+    workerURL.password = webRolePassword;
+
     const port = await findAvailablePort(requestedPort);
     const origin = "http://127.0.0.1:" + port;
 
@@ -162,7 +174,7 @@ export async function createTestApplication(requestedPort = 0, databaseName?: st
       APP_ORIGIN: origin,
       BETTER_AUTH_SECRET: testAuthSettings.betterAuthSecret,
       BOOTSTRAP_ADMIN_EMAIL: testAuthSettings.bootstrapAdministratorEmail,
-      DATABASE_URL: neonURL.toString(),
+      DATABASE_URL: workerURL.toString(),
       GIT_SHA: "0123456789abcdef0123456789abcdef01234567",
       GOOGLE_CLIENT_ID: testAuthSettings.googleClientId,
       GOOGLE_CLIENT_SECRET: testAuthSettings.googleClientSecret,

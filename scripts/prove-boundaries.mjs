@@ -9,6 +9,7 @@ const repository = fileURLToPath(new URL("../", import.meta.url));
 const sandbox = mkdtempSync(join(tmpdir(), "prumod-boundaries-"));
 
 const roots = [
+  "apps/collector/src/modules",
   "apps/web/src/pages",
   "apps/web/src/shared",
   "apps/web/src/server/modules",
@@ -37,6 +38,7 @@ function cruise(expectedRule) {
       join(repository, "node_modules/dependency-cruiser/bin/dependency-cruiser.mjs"),
       "--config",
       join(repository, ".dependency-cruiser.cjs"),
+      "apps/collector",
       "apps/web",
       "packages",
     ],
@@ -187,6 +189,12 @@ try {
     "packages/infra/alchemy.run.ts",
     "cross-application-shared-is-independent",
   );
+  write("apps/collector/src/composition.ts", "export const value = 1;\n");
+  prove(
+    "packages/shared/src/one/pure.ts",
+    "apps/collector/src/composition.ts",
+    "cross-application-shared-is-independent",
+  );
   prove(
     "apps/web/src/routes/index.tsx",
     "apps/web/src/server/modules/one/entry.ts",
@@ -255,6 +263,36 @@ try {
     "apps/web/src/server/shared/two/probe.ts",
     "apps/web/src/server/modules/one/entry.ts",
     "server-shared-cannot-import-domain-modules",
+  );
+  // The collector: use case → domain → packages/shared; infra and main.ts may use the database.
+  const collectorUseCase = "apps/collector/src/modules/one/useCases/collect/collect.useCase.ts";
+  const collectorDomain = "apps/collector/src/modules/one/domain/rule.ts";
+  const collectorInfra = "apps/collector/src/modules/one/infra/data.server.ts";
+  write(collectorDomain, importing(collectorDomain, "packages/shared/src/one/pure.ts"));
+  write(collectorUseCase, importing(collectorUseCase, collectorDomain));
+  write(collectorInfra, importing(collectorInfra, "packages/db/src/index.ts"));
+  write(
+    "apps/collector/src/main.ts",
+    importing("apps/collector/src/main.ts", "apps/collector/src/modules/one/entry.ts"),
+  );
+  cruise();
+  console.log("PASS: collector use case → domain → shared; infra → database.");
+  write(collectorUseCase, "export const value = 1;\n");
+  write(collectorDomain, "export const value = 1;\n");
+  prove(collectorUseCase, collectorInfra, "collector-usecase-is-independent");
+  prove(collectorUseCase, "packages/db/src/index.ts", "collector-usecase-is-independent");
+  prove(collectorUseCase, "node_modules/drizzle-orm/index.ts", "collector-usecase-is-independent");
+  prove(collectorDomain, collectorUseCase, "collector-domain-is-independent");
+  prove(collectorDomain, collectorInfra, "collector-domain-is-independent");
+  prove(
+    "apps/collector/src/main.ts",
+    "apps/web/src/server/modules/one/entry.ts",
+    "collector-and-web-are-independent",
+  );
+  prove(
+    "apps/web/src/server/modules/two/probe.ts",
+    "apps/collector/src/main.ts",
+    "collector-and-web-are-independent",
   );
   write(
     "apps/web/src/pages/two/cycle.ts",

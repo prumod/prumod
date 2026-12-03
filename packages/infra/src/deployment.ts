@@ -31,3 +31,13 @@ export function deploymentConfig(stage: string, dev: boolean, revision?: string)
     revision,
   };
 }
+
+/** The URL of the owner's database and host, signed in as the program role instead. */
+export function roleUrl(ownerUrl: string, role: "cairn_web" | "cairn_collector", password: string) {
+  const url = new URL(ownerUrl);
+
+  url.username = role;
+  url.password = password;
+
+  return url.toString();
+}

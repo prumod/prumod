@@ -1,0 +1,43 @@
+# The recolha: every hour at minute 25 UTC, read the Diário da República's Parte L and store the
+# day's empreitadas (design #154 and «Data model»). Each environment's job runs the revision its
+# /healthz names, the commit deployed there, not main: a merged migration reaches production only after its deploy, and a
+# collector ahead of its database would stop with schemaBehind while a day is lost for good.
+#
+# Off until enabled: set the repository variable COLLECTOR_TESTING_ENABLED or
+# COLLECTOR_PRODUCTION_ENABLED to "true" once that environment's collector role has a login and
+# its URL is stored (see collect-environment.yml).
+
+name: Collect anúncios
+
+on:
+  schedule:
+    - cron: "25 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  testing:
+    name: Collect (testing)
+    if: vars.COLLECTOR_TESTING_ENABLED == 'true'
+    uses: ./.github/workflows/collect-environment.yml
+    permissions:
+      contents: read
+    with:
+      deployed-environment: testing
+      healthz-url: https://cairn-testing.prumod.eu/healthz
+      collector-environment: collector-testing
+    secrets: inherit
+
+  production:
+    name: Collect (production)
+    if: vars.COLLECTOR_PRODUCTION_ENABLED == 'true'
+    uses: ./.github/workflows/collect-environment.yml
+    permissions:
+      contents: read
+    with:
+      deployed-environment: production
+      healthz-url: https://cairn.prumod.eu/healthz
+      collector-environment: collector-production
+    secrets: inherit
