@@ -361,7 +361,11 @@ function describeContract(name: string, createFixture: () => Promise<Conversatio
         [fixture.companyA, fixture.userB],
         [fixture.companyB, fixture.userA],
       ] as const) {
-        expect(await repo.history(companyId, userId)).toEqual({ messages: [], nextPosition: 1 });
+        expect(await repo.history(companyId, userId)).toEqual({
+          messages: [],
+          summarizedThrough: null,
+          nextPosition: 1,
+        });
       }
     });
 

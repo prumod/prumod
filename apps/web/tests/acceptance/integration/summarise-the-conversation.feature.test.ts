@@ -453,12 +453,13 @@ function bind(createStore: () => Promise<AssistantStore>) {
         const comment = sentContextBlock(SENT_COMMENT);
         const citation = sentContextBlock(SENT_CITATION);
 
-        // communication verification: one message with the summary, then both items in full,
-        // in the order they were sent, and the history only after it.
+        // communication verification: the summary, then both items in full, in the order they were
+        // sent, and the history only after them (the same user message, joined by blank lines).
         expect(summary).toContain(SCRIPTED_SUMMARY_TEXT);
         expect(summary.indexOf(SCRIPTED_SUMMARY_TEXT)).toBeLessThan(summary.indexOf(comment));
         expect(summary.indexOf(comment)).toBeLessThan(summary.indexOf(citation));
-        expect(askedLabels(request.messages.slice(0, 1))).toEqual([]);
+        expect(summary.indexOf(citation)).toBeLessThan(summary.indexOf("[pedido 17]"));
+        expect(askedLabels(request.messages.slice(0, 1))[0]).toBe("[pedido 17]");
         expect(JSON.stringify(request.messages.slice(1))).not.toContain(SENT_COMMENT);
       }
     })
