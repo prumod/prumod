@@ -84,7 +84,8 @@ export function DiscoveryPage() {
   function change(apply: ViewChange) {
     void navigate({
       search: (latest) => {
-        const { distanceKm, publicationDate, deadline, estado, placeIds, sort, consultaId } = latest;
+        const { distanceKm, publicationDate, deadline, estado, placeIds, sort, consultaId } =
+          latest;
 
         const previous = DiscoveryView.of({
           distanceKm,
