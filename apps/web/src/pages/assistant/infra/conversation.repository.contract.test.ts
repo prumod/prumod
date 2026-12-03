@@ -27,6 +27,8 @@ interface ConversationFixture {
   removeUser(userId: string): Promise<void>;
   /** The database requests the callback makes; only an adapter that reaches a network has them. */
   countRequests?<T>(work: () => Promise<T>): Promise<number>;
+  /** Makes a message's stored model messages unreadable, so a read that parses them fails. */
+  corruptModelMessagesOf?(messageId: string): Promise<void>;
   close(): Promise<void>;
 }
 
@@ -104,6 +106,12 @@ async function createDrizzleFixture(): Promise<ConversationFixture> {
       } finally {
         fetched.mockRestore();
       }
+    },
+    async corruptModelMessagesOf(messageId) {
+      await database.admin.query(
+        `UPDATE assistant_run SET model_messages = '"not a list of messages"' WHERE message_id = $1`,
+        [messageId],
+      );
     },
     close: () => database.close(),
   };
@@ -419,6 +427,56 @@ function describeContract(name: string, createFixture: () => Promise<Conversatio
       expect(dropped.summary).toBeNull();
       expect(dropped.nextPosition).toBe(3);
       expect(dropped.usage.requests).toBe(5);
+    });
+
+    it("loads the runs only of the messages after the summary, and parses nothing of the covered ones", async () => {
+      const repo = fixture.repository();
+      const conversationId = randomUUID();
+      const ids = new Map<number, string>();
+
+      for (const position of [1, 2, 3, 4]) {
+        const turn = sampleTurn(
+          fixture.companyA,
+          fixture.userA,
+          conversationId,
+          position,
+          position === 1,
+        );
+
+        ids.set(position, turn.message.id);
+        await repo.saveTurn(
+          position === 4
+            ? { ...turn, summary: { messageId: ids.get(2) ?? "", text: "Resumo" } }
+            : turn,
+        );
+      }
+
+      // Messages 1 and 2 are covered: their stored model messages are never read.
+      for (const position of [1, 2])
+        await fixture.corruptModelMessagesOf?.(ids.get(position) ?? "");
+
+      const loaded = await repo.load(fixture.companyA, fixture.userA, "2026-12-02");
+
+      // state verification
+      expect(loaded.summary?.throughPosition).toBe(2);
+      expect(loaded.messages.map((message) => message.runs.length)).toEqual([0, 0, 1, 1]);
+      expect(loaded.messages.map((message) => message.turnInput)).toEqual([
+        "Bloco + Pedido 1",
+        "Bloco + Pedido 2",
+        "Bloco + Pedido 3",
+        "Bloco + Pedido 4",
+      ]);
+      expect(loaded.messages[2]?.runs[0]?.modelMessages).toEqual([
+        { role: "assistant", content: "Resposta 3" },
+      ]);
+      expect(loaded.messages[3]?.runs[0]?.steps).toEqual([
+        expect.objectContaining({ action: "searchLotes", input: { distanceKm: 30 } }),
+      ]);
+
+      const history = await repo.history(fixture.companyA, fixture.userA);
+
+      expect(history.summarizedThrough).toBe(2);
+      expect(history.messages.map((message) => message.runs.length)).toEqual([1, 1, 1, 1]);
     });
 
     it("keeps private rows inaccessible after the owning account is removed", async () => {
