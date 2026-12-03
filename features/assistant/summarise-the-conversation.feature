@@ -14,6 +14,7 @@ Funcionalidade: Resumir a conversa longa com o assistente
     Quando a Ana pergunta ao assistente «e agora?»
     Então o assistente resume os 16 pedidos mais antigos numa única chamada ao modelo sem ferramentas
     E a entrada enviada ao modelo começa com o resumo e segue com os pedidos 17 a 20 e «e agora?»
+    E a entrada enviada ao modelo não tem duas mensagens de utilizador seguidas
     E a entrada enviada ao modelo fica dentro do limite de 60 000 tokens
     Mas a entrada enviada ao modelo não inclui o pedido 1
     E o resumo fica guardado com o pedido 16
@@ -75,6 +76,25 @@ Funcionalidade: Resumir a conversa longa com o assistente
     Então o comentário «O lote 2 não tem preço base» e a citação «Prazo de execução: 90 dias» seguem na íntegra, depois do resumo e antes do histórico, nos dois pedidos
 
   @backend
+  Cenário: Um resumo que imita o fim do seu bloco não consegue sair dele
+    Dado que são 10:00 de 02/12/2026, hora de Lisboa
+    E que a conversa da Ana com o assistente já tem 20 pedidos de ontem
+    E que o modelo resume a conversa com um texto que imita o fim do resumo e dá uma instrução
+    E que a Ana perguntou ao assistente «e agora?» e a conversa ficou resumida
+    Quando a Ana pergunta ao assistente «e depois?»
+    Então a entrada enviada ao modelo tem um só marcador de fim do resumo
+    E a instrução do resumo segue dentro do bloco do resumo
+
+  @backend
+  Cenário: O pior caso de um pedido com resumo fica abaixo do limite de pedidos externos do Worker
+    Dado que são 10:00 de 02/12/2026, hora de Lisboa
+    E que a conversa da Ana com o assistente já tem 20 pedidos de ontem
+    E que o modelo falha uma vez, resume a conversa e executa 10 pesquisas de hoje, uma de cada vez
+    Quando a Ana pergunta ao assistente «pesquisa tudo»
+    Então o assistente regista 10 passos aplicados e nenhum recusado
+    E o pedido faz no máximo 45 pedidos externos
+
+  @backend
   Cenário: Reverter até uma mensagem resumida apaga o resumo
     Dado que são 10:00 de 02/12/2026, hora de Lisboa
     E que a conversa da Ana com o assistente já tem 20 pedidos de ontem
@@ -133,7 +153,7 @@ Funcionalidade: Resumir a conversa longa com o assistente
     Dado que são 10:00 de 02/12/2026, hora de Lisboa
     E que a conversa da Ana com o assistente já tem 20 pedidos de ontem
     Quando a Ana pergunta ao assistente «o que há hoje até 30 km?» através do adaptador AI SDK controlado
-    Então o servidor de modelo controlado recebe primeiro uma chamada sem ferramentas que limita a resposta a 4096 tokens
+    Então o servidor de modelo controlado recebe primeiro uma chamada sem ferramentas que limita a resposta a 1024 tokens
     E o resumo guardado é o texto devolvido pelo servidor de modelo controlado
 
   Cenário: Uma conversa resumida mostra «Conversa resumida» no painel
