@@ -4,6 +4,7 @@ import { PlaceCatalogue } from "@prumod/shared/places";
 import { z } from "zod";
 import {
   discoveryActions,
+  InMemoryRecolhaRepository,
   ListLotesUseCase,
   pathTo,
   presentLoteList,
@@ -153,7 +154,11 @@ function bind(createStore: () => Promise<LoteStore>) {
   async function assistantSearch(world: DiscoveryWorld, placeIds: string[]) {
     await world.list();
 
-    const listLotes = new ListLotesUseCase({ lotes: requireStore().repository(), places });
+    const listLotes = new ListLotesUseCase({
+      lotes: requireStore().repository(),
+      recolhas: new InMemoryRecolhaRepository([]),
+      places,
+    });
 
     const catalogue = new ActionCatalogue<ActionContext<Company>>(
       discoveryActions<Company>(listLotes, places),
