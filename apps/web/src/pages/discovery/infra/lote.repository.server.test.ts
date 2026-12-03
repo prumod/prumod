@@ -59,6 +59,7 @@ describe("DrizzleLoteRepository's query", () => {
         "longitude",
         "point_approximate",
         "valor_cents",
+        "prazo_execucao_dias",
         "categoria_cpv",
         "id",
         "titulo",
