@@ -191,6 +191,33 @@ When(
 );
 
 When(
+  /^(?:a|o) (\p{L}+) abre a descoberta enquanto o servidor ainda carrega a conversa$/u,
+  async ({ browser }, name) => {
+    const { page } = await actorFor(browser, name);
+
+    const released = new Promise<void>((resolve) => {
+      releaseHeldRequest = resolve;
+    });
+
+    // Holds the answer of getConversation, the only one that carries a next position.
+    await page.route("**/_serverFn/**", async (route) => {
+      if (route.request().method() !== "GET") return route.continue();
+
+      const response = await route.fetch();
+
+      if ((await response.text()).includes("nextPosition")) await released;
+
+      return route.fulfill({ response });
+    });
+
+    await page.goto("/");
+    await expect(
+      page.getByRole("region", { name: "Assistente" }).getByLabel("Mensagem"),
+    ).toBeVisible(SHOW);
+  },
+);
+
+When(
   /^(?:a|o) (\p{L}+) envia um pedido ao assistente diretamente ao servidor$/u,
   async ({ browser, request }, name) => {
     const actor = await actorFor(browser, name);
@@ -313,6 +340,26 @@ Then(
     await expect(panel.getByRole("status")).toHaveText("a trabalhar…", SHOW);
     await expect(panel.getByRole("button", { name: "Enviar" })).toBeDisabled();
     await expect(panel.getByLabel("Mensagem")).toBeDisabled();
+  },
+);
+
+Then(/^(?:a|o) (\p{L}+) vê o envio ao assistente desativado$/u, async ({ browser }, name) => {
+  const { page } = await actorFor(browser, name);
+  const panel = page.getByRole("region", { name: "Assistente" });
+
+  await expect(panel.getByRole("button", { name: "Enviar" })).toBeDisabled();
+});
+
+Then(
+  /^assim que a conversa chega, (?:a|o) (\p{L}+) pode enviar um pedido ao assistente$/u,
+  async ({ browser }, name) => {
+    const { page } = await actorFor(browser, name);
+    const panel = page.getByRole("region", { name: "Assistente" });
+
+    releaseHeldRequest?.();
+    releaseHeldRequest = undefined;
+
+    await expect(panel.getByRole("button", { name: "Enviar" })).toBeEnabled(SHOW);
   },
 );
 

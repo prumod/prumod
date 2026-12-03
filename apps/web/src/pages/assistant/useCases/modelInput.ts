@@ -45,6 +45,9 @@ export type CompactionSummary = {
   readonly text: string;
 };
 
+/** The current turn's message, and the turn block inside it. */
+type CurrentTurn = { readonly message: UserModelMessage; readonly turnBlock: string };
+
 /** A compaction this request needs: what to summarise, and the last message the summary covers. */
 export type CompactionPlan = {
   readonly coversMessageId: string;
@@ -148,6 +151,50 @@ function quoted(text: string): string {
   return text.replaceAll(/-{3,}/g, "—");
 }
 
+/**
+ * A text a person wrote (a request, a comment, a citation) cannot hold the strings that mark the
+ * turn input's layout: the request marker and the sent-context markers. Each is rewritten to a
+ * form that only looks the same, until none is left, so `sentContextOf` finds the markers
+ * ModelInput wrote and no others.
+ */
+function neutralised(text: string): string {
+  const inert = new Map([
+    [REQUEST_MARKER, REQUEST_MARKER.replace(":", " (citado):")],
+    [ModelInput.SENT_CONTEXT_START, ModelInput.SENT_CONTEXT_START.replaceAll("---", "—")],
+    [ModelInput.SENT_CONTEXT_END, ModelInput.SENT_CONTEXT_END.replaceAll("---", "—")],
+  ]);
+
+  let result = text;
+
+  while ([...inert.keys()].some((marker) => result.includes(marker))) {
+    for (const [marker, replacement] of inert) result = result.replaceAll(marker, replacement);
+  }
+
+  return result;
+}
+
+/** Two `user` messages in a row (a summary, then the first stored turn) become one, joined by a blank line. */
+function mergeAdjacentUserMessages(
+  messages: readonly AssistantModelMessage[],
+): AssistantModelMessage[] {
+  const merged: AssistantModelMessage[] = [];
+
+  for (const message of messages) {
+    const previous = merged[merged.length - 1];
+
+    if (message.role === "user" && previous?.role === "user") {
+      merged[merged.length - 1] = {
+        role: "user",
+        content: `${previous.content}\n\n${message.content}`,
+      };
+    } else {
+      merged.push(message);
+    }
+  }
+
+  return merged;
+}
+
 /** What a summary keeps of one exchange: the request, the actions run and the reply; no tool results. */
 function renderExchange(message: StoredConversationMessage): string {
   const label = message.kind === "comment" ? "Comentário" : "Pedido";
@@ -224,7 +271,7 @@ export class ModelInput {
 
     const tokens =
       estimateTokens(this.instructions()) +
-      estimateMessageTokens([this.currentTurn(turn)]) +
+      estimateMessageTokens([this.currentTurn(turn).message]) +
       estimateMessageTokens(this.summaryMessages(conversation, conversation.summary)) +
       estimateMessageTokens(uncovered.flatMap(storedTurnMessages));
 
@@ -247,7 +294,6 @@ export class ModelInput {
     turn: ModelTurnInput,
     compaction?: CompactionSummary,
   ): BuiltModelInput {
-    const turnBlock = buildTurnBlock(turn);
     const current = this.currentTurn(turn);
 
     const summary: StoredConversationSummary | null =
@@ -267,23 +313,35 @@ export class ModelInput {
 
     return {
       instructions: this.instructions(),
-      messages: [...this.summaryMessages(conversation, summary), ...history, current],
-      turnBlock,
-      turnInput: current.content,
-      turnTokens: estimateTokens(current.content),
+      messages: mergeAdjacentUserMessages([
+        ...this.summaryMessages(conversation, summary),
+        ...history,
+        current.message,
+      ]),
+      turnBlock: current.turnBlock,
+      turnInput: current.message.content,
+      turnTokens: estimateTokens(current.message.content),
     };
   }
 
-  /** The current turn as stored and sent: the turn block, the sent context, then the request. */
-  private currentTurn(turn: ModelTurnInput): UserModelMessage {
+  /**
+   * The current turn as stored and sent: the turn block, the sent context, then the request. The
+   * texts a person wrote cannot carry a marker of this layout (see `neutralised`).
+   */
+  private currentTurn(turn: ModelTurnInput): CurrentTurn {
+    const turnBlock = buildTurnBlock(turn);
+
     const sentContext =
       turn.sentContext === undefined || turn.sentContext.length === 0
         ? ""
-        : `\n\n${ModelInput.SENT_CONTEXT_START}\n${turn.sentContext}\n${ModelInput.SENT_CONTEXT_END}`;
+        : `\n\n${ModelInput.SENT_CONTEXT_START}\n${neutralised(turn.sentContext)}\n${ModelInput.SENT_CONTEXT_END}`;
 
     return {
-      role: "user",
-      content: `${buildTurnBlock(turn)}${sentContext}${REQUEST_MARKER}${turn.text}`,
+      message: {
+        role: "user",
+        content: `${turnBlock}${sentContext}${REQUEST_MARKER}${neutralised(turn.text)}`,
+      },
+      turnBlock,
     };
   }
 
@@ -305,7 +363,7 @@ export class ModelInput {
     return [
       {
         role: "user",
-        content: [SUMMARY_START, summary.text, SUMMARY_END, ...sentContexts].join("\n\n"),
+        content: [SUMMARY_START, quoted(summary.text), SUMMARY_END, ...sentContexts].join("\n\n"),
       },
     ];
   }

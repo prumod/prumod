@@ -9,7 +9,7 @@ import {
   type ConversationMessageView,
   type StoredAssistantStep,
 } from "../conversation.types.js";
-import { GuardedTools } from "../guardedTools.js";
+import { GuardedTools, SUBREQUEST_LIMIT } from "../guardedTools.js";
 import { ModelInput } from "../modelInput.js";
 import { sendMessageInputSchema, type SendMessageInput } from "./sendMessage.schema.js";
 
@@ -22,6 +22,14 @@ const DEFAULT_MAX_ACTIONS = 10;
  */
 const REQUEST_CLAIM_MS = 3 * 60_000;
 
+/**
+ * Subrequests made before the loop starts, counted for GuardedTools' budget: the sign-in before
+ * the use case (session, session refresh, access, company: 4 at most), the claim, `load` (one
+ * batch), the turn block's listing (2 queries: the lotes and the recolha dates), and the first
+ * model call with its one retry.
+ */
+const SUBREQUESTS_BEFORE_LOOP = 4 + 1 + 1 + 2 + 2;
+
 const CONFLICT_MESSAGE = "A conversa foi atualizada por outro pedido.";
 
 export type SendMessageDependencies = {
@@ -32,6 +40,8 @@ export type SendMessageDependencies = {
   readonly modelInput?: ModelInput;
   readonly dailyLimit?: number;
   readonly maxActions?: number;
+  /** The Worker's subrequest limit; only a test lowers it. */
+  readonly subrequestLimit?: number;
 };
 
 export type SendMessageResult =
@@ -160,6 +170,8 @@ export class SendMessageUseCase {
       context,
       allowedKinds: ["read"],
       maxActions: this.maxActions,
+      subrequestsSpent: SUBREQUESTS_BEFORE_LOOP,
+      subrequestLimit: this.dependencies.subrequestLimit ?? SUBREQUEST_LIMIT,
     });
 
     let loopResult;

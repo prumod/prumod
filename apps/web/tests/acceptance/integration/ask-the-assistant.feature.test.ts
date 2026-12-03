@@ -11,6 +11,7 @@ import { createActionCatalogue } from "../../../src/server/composition.server.js
 import { winterInstant } from "../../support/discoveryWorld.js";
 import { isoDate } from "../../support/tables.js";
 import {
+  ALERT_REQUESTS,
   ANA_ID,
   type AssistantStore,
   BRUNO_ID,
@@ -18,6 +19,7 @@ import {
   INJECTED_TEXT,
   INJECTED_TITLE,
   InMemoryAssistantStore,
+  SIGN_IN_REQUESTS,
   type Rows,
   type World,
   askAna,
@@ -72,6 +74,7 @@ function bind(createStore: () => Promise<AssistantStore>) {
           runtime: new ScriptedAssistantRuntime(),
           dailyLimit: 20,
           injectionToolResults: [],
+          externalRequests: 0,
         };
       },
     )
@@ -631,6 +634,144 @@ function bind(createStore: () => Promise<AssistantStore>) {
 
       // state verification
       expect(ana.messages).toHaveLength(0);
+    })
+    .scenario("O pior caso de um pedido fica abaixo do limite de pedidos externos do Worker")
+    .given("que são 10:00 de 02/12/2026, hora de Lisboa")(at10)
+    .and("que o modelo falha uma vez e depois executa 10 pesquisas de hoje, uma de cada vez")(
+      (world: World) => {
+        world.runtime = new ScriptedAssistantRuntime(async (request) => {
+          // The attempt that fails and is tried again.
+          world.externalRequests += 1;
+
+          for (let index = 1; index <= 10; index++) {
+            // The model call that asks for this search.
+            world.externalRequests += 1;
+            await request.tools.call("searchLotes", {
+              publicationDate: { from: "2026-12-02", to: "2026-12-02" },
+            });
+          }
+
+          // The model call that writes the reply.
+          world.externalRequests += 1;
+
+          return {
+            outcome: "completed",
+            reply: "Fiz 10 pesquisas.",
+            modelMessages: [{ role: "assistant", content: "Fiz 10 pesquisas." }],
+          };
+        });
+      },
+    )
+    .when("a Ana pergunta ao assistente «pesquisa tudo»")(async (world: World) => {
+      await askAna(world, "pesquisa tudo");
+    })
+    .then("o assistente regista 10 passos aplicados")((world: World) => {
+      // result verification
+      if (world.lastResult?.kind !== "replied") throw new Error("Expected replied result.");
+
+      const { steps } = world.lastResult.message;
+
+      expect(steps).toHaveLength(10);
+      expect(steps.every((step) => step.outcome === "applied")).toBe(true);
+    })
+    .and("o pedido faz no máximo 45 pedidos externos")((world: World) => {
+      // communication verification: the sign-in and the alert event are not made by the use case
+      expect(SIGN_IN_REQUESTS + world.externalRequests + ALERT_REQUESTS).toBeLessThanOrEqual(45);
+    })
+    .scenario(
+      "Quando restam poucos pedidos externos, a ação é recusada e o pedido ainda é respondido e guardado",
+    )
+    .given("que o pedido só pode fazer 20 pedidos externos")((world: World) => {
+      world.subrequestLimit = 20;
+    })
+    .and("que o modelo tenta executar 10 pesquisas seguidas")((world: World) => {
+      world.runtime = new ScriptedAssistantRuntime(async (request) => {
+        for (let index = 1; index <= 10; index++) {
+          await request.tools.call("searchLotes", { distanceKm: index * 2 });
+        }
+
+        return {
+          outcome: "completed",
+          reply: "Pesquisei o que foi possível.",
+          modelMessages: [{ role: "assistant", content: "Pesquisei o que foi possível." }],
+        };
+      });
+    })
+    .when("a Ana pergunta ao assistente «pesquisa várias vezes»")(async (world: World) => {
+      await askAna(world, "pesquisa várias vezes");
+    })
+    .then(
+      "o assistente regista 2 passos aplicados e 8 recusados com «actionLimit» por falta de pedidos externos",
+    )((world: World) => {
+      // result verification
+      if (world.lastResult?.kind !== "replied") throw new Error("Expected replied result.");
+
+      const { steps } = world.lastResult.message;
+      const refused = steps.filter((step) => step.outcome === "refused");
+
+      expect(steps).toHaveLength(10);
+      expect(steps.filter((step) => step.outcome === "applied")).toHaveLength(2);
+      expect(refused).toHaveLength(8);
+      expect(refused.every((step) => step.reason === "actionLimit")).toBe(true);
+      expect(refused.every((step) => step.effect.includes("pedidos externos"))).toBe(true);
+      expect(world.lastResult.message.reply).toBe("Pesquisei o que foi possível.");
+    })
+    .and("a conversa da Ana mantém 1 mensagem")(async (world: World) => {
+      const ana = await new GetConversationUseCase(world.store.conversations()).execute(
+        contextFor(world, ANA_ID),
+      );
+
+      // state verification
+      expect(ana.messages).toHaveLength(1);
+    })
+    .scenario("Uma falha transitória antes de qualquer ação repete o pedido ao modelo uma vez")
+    .given("que são 10:00 de 02/12/2026, hora de Lisboa")(at10)
+    .and("que o Prumod tem os concursos:")(addConcursos)
+    .and("que o servidor de modelo controlado responde «sobrecarregado» ao primeiro pedido")(
+      (world: World) => {
+        world.overloadedAt = 1;
+      },
+    )
+    .when(
+      "a Ana pergunta ao assistente «o que há hoje até 30 km?» através do adaptador AI SDK controlado",
+    )((world: World) => askThroughControlledAiSdk(world, "o que há hoje até 30 km?"))
+    .then("o servidor de modelo controlado recebeu 3 pedidos")((world: World) => {
+      // communication verification: the failed one, the tool call and the reply
+      expect(world.controlledSeen?.count).toBe(3);
+    })
+    .and("o assistente regista 1 passo aplicado")((world: World) => {
+      // result verification
+      if (world.lastResult?.kind !== "replied") throw new Error("Expected replied result.");
+
+      expect(world.lastResult.message.steps.map((step) => step.outcome)).toEqual(["applied"]);
+    })
+    .scenario("Uma falha transitória a meio da execução não repete as ações já executadas")
+    .given("que são 10:00 de 02/12/2026, hora de Lisboa")(at10)
+    .and("que o Prumod tem os concursos:")(addConcursos)
+    .and("que o servidor de modelo controlado responde «sobrecarregado» ao segundo pedido")(
+      (world: World) => {
+        world.overloadedAt = 2;
+      },
+    )
+    .when(
+      "a Ana pergunta ao assistente «o que há hoje até 30 km?» através do adaptador AI SDK controlado",
+    )((world: World) => askThroughControlledAiSdk(world, "o que há hoje até 30 km?"))
+    .then("o servidor de modelo controlado recebeu 2 pedidos")((world: World) => {
+      // communication verification: the tool call and the failure, with no second attempt
+      expect(world.controlledSeen?.count).toBe(2);
+    })
+    .and("o assistente regista 1 passo aplicado")((world: World) => {
+      // result verification
+      if (world.lastResult?.kind !== "replied") throw new Error("Expected replied result.");
+
+      expect(world.lastResult.message.steps.map((step) => step.outcome)).toEqual(["applied"]);
+    })
+    .and("a resposta do assistente é «O assistente não está disponível agora.»")((world: World) => {
+      // result verification
+      if (world.lastResult?.kind !== "replied") throw new Error("Expected replied result.");
+
+      expect(world.lastResult.message.reply).toBe("O assistente não está disponível agora.");
+      expect(world.lastResult.message.outcome).toBe("unavailable");
     })
     .scenario("O adaptador AI SDK executa um pedido através de um servidor de modelo controlado")
     .given("que são 10:00 de 02/12/2026, hora de Lisboa")(at10)

@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { createDb } from "@prumod/db";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   createDisposableDatabase,
   type DisposableDatabase,
@@ -25,6 +25,10 @@ interface ConversationFixture {
   repository(): ConversationRepository;
   reset(): Promise<void>;
   removeUser(userId: string): Promise<void>;
+  /** The database requests the callback makes; only an adapter that reaches a network has them. */
+  countRequests?<T>(work: () => Promise<T>): Promise<number>;
+  /** Makes a message's stored model messages unreadable, so a read that parses them fails. */
+  corruptModelMessagesOf?(messageId: string): Promise<void>;
   close(): Promise<void>;
 }
 
@@ -91,6 +95,23 @@ async function createDrizzleFixture(): Promise<ConversationFixture> {
     reset: seed,
     async removeUser(userId) {
       await database.admin.query('DELETE FROM "user" WHERE id = $1', [userId]);
+    },
+    async countRequests(work) {
+      const fetched = vi.spyOn(globalThis, "fetch");
+
+      try {
+        await work();
+
+        return fetched.mock.calls.length;
+      } finally {
+        fetched.mockRestore();
+      }
+    },
+    async corruptModelMessagesOf(messageId) {
+      await database.admin.query(
+        `UPDATE assistant_run SET model_messages = '"not a list of messages"' WHERE message_id = $1`,
+        [messageId],
+      );
     },
     close: () => database.close(),
   };
@@ -305,6 +326,49 @@ function describeContract(name: string, createFixture: () => Promise<Conversatio
       expect(await claim(later, new Date(later.getTime() + 180_000))).toBe(true);
     });
 
+    it("gives the panel each message with its latest reply and steps, and nothing the model input needs", async () => {
+      const repo = fixture.repository();
+      const conversationId = randomUUID();
+
+      await repo.saveTurn(sampleTurn(fixture.companyA, fixture.userA, conversationId, 1, true));
+      await repo.saveTurn(sampleTurn(fixture.companyA, fixture.userA, conversationId, 2, false));
+
+      const history = await repo.history(fixture.companyA, fixture.userA);
+
+      // state verification
+      expect(history.nextPosition).toBe(3);
+      expect(history.messages.map((message) => message.text)).toEqual(["Pedido 1", "Pedido 2"]);
+      expect(history.messages[1]?.runs[0]?.reply).toBe("Resposta 2");
+      expect(history.messages[1]?.runs[0]?.outcome).toBe("completed");
+      expect(history.messages[1]?.runs[0]?.steps).toEqual([
+        expect.objectContaining({ action: "searchLotes", outcome: "applied" }),
+      ]);
+
+      const everything = JSON.stringify(history);
+
+      expect(everything).not.toContain("Bloco + Pedido");
+      expect(everything).not.toContain("distanceKm");
+      expect(everything).not.toContain("modelMessages");
+      expect(everything).not.toContain("viewAtSend");
+    });
+
+    it("gives an empty history to a person with no conversation, and to another person or company", async () => {
+      const repo = fixture.repository();
+
+      await repo.saveTurn(sampleTurn(fixture.companyA, fixture.userA, randomUUID(), 1, true));
+
+      for (const [companyId, userId] of [
+        [fixture.companyA, fixture.userB],
+        [fixture.companyB, fixture.userA],
+      ] as const) {
+        expect(await repo.history(companyId, userId)).toEqual({
+          messages: [],
+          summarizedThrough: null,
+          nextPosition: 1,
+        });
+      }
+    });
+
     it("stores a summary with the last message it covers, replaces it, and drops it with that message", async () => {
       const repo = fixture.repository();
       const conversationId = randomUUID();
@@ -369,6 +433,56 @@ function describeContract(name: string, createFixture: () => Promise<Conversatio
       expect(dropped.usage.requests).toBe(5);
     });
 
+    it("loads the runs only of the messages after the summary, and parses nothing of the covered ones", async () => {
+      const repo = fixture.repository();
+      const conversationId = randomUUID();
+      const ids = new Map<number, string>();
+
+      for (const position of [1, 2, 3, 4]) {
+        const turn = sampleTurn(
+          fixture.companyA,
+          fixture.userA,
+          conversationId,
+          position,
+          position === 1,
+        );
+
+        ids.set(position, turn.message.id);
+        await repo.saveTurn(
+          position === 4
+            ? { ...turn, summary: { messageId: ids.get(2) ?? "", text: "Resumo" } }
+            : turn,
+        );
+      }
+
+      // Messages 1 and 2 are covered: their stored model messages are never read.
+      for (const position of [1, 2])
+        await fixture.corruptModelMessagesOf?.(ids.get(position) ?? "");
+
+      const loaded = await repo.load(fixture.companyA, fixture.userA, "2026-12-02");
+
+      // state verification
+      expect(loaded.summary?.throughPosition).toBe(2);
+      expect(loaded.messages.map((message) => message.runs.length)).toEqual([0, 0, 1, 1]);
+      expect(loaded.messages.map((message) => message.turnInput)).toEqual([
+        "Bloco + Pedido 1",
+        "Bloco + Pedido 2",
+        "Bloco + Pedido 3",
+        "Bloco + Pedido 4",
+      ]);
+      expect(loaded.messages[2]?.runs[0]?.modelMessages).toEqual([
+        { role: "assistant", content: "Resposta 3" },
+      ]);
+      expect(loaded.messages[3]?.runs[0]?.steps).toEqual([
+        expect.objectContaining({ action: "searchLotes", input: { distanceKm: 30 } }),
+      ]);
+
+      const history = await repo.history(fixture.companyA, fixture.userA);
+
+      expect(history.summarizedThrough).toBe(2);
+      expect(history.messages.map((message) => message.runs.length)).toEqual([1, 1, 1, 1]);
+    });
+
     it("keeps private rows inaccessible after the owning account is removed", async () => {
       const repo = fixture.repository();
       const conversationId = randomUUID();
@@ -389,3 +503,42 @@ function describeContract(name: string, createFixture: () => Promise<Conversatio
 describeContract("InMemoryConversationRepository contract", async () => createInMemoryFixture());
 
 describeContract("DrizzleConversationRepository contract", createDrizzleFixture);
+
+// The Worker allows 50 subrequests per request: the reads must not grow with the conversation.
+describe("DrizzleConversationRepository subrequests", () => {
+  let fixture: ConversationFixture;
+
+  beforeAll(async () => {
+    fixture = await createDrizzleFixture();
+  });
+
+  afterAll(async () => {
+    await fixture?.close();
+  });
+
+  it.each([
+    ["an empty conversation", 0],
+    ["a conversation of three turns", 3],
+  ])("loads %s and its history with one database request each", async (_name, turns) => {
+    const repo = fixture.repository();
+
+    const conversationId = randomUUID();
+
+    await fixture.reset();
+
+    for (let position = 1; position <= turns; position += 1) {
+      await repo.saveTurn(
+        sampleTurn(fixture.companyA, fixture.userA, conversationId, position, position === 1),
+      );
+    }
+
+    const count = fixture.countRequests;
+
+    if (count === undefined) throw new Error("The Drizzle fixture counts requests.");
+
+    expect(
+      await count.call(fixture, () => repo.load(fixture.companyA, fixture.userA, "2026-12-02")),
+    ).toBe(1);
+    expect(await count.call(fixture, () => repo.history(fixture.companyA, fixture.userA))).toBe(1);
+  });
+});

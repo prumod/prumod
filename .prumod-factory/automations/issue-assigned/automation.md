@@ -5,7 +5,7 @@ triggers:
     filter:
       repos: [prumod/prumod]
       assignees: [TiagoJacinto]
-      labels: ["factory:Cairn"]
+      labels: ["factory:Prumod"]
 ---
 <!-- Copied from warpdotdev/warp-factory-examples, example 12 (MIT License, Copyright (C) 2026 Denver Technologies, Inc.). See LICENSES/warp-factory-examples.txt. -->
 A maintainer assigned an issue carrying this factory's routing label to the

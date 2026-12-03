@@ -33,8 +33,8 @@ function identificacaoOf(url: URL | undefined, origin: string) {
  */
 export function parseFeed(xml: string, origin: string): ParsedFeed {
   const channel = xml.split(/<item[\s>]/)[0] ?? "";
-  const description = /<description>([^<]*)<\/description>/.exec(channel)?.[1] ?? "";
-  const publicationDate = /(\d{4})-(\d{2})-(\d{2})\s*$/.exec(description.trim());
+  const description = cdata(/<description>([\s\S]*?)<\/description>/.exec(channel)?.[1] ?? "");
+  const publicationDate = /(\d{4})-(\d{2})-(\d{2})\s*$/.exec(description);
 
   if (
     publicationDate === null ||

@@ -135,6 +135,9 @@ export function AssistantPanel({ view }: { readonly view: DiscoverySearch }) {
   });
 
   const isWorking = send.isPending;
+  // Until the conversation is read, its next position is unknown: sending now would claim
+  // position 1 and be refused with a conflict.
+  const cannotSend = isWorking || conversation.isPending;
   const messages = conversation.data?.messages ?? [];
   const nextPosition = conversation.data?.nextPosition ?? 1;
   const summarizedThrough = conversation.data?.summarizedThrough ?? null;
@@ -142,7 +145,7 @@ export function AssistantPanel({ view }: { readonly view: DiscoverySearch }) {
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
-    if (isWorking) return;
+    if (cannotSend) return;
 
     const trimmed = draft.trim();
 
@@ -227,7 +230,7 @@ export function AssistantPanel({ view }: { readonly view: DiscoverySearch }) {
           />
           <button
             type="submit"
-            disabled={isWorking}
+            disabled={cannotSend}
             className="mt-0 h-8 shrink-0 rounded-[7px] border border-accent bg-accent px-3 py-0 text-xs font-medium text-onaccent"
           >
             Enviar

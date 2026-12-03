@@ -5,6 +5,7 @@ import type {
 } from "../useCases/conversation.repository.js";
 import {
   ConversationPositionConflictError,
+  type ConversationHistory,
   type LoadedConversation,
   type StoredConversationMessage,
 } from "../useCases/conversation.types.js";
@@ -70,9 +71,16 @@ export class InMemoryConversationRepository implements ConversationRepository {
     const last = sorted[sorted.length - 1];
     const covered = sorted.find((message) => message.id === conversation.summary?.messageId);
 
+    // As the Drizzle adapter reads them: a message the summary covers has no runs.
+    const messages = sorted.map((message) =>
+      covered !== undefined && message.position <= covered.position
+        ? { ...message, runs: [] }
+        : message,
+    );
+
     return {
       conversationId: conversation.id,
-      messages: sorted,
+      messages,
       summary:
         conversation.summary === undefined || covered === undefined
           ? null
@@ -83,6 +91,33 @@ export class InMemoryConversationRepository implements ConversationRepository {
             },
       nextPosition: last === undefined ? 1 : last.position + 1,
       usage: { day: todayLisbon, requests },
+    };
+  }
+
+  async history(companyId: string, ownerUserId: string): Promise<ConversationHistory> {
+    const conversation = this.findByOwner(companyId, ownerUserId);
+    const sorted = [...(conversation?.messages ?? [])].sort((a, b) => a.position - b.position);
+    const last = sorted[sorted.length - 1];
+    const covered = sorted.find((message) => message.id === conversation?.summary?.messageId);
+
+    return {
+      messages: sorted.map((message) => ({
+        id: message.id,
+        position: message.position,
+        kind: message.kind,
+        text: message.text,
+        createdAt: message.createdAt,
+        runs: message.runs.map((run) => ({
+          id: run.id,
+          position: run.position,
+          outcome: run.outcome,
+          reply: run.reply,
+          createdAt: run.createdAt,
+          steps: run.steps.map(({ input: _input, ...step }) => step),
+        })),
+      })),
+      summarizedThrough: covered?.position ?? null,
+      nextPosition: last === undefined ? 1 : last.position + 1,
     };
   }
 

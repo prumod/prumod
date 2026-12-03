@@ -48,6 +48,9 @@ export type StoredAssistantStep = {
   readonly effect: string;
 };
 
+/** A step as the panel shows it: everything but the input the model sent. */
+export type StoredStepSummary = Omit<StoredAssistantStep, "input">;
+
 export type StoredAssistantRun = {
   readonly id: string;
   readonly position: number;
@@ -69,6 +72,27 @@ export type StoredConversationMessage = {
   readonly runs: readonly StoredAssistantRun[];
 };
 
+/** A run as the panel shows it: no model messages. */
+export type HistoryRun = Omit<StoredAssistantRun, "modelMessages" | "steps"> & {
+  readonly steps: readonly StoredStepSummary[];
+};
+
+/** A message as the panel shows it: no turn input and no view at send. */
+export type HistoryMessage = Omit<
+  StoredConversationMessage,
+  "viewAtSend" | "turnInput" | "runs"
+> & {
+  readonly runs: readonly HistoryRun[];
+};
+
+/** What `getConversation` reads: the messages the panel draws, in position order. */
+export type ConversationHistory = {
+  readonly messages: readonly HistoryMessage[];
+  /** Position of the last message the conversation's summary covers, or null without a summary. */
+  readonly summarizedThrough: number | null;
+  readonly nextPosition: number;
+};
+
 export type ConversationUsage = {
   /** YYYY-MM-DD in Europe/Lisbon. */
   readonly day: string;
@@ -87,6 +111,7 @@ export type StoredConversationSummary = {
 
 export type LoadedConversation = {
   readonly conversationId: string | null;
+  /** Every message; those the summary covers have no runs. */
   readonly messages: readonly StoredConversationMessage[];
   /** Null before a compaction, and after Reverter or «Nova conversa» deleted the covered message. */
   readonly summary: StoredConversationSummary | null;

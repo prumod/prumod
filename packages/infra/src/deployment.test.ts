@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { assistantSettings, companySeedEnvironment, roleUrl } from "./deployment";
+import {
+  assistantSettings,
+  collectorPassword,
+  companySeedEnvironment,
+  roleUrl,
+} from "./deployment";
 
 describe("roleUrl", () => {
   it("keeps the owner URL's host, database and options, and signs in as the role", () => {
@@ -75,4 +80,29 @@ describe("assistantSettings", () => {
       ).toThrow("ASSISTANT_DAILY_REQUESTS must be a whole number from 1 to 1000.");
     },
   );
+});
+
+describe("collectorPassword", () => {
+  it("accepts 32 to 128 letters, digits and hyphens", () => {
+    expect(collectorPassword("a".repeat(32))).toBe("a".repeat(32));
+    expect(collectorPassword(`A-9${"b".repeat(125)}`)).toHaveLength(128);
+  });
+
+  it.each([
+    ["an empty value", ""],
+    ["31 characters", "a".repeat(31)],
+    ["129 characters", "a".repeat(129)],
+    ["a plus sign", `${"a".repeat(31)}+`],
+    ["a slash", `${"a".repeat(31)}/`],
+  ])("rejects %s", (_name, value) => {
+    expect(() => collectorPassword(value)).toThrow(/CAIRN_COLLECTOR_PASSWORD must be 32 to 128/);
+  });
+
+  it("never quotes the rejected value", () => {
+    const value = `${"secret-".repeat(5)}+`;
+
+    expect(() => collectorPassword(value)).toThrow(
+      expect.objectContaining({ message: expect.not.stringContaining("secret") }),
+    );
+  });
 });
