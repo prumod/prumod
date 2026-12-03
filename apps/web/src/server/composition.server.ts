@@ -17,7 +17,10 @@ import {
 } from "../pages/assistant/assistant.server.js";
 import { companyActions, UpdateCompanyProfileUseCase } from "../pages/company/company.js";
 import { discoveryActions, ListLotesUseCase } from "../pages/discovery/discovery.js";
-import { DrizzleLoteRepository, DrizzleRecolhaRepository } from "../pages/discovery/discovery.server.js";
+import {
+  DrizzleLoteRepository,
+  DrizzleRecolhaRepository,
+} from "../pages/discovery/discovery.server.js";
 import { ActionCatalogue, type ActionContext } from "../shared/actions/actions.js";
 import type { Company, CompanyRepository } from "./modules/company/company.js";
 import { DrizzleCompanyRepository } from "./modules/company/company.server.js";
