@@ -10,7 +10,7 @@ Pode fazer o trabalho com agentes no T3 ou manualmente.
 2. Escolha um processo em [Processos e skills](../reference/processos-e-skills.md). Para um problema por esclarecer, use **RPI**; para ecrãs novos, use **Produto ponta a ponta**.
 3. Se preferir um percurso curto para uma Issue já clara:
    1. `/grill-with-docs` para fechar as dúvidas sobre o comportamento.
-   2. `/atdd` para escrever o cenário em `features/` e aprová-lo.
+   2. `/atdd` para escrever o cenário em `features/`.
    3. `/hvtdd` para implementar o cenário com testes primeiro.
 4. Se a alteração tocar o servidor, faça a **Revisão de arquitetura do backend** de [Processos e skills](../reference/processos-e-skills.md#revisão-de-arquitetura-do-backend).
 5. Termine com o passo 5 de [Trabalhar com agentes no T3](trabalhar-com-agentes-no-t3.md#5-termine-com-uma-pull-request).

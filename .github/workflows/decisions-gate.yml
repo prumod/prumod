@@ -1,0 +1,30 @@
+name: Decisions gate
+
+on:
+  pull_request:
+    types: [opened, edited, reopened, ready_for_review, synchronize]
+
+permissions:
+  contents: read
+
+jobs:
+  decisions:
+    name: Decisions gate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Fail on unresolved decisions before merge
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: |
+          unresolved=$(printf '%s\n' "$PR_BODY" | tr -d '\r' | awk '
+            /^##[[:space:]]+Decisions before merge[[:space:]]*$/ { in_section = 1; next }
+            /^#{1,2}[[:space:]]/ { in_section = 0 }
+            in_section && /^[[:space:]]*[-*][[:space:]]+\[ \]/ { print }
+          ')
+          if [[ -n "$unresolved" ]]; then
+            echo "::error::Unresolved items under '## Decisions before merge':"
+            printf '%s\n' "$unresolved"
+            exit 1
+          fi
+          echo "No unresolved decisions."
