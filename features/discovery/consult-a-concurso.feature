@@ -134,3 +134,18 @@ Funcionalidade: Consultar um concurso e os seus anúncios
     Quando a Ana abre a descoberta com o concurso «Obra distante» no endereço
     Então a descoberta mostra a recusa «O concurso está fora do raio de pesquisa de 50 km»
     E o endereço da descoberta deixa de levar um concurso
+
+  Cenário: Voltar a abrir um concurso que foi recusado mostra o resultado de agora, não a recusa guardada
+    Dado que o Prumod tem o lote 1 do concurso «Obra distante» em Coimbra, Coimbra, Todas
+    E que a Ana tem o e-mail verificado "ana@exemplo.test" e o acesso aprovado
+    E a Ana tem sessão iniciada
+    E a Ana abriu a descoberta
+    E a Ana abriu a descoberta com o concurso «Obra distante» no endereço
+    E a descoberta mostrou a recusa «O concurso está fora do raio de pesquisa de 50 km»
+    E que o Prumod passa a ter o lote 2 do concurso «Obra distante» em Leiria, Leiria, Marrazes e Barosa
+    E a Ana filtrou os lotes por:
+      | filtro    | valor |
+      | distância | 40 km |
+    Quando a Ana abre o concurso «Obra distante» na tabela
+    Então a consulta continua a mostrar o concurso «Obra distante»
+    E a descoberta já não mostra nenhuma recusa

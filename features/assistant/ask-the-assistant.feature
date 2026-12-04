@@ -156,6 +156,45 @@ Funcionalidade: Perguntar ao assistente em linguagem natural
     E a conversa da Ana mantém 1 mensagem
     E cada pedido ao modelo limita a resposta a 4096 tokens
 
+  @backend
+  Cenário: O pior caso de um pedido fica abaixo do limite de pedidos externos do Worker
+    Dado que são 10:00 de 02/12/2026, hora de Lisboa
+    E que o modelo falha uma vez e depois executa 10 pesquisas de hoje, uma de cada vez
+    Quando a Ana pergunta ao assistente «pesquisa tudo»
+    Então o assistente regista 10 passos aplicados
+    E o pedido faz no máximo 45 pedidos externos
+
+  @backend
+  Cenário: Quando restam poucos pedidos externos, a ação é recusada e o pedido ainda é respondido e guardado
+    Dado que o pedido só pode fazer 20 pedidos externos
+    E que o modelo tenta executar 10 pesquisas seguidas
+    Quando a Ana pergunta ao assistente «pesquisa várias vezes»
+    Então o assistente regista 2 passos aplicados e 8 recusados com «actionLimit» por falta de pedidos externos
+    E a conversa da Ana mantém 1 mensagem
+
+  @backend
+  Cenário: Uma falha transitória antes de qualquer ação repete o pedido ao modelo uma vez
+    Dado que são 10:00 de 02/12/2026, hora de Lisboa
+    E que o Prumod tem os concursos:
+      | concurso                    | data de publicação | distrito | concelho | freguesia |
+      | Mercado Municipal de Pombal | 02/12/2026         | Leiria   | Pombal   | Todas     |
+    E que o servidor de modelo controlado responde «sobrecarregado» ao primeiro pedido
+    Quando a Ana pergunta ao assistente «o que há hoje até 30 km?» através do adaptador AI SDK controlado
+    Então o servidor de modelo controlado recebeu 3 pedidos
+    E o assistente regista 1 passo aplicado
+
+  @backend
+  Cenário: Uma falha transitória a meio da execução não repete as ações já executadas
+    Dado que são 10:00 de 02/12/2026, hora de Lisboa
+    E que o Prumod tem os concursos:
+      | concurso                    | data de publicação | distrito | concelho | freguesia |
+      | Mercado Municipal de Pombal | 02/12/2026         | Leiria   | Pombal   | Todas     |
+    E que o servidor de modelo controlado responde «sobrecarregado» ao segundo pedido
+    Quando a Ana pergunta ao assistente «o que há hoje até 30 km?» através do adaptador AI SDK controlado
+    Então o servidor de modelo controlado recebeu 2 pedidos
+    E o assistente regista 1 passo aplicado
+    E a resposta do assistente é «O assistente não está disponível agora.»
+
   Cenário: O painel do assistente abre vazio e avisa quando o pedido não tem texto
     Dado que a Ana tem o e-mail verificado "ana@exemplo.test" e o acesso aprovado
     E a Ana tem sessão iniciada
@@ -188,6 +227,13 @@ Funcionalidade: Perguntar ao assistente em linguagem natural
     Quando a Ana envia ao assistente o pedido «o que há hoje até 30 km?» enquanto o servidor ainda responde
     Então a Ana vê «a trabalhar…» no painel do assistente com o envio desativado
     E assim que a resposta chega, a Ana vê a resposta do assistente
+
+  Cenário: Enquanto a conversa carrega, o painel não deixa enviar um pedido
+    Dado que a Ana tem o e-mail verificado "ana@exemplo.test" e o acesso aprovado
+    E a Ana tem sessão iniciada
+    Quando a Ana abre a descoberta enquanto o servidor ainda carrega a conversa
+    Então a Ana vê o envio ao assistente desativado
+    E assim que a conversa chega, a Ana pode enviar um pedido ao assistente
 
   Cenário: A conversa do assistente mantém-se ao recarregar a página
     Dado que o Prumod tem concursos publicados hoje e anteriores:

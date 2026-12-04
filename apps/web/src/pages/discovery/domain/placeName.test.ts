@@ -1,6 +1,6 @@
 import { PlaceCatalogue } from "@prumod/shared/places";
 import { describe, expect, it } from "vitest";
-import { resolvePlace } from "./placeName.js";
+import { PlaceNameIndex, resolvePlace } from "./placeName.js";
 import { placeTreeOf } from "./placeTree.js";
 import { RadiusFilter } from "./radius.filter.js";
 
@@ -43,5 +43,42 @@ describe("resolvePlace", () => {
   it.each(["Atlântida", "9999", "Todo o concelho"])("does not know %j", (name) => {
     // result verification
     expect(resolvePlace(name, tree, places)).toEqual({ kind: "unknown" });
+  });
+});
+
+describe("PlaceNameIndex", () => {
+  const index = new PlaceNameIndex(tree, places);
+
+  it("answers several names from one index as resolvePlace answers each alone", () => {
+    const names = [
+      "Marrazes e Barosa",
+      "Leiria",
+      "Lisboa",
+      "Atlântida",
+      "1015",
+      "concelho de Faro",
+    ];
+
+    // result verification
+    expect(names.map((name) => index.resolve(name))).toEqual(
+      names.map((name) => resolvePlace(name, tree, places)),
+    );
+  });
+
+  it("takes a code as it is, before any name", () => {
+    // result verification
+    expect(index.resolve(" 10 ")).toEqual({ kind: "found", id: "10" });
+  });
+
+  it("keeps the order of an ambiguous name's candidates across repeated questions", () => {
+    // result verification
+    expect(index.resolve("leiria")).toEqual(index.resolve("LEIRIA"));
+    expect(index.resolve("Leiria")).toEqual({
+      kind: "ambiguous",
+      candidates: [
+        { id: "10", label: "distrito de Leiria" },
+        { id: "1009", label: "concelho de Leiria" },
+      ],
+    });
   });
 });

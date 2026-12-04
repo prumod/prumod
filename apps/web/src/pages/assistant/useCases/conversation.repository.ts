@@ -2,6 +2,7 @@ import type { DiscoverySearch } from "../../discovery/discovery.js";
 import type {
   AssistantModelMessage,
   AssistantRunOutcome,
+  ConversationHistory,
   LoadedConversation,
   StoredAssistantStep,
 } from "./conversation.types.js";
@@ -50,7 +51,16 @@ export type RequestClaim = {
  * Every operation scopes strictly by (companyId, ownerUserId).
  */
 export interface ConversationRepository {
+  /**
+   * Everything `sendMessage` needs: the usage, and every message with its runs, model messages
+   * and steps. One request to the database, because subrequests are limited.
+   */
   load(companyId: string, ownerUserId: string, todayLisbon: string): Promise<LoadedConversation>;
+  /**
+   * What the panel draws, without the model messages, turn input, view at send and step inputs
+   * that only `sendMessage` reads. One request to the database.
+   */
+  history(companyId: string, ownerUserId: string): Promise<ConversationHistory>;
   /**
    * Claims the person's conversation for one request before any model call. Returns false while
    * another unexpired claim holds it. saveTurn and releaseRequest end the claim.

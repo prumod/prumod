@@ -1,6 +1,5 @@
 import type { Company } from "../../../../server/modules/company/company.js";
 import type { ActionContext } from "../../../../shared/actions/actions.js";
-import { lisbonDate } from "../../../discovery/discovery.js";
 import type { ConversationRepository } from "../conversation.repository.js";
 import type { ConversationMessageView, ConversationView } from "../conversation.types.js";
 
@@ -9,11 +8,7 @@ export class GetConversationUseCase {
   constructor(private readonly conversations: ConversationRepository) {}
 
   async execute(context: ActionContext<Company>): Promise<ConversationView> {
-    const loaded = await this.conversations.load(
-      context.company.id,
-      context.actor.userId,
-      lisbonDate(context.now),
-    );
+    const loaded = await this.conversations.history(context.company.id, context.actor.userId);
 
     const messages: ConversationMessageView[] = loaded.messages.map((message) => {
       const latestRun = message.runs[message.runs.length - 1];

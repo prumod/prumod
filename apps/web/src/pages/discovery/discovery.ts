@@ -3,7 +3,7 @@
 import type { PlaceCatalogue } from "@prumod/shared/places";
 import type { ActionContext, ActionEntry, Step } from "../../shared/actions/actions.js";
 import type { SearchArea } from "./domain/searchArea.js";
-import { resolvePlace } from "./domain/placeName.js";
+import { PlaceNameIndex } from "./domain/placeName.js";
 import { placeTreeOf } from "./domain/placeTree.js";
 import { RadiusFilter } from "./domain/radius.filter.js";
 import type { ListLotesUseCase } from "./useCases/listLotes/listLotes.useCase.js";
@@ -122,11 +122,15 @@ function resolvePlaces(
 ): { placeIds: string[] } | { refusal: PlaceRefusal } {
   if (names.length === 0) return { placeIds: [] };
 
-  const tree = placeTreeOf(places, new RadiusFilter(company, places), new Map());
+  const index = new PlaceNameIndex(
+    placeTreeOf(places, new RadiusFilter(company, places), new Map()),
+    places,
+  );
+
   const placeIds: string[] = [];
 
   for (const name of names) {
-    const resolution = resolvePlace(name, tree, places);
+    const resolution = index.resolve(name);
 
     switch (resolution.kind) {
       case "found":

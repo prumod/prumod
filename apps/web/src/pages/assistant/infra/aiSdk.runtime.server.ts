@@ -163,7 +163,8 @@ function classifyProviderError(error: Error, now: Date): ClassifiedProviderError
 /**
  * Vercel AI SDK implementation of AssistantRuntime (design «Assistant loop»):
  * converts Prumod tool definitions into AI SDK tools backed by GuardedTools, maps Prumod messages
- * to and from ModelMessage, and handles one transient retry and provider error classification.
+ * to and from ModelMessage, and handles one transient retry (only before any tool has run) and
+ * provider error classification.
  */
 export class AiSdkAssistantRuntime implements AssistantRuntime {
   constructor(
@@ -173,6 +174,8 @@ export class AiSdkAssistantRuntime implements AssistantRuntime {
 
   async run(request: AssistantRunRequest): Promise<AssistantRunResult> {
     const aiTools: ToolSet = {};
+    /** Tool calls that reached GuardedTools: from the first one on, a restart would run them again. */
+    let toolCallsRun = 0;
 
     for (const definition of request.tools.definitions()) {
       aiTools[definition.name] = tool({
@@ -181,6 +184,8 @@ export class AiSdkAssistantRuntime implements AssistantRuntime {
         execute: async (rawInput) => {
           const parsed = jsonPayloadSchema.safeParse(rawInput);
           const payload: ActionInputPayload = parsed.success ? parsed.data : {};
+          toolCallsRun += 1;
+
           const { result } = await request.tools.call(definition.name, payload);
 
           return result;
@@ -248,7 +253,9 @@ export class AiSdkAssistantRuntime implements AssistantRuntime {
         const err = error instanceof Error ? error : new Error(String(error));
         const classified = classifyProviderError(err, this.now());
 
-        if (classified.retryable && attempt < maxAttempts) continue;
+        // A restart replays the whole multi-step call on the same tools: only while no tool has
+        // run, so a mid-loop error never doubles the steps or the subrequests.
+        if (classified.retryable && attempt < maxAttempts && toolCallsRun === 0) continue;
 
         // Content-free: the status, the error class and the reason, never the prompt or the reply.
         console.error(

@@ -48,6 +48,9 @@ export type StoredAssistantStep = {
   readonly effect: string;
 };
 
+/** A step as the panel shows it: everything but the input the model sent. */
+export type StoredStepSummary = Omit<StoredAssistantStep, "input">;
+
 export type StoredAssistantRun = {
   readonly id: string;
   readonly position: number;
@@ -67,6 +70,25 @@ export type StoredConversationMessage = {
   readonly turnInput: string;
   readonly createdAt: Date;
   readonly runs: readonly StoredAssistantRun[];
+};
+
+/** A run as the panel shows it: no model messages. */
+export type HistoryRun = Omit<StoredAssistantRun, "modelMessages" | "steps"> & {
+  readonly steps: readonly StoredStepSummary[];
+};
+
+/** A message as the panel shows it: no turn input and no view at send. */
+export type HistoryMessage = Omit<
+  StoredConversationMessage,
+  "viewAtSend" | "turnInput" | "runs"
+> & {
+  readonly runs: readonly HistoryRun[];
+};
+
+/** What `getConversation` reads: the messages the panel draws, in position order. */
+export type ConversationHistory = {
+  readonly messages: readonly HistoryMessage[];
+  readonly nextPosition: number;
 };
 
 export type ConversationUsage = {

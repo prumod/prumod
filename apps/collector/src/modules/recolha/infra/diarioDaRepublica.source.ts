@@ -282,7 +282,7 @@ export class DiarioDaRepublicaSource implements AnuncioSource {
     let failure = "no attempt";
 
     for (let attempt = 1; attempt <= feedAttempts; attempt += 1) {
-      if (attempt > 1) await wait(retryDelayMs);
+      if (attempt > 1) await this.sleep(retryDelayMs);
 
       try {
         const response = await getWithin(this.origin, feedUrl, {

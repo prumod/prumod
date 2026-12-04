@@ -36,6 +36,16 @@ describe("parseFeed", () => {
     });
   });
 
+  it("reads a channel description wrapped in CDATA", () => {
+    const wrapped = feed.replace(
+      /<description>(Di[^<]*)<\/description>/,
+      "<description><![CDATA[$1]]></description>",
+    );
+
+    expect(wrapped).not.toBe(feed);
+    expect(parseFeed(wrapped, origin).publicationDate).toBe("2026-12-02");
+  });
+
   it("reads a day without items", () => {
     const empty = feed.replace(/<item>[\s\S]*<\/item>/, "");
 
