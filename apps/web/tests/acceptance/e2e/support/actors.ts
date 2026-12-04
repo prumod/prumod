@@ -1,7 +1,7 @@
 import type { Browser, BrowserContext, Page } from "@playwright/test";
 
-// Must match baseURL in playwright.config.ts.
-export const ORIGIN = "http://127.0.0.1:4173";
+// Must match baseURL in playwright.config.ts, which names the port once for the run.
+export const ORIGIN = "http://127.0.0.1:" + process.env.PRUMOD_E2E_PORT;
 
 type Actor = { context: BrowserContext; page: Page };
 

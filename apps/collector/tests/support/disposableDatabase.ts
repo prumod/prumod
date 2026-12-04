@@ -8,7 +8,7 @@ export const migrationsFolder = fileURLToPath(
   new URL("../../../../packages/db/migrations", import.meta.url),
 );
 
-/** The password the test databases give the program roles; the roles stay NOLOGIN elsewhere. */
+/** The password the test wrapper gives the program roles; the roles stay NOLOGIN elsewhere. */
 const rolePassword = "local-test-only";
 
 export type DisposableDatabase = {
@@ -19,19 +19,26 @@ export type DisposableDatabase = {
   close(): Promise<void>;
 };
 
-// A fresh database through the same local Neon HTTP proxy the programs use, with the migrations of
-// `folder` applied. Requires the PostgreSQL test wrapper (TEST_DATABASE_URL, TEST_NEON_PORT).
+// A database through the same local Neon HTTP proxy the programs use, with the migrations applied.
+// With the default migrations and no `prepare` hook it clones the wrapper's migrated template
+// database; otherwise it starts empty and migrates the migrations of `folder`. Requires the
+// PostgreSQL test wrapper (TEST_DATABASE_URL, TEST_NEON_PORT, TEST_TEMPLATE_DATABASE).
 export async function createDisposableDatabase(
   folder: string = migrationsFolder,
   options: { prepare?: (database: pg.Pool) => Promise<void> } = {},
 ): Promise<DisposableDatabase> {
   const connectionString = process.env.TEST_DATABASE_URL;
   const neonPort = process.env.TEST_NEON_PORT;
+  const template = process.env.TEST_TEMPLATE_DATABASE;
 
-  if (!connectionString || !neonPort) throw new Error("Run tests via the PostgreSQL test wrapper.");
+  if (!connectionString || !neonPort || !template)
+    throw new Error("Run tests via the PostgreSQL test wrapper.");
 
   const name = "prumod_collector_" + randomUUID().replaceAll("-", "");
   const root = new pg.Pool({ connectionString });
+
+  // DROP DATABASE … WITH (FORCE) ends the pools' connections; that is not a failure.
+  root.on("error", () => {});
   let admin: pg.Pool | undefined;
 
   const urlAs = (role?: string) => {
@@ -50,24 +57,23 @@ export async function createDisposableDatabase(
   };
 
   try {
-    await root.query("CREATE DATABASE " + pg.escapeIdentifier(name));
+    const cloned = folder === migrationsFolder && options.prepare === undefined;
+
+    await root.query(
+      "CREATE DATABASE " +
+        pg.escapeIdentifier(name) +
+        (cloned ? " TEMPLATE " + pg.escapeIdentifier(template) : ""),
+    );
 
     const adminUrl = new URL(connectionString);
 
     adminUrl.pathname = "/" + name;
     admin = new pg.Pool({ connectionString: adminUrl.toString() });
+    admin.on("error", () => {});
     await options.prepare?.(admin);
-    await migrate(createDb({ DATABASE_URL: urlAs() }), { migrationsFolder: folder });
 
-    // The migrations create the roles without a login; only a test database lets them sign in.
-    for (const role of ["cairn_collector", "cairn_web", "cairn_backup"]) {
-      const exists = await root.query("SELECT 1 FROM pg_roles WHERE rolname = $1", [role]);
-
-      if (exists.rowCount === 1)
-        await root.query(
-          `ALTER ROLE ${pg.escapeIdentifier(role)} LOGIN PASSWORD ${pg.escapeLiteral(rolePassword)}`,
-        );
-    }
+    // The template is already migrated, and the wrapper gave the program roles their login.
+    if (!cloned) await migrate(createDb({ DATABASE_URL: urlAs() }), { migrationsFolder: folder });
 
     const opened = admin;
 
