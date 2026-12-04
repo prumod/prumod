@@ -2,10 +2,12 @@ import { createTestApplication } from "../apps/web/tests/support/testSupport.js"
 
 // playwright.config.ts names the disposable database once, so the steps can open the same one.
 const databaseName = process.env.PRUMOD_E2E_DATABASE;
+const port = Number(process.env.PRUMOD_E2E_PORT);
 
-if (!databaseName) throw new Error("Run the browser tests via playwright.config.ts.");
+if (!databaseName || !Number.isInteger(port) || port <= 0)
+  throw new Error("Run the browser tests via playwright.config.ts.");
 
-const application = await createTestApplication(4173, databaseName);
+const application = await createTestApplication(port, databaseName);
 let closing: Promise<void> | undefined;
 
 async function close() {

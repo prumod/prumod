@@ -6,7 +6,6 @@ import { fileURLToPath } from "node:url";
 import pg from "pg";
 import { z } from "zod";
 import { createDb } from "@prumod/db";
-import { migrate } from "drizzle-orm/neon-http/migrator";
 import { seedCompany } from "../../src/server/modules/company/company.server.js";
 import { testAuthSettings } from "./testAuth.js";
 
@@ -91,13 +90,14 @@ async function stop(child: ChildProcess | undefined) {
   }
 }
 
-/** The password the test databases give the program roles; the roles stay NOLOGIN elsewhere. */
+/** The password the test wrapper gives the program roles; the roles stay NOLOGIN elsewhere. */
 const webRolePassword = "local-test-only";
 
 export async function createTestApplication(requestedPort = 0, databaseName?: string) {
   const connectionString = process.env.TEST_DATABASE_URL;
+  const template = process.env.TEST_TEMPLATE_DATABASE;
 
-  if (!connectionString) throw new Error("Run tests via the PostgreSQL test wrapper.");
+  if (!connectionString || !template) throw new Error("Run tests via the PostgreSQL test wrapper.");
 
   const previousEnvironment = new Map(
     environmentKeys.map((key) => [key, process.env[key]] as const),
@@ -106,6 +106,9 @@ export async function createTestApplication(requestedPort = 0, databaseName?: st
   const name = databaseName ?? "prumod_test_" + randomUUID().replaceAll("-", "");
   const identifier = pg.escapeIdentifier(name);
   const rootPool = new pg.Pool({ connectionString });
+
+  // DROP DATABASE … WITH (FORCE) ends the pools' connections; that is not a failure.
+  rootPool.on("error", () => {});
   let pool: pg.Pool | undefined;
   let appServer: ChildProcess | undefined;
   let databaseCreated = false;
@@ -150,11 +153,14 @@ export async function createTestApplication(requestedPort = 0, databaseName?: st
   try {
     // A named database can be left by a run that was killed; the name is only used by one run.
     await rootPool.query({ text: "DROP DATABASE IF EXISTS " + identifier + " WITH (FORCE)" });
-    await rootPool.query({ text: "CREATE DATABASE " + identifier });
+    await rootPool.query({
+      text: "CREATE DATABASE " + identifier + " TEMPLATE " + pg.escapeIdentifier(template),
+    });
     databaseCreated = true;
     const url = new URL(connectionString);
     url.pathname = "/" + name;
     pool = new pg.Pool({ connectionString: url.toString() });
+    pool.on("error", () => {});
     const neonPort = process.env.TEST_NEON_PORT;
 
     if (!neonPort) throw new Error("Run tests via the disposable PostgreSQL/Neon proxy wrapper.");
@@ -162,20 +168,12 @@ export async function createTestApplication(requestedPort = 0, databaseName?: st
     neonURL.hostname = "db.localtest.me";
     neonURL.port = neonPort;
     const db = createDb({ DATABASE_URL: neonURL.toString() });
-    await migrate(db, {
-      migrationsFolder: fileURLToPath(
-        new URL("../../../../packages/db/migrations", import.meta.url),
-      ),
-    });
 
     // The application is not ready without its company, so it is seeded before the Worker starts.
     await seedCompany(db, testCompany);
 
     // The Worker signs in as cairn_web, as on the cloud stages, so a missing grant fails here. The
-    // role is the cluster's, shared by every test database, so every fixture gives it this password.
-    await rootPool.query(
-      `ALTER ROLE cairn_web LOGIN PASSWORD ${pg.escapeLiteral(webRolePassword)}`,
-    );
+    // wrapper gave the role its login once, for the whole cluster.
     const workerURL = new URL(neonURL);
     workerURL.username = "cairn_web";
     workerURL.password = webRolePassword;
