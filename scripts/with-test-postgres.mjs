@@ -81,15 +81,26 @@ try {
   const pgPort = port("postgres", "5432");
   const neonPort = port("neon", "4444");
   await waitForNeon(neonPort, cancellation.signal);
-  child = spawn(command, args, {
-    cwd: root,
-    stdio: "inherit",
-    env: {
-      ...process.env,
-      TEST_DATABASE_URL: `postgres://postgres:local-test-only@127.0.0.1:${pgPort}/postgres`,
-      TEST_NEON_PORT: neonPort,
-    },
-  });
+
+  const environment = {
+    ...process.env,
+    TEST_DATABASE_URL: `postgres://postgres:local-test-only@127.0.0.1:${pgPort}/postgres`,
+    TEST_NEON_PORT: neonPort,
+    TEST_TEMPLATE_DATABASE: "prumod_test_template",
+  };
+
+  // Every disposable database clones this one, instead of running the migrations again.
+  const template = spawnSync(
+    process.execPath,
+    ["--import", "tsx", "apps/web/tests/support/createTestTemplate.ts"],
+    { cwd: root, stdio: "inherit", env: environment },
+  );
+
+  if (template.error) throw template.error;
+
+  if (template.status !== 0) throw new Error("Could not create the test template database.");
+
+  child = spawn(command, args, { cwd: root, stdio: "inherit", env: environment });
   process.exitCode = await new Promise((resolve, reject) => {
     child.once("error", reject);
     child.once("exit", (status) => resolve(status ?? 1));

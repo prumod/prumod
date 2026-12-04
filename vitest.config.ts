@@ -5,7 +5,7 @@ export default defineConfig({
   plugins: [gherkinFeaturePlugin()],
   test: {
     environment: "node",
-    fileParallelism: false,
+    fileParallelism: true,
     hookTimeout: 240_000,
     testTimeout: 15_000,
     include: [
