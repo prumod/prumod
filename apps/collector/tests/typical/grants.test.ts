@@ -36,6 +36,9 @@ const web = [
   "verification",
 ];
 
+// Written by the web app, deleted only through the CASCADE of its message.
+const webWriteOnly = ["conversation_summary"];
+
 const read = ["SELECT"];
 const write = ["INSERT", "SELECT", "UPDATE"];
 const readWrite = ["DELETE", "INSERT", "SELECT", "UPDATE"];
@@ -47,7 +50,11 @@ function grants(tables: readonly string[], privileges: readonly string[], schema
 }
 
 const expected = {
-  cairn_web: [...grants(publicCollection, read), ...grants(web, readWrite)].sort(),
+  cairn_web: [
+    ...grants(publicCollection, read),
+    ...grants(web, readWrite),
+    ...grants(webWriteOnly, write),
+  ].sort(),
   cairn_collector: [
     ...grants(publicCollection, write),
     ...grants(collectorOnly, write),
@@ -88,7 +95,7 @@ describe("database roles", () => {
     );
 
     expect(rows.map((row) => row.table)).toEqual(
-      [...publicCollection, ...collectorOnly, ...web].sort(),
+      [...publicCollection, ...collectorOnly, ...web, ...webWriteOnly].sort(),
     );
   });
 

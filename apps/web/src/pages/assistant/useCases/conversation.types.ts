@@ -88,6 +88,8 @@ export type HistoryMessage = Omit<
 /** What `getConversation` reads: the messages the panel draws, in position order. */
 export type ConversationHistory = {
   readonly messages: readonly HistoryMessage[];
+  /** Position of the last message the conversation's summary covers, or null without a summary. */
+  readonly summarizedThrough: number | null;
   readonly nextPosition: number;
 };
 
@@ -97,9 +99,22 @@ export type ConversationUsage = {
   readonly requests: number;
 };
 
+/**
+ * The summary of the older part of a conversation (design «Model input», Compaction). It is
+ * stored with the last message it covers, so it covers every message up to that position.
+ */
+export type StoredConversationSummary = {
+  readonly messageId: string;
+  readonly throughPosition: number;
+  readonly text: string;
+};
+
 export type LoadedConversation = {
   readonly conversationId: string | null;
+  /** Every message; those the summary covers have no runs. */
   readonly messages: readonly StoredConversationMessage[];
+  /** Null before a compaction, and after Reverter or «Nova conversa» deleted the covered message. */
+  readonly summary: StoredConversationSummary | null;
   readonly nextPosition: number;
   readonly usage: ConversationUsage;
 };
@@ -138,4 +153,6 @@ export type ConversationMessageView = {
 export type ConversationView = {
   readonly messages: readonly ConversationMessageView[];
   readonly nextPosition: number;
+  /** Position of the last message the conversation's summary covers; the panel shows «Conversa resumida» after it. */
+  readonly summarizedThrough: number | null;
 };

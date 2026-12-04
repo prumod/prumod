@@ -27,6 +27,8 @@ interface ConversationFixture {
   removeUser(userId: string): Promise<void>;
   /** The database requests the callback makes; only an adapter that reaches a network has them. */
   countRequests?<T>(work: () => Promise<T>): Promise<number>;
+  /** Makes a message's stored model messages unreadable, so a read that parses them fails. */
+  corruptModelMessagesOf?(messageId: string): Promise<void>;
   close(): Promise<void>;
 }
 
@@ -104,6 +106,12 @@ async function createDrizzleFixture(): Promise<ConversationFixture> {
       } finally {
         fetched.mockRestore();
       }
+    },
+    async corruptModelMessagesOf(messageId) {
+      await database.admin.query(
+        `UPDATE assistant_run SET model_messages = '"not a list of messages"' WHERE message_id = $1`,
+        [messageId],
+      );
     },
     close: () => database.close(),
   };
@@ -353,8 +361,126 @@ function describeContract(name: string, createFixture: () => Promise<Conversatio
         [fixture.companyA, fixture.userB],
         [fixture.companyB, fixture.userA],
       ] as const) {
-        expect(await repo.history(companyId, userId)).toEqual({ messages: [], nextPosition: 1 });
+        expect(await repo.history(companyId, userId)).toEqual({
+          messages: [],
+          summarizedThrough: null,
+          nextPosition: 1,
+        });
       }
+    });
+
+    it("stores a summary with the last message it covers, replaces it, and drops it with that message", async () => {
+      const repo = fixture.repository();
+      const conversationId = randomUUID();
+      const ids = new Map<number, string>();
+      const messageIdAt = (position: number) => ids.get(position) ?? "";
+
+      const person = (position: number, summaryOn?: number, text = "") => ({
+        ...sampleTurn(fixture.companyA, fixture.userA, conversationId, position, position === 1),
+        summary: summaryOn === undefined ? undefined : { messageId: messageIdAt(summaryOn), text },
+      });
+
+      for (const position of [1, 2, 3]) {
+        const turn = person(position);
+
+        ids.set(position, turn.message.id);
+        await repo.saveTurn(turn);
+      }
+
+      expect((await repo.load(fixture.companyA, fixture.userA, "2026-12-02")).summary).toBeNull();
+
+      await repo.saveTurn(person(4, 2, "Primeiro resumo"));
+
+      // state verification: stored with message 2, which it covers up to
+      const first = await repo.load(fixture.companyA, fixture.userA, "2026-12-02");
+
+      expect(first.summary).toEqual({
+        messageId: messageIdAt(2),
+        throughPosition: 2,
+        text: "Primeiro resumo",
+      });
+
+      // A later compaction replaces it: one summary per conversation.
+      await repo.saveTurn(person(5, 3, "Segundo resumo"));
+
+      const second = await repo.load(fixture.companyA, fixture.userA, "2026-12-02");
+
+      expect(second.summary?.throughPosition).toBe(3);
+      expect(second.summary?.text).toBe("Segundo resumo");
+
+      // Another person's discard touches nothing of this conversation.
+      await repo.discardFrom(fixture.companyA, fixture.userB, 1);
+      expect(
+        (await repo.load(fixture.companyA, fixture.userA, "2026-12-02")).messages,
+      ).toHaveLength(5);
+
+      // Discarding after the covered message keeps the summary.
+      await repo.discardFrom(fixture.companyA, fixture.userA, 4);
+
+      const kept = await repo.load(fixture.companyA, fixture.userA, "2026-12-02");
+
+      expect(kept.messages).toHaveLength(3);
+      expect(kept.summary?.throughPosition).toBe(3);
+
+      // Discarding from the covered message deletes the summary with it, and the daily count stays.
+      await repo.discardFrom(fixture.companyA, fixture.userA, 3);
+
+      const dropped = await repo.load(fixture.companyA, fixture.userA, "2026-12-02");
+
+      expect(dropped.messages).toHaveLength(2);
+      expect(dropped.summary).toBeNull();
+      expect(dropped.nextPosition).toBe(3);
+      expect(dropped.usage.requests).toBe(5);
+    });
+
+    it("loads the runs only of the messages after the summary, and parses nothing of the covered ones", async () => {
+      const repo = fixture.repository();
+      const conversationId = randomUUID();
+      const ids = new Map<number, string>();
+
+      for (const position of [1, 2, 3, 4]) {
+        const turn = sampleTurn(
+          fixture.companyA,
+          fixture.userA,
+          conversationId,
+          position,
+          position === 1,
+        );
+
+        ids.set(position, turn.message.id);
+        await repo.saveTurn(
+          position === 4
+            ? { ...turn, summary: { messageId: ids.get(2) ?? "", text: "Resumo" } }
+            : turn,
+        );
+      }
+
+      // Messages 1 and 2 are covered: their stored model messages are never read.
+      for (const position of [1, 2])
+        await fixture.corruptModelMessagesOf?.(ids.get(position) ?? "");
+
+      const loaded = await repo.load(fixture.companyA, fixture.userA, "2026-12-02");
+
+      // state verification
+      expect(loaded.summary?.throughPosition).toBe(2);
+      expect(loaded.messages.map((message) => message.runs.length)).toEqual([0, 0, 1, 1]);
+      expect(loaded.messages.map((message) => message.turnInput)).toEqual([
+        "Bloco + Pedido 1",
+        "Bloco + Pedido 2",
+        "Bloco + Pedido 3",
+        "Bloco + Pedido 4",
+      ]);
+      expect(loaded.messages[2]?.runs[0]?.modelMessages).toEqual([
+        { role: "assistant", content: "Resposta 3" },
+      ]);
+      expect(loaded.messages[3]?.runs[0]?.steps).toEqual([
+        expect.objectContaining({ action: "searchLotes", input: { distanceKm: 30 } }),
+      ]);
+
+      const history = await repo.history(fixture.companyA, fixture.userA);
+
+      expect(history.summarizedThrough).toBe(2);
+      expect(history.messages.map((message) => message.runs.length)).toEqual([1, 1, 1, 1]);
     });
 
     it("keeps private rows inaccessible after the owning account is removed", async () => {

@@ -1,4 +1,5 @@
-import { and, asc, eq, inArray, isNull, lte, or, sql } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, isNull, lte, or, sql } from "drizzle-orm";
+import type { BatchItem } from "drizzle-orm/batch";
 import type { Database } from "@prumod/db";
 import { z } from "zod";
 import type {
@@ -23,6 +24,7 @@ import {
   type StoredAssistantRun,
   type StoredAssistantStep,
   type StoredConversationMessage,
+  type StoredConversationSummary,
   type StoredStepSummary,
 } from "../useCases/conversation.types.js";
 import {
@@ -30,6 +32,7 @@ import {
   assistantStepTable,
   assistantUsageTable,
   conversationMessageTable,
+  conversationSummaryTable,
   conversationTable,
 } from "./conversationTable.server.js";
 
@@ -145,6 +148,14 @@ function stepSummaryOf(row: {
   };
 }
 
+function summaryOf(
+  row: { messageId: string; throughPosition: number; text: string } | undefined,
+): StoredConversationSummary | null {
+  return row === undefined
+    ? null
+    : { messageId: row.messageId, throughPosition: row.throughPosition, text: row.text };
+}
+
 /**
  * Drizzle/Neon HTTP ConversationRepository (design «Data model», «Assistant loop»):
  * scopes every query by (companyId, ownerUserId) and commits each turn in one atomic db.batch.
@@ -153,51 +164,58 @@ export class DrizzleConversationRepository implements ConversationRepository {
   constructor(private readonly db: Database) {}
 
   /**
-   * The person's conversation, with the usage row, in one request: the statements go in one
-   * `db.batch`, because every network round trip counts against the Worker's subrequest limit.
+   * The person's conversation, with the usage row and the summary, in one request: the statements
+   * go in one `db.batch`, because every network round trip counts against the Worker's subrequest
+   * limit. The runs and steps are read only for the messages after the summary: a covered message
+   * comes back with no runs, and its model messages are never fetched or parsed.
    */
   async load(
     companyId: string,
     ownerUserId: string,
     todayLisbon: string,
   ): Promise<LoadedConversation> {
-    const { conversations, messages, runs } = this.ownedBy(companyId, ownerUserId);
+    const { conversations, summary, uncoveredMessages, uncoveredRuns } = this.ownedBy(
+      companyId,
+      ownerUserId,
+    );
 
-    const [usageRows, conversationRows, messageRows, runRows, stepRows] = await this.db.batch([
-      this.db
-        .select({
-          day: sql<string>`to_char(${assistantUsageTable.day}, 'YYYY-MM-DD')`,
-          requests: assistantUsageTable.requests,
-        })
-        .from(assistantUsageTable)
-        .where(
-          and(
-            eq(assistantUsageTable.companyId, companyId),
-            eq(assistantUsageTable.userId, ownerUserId),
-          ),
-        )
-        .limit(1),
-      this.db
-        .select({ id: conversationTable.id })
-        .from(conversationTable)
-        .where(inArray(conversationTable.id, conversations))
-        .limit(1),
-      this.db
-        .select()
-        .from(conversationMessageTable)
-        .where(inArray(conversationMessageTable.conversationId, conversations))
-        .orderBy(asc(conversationMessageTable.position)),
-      this.db
-        .select()
-        .from(assistantRunTable)
-        .where(inArray(assistantRunTable.messageId, messages))
-        .orderBy(asc(assistantRunTable.position)),
-      this.db
-        .select()
-        .from(assistantStepTable)
-        .where(inArray(assistantStepTable.runId, runs))
-        .orderBy(asc(assistantStepTable.position)),
-    ]);
+    const [usageRows, conversationRows, messageRows, summaryRows, runRows, stepRows] =
+      await this.db.batch([
+        this.db
+          .select({
+            day: sql<string>`to_char(${assistantUsageTable.day}, 'YYYY-MM-DD')`,
+            requests: assistantUsageTable.requests,
+          })
+          .from(assistantUsageTable)
+          .where(
+            and(
+              eq(assistantUsageTable.companyId, companyId),
+              eq(assistantUsageTable.userId, ownerUserId),
+            ),
+          )
+          .limit(1),
+        this.db
+          .select({ id: conversationTable.id })
+          .from(conversationTable)
+          .where(inArray(conversationTable.id, conversations))
+          .limit(1),
+        this.db
+          .select()
+          .from(conversationMessageTable)
+          .where(inArray(conversationMessageTable.conversationId, conversations))
+          .orderBy(asc(conversationMessageTable.position)),
+        summary,
+        this.db
+          .select()
+          .from(assistantRunTable)
+          .where(inArray(assistantRunTable.messageId, uncoveredMessages))
+          .orderBy(asc(assistantRunTable.position)),
+        this.db
+          .select()
+          .from(assistantStepTable)
+          .where(inArray(assistantStepTable.runId, uncoveredRuns))
+          .orderBy(asc(assistantStepTable.position)),
+      ]);
 
     const [usageRow] = usageRows;
     const requests = usageRow !== undefined && usageRow.day === todayLisbon ? usageRow.requests : 0;
@@ -207,6 +225,7 @@ export class DrizzleConversationRepository implements ConversationRepository {
       return {
         conversationId: null,
         messages: [],
+        summary: null,
         nextPosition: 1,
         usage: { day: todayLisbon, requests },
       };
@@ -254,6 +273,7 @@ export class DrizzleConversationRepository implements ConversationRepository {
     return {
       conversationId: conversation.id,
       messages: storedMessages,
+      summary: summaryOf(summaryRows[0]),
       nextPosition: last === undefined ? 1 : last.position + 1,
       usage: { day: todayLisbon, requests },
     };
@@ -264,9 +284,9 @@ export class DrizzleConversationRepository implements ConversationRepository {
    * messages, the turn input, the view at send and each step's input.
    */
   async history(companyId: string, ownerUserId: string): Promise<ConversationHistory> {
-    const { conversations, messages, runs } = this.ownedBy(companyId, ownerUserId);
+    const { conversations, summary, messages, runs } = this.ownedBy(companyId, ownerUserId);
 
-    const [messageRows, runRows, stepRows] = await this.db.batch([
+    const [messageRows, summaryRows, runRows, stepRows] = await this.db.batch([
       this.db
         .select({
           id: conversationMessageTable.id,
@@ -278,6 +298,7 @@ export class DrizzleConversationRepository implements ConversationRepository {
         .from(conversationMessageTable)
         .where(inArray(conversationMessageTable.conversationId, conversations))
         .orderBy(asc(conversationMessageTable.position)),
+      summary,
       this.db
         .select({
           id: assistantRunTable.id,
@@ -342,12 +363,18 @@ export class DrizzleConversationRepository implements ConversationRepository {
 
     const last = history[history.length - 1];
 
-    return { messages: history, nextPosition: last === undefined ? 1 : last.position + 1 };
+    return {
+      messages: history,
+      summarizedThrough: summaryRows[0]?.throughPosition ?? null,
+      nextPosition: last === undefined ? 1 : last.position + 1,
+    };
   }
 
   /**
    * The person's rows as subqueries, so each batched statement reads its table alone and still
-   * stays inside the (company, owner) scope.
+   * stays inside the (company, owner) scope. `summary` is a statement of its own: the summary and
+   * the position of the last message it covers. The `uncovered` subqueries leave out the messages
+   * the summary covers, and their runs.
    */
   private ownedBy(companyId: string, ownerUserId: string) {
     const conversations = this.db
@@ -370,7 +397,46 @@ export class DrizzleConversationRepository implements ConversationRepository {
       .from(assistantRunTable)
       .where(inArray(assistantRunTable.messageId, messages));
 
-    return { conversations, messages, runs };
+    const summary = this.db
+      .select({
+        messageId: conversationSummaryTable.messageId,
+        throughPosition: conversationMessageTable.position,
+        text: conversationSummaryTable.text,
+      })
+      .from(conversationSummaryTable)
+      .innerJoin(
+        conversationMessageTable,
+        eq(conversationMessageTable.id, conversationSummaryTable.messageId),
+      )
+      .where(inArray(conversationSummaryTable.conversationId, conversations))
+      .limit(1);
+
+    const coveredThrough = this.db
+      .select({ position: conversationMessageTable.position })
+      .from(conversationSummaryTable)
+      .innerJoin(
+        conversationMessageTable,
+        eq(conversationMessageTable.id, conversationSummaryTable.messageId),
+      )
+      .where(inArray(conversationSummaryTable.conversationId, conversations))
+      .limit(1);
+
+    const uncoveredMessages = this.db
+      .select({ id: conversationMessageTable.id })
+      .from(conversationMessageTable)
+      .where(
+        and(
+          inArray(conversationMessageTable.conversationId, conversations),
+          sql`${conversationMessageTable.position} > coalesce((${coveredThrough}), 0)`,
+        ),
+      );
+
+    const uncoveredRuns = this.db
+      .select({ id: assistantRunTable.id })
+      .from(assistantRunTable)
+      .where(inArray(assistantRunTable.messageId, uncoveredMessages));
+
+    return { conversations, messages, runs, summary, uncoveredMessages, uncoveredRuns };
   }
 
   async claimRequest(claim: RequestClaim): Promise<boolean> {
@@ -468,29 +534,57 @@ export class DrizzleConversationRepository implements ConversationRepository {
         },
       });
 
-    try {
-      if (turn.steps.length === 0) {
-        await this.db.batch([firstStatement, insertMessage, insertRun, upsertUsage]);
+    const statements: [BatchItem<"pg">, ...BatchItem<"pg">[]] = [
+      firstStatement,
+      insertMessage,
+      insertRun,
+    ];
 
-        return;
-      }
-
-      const insertSteps = this.db.insert(assistantStepTable).values(
-        turn.steps.map((step) => ({
-          id: step.id,
-          runId: turn.run.id,
-          position: step.position,
-          action: step.action,
-          kind: step.kind,
-          input: step.input,
-          outcome: step.outcome,
-          reason: step.reason ?? null,
-          effect: step.effect,
-          createdAt: turn.run.createdAt,
-        })),
+    if (turn.steps.length > 0) {
+      statements.push(
+        this.db.insert(assistantStepTable).values(
+          turn.steps.map((step) => ({
+            id: step.id,
+            runId: turn.run.id,
+            position: step.position,
+            action: step.action,
+            kind: step.kind,
+            input: step.input,
+            outcome: step.outcome,
+            reason: step.reason ?? null,
+            effect: step.effect,
+            createdAt: turn.run.createdAt,
+          })),
+        ),
       );
+    }
 
-      await this.db.batch([firstStatement, insertMessage, insertRun, insertSteps, upsertUsage]);
+    // One row per conversation: a new compaction replaces the earlier summary.
+    if (turn.summary !== undefined) {
+      statements.push(
+        this.db
+          .insert(conversationSummaryTable)
+          .values({
+            conversationId: turn.conversationId,
+            messageId: turn.summary.messageId,
+            text: turn.summary.text,
+            createdAt: turn.run.createdAt,
+          })
+          .onConflictDoUpdate({
+            target: conversationSummaryTable.conversationId,
+            set: {
+              messageId: turn.summary.messageId,
+              text: turn.summary.text,
+              createdAt: turn.run.createdAt,
+            },
+          }),
+      );
+    }
+
+    statements.push(upsertUsage);
+
+    try {
+      await this.db.batch(statements);
     } catch (error) {
       if (error instanceof Error && isPositionConflictError(error)) {
         throw new ConversationPositionConflictError();
@@ -498,5 +592,26 @@ export class DrizzleConversationRepository implements ConversationRepository {
 
       throw error;
     }
+  }
+
+  async discardFrom(companyId: string, ownerUserId: string, fromPosition: number): Promise<void> {
+    // The runs, the steps and the summary of these messages go with them (ON DELETE CASCADE).
+    await this.db.delete(conversationMessageTable).where(
+      and(
+        gte(conversationMessageTable.position, fromPosition),
+        inArray(
+          conversationMessageTable.conversationId,
+          this.db
+            .select({ id: conversationTable.id })
+            .from(conversationTable)
+            .where(
+              and(
+                eq(conversationTable.companyId, companyId),
+                eq(conversationTable.ownerUserId, ownerUserId),
+              ),
+            ),
+        ),
+      ),
+    );
   }
 }

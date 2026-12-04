@@ -103,15 +103,6 @@ Funcionalidade: Perguntar ao assistente em linguagem natural
     E a conversa da Ana mantém 1 mensagem
 
   @backend
-  Cenário: Uma conversa longa envia ao modelo apenas os turnos mais recentes que cabem no limite
-    Dado que são 10:00 de 02/12/2026, hora de Lisboa
-    E que a conversa da Ana com o assistente já tem 20 pedidos de ontem
-    Quando a Ana pergunta ao assistente «e agora?»
-    Então a entrada enviada ao modelo fica dentro do limite de 60 000 tokens
-    E a entrada enviada ao modelo inclui o pedido «e agora?» e o pedido 20
-    Mas a entrada enviada ao modelo não inclui o pedido 1
-
-  @backend
   Cenário: Um resultado de pesquisa muito grande fica truncado na conversa enviada ao modelo
     Dado que são 10:00 de 02/12/2026, hora de Lisboa
     E que o Prumod tem 10 concursos de hoje em Leiria com títulos de 700 caracteres

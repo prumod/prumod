@@ -11,6 +11,7 @@ export type SendMessageResponse =
       readonly kind: "replied";
       readonly message: ConversationMessageView;
       readonly nextPosition: number;
+      readonly summarizedThrough: number | null;
     }
   | {
       readonly kind: "refused";

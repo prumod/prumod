@@ -111,6 +111,11 @@ export class GuardedTools implements ToolExecutor {
     return this.subrequestsSpent;
   }
 
+  /** Counts subrequests the loop makes outside a tool call, such as the summarising call. */
+  spend(count: number): void {
+    this.subrequestsSpent += count;
+  }
+
   async call(
     name: string,
     rawInput: ActionInputPayload,

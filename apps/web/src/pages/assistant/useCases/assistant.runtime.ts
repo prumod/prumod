@@ -35,10 +35,27 @@ export type AssistantRunResult = {
   readonly unavailableReason?: AssistantUnavailableReason;
 };
 
+/** One tool-less model call that summarises older conversation (design «Model input», Compaction). */
+export type AssistantSummarizeRequest = {
+  readonly instructions: string;
+  readonly messages: readonly AssistantModelMessage[];
+  readonly signal?: AbortSignal;
+};
+
+export type AssistantSummarizeResult =
+  | { readonly outcome: "completed"; readonly text: string }
+  | {
+      readonly outcome: "unavailable";
+      readonly reply: string;
+      readonly unavailableReason: AssistantUnavailableReason;
+    };
+
 /**
  * Seam for model execution (design «Assistant loop»):
  * AiSdkAssistantRuntime for Workers AI / Anthropic, ScriptedAssistantRuntime for deterministic runs.
  */
 export interface AssistantRuntime {
   run(request: AssistantRunRequest): Promise<AssistantRunResult>;
+  /** One call with no tools; it counts in the request's subrequest budget, not in the 10 actions. */
+  summarize(request: AssistantSummarizeRequest): Promise<AssistantSummarizeResult>;
 }
