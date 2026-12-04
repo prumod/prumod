@@ -3,17 +3,6 @@
     "apps/web/src/routeTree.gen.ts",
     "packages/shared/src/places/internal/caop2025.json",
     "tools/oxlint/anti-slop/**",
-    ".agents/skills/atdd/**",
-    ".agents/skills/before-and-after/**",
-    ".agents/skills/behavior-specification/**",
-    ".agents/skills/code-review/**",
-    ".agents/skills/codebase-design/**",
-    ".agents/skills/gherkin/**",
-    ".agents/skills/high-value-testing/**",
-    ".agents/skills/hvtdd/**",
-    ".agents/skills/tdd/**",
-    ".agents/skills/test-implementation/**",
-    ".agents/skills/testing/**",
     ".agents/skills/ui-sdk/**",
     ".prumod-factory/**"
   ]

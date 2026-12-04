@@ -7,7 +7,7 @@ O comportamento atual está descrito nos cenários Gherkin em `features/`, um fi
 ## Com agentes no T3
 
 1. Abra uma thread no `prumod` conforme [Trabalhar com agentes no T3](trabalhar-com-agentes-no-t3.md) e indique a Issue.
-2. `/atdd`: peça ao agente para alterar o cenário existente. Aprove o novo texto antes de continuar.
+2. `/atdd`: peça ao agente para alterar o cenário existente.
 3. `/hvtdd`: peça ao agente para implementar a alteração com testes primeiro.
 4. Abra a aplicação conforme o passo 6 de [Como desenvolver uma funcionalidade](desenvolver-uma-funcionalidade.md) e confirme o novo comportamento.
 5. Termine com o passo 5 de [Trabalhar com agentes no T3](trabalhar-com-agentes-no-t3.md#5-termine-com-uma-pull-request).

@@ -5,6 +5,7 @@ on:
     workflows: [Agent checks]
     types: [completed]
     branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -17,15 +18,17 @@ jobs:
   deploy-testing:
     name: Deploy testing
     if: >-
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'workflow_run' &&
       github.event.workflow_run.conclusion == 'success' &&
       github.event.workflow_run.event == 'push' &&
-      github.event.workflow_run.head_repository.full_name == github.repository
+      github.event.workflow_run.head_repository.full_name == github.repository)
     runs-on: ubuntu-24.04
     environment: testing
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          ref: ${{ github.event.workflow_run.head_sha }}
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
@@ -54,12 +57,12 @@ jobs:
           COMPANY_LONGITUDE: ${{ vars.COMPANY_LONGITUDE }}
           # Optional: the assistant's requests per person per day (default 20).
           ASSISTANT_DAILY_REQUESTS: ${{ vars.ASSISTANT_DAILY_REQUESTS }}
-          GIT_SHA: ${{ github.event.workflow_run.head_sha }}
+          GIT_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
           CI: "true"
         run: bun run --cwd packages/infra deploy:testing --yes
       - name: Verify deployed revision is ready
         env:
-          GIT_SHA: ${{ github.event.workflow_run.head_sha }}
+          GIT_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
         run: |
           body=$(mktemp)
           trap 'rm -f "$body"' EXIT
