@@ -1,5 +1,5 @@
 import { categorias, subcategorias } from "@prumod/shared/categorias";
-import type { AlvaraEntry } from "../../../server/modules/company/company.js";
+import type { AlvaraEntry } from "../../../shared/modules/company/company.js";
 
 type Props = {
   readonly value: readonly AlvaraEntry[];

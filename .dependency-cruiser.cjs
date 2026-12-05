@@ -1,45 +1,67 @@
-// Public production files sit at each module root; all subfolders are private.
+// Public production files sit at each module root; all subfolders are private. A web module lives
+// in shared/modules/<m>/ when two or more pages use it, or in pages/<page>/modules/<m>/ when only
+// that page does. The shared root excludes shared/modules, which is a root of its own.
 const roots = [
-  "apps/collector/src/modules",
-  "apps/web/src/pages",
-  "apps/web/src/shared",
-  "apps/web/src/server/modules",
-  "apps/web/src/server/shared",
-  "packages/shared/src",
+  { name: "apps-collector-src-modules", path: "apps/collector/src/modules" },
+  { name: "apps-web-src-pages", path: "apps/web/src/pages" },
+  { name: "apps-web-src-page-modules", path: "apps/web/src/pages/[^/]+/modules" },
+  { name: "apps-web-src-shared-modules", path: "apps/web/src/shared/modules" },
+  { name: "apps-web-src-shared", path: "apps/web/src/shared(?!/modules/)" },
+  { name: "packages-shared-src", path: "packages/shared/src" },
 ];
 
-const modulePath = `^(?:${roots.join("|")})/[^/]+/`;
-const internals = `^(?:${roots.join("|")})/[^/]+/[^/]+/`;
+const rootPaths = roots.map((root) => root.path).join("|");
+const modulePath = `^(?:${rootPaths})/[^/]+/`;
+const internals = `^(?:${rootPaths})/[^/]+/[^/]+/`;
 const tests = "(?:\\.(?:spec|test)\\.[cm]?[jt]sx?$|(?:^|/)(?:tests|testSupport|fixtures)/)";
 
-// Only compiled RPC entries may bridge client code to server-only implementations.
-const serverRoutes = "^apps/web/src/routes/(?:api/|healthz\\.ts$)";
-const featureServer = "^apps/web/src/pages/[^/]+/.*\\.server\\.[jt]sx?$";
-const featureFunctions = "^apps/web/src/pages/[^/]+/useCases/[^/]+/[^/]+\\.functions\\.[jt]s$";
+const webModules = "apps/web/src/(?:shared/modules|pages/[^/]+/modules)";
 
+// A module's root files are its public entry: <m>.ts (isomorphic) and <m>.server.ts (server-only).
+const webModuleRoot = `^${webModules}/(?<mod>[a-z][A-Za-z0-9]*)/\\k<mod>(?:\\.server)?\\.ts$`;
+const webModuleIsomorphicRoot = `^${webModules}/(?<mod>[a-z][A-Za-z0-9]*)/\\k<mod>\\.ts$`;
+
+// Only compiled RPC entries may bridge client code to server-only implementations. They are public
+// entry points of their module, like its root files.
+const serverRoutes = "^apps/web/src/routes/(?:api/|healthz\\.ts$)";
+const featureFunctions = `^${webModules}/[^/]+/useCases/[^/]+/[^/]+\\.functions\\.[jt]s$`;
+
+// Server-only code is marked by its file name, not its folder: *.server.ts, plus the Worker entry.
 const serverSource =
-  "^(?:apps/web/src/(?:server/|env\\.server|services)|apps/web/src/pages/[^/]+/.*\\.server\\.[jt]sx?$)";
+  "^(?:apps/web/src/(?:worker\\.ts$|env\\.server|services)|apps/web/src/.*\\.server\\.[jt]sx?$)";
 
 const serverTarget =
-  "^(?:apps/web/src/(?:server/|env\\.server|services)|.*\\.server\\.[jt]sx?$|packages/(?:db|infra)/|@prumod/(?:db|infra)(?:/|$)|cloudflare:)";
+  "^(?:apps/web/src/(?:worker\\.ts$|env\\.server|services)|.*\\.server\\.[jt]sx?$|packages/(?:db|infra)/|@prumod/(?:db|infra)(?:/|$)|cloudflare:)";
 
-const pureUseCase = "^apps/web/src/pages/([^/]+)/useCases/([^/]+)/[^/]+\\.ts$";
-const pureUseCaseHelper = "^apps/web/src/pages/([^/]+)/useCases/[^/]+\\.ts$";
-const pureDomain = "^apps/web/src/pages/([^/]+)/domain/[^/]+\\.ts$";
-const featureDomainRoot = "^apps/web/src/pages/(?<feat>[a-z][A-Za-z0-9]*)/\\k<feat>\\.ts$";
+// A page's UI: everything in pages/<page>/ outside its modules/, and every .tsx file.
+const clientUi = "^apps/web/src/(?:pages/[^/]+/(?!modules/)|.*\\.tsx$)";
+
+const pureUseCase = `^(${webModules}/[^/]+)/useCases/([^/]+)/[^/]+\\.ts$`;
+const pureUseCaseHelper = `^(${webModules}/[^/]+)/useCases/[^/]+\\.ts$`;
+const pureDomain = `^(${webModules}/[^/]+)/domain/[^/]+\\.ts$`;
+const pureRepo = `^(${webModules}/[^/]+)/repos/[^/]+/[^/]+\\.ts$`;
 const sharedActionsRoot = "^apps/web/src/shared/actions/actions\\.ts$";
+const zod = "^(?:zod(?:/|$)|.*node_modules/zod/)";
+const notAdapter = "(?!.*\\.(?:server|functions)\\.ts$)";
 
-const serverModuleDomainRoot =
-  "^apps/web/src/server/modules/(?<mod>[a-z][A-Za-z0-9]*)/\\k<mod>\\.ts$";
+// An abstraction sits next to its adapters, in repos/<name>/ or infra/outgoing/<name>/. Its file
+// name starts in lower case and names its pattern: lote.repository.ts, assistant.runtime.ts.
+const ownAbstraction =
+  "^$1/(?:repos|infra/outgoing)/[^/]+/[a-z][A-Za-z0-9]*\\.(?:repository|runtime|source)\\.ts$";
 
-const serverModuleDomain = "^apps/web/src/server/modules/([a-z][A-Za-z0-9]*)/domain/[^/]+\\.ts$";
+const ownDomain = `^$1/domain/${notAdapter}[^/]+\\.ts$`;
+const ownRepos = `^$1/repos/[^/]+/${notAdapter}[^/]+\\.ts$`;
 
-// A server module's repos/<name>/ folder: the repository interface, its in-memory adapter and,
-// ending in .server.ts, its Drizzle adapter and mapper.
-const serverModuleRepo = "^apps/web/src/server/modules/([a-z][A-Za-z0-9]*)/repos/[^/]+/[^/]+\\.ts$";
-
-const serverModulePureDomainTarget =
-  "^apps/web/src/server/modules/$1/(?:domain|repos/[^/]+)/(?!.*\\.(?:server|functions)\\.ts$)[^/]+\\.ts$";
+// What a use case or its helpers may use besides its own folder.
+const useCaseAllowed = [
+  "^$1/useCases/[^/]+\\.ts$",
+  ownDomain,
+  ownAbstraction,
+  webModuleIsomorphicRoot,
+  "^packages/shared/src/",
+  sharedActionsRoot,
+  zod,
+];
 
 // The collector's use cases and domain stay free of infra: only the composition file and main.ts
 // pick the database and the Diário da República adapters.
@@ -60,27 +82,37 @@ module.exports = {
       name: "entrypoint-boundary-from-app",
       severity: "error",
       from: { pathNot: modulePath },
-      to: { path: internals },
+      to: { path: internals, pathNot: [featureFunctions, webModuleRoot] },
     },
     ...roots.flatMap((root) => [
       {
-        name: `entrypoint-boundary-${root.replaceAll("/", "-")}`,
+        name: `entrypoint-boundary-${root.name}`,
         severity: "error",
-        from: { path: `^${root}/([^/]+)/` },
-        to: { path: internals, pathNot: `^${root}/$1/` },
+        from: { path: `^${root.path}/([^/]+)/` },
+        to: { path: internals, pathNot: [`^${root.path}/$1/`, featureFunctions] },
       },
       {
-        name: `tests-private-${root.replaceAll("/", "-")}`,
+        name: `tests-private-${root.name}`,
         severity: "error",
-        from: { path: `^${root}/([^/]+)/` },
-        to: { path: `^(?:${roots.join("|")})/[^/]+/.*${tests}`, pathNot: `^${root}/$1/` },
+        from: { path: `^${root.path}/([^/]+)/` },
+        to: { path: `^(?:${rootPaths})/[^/]+/.*${tests}`, pathNot: `^${root.path}/$1/` },
       },
     ]),
+    {
+      // A page's own UI reaches its modules only through their root files and RPC entries.
+      name: "page-ui-imports-module-entries",
+      severity: "error",
+      from: { path: "^apps/web/src/pages/([^/]+)/(?!modules/)", pathNot: tests },
+      to: {
+        path: "^apps/web/src/pages/$1/modules/[^/]+/[^/]+/",
+        pathNot: featureFunctions,
+      },
+    },
     {
       name: "app-cannot-import-module-tests",
       severity: "error",
       from: { pathNot: modulePath },
-      to: { path: `^(?:${roots.join("|")})/[^/]+/.*${tests}` },
+      to: { path: `^(?:${rootPaths})/[^/]+/.*${tests}` },
     },
     {
       name: "production-cannot-import-tests",
@@ -107,9 +139,6 @@ module.exports = {
           serverRoutes,
           "^(?:node:|.*node_modules/(?:drizzle-orm/|@neondatabase/|@tanstack/(?:start-server-core/|react-start/.*server)))",
         ],
-        // A server module's framework-free root file (server/modules/<m>/<m>.ts) carries only
-        // domain entities, value objects and repository interfaces; never .server.ts or infra.
-        pathNot: [serverModuleDomainRoot],
       },
     },
     {
@@ -117,16 +146,7 @@ module.exports = {
       severity: "error",
       from: { path: pureUseCase, pathNot: ["\\.(?:server|functions)\\.ts$", tests] },
       to: {
-        pathNot: [
-          "^apps/web/src/pages/$1/useCases/$2/[^/]+\\.ts$",
-          "^apps/web/src/pages/$1/useCases/[^/]+\\.ts$",
-          "^apps/web/src/pages/$1/domain/[^/]+\\.ts$",
-          featureDomainRoot,
-          "^packages/shared/src/",
-          sharedActionsRoot,
-          serverModuleDomainRoot,
-          "^(?:zod(?:/|$)|.*node_modules/zod/)",
-        ],
+        pathNot: ["^$1/useCases/$2/[^/]+\\.ts$", ...useCaseAllowed],
         dependencyTypesNot: ["type-only"],
       },
     },
@@ -134,58 +154,19 @@ module.exports = {
       name: "feature-usecase-type-only-boundary",
       severity: "error",
       from: { path: pureUseCase, pathNot: ["\\.(?:server|functions)\\.ts$", tests] },
-      to: {
-        pathNot: [
-          "^apps/web/src/pages/$1/useCases/[^/]+/[^/]+\\.ts$",
-          "^apps/web/src/pages/$1/useCases/[^/]+\\.ts$",
-          "^apps/web/src/pages/$1/domain/[^/]+\\.ts$",
-          featureDomainRoot,
-          "^packages/shared/src/",
-          sharedActionsRoot,
-          serverModuleDomainRoot,
-          "^(?:zod(?:/|$)|.*node_modules/zod/)",
-        ],
-      },
+      to: { pathNot: ["^$1/useCases/[^/]+/[^/]+\\.ts$", ...useCaseAllowed] },
     },
     {
       name: "feature-usecase-helper-is-independent",
       severity: "error",
       from: { path: pureUseCaseHelper, pathNot: ["\\.(?:server|functions)\\.ts$", tests] },
-      to: {
-        pathNot: [
-          "^apps/web/src/pages/$1/useCases/[^/]+\\.ts$",
-          "^apps/web/src/pages/$1/domain/[^/]+\\.ts$",
-          featureDomainRoot,
-          "^packages/shared/src/",
-          sharedActionsRoot,
-          serverModuleDomainRoot,
-          "^(?:zod(?:/|$)|.*node_modules/zod/)",
-        ],
-        dependencyTypesNot: ["type-only"],
-      },
+      to: { pathNot: useCaseAllowed, dependencyTypesNot: ["type-only"] },
     },
     {
       name: "feature-usecase-helper-type-only-boundary",
       severity: "error",
       from: { path: pureUseCaseHelper, pathNot: ["\\.(?:server|functions)\\.ts$", tests] },
-      to: {
-        pathNot: [
-          "^apps/web/src/pages/$1/useCases/[^/]+/[^/]+\\.ts$",
-          "^apps/web/src/pages/$1/useCases/[^/]+\\.ts$",
-          "^apps/web/src/pages/$1/domain/[^/]+\\.ts$",
-          featureDomainRoot,
-          "^packages/shared/src/",
-          sharedActionsRoot,
-          serverModuleDomainRoot,
-          "^(?:zod(?:/|$)|.*node_modules/zod/)",
-        ],
-      },
-    },
-    {
-      name: "feature-domain-is-independent",
-      severity: "error",
-      from: { path: pureDomain, pathNot: ["\\.(?:server|functions)\\.ts$", tests] },
-      to: { pathNot: ["^apps/web/src/pages/$1/domain/[^/]+\\.ts$", "^packages/shared/src/"] },
+      to: { pathNot: ["^$1/useCases/[^/]+/[^/]+\\.ts$", ...useCaseAllowed] },
     },
     {
       name: "feature-usecase-cannot-import-adapters",
@@ -197,50 +178,33 @@ module.exports = {
       to: { path: "\\.(?:server|functions)\\.ts$" },
     },
     {
-      name: "server-module-domain-root-is-independent",
+      name: "module-domain-is-independent",
       severity: "error",
-      from: { path: serverModuleDomainRoot },
+      from: { path: pureDomain, pathNot: ["\\.(?:server|functions)\\.ts$", tests] },
       to: {
         pathNot: [
-          serverModulePureDomainTarget,
+          ownDomain,
+          webModuleIsomorphicRoot,
           "^packages/shared/src/",
           sharedActionsRoot,
-          "^(?:zod(?:/|$)|.*node_modules/zod/)",
+          zod,
         ],
       },
     },
     {
-      name: "server-module-domain-is-independent",
+      // The repository interface and its in-memory adapter; the Drizzle ones end in .server.ts.
+      name: "module-repo-is-independent",
       severity: "error",
-      from: { path: serverModuleDomain, pathNot: ["\\.(?:server|functions)\\.ts$", tests] },
+      from: { path: pureRepo, pathNot: ["\\.(?:server|functions)\\.ts$", tests] },
       to: {
-        pathNot: [
-          serverModulePureDomainTarget,
-          "^packages/shared/src/",
-          sharedActionsRoot,
-          "^(?:zod(?:/|$)|.*node_modules/zod/)",
-        ],
-      },
-    },
-    {
-      name: "server-module-repo-is-independent",
-      severity: "error",
-      from: { path: serverModuleRepo, pathNot: ["\\.(?:server|functions)\\.ts$", tests] },
-      to: {
-        pathNot: [
-          serverModulePureDomainTarget,
-          "^packages/shared/src/",
-          "^(?:zod(?:/|$)|.*node_modules/zod/)",
-        ],
+        pathNot: [ownDomain, ownRepos, webModuleIsomorphicRoot, "^packages/shared/src/", zod],
       },
     },
     {
       name: "shared-actions-is-independent",
       severity: "error",
       from: { path: sharedActionsRoot },
-      to: {
-        pathNot: ["^packages/shared/src/", "^(?:zod(?:/|$)|.*node_modules/zod/)"],
-      },
+      to: { pathNot: ["^packages/shared/src/", zod] },
     },
     {
       name: "collector-usecase-is-independent",
@@ -285,34 +249,20 @@ module.exports = {
       name: "rpc-cannot-import-client",
       severity: "error",
       from: { path: featureFunctions },
-      to: {
-        path: "^apps/web/src/(?:shared/|pages/)",
-        pathNot: ["^apps/web/src/pages/[^/]+/(?:useCases|domain|infra)/", sharedActionsRoot],
-      },
+      to: { path: clientUi },
     },
     {
-      // A server module owns its domain; it never imports a page feature, not even its root file.
-      name: "server-module-cannot-import-pages",
+      // A module that only its page uses may use that page's other modules, never its UI.
+      name: "page-module-cannot-import-pages",
       severity: "error",
-      from: { path: "^apps/web/src/server/modules/" },
-      to: { path: "^apps/web/src/pages/" },
+      from: { path: "^apps/web/src/pages/([^/]+)/modules/" },
+      to: { path: "^apps/web/src/pages/", pathNot: "^apps/web/src/pages/$1/modules/" },
     },
     {
       name: "server-cannot-import-client",
       severity: "error",
       from: { path: serverSource },
-      to: {
-        path: "^apps/web/src/(?:pages|shared)/",
-        pathNot: [
-          featureServer,
-          featureFunctions,
-          "^apps/web/src/pages/[^/]+/(?:useCases/[^/]+|useCases|domain)/[^/]+\\.ts$",
-          // A feature root file (pages/<feature>/<feature>.ts) is its public entry; other files at
-          // the feature's top level are not.
-          "^apps/web/src/pages/([^/]+)/\\1\\.ts$",
-          sharedActionsRoot,
-        ],
-      },
+      to: { path: clientUi },
     },
     {
       name: "cross-application-shared-is-independent",
@@ -323,16 +273,17 @@ module.exports = {
       },
     },
     {
-      name: "frontend-shared-cannot-import-pages",
+      name: "shared-cannot-import-pages",
       severity: "error",
       from: { path: "^apps/web/src/shared/" },
       to: { path: "^apps/web/src/pages/" },
     },
     {
-      name: "server-shared-cannot-import-domain-modules",
+      // Shared support code (actions, observability, theme) sits below the modules.
+      name: "shared-support-cannot-import-modules",
       severity: "error",
-      from: { path: "^apps/web/src/server/shared/" },
-      to: { path: "^apps/web/src/server/modules/" },
+      from: { path: "^apps/web/src/shared/(?!modules/)" },
+      to: { path: "^apps/web/src/shared/modules/" },
     },
     {
       name: "no-circular",

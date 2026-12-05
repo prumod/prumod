@@ -5,9 +5,9 @@ import {
   GuardedTools,
   ModelInput,
   ScriptedAssistantRuntime,
-} from "../../../src/pages/assistant/assistant.js";
-import { DiscoveryView, defaultSearch } from "../../../src/pages/discovery/discovery.js";
-import { createActionCatalogue } from "../../../src/server/composition.server.js";
+} from "../../../src/pages/discovery/modules/assistant/assistant.js";
+import { DiscoveryView, defaultSearch } from "../../../src/shared/modules/discovery/discovery.js";
+import { createActionCatalogue } from "../../../src/composition.server.js";
 import { winterInstant } from "../../support/discoveryWorld.js";
 import { isoDate } from "../../support/tables.js";
 import {

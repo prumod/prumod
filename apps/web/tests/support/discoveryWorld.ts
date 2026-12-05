@@ -15,14 +15,14 @@ import {
   Company,
   CompanyLocation,
   SearchRadius,
-} from "../../src/server/modules/company/company.js";
+} from "../../src/shared/modules/company/company.js";
 import {
   DiscoveryView,
   GetConcursoUseCase,
   InMemoryLoteRepository,
   InMemoryRecolhaRepository,
   ListLotesUseCase,
-} from "../../src/pages/discovery/discovery.js";
+} from "../../src/shared/modules/discovery/discovery.js";
 import type {
   AnuncioRecord,
   CandidateLote,
@@ -32,11 +32,11 @@ import type {
   LoteRepository,
   RecolhaRepository,
   RecolhaRow,
-} from "../../src/pages/discovery/discovery.js";
+} from "../../src/shared/modules/discovery/discovery.js";
 import {
   DrizzleLoteRepository,
   DrizzleRecolhaRepository,
-} from "../../src/pages/discovery/discovery.server.js";
+} from "../../src/shared/modules/discovery/discovery.server.js";
 import { createDisposableDatabase } from "./disposableDatabase.js";
 import type { DisposableDatabase } from "./disposableDatabase.js";
 

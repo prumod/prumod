@@ -1,14 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useEffect, useState, type FormEvent } from "react";
-import type { AlvaraEntry } from "../../server/modules/company/company.js";
-import { defaultSearch } from "../discovery/discovery.js";
+import type { AlvaraEntry } from "../../shared/modules/company/company.js";
+import { defaultSearch } from "../../shared/modules/discovery/discovery.js";
 import { AlvaraEditor } from "./components/alvaraEditor.js";
 import {
   getCompanyProfile,
   updateCompanyProfile,
   type CompanyProfileFormData,
-} from "./useCases/updateCompanyProfile/updateCompanyProfile.functions.js";
+} from "../../shared/modules/company/useCases/updateCompanyProfile/updateCompanyProfile.functions.js";
 
 const primaryButton =
   "cursor-pointer rounded-md border border-accent bg-accent px-4 py-2 font-medium text-onaccent";

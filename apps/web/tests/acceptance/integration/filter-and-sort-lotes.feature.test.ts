@@ -5,8 +5,8 @@ import {
   defaultSearch,
   discoverySearchSchema,
   presentLoteList,
-} from "../../../src/pages/discovery/discovery.js";
-import type { LoteList } from "../../../src/pages/discovery/discovery.js";
+} from "../../../src/shared/modules/discovery/discovery.js";
+import type { LoteList } from "../../../src/shared/modules/discovery/discovery.js";
 import {
   DatabaseLoteStore,
   DiscoveryWorld,

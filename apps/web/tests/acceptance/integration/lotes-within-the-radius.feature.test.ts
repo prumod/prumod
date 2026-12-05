@@ -1,8 +1,8 @@
 import { categorias } from "@prumod/shared/categorias";
 import { afterAll, beforeAll, describe, expect } from "vitest";
 import { feature } from "../../../../../features/discovery/lotes-within-the-radius.feature";
-import { presentLoteList } from "../../../src/pages/discovery/discovery.js";
-import type { LoteList } from "../../../src/pages/discovery/discovery.js";
+import { presentLoteList } from "../../../src/shared/modules/discovery/discovery.js";
+import type { LoteList } from "../../../src/shared/modules/discovery/discovery.js";
 import {
   DatabaseLoteStore,
   DiscoveryWorld,

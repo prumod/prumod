@@ -1,10 +1,15 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { authClient } from "./accessAuthClient.js";
-import { getMyAccess, type MyAccessView } from "./useCases/getMyAccess/getMyAccess.functions.js";
-import { listPeople, type PersonView } from "./useCases/listPeople/listPeople.functions.js";
-import { changeAccess } from "./useCases/changeAccess/changeAccess.functions.js";
-import { DiscoveryPage } from "../discovery/discovery.page.js";
+import {
+  getMyAccess,
+  type MyAccessView,
+} from "../../shared/modules/access/useCases/getMyAccess/getMyAccess.functions.js";
+import {
+  listPeople,
+  type PersonView,
+} from "../../shared/modules/access/useCases/listPeople/listPeople.functions.js";
+import { changeAccess } from "../../shared/modules/access/useCases/changeAccess/changeAccess.functions.js";
 
 type View =
   | { kind: "loading" }
@@ -29,7 +34,9 @@ function signInFailedFromUrl() {
   return new URLSearchParams(window.location.search).has("error");
 }
 
-export function AccessPage() {
+// The sign-in gate. An approved person sees their session panel, then `children`: the page the
+// route puts behind the gate.
+export function AccessPage({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
   const [view, setView] = useState<View>({ kind: "loading" });
 
@@ -120,7 +127,7 @@ export function AccessPage() {
         <SignOutButton onSignOut={signOut} />
         {me.administrator ? <ManageAccess currentUserId={me.userId} /> : null}
       </section>
-      <DiscoveryPage />
+      {children}
     </>
   );
 }

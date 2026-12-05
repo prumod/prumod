@@ -1,5 +1,5 @@
 import { Button } from "@ui-sdk/react/button";
-import type { ConcursoPanel } from "../domain/concurso.presenter.js";
+import type { ConcursoPanel } from "../../../shared/modules/discovery/discovery.js";
 
 const anuncioColumns = ["Tipo", "Número", "Publicação", "Motivo", "Ligação"] as const;
 

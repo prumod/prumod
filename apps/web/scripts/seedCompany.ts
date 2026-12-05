@@ -1,7 +1,7 @@
 /// <reference types="node" />
 import { createDb } from "@prumod/db";
 import { z } from "zod";
-import { parseCompanySeed, seedCompany } from "../src/server/modules/company/company.server.js";
+import { parseCompanySeed, seedCompany } from "../src/shared/modules/company/company.server.js";
 
 // Creates the installation's company from the deploy configuration, unless it already has one
 // (insert-only, so running it again changes nothing). Run it after the migrations:

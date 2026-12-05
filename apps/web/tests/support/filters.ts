@@ -1,5 +1,5 @@
-import { filterEstados } from "../../src/pages/discovery/discovery.js";
-import type { FiltersPatch, FilterEstado } from "../../src/pages/discovery/discovery.js";
+import { filterEstados } from "../../src/shared/modules/discovery/discovery.js";
+import type { FiltersPatch, FilterEstado } from "../../src/shared/modules/discovery/discovery.js";
 import { fields, isoDate, kilometres } from "./tables.js";
 import { winterInstant } from "./discoveryWorld.js";
 import type { DiscoveryWorld } from "./discoveryWorld.js";

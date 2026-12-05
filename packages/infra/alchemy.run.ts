@@ -143,7 +143,7 @@ export const web = Effect.gen(function* () {
 
   return yield* Cloudflare.Website.Vite("web", {
     rootDir: "../../apps/web",
-    main: "src/server/worker.ts",
+    main: "src/worker.ts",
     domain,
     workersDev,
     compatibility: {

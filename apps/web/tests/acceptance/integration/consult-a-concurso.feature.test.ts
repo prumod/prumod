@@ -1,9 +1,12 @@
 import { categorias } from "@prumod/shared/categorias";
 import { afterAll, beforeAll, describe, expect } from "vitest";
 import { feature } from "../../../../../features/discovery/consult-a-concurso.feature";
-import { presentConcurso, presentConcursoRefusal } from "../../../src/pages/discovery/discovery.js";
-import type { ConcursoOutcome } from "../../../src/pages/discovery/discovery.js";
-import type { ConcursoPanel } from "../../../src/pages/discovery/discovery.js";
+import {
+  presentConcurso,
+  presentConcursoRefusal,
+} from "../../../src/shared/modules/discovery/discovery.js";
+import type { ConcursoOutcome } from "../../../src/shared/modules/discovery/discovery.js";
+import type { ConcursoPanel } from "../../../src/shared/modules/discovery/discovery.js";
 import {
   DatabaseLoteStore,
   DiscoveryWorld,
