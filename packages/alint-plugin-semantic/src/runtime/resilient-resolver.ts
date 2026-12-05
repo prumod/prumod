@@ -1,6 +1,12 @@
-import { SemanticProviderError } from "../providers/errors";
+import * as Cause from "effect/Cause";
+import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
+import * as Option from "effect/Option";
+import * as Schedule from "effect/Schedule";
+import * as Semaphore from "effect/Semaphore";
+import { cancelledError, SemanticProviderError } from "../providers/errors";
 import type { ProviderResolver } from "../registry";
-import type { ProviderId, SemanticProvider, SemanticResult } from "../types";
+import type { ProviderId, SemanticEvaluation, SemanticProvider, SemanticResult } from "../types";
 
 export interface ResilienceSettings {
   /** Retries after the first attempt. Only retryable failures are retried. */
@@ -17,73 +23,51 @@ export const DEFAULT_RESILIENCE: ResilienceSettings = {
   concurrency: 4,
 };
 
-const wait = (ms: number, signal?: AbortSignal): Promise<void> =>
-  new Promise((done) => {
-    if (signal?.aborted === true) return done();
-
-    const timer = setTimeout(done, ms);
-    signal?.addEventListener(
-      "abort",
-      () => {
-        clearTimeout(timer);
-        done();
-      },
-      { once: true },
-    );
-  });
-
-const attemptWithRetries = async (
-  attempt: () => Promise<SemanticResult>,
+/** One provider call, retried on retryable failures. A caller's abort stops the waits between retries. */
+const attemptWithRetries = (
+  inner: SemanticProvider,
+  input: SemanticEvaluation,
   settings: ResilienceSettings,
-  signal: AbortSignal | undefined,
-): Promise<SemanticResult> => {
-  for (let retry = 0; ; retry++) {
-    try {
-      return await attempt();
-    } catch (error) {
-      const canRetry =
-        retry < settings.retries &&
-        error instanceof SemanticProviderError &&
-        error.retryable &&
-        signal?.aborted !== true;
-
-      if (!canRetry) throw error;
-
-      await wait(settings.retryDelayMs * 2 ** retry, signal);
-    }
-  }
-};
+) =>
+  Effect.tryPromise({ try: () => inner.evaluate(input), catch: (error) => error }).pipe(
+    Effect.retry({
+      schedule: Schedule.exponential(settings.retryDelayMs),
+      times: settings.retries,
+      while: (error) => error instanceof SemanticProviderError && error.retryable,
+    }),
+  );
 
 /**
- * Admits at most `slots` tasks at once. A freed slot passes straight to the next waiting task,
- * so a newcomer can never take it first.
+ * Runs one call once it holds a slot. An abort rejects with `cancelled`, as the decision
+ * provider does; any other failure rejects with the error that caused it.
  */
-const createLimiter = (slots: number) => {
-  let busy = 0;
-  const queue: Array<() => void> = [];
+const evaluateInSlot = async (
+  id: ProviderId,
+  inner: SemanticProvider,
+  slots: Semaphore.Semaphore,
+  settings: ResilienceSettings,
+  input: SemanticEvaluation,
+): Promise<SemanticResult> => {
+  const exit = await Effect.runPromiseExit(
+    attemptWithRetries(inner, input, settings).pipe(Semaphore.withPermit(slots)),
+    { signal: input.signal },
+  );
 
-  const release = () => {
-    const next = queue.shift();
+  if (Exit.isSuccess(exit)) return exit.value;
 
-    if (next === undefined) busy -= 1;
-    else next();
-  };
+  if (input.signal?.aborted === true) throw cancelledError(id, input.model);
 
-  return async <T>(task: () => Promise<T>): Promise<T> => {
-    if (busy < slots) busy += 1;
-    else await new Promise<void>((admit) => queue.push(admit));
+  const failure = Cause.findErrorOption(exit.cause);
 
-    try {
-      return await task();
-    } finally {
-      release();
-    }
-  };
+  if (Option.isSome(failure)) throw failure.value;
+
+  throw Cause.squash(exit.cause);
 };
 
 /**
  * Wraps a resolver so every provider it returns retries retryable failures and limits its
- * calls in flight. Alint's own cache reuses answers, so this wrapper keeps none.
+ * calls in flight. Waiting calls take a slot in arrival order. Alint's own cache reuses
+ * answers, so this wrapper keeps none.
  */
 export const createResilientResolver = (
   resolve: ProviderResolver,
@@ -97,12 +81,10 @@ export const createResilientResolver = (
     if (existing !== undefined) return existing;
 
     const inner = resolve(id);
-    const admit = createLimiter(settings.concurrency);
+    const slots = Semaphore.makeUnsafe(settings.concurrency);
 
     const provider: SemanticProvider = {
-      async evaluate(input) {
-        return admit(() => attemptWithRetries(() => inner.evaluate(input), settings, input.signal));
-      },
+      evaluate: (input) => evaluateInSlot(id, inner, slots, settings, input),
     };
 
     providers.set(id, provider);

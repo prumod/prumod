@@ -116,7 +116,7 @@ Funcionalidade: Lotes dentro do raio da empresa
       | lote             | 1                                           |
       | obra             | Requalificação da Escola Básica de Marrazes |
       | categoria do CPV | Edifícios e património construído           |
-      | valor anunciado  | 412 000 €                                   |
+      | valor anunciado  | 412 000 €                                   |
       | distrito         | Leiria                                      |
       | concelho         | Leiria                                      |
       | freguesia        | União das freguesias de Marrazes e Barosa   |
@@ -124,7 +124,7 @@ Funcionalidade: Lotes dentro do raio da empresa
     Então a linha do lote 1 do concurso «Requalificação da Escola Básica de Marrazes» mostra:
       | obra            | Requalificação da Escola Básica de Marrazes |
       | categoria       | Edifícios e património construído           |
-      | valor anunciado | 412 000 €                                   |
+      | valor anunciado | 412 000 €                                   |
       | distrito        | Leiria                                      |
       | concelho        | Leiria                                      |
       | freguesia       | União das freguesias de Marrazes e Barosa   |

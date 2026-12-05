@@ -14,7 +14,7 @@ Funcionalidade: Consultar um concurso e os seus anúncios
     E que o Prumod tem o lote 1 desse concurso:
       | obra              | Requalificação da Escola Básica de Marrazes |
       | categoria do CPV  | Edifícios e património construído           |
-      | valor anunciado   | 412 000 €                                   |
+      | valor anunciado   | 412 000 €                                   |
       | prazo de execução | 180 dias                                    |
       | distrito          | Leiria                                      |
       | concelho          | Leiria                                      |
@@ -29,7 +29,7 @@ Funcionalidade: Consultar um concurso e os seus anúncios
     E a linha do lote 1 do concurso «Requalificação da Escola Básica de Marrazes» mostra:
       | obra              | Requalificação da Escola Básica de Marrazes |
       | categoria         | Edifícios e património construído           |
-      | valor anunciado   | 412 000 €                                   |
+      | valor anunciado   | 412 000 €                                   |
       | prazo de execução | 180 dias                                    |
       | distrito          | Leiria                                      |
       | concelho          | Leiria                                      |

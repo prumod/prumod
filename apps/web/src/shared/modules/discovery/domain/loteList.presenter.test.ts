@@ -6,10 +6,11 @@ import { presentSearchProfile } from "./searchProfile.js";
 
 describe("the text of the table", () => {
   it.each([
-    [41_200_000, "412 000 €"],
-    [41_200_050, "412 000,50 €"],
-    [99, "0,99 €"],
-    [100_000_000, "1 000 000 €"],
+    [41_200_000, "412 000 €"],
+    [41_200_050, "412 000,50 €"],
+    [150_000, "1 500 €"],
+    [99, "0,99 €"],
+    [100_000_000, "1 000 000 €"],
   ])("writes %s cents as «%s»", (cents, text) => {
     // result verification
     expect(formatEuros(cents)).toBe(text);
