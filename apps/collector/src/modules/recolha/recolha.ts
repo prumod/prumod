@@ -45,7 +45,7 @@ export { InMemoryRecolhaRepository } from "./repos/recolha/InMemoryRecolhaReposi
 
 export { InMemoryWriteBatches } from "./infra/outgoing/writeBatch/InMemoryWriteBatches";
 
-export type { CollectionResult } from "./useCases/collectAnuncios/collectAnuncios.useCase";
+export type { CollectionResult } from "./domain/collectionRun";
 
 export { CollectAnunciosUseCase } from "./useCases/collectAnuncios/collectAnuncios.useCase";
 
