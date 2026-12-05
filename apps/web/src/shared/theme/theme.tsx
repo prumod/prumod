@@ -1,75 +1,20 @@
-import { useEffect, useState } from "react";
+import { createColorScheme, createLocalStorage, preferencesScript } from "@ui-sdk/core";
+import { usePreference } from "@ui-sdk/react/preferences";
 
-export type Theme = "light" | "dark";
+// The visitor's choice, saved on this device. "system" follows the browser until the visitor picks light or dark.
+export const colorScheme = createColorScheme({
+  global: true,
+  storage: createLocalStorage("cairn-theme"),
+});
 
-// The visitor's stored choice. An absent value means the system preference applies.
-export const themeStorageKey = "cairn-theme";
-
-const darkQuery = "(prefers-color-scheme: dark)";
-
-export function readStoredTheme(): Theme | null {
-  try {
-    const stored = window.localStorage.getItem(themeStorageKey);
-
-    return stored === "light" || stored === "dark" ? stored : null;
-  } catch {
-    // Storage can be blocked; the system preference then applies.
-    return null;
-  }
-}
-
-export function storeTheme(theme: Theme): void {
-  try {
-    window.localStorage.setItem(themeStorageKey, theme);
-  } catch {
-    // Storage can be blocked; the choice then lasts only for this page.
-  }
-}
-
-// null removes data-theme, so the stylesheet follows the system preference.
-export function applyTheme(theme: Theme | null): void {
-  if (theme) document.documentElement.dataset.theme = theme;
-  else delete document.documentElement.dataset.theme;
-}
-
-export function currentTheme(): Theme {
-  const applied = document.documentElement.dataset.theme;
-
-  if (applied === "light" || applied === "dark") return applied;
-
-  return window.matchMedia(darkQuery).matches ? "dark" : "light";
-}
-
-// Runs inline in <head>, before first paint. It is built from themeStorageKey so the key is defined once.
-export const themeInitScript = `(function(){try{var t=localStorage.getItem(${JSON.stringify(themeStorageKey)});if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}})();`;
+// Runs inline in <head>, before first paint. It sets data-color-scheme on <html> from the saved choice.
+export const themeInitScript = preferencesScript([colorScheme]);
 
 export function ThemeToggle() {
-  // The first render, on the server and in the browser, shows the light state; the effect then reads the real one.
-  const [theme, setTheme] = useState<Theme>("light");
-
-  useEffect(() => {
-    setTheme(currentTheme());
-
-    const query = window.matchMedia(darkQuery);
-
-    const followSystem = () => {
-      if (readStoredTheme() === null) setTheme(query.matches ? "dark" : "light");
-    };
-
-    query.addEventListener("change", followSystem);
-
-    return () => query.removeEventListener("change", followSystem);
-  }, []);
-
-  function toggle() {
-    const next: Theme = theme === "dark" ? "light" : "dark";
-
-    storeTheme(next);
-    applyTheme(next);
-    setTheme(next);
-  }
-
-  const dark = theme === "dark";
+  // The icon comes from CSS. The label and aria-pressed use the server's state until hydration.
+  const { resolved, system } = usePreference(colorScheme);
+  const dark = resolved === "dark";
+  const next = dark ? "light" : "dark";
 
   return (
     <button
@@ -78,9 +23,11 @@ export function ThemeToggle() {
       aria-pressed={dark}
       aria-label="Modo escuro"
       title={dark ? "Ativar modo claro" : "Ativar modo escuro"}
-      onClick={toggle}
+      // Choosing the theme the system already prefers returns to following the system.
+      onClick={() => colorScheme.set(next === system ? "system" : next)}
     >
-      {dark ? <SunIcon /> : <MoonIcon />}
+      <SunIcon />
+      <MoonIcon />
     </button>
   );
 }
@@ -88,6 +35,7 @@ export function ThemeToggle() {
 function SunIcon() {
   return (
     <svg
+      data-theme-icon="sun"
       className="size-4.5"
       viewBox="0 0 24 24"
       fill="none"
@@ -105,6 +53,7 @@ function SunIcon() {
 function MoonIcon() {
   return (
     <svg
+      data-theme-icon="moon"
       className="size-4.5"
       viewBox="0 0 24 24"
       fill="none"

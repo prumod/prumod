@@ -1,6 +1,6 @@
 import { expect, type Page } from "@playwright/test";
 import { createBdd } from "playwright-bdd";
-import { actorFor, setSystemScheme } from "./support/actors.js";
+import { actorFor, actorWithoutScripts, setSystemScheme } from "./support/actors.js";
 
 type Scheme = "light" | "dark";
 
@@ -20,9 +20,20 @@ const recordFirstBodyTheme = `
 new MutationObserver(function (_mutations, observer) {
   if (!document.body) return;
   observer.disconnect();
-  window.prumodFirstBodyTheme = document.documentElement.dataset.theme || "";
+  window.prumodFirstBodyTheme = document.documentElement.dataset.colorScheme || "";
 }).observe(document, { childList: true, subtree: true });
 `;
+
+// Each person's second tab, opened in the same browser as their first, by name.
+const secondTabs = new Map<string, Page>();
+
+function secondTabOf(name: string): Page {
+  const tab = secondTabs.get(name);
+
+  if (!tab) throw new Error(name + " has no second tab open.");
+
+  return tab;
+}
 
 const legalPaths = new Map([
   ["a política de privacidade", "/privacy"],
@@ -37,18 +48,25 @@ function schemeOf(theme: string): Scheme {
   throw new Error("Unknown theme: " + theme);
 }
 
-// The colour scheme the page shows: the stylesheet's, under data-theme or the system preference.
+// The colour scheme the page shows: the stylesheet's, under data-color-scheme or the system preference.
+// "light dark" lets the browser pick, and it picks the system preference.
 async function shownScheme(page: Page): Promise<Scheme> {
-  const scheme = await page.evaluate(() => getComputedStyle(document.documentElement).colorScheme);
+  const scheme = await page.evaluate(() => {
+    const declared = getComputedStyle(document.documentElement).colorScheme;
+
+    if (declared !== "light dark") return declared;
+
+    return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+  });
 
   if (scheme === "light" || scheme === "dark") return scheme;
 
   throw new Error("The page shows no light or dark colour scheme: " + scheme);
 }
 
-// The choice the visitor saved, as data-theme on <html>. Absent when the system preference applies.
+// The choice the visitor saved, as data-color-scheme on <html>: light, dark, or system when none is saved.
 function savedChoice(page: Page): Promise<string | undefined> {
-  return page.evaluate(() => document.documentElement.dataset.theme);
+  return page.evaluate(() => document.documentElement.dataset.colorScheme);
 }
 
 function themeToggle(page: Page) {
@@ -101,6 +119,26 @@ Given(/^(?:a|o) (\p{L}+) escolheu o tema (claro|escuro)$/u, async ({ browser }, 
   await chooseTheme(page, schemeOf(theme));
 });
 
+Given(/^que o navegador d(?:a|o) (\p{L}+) não corre JavaScript$/u, async ({ browser }, name) => {
+  await actorWithoutScripts(browser, name);
+});
+
+Given(/^(?:a|o) (\p{L}+) tem a aplicação aberta em duas abas$/u, async ({ browser }, name) => {
+  const { context, page } = await actorFor(browser, name);
+
+  // Media emulation belongs to one page, so the second tab copies the first one's system scheme.
+  const scheme = await page.evaluate(() =>
+    window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light",
+  );
+
+  const second = await context.newPage();
+
+  await second.emulateMedia({ colorScheme: scheme });
+  await page.goto("/");
+  await second.goto("/");
+  secondTabs.set(name, second);
+});
+
 Given(/^(?:a|o) (\p{L}+) está na página inicial$/u, async ({ browser }, name) => {
   const { page } = await actorFor(browser, name);
 
@@ -122,6 +160,12 @@ When(
 );
 
 When(/^(?:a|o) (\p{L}+) muda o tema$/u, async ({ browser }, name) => {
+  const { page } = await actorFor(browser, name);
+
+  await changeTheme(page);
+});
+
+When(/^(?:a|o) (\p{L}+) muda o tema na primeira aba$/u, async ({ browser }, name) => {
   const { page } = await actorFor(browser, name);
 
   await changeTheme(page);
@@ -160,6 +204,21 @@ Then(/^(?:a|o) (\p{L}+) vê o tema (claro|escuro)$/u, async ({ browser }, name, 
 
   await expect.poll(() => shownScheme(page), SHOW).toBe(schemeOf(theme));
 });
+
+Then(/^(?:a|o) (\p{L}+) vê o tema (claro|escuro) na segunda aba$/u, async ({}, name, theme) => {
+  await expect.poll(() => shownScheme(secondTabOf(name)), SHOW).toBe(schemeOf(theme));
+});
+
+Then(
+  /^o botão do tema d(?:a|o) (\p{L}+) mostra o sol, para passar ao tema claro$/u,
+  async ({ browser }, name) => {
+    const { page } = await actorFor(browser, name);
+    const toggle = themeToggle(page);
+
+    await expect(toggle.locator('[data-theme-icon="sun"]')).toBeVisible(SHOW);
+    await expect(toggle.locator('[data-theme-icon="moon"]')).toBeHidden();
+  },
+);
 
 Then(
   /^(?:a|o) (\p{L}+) não vê a página no tema claro, nem por um instante$/u,

@@ -29,6 +29,28 @@ Funcionalidade: Tema e páginas legais
     Quando a Ana muda o tema
     Então a Ana vê o tema escuro
 
+  Cenário: Voltar ao tema do sistema faz a aplicação segui-lo de novo
+    Dado que o sistema da Ana prefere o tema claro
+    E a Ana ainda não escolheu um tema
+    E a Ana está na página inicial
+    E a Ana muda o tema
+    E a Ana muda o tema
+    Quando o sistema da Ana passa a preferir o tema escuro
+    Então a Ana vê o tema escuro
+
+  Cenário: Mudar o tema numa aba muda-o nas outras abas abertas
+    Dado que o sistema da Ana prefere o tema claro
+    E a Ana ainda não escolheu um tema
+    E a Ana tem a aplicação aberta em duas abas
+    Quando a Ana muda o tema na primeira aba
+    Então a Ana vê o tema escuro na segunda aba
+
+  Cenário: Sem JavaScript, o botão do tema mostra o ícone certo
+    Dado que o navegador da Ana não corre JavaScript
+    E que o sistema da Ana prefere o tema escuro
+    Quando a Ana abre a aplicação
+    Então o botão do tema da Ana mostra o sol, para passar ao tema claro
+
   Cenário: A escolha guardada mantém-se depois de recarregar a aplicação
     Dado que o sistema da Ana prefere o tema claro
     E a Ana escolheu o tema escuro

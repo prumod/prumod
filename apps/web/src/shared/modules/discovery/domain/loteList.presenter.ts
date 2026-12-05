@@ -64,13 +64,16 @@ export type LoteTable = {
 
 const EMPTY = "—";
 
+const euroFormat = new Intl.NumberFormat("pt-PT", {
+  style: "currency",
+  currency: "EUR",
+  useGrouping: "always",
+  trailingZeroDisplay: "stripIfInteger",
+});
+
 /** 412000_00 → «412 000 €»; with cents, «412 000,50 €». */
 export function formatEuros(cents: number) {
-  const euros = Math.trunc(cents / 100);
-  const rest = cents % 100;
-  const grouped = String(euros).replace(/\B(?=(\d{3})+(?!\d))/g, " ");
-
-  return `${grouped}${rest === 0 ? "" : "," + String(rest).padStart(2, "0")} €`;
+  return euroFormat.format(cents / 100);
 }
 
 export function formatCount(count: number) {

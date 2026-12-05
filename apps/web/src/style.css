@@ -10,9 +10,9 @@
 @import "@fontsource/ibm-plex-mono/500.css";
 @import "@fontsource/ibm-plex-mono/600.css";
 
-/* initial-visual's colour tokens, unchanged. Light on :root; dark under the system setting or data-theme="dark". */
+/* initial-visual's colour tokens, unchanged. Light on :root; dark under the system setting or data-color-scheme="dark". */
 :root {
-  color-scheme: light;
+  color-scheme: light dark;
   --canvas: #edf0f4;
   --panel: #ffffff;
   --panel2: #f1f4f8;
@@ -29,7 +29,7 @@
   --shadow: rgba(23, 32, 43, 0.18);
 }
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
+  :root:not([data-color-scheme="light"]) {
     color-scheme: dark;
     --canvas: #06080b;
     --panel: #121923;
@@ -47,7 +47,7 @@
     --shadow: rgba(0, 0, 0, 0.6);
   }
 }
-:root[data-theme="dark"] {
+:root[data-color-scheme="dark"] {
   color-scheme: dark;
   --canvas: #06080b;
   --panel: #121923;
@@ -63,6 +63,9 @@
   --danger: #f2706a;
   --onDanger: #1a0605;
   --shadow: rgba(0, 0, 0, 0.6);
+}
+:root[data-color-scheme="light"] {
+  color-scheme: light;
 }
 
 /* Tailwind: the default palette is removed; colours and fonts come only from these names. */
@@ -91,6 +94,24 @@
 @layer base {
   * {
     box-sizing: border-box;
+  }
+  /* The theme toggle shows the icon of the other theme, chosen by CSS so it is right before scripts run. */
+  [data-theme-icon="sun"] {
+    display: none;
+  }
+  :root[data-color-scheme="dark"] [data-theme-icon="sun"] {
+    display: inline;
+  }
+  :root[data-color-scheme="dark"] [data-theme-icon="moon"] {
+    display: none;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-color-scheme="light"]) [data-theme-icon="sun"] {
+      display: inline;
+    }
+    :root:not([data-color-scheme="light"]) [data-theme-icon="moon"] {
+      display: none;
+    }
   }
   body {
     margin: 0;

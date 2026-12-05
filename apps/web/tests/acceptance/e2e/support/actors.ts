@@ -21,6 +21,19 @@ export async function actorFor(browser: Browser, name: string): Promise<Actor> {
   return actor;
 }
 
+// A person whose browser runs no JavaScript, to check what the server's HTML and the stylesheet show alone.
+// Must be the scenario's first step for that person, because it creates their browser.
+export async function actorWithoutScripts(browser: Browser, name: string): Promise<Actor> {
+  if (actors.has(name)) throw new Error(name + " already has a browser that runs JavaScript.");
+
+  const context = await browser.newContext({ baseURL: ORIGIN, javaScriptEnabled: false });
+  const actor = { context, page: await context.newPage() };
+
+  actors.set(name, actor);
+
+  return actor;
+}
+
 export function actorNamed(name: string): Actor | undefined {
   return actors.get(name);
 }
