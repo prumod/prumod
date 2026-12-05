@@ -38,6 +38,7 @@
     "lint:boundaries": "node scripts/check-boundaries.mjs",
     "lint:semantic": "alint",
     "check:links": "node scripts/check-doc-links.mjs",
+    "code-quality": "node scripts/code-quality.mjs",
     "test:boundaries": "node scripts/prove-boundaries.mjs",
     "audit": "bun audit --ignore=GHSA-fc5q-39xc-vjpf",
     "test": "bash scripts/test.sh",
