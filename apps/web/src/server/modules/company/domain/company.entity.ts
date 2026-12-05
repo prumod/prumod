@@ -1,8 +1,10 @@
 import type { CategoriaId } from "@prumod/shared/categorias";
-import { Entity } from "@prumod/shared/model";
-import type { Alvara } from "./alvara.valueObject.js";
+import { Entity, err, ok, Result } from "@prumod/shared/model";
+import { Alvara } from "./alvara.valueObject.js";
 import type { CompanyLocation } from "./companyLocation.valueObject.js";
-import type { Radius } from "./radius.valueObject.js";
+import { InvalidCompanyMorada } from "./invalidCompanyMorada.exception.js";
+import { InvalidCompanyName } from "./invalidCompanyName.exception.js";
+import type { SearchRadius } from "./searchRadius.valueObject.js";
 
 /** What the discovery header says about the company the search uses. */
 export type CompanyProfile = {
@@ -15,7 +17,7 @@ export type CompanyProfile = {
 export type CompanyProfilePatch = {
   readonly name?: string;
   readonly morada?: string;
-  readonly radius?: Radius;
+  readonly radius?: SearchRadius;
   readonly alvara?: Alvara;
 };
 
@@ -33,6 +35,22 @@ export type CompanyProfileUpdate = {
 const MAX_NAME_LENGTH = 200;
 const MAX_MORADA_LENGTH = 500;
 
+function checkName(name: string) {
+  const trimmed = name.trim();
+
+  return trimmed.length === 0 || trimmed.length > MAX_NAME_LENGTH
+    ? err(new InvalidCompanyName())
+    : ok(trimmed);
+}
+
+function checkMorada(morada: string) {
+  const trimmed = morada.trim();
+
+  return trimmed.length === 0 || trimmed.length > MAX_MORADA_LENGTH
+    ? err(new InvalidCompanyMorada())
+    : ok(trimmed);
+}
+
 /** The installation's company: its search starts from its location and stops at its radius. */
 export class Company extends Entity {
   constructor(
@@ -40,7 +58,7 @@ export class Company extends Entity {
     readonly name: string,
     readonly morada: string,
     readonly location: CompanyLocation,
-    readonly radius: Radius,
+    readonly radius: SearchRadius,
     readonly alvara: Alvara,
   ) {
     super(id);
@@ -49,57 +67,56 @@ export class Company extends Entity {
   profile(): CompanyProfile {
     return {
       name: this.name,
-      locationLabel: this.location.label,
-      radiusKm: this.radius.km,
-      alvara: { subcategorias: this.alvara.entries.length, categorias: this.alvara.categorias() },
+      locationLabel: this.location.value,
+      radiusKm: this.radius,
+      alvara: {
+        subcategorias: this.alvara.entries.length,
+        categorias: Alvara.categorias(this.alvara),
+      },
     };
   }
 
   /**
-   * Returns an updated company and one field-level change per modified field.
-   * The installation's location is fixed and never changed by profile updates.
+   * Returns an updated company and one field-level change per modified field, or the exception
+   * of a name or morada that is not valid. The installation's location is fixed and never changed
+   * by profile updates.
    */
-  updateProfile(patch: CompanyProfilePatch): CompanyProfileUpdate {
+  updateProfile(
+    patch: CompanyProfilePatch,
+  ): Result<CompanyProfileUpdate, InvalidCompanyName | InvalidCompanyMorada> {
+    const checked = Result.combine({
+      name: patch.name === undefined ? ok(this.name) : checkName(patch.name),
+      morada: patch.morada === undefined ? ok(this.morada) : checkMorada(patch.morada),
+    });
+
+    if (!checked.isOk) return err(checked.error);
+
     const changes: CompanyFieldChange[] = [];
 
-    let nextName = this.name;
+    const nextName = checked.value.name;
 
-    if (patch.name !== undefined) {
-      const trimmed = patch.name.trim();
+    if (nextName !== this.name)
+      changes.push({ field: "name", oldValue: this.name, newValue: nextName });
 
-      if (trimmed.length === 0 || trimmed.length > MAX_NAME_LENGTH)
-        throw new RangeError(`The company name must be 1 to ${MAX_NAME_LENGTH} characters.`);
+    const nextMorada = checked.value.morada;
 
-      if (trimmed !== this.name) {
-        changes.push({ field: "name", oldValue: this.name, newValue: trimmed });
-        nextName = trimmed;
-      }
-    }
-
-    let nextMorada = this.morada;
-
-    if (patch.morada !== undefined) {
-      const trimmed = patch.morada.trim();
-
-      if (trimmed.length === 0 || trimmed.length > MAX_MORADA_LENGTH)
-        throw new RangeError(`The company morada must be 1 to ${MAX_MORADA_LENGTH} characters.`);
-
-      if (trimmed !== this.morada) {
-        changes.push({ field: "morada", oldValue: this.morada, newValue: trimmed });
-        nextMorada = trimmed;
-      }
-    }
+    if (nextMorada !== this.morada)
+      changes.push({ field: "morada", oldValue: this.morada, newValue: nextMorada });
 
     let nextRadius = this.radius;
 
-    if (patch.radius !== undefined && !patch.radius.equals(this.radius)) {
-      changes.push({ field: "radiusKm", oldValue: this.radius.km, newValue: patch.radius.km });
+    if (patch.radius !== undefined && patch.radius !== this.radius) {
+      changes.push({
+        field: "radiusKm",
+        oldValue: this.radius,
+        newValue: patch.radius,
+      });
       nextRadius = patch.radius;
     }
 
     let nextAlvara = this.alvara;
 
-    if (patch.alvara !== undefined && !patch.alvara.equals(this.alvara)) {
+    if (patch.alvara !== undefined && !patch.alvara.equal(this.alvara)) {
       changes.push({
         field: "alvara",
         oldValue: this.alvara.entries,
@@ -113,6 +130,6 @@ export class Company extends Entity {
         ? this
         : new Company(this.id, nextName, nextMorada, this.location, nextRadius, nextAlvara);
 
-    return { company, changes };
+    return ok({ company, changes });
   }
 }

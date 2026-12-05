@@ -6,7 +6,7 @@ import {
   Alvara,
   Company,
   CompanyLocation,
-  Radius,
+  SearchRadius,
 } from "../../../src/server/modules/company/company.js";
 import {
   DrizzleCompanyRepository,
@@ -91,19 +91,19 @@ feature
       id,
       "Prumod de teste",
       "Rua de teste, 1",
-      CompanyLocation.of("Leiria", 39.7436, -8.8071),
-      Radius.of(30),
-      Alvara.of([{ subcategoria: "1.1", classe: 5 }]),
+      CompanyLocation.make({ label: "Leiria", latitude: 39.7436, longitude: -8.8071 }),
+      SearchRadius.make(30),
+      Alvara.make([{ subcategoria: "1.1", classe: 5 }]),
     );
 
     await database.db.insert(companyTable).values({
       id,
       name: company.name,
       morada: company.morada,
-      locationLabel: company.location.label,
+      locationLabel: company.location.value,
       latitude: company.location.latitude,
       longitude: company.location.longitude,
-      radiusKm: company.radius.km,
+      radiusKm: company.radius,
     });
     await database.db
       .insert(companyAlvaraTable)

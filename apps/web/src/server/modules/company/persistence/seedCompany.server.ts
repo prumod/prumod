@@ -18,7 +18,11 @@ export type CompanySeed = {
  * access row without a company the installation's company (design #197).
  */
 export async function seedCompany(db: Database, seed: CompanySeed) {
-  const location = CompanyLocation.of(seed.locationLabel, seed.latitude, seed.longitude);
+  const location = CompanyLocation.make({
+    label: seed.locationLabel,
+    latitude: seed.latitude,
+    longitude: seed.longitude,
+  });
 
   if (seed.name.trim() === "" || seed.morada.trim() === "")
     throw new RangeError("The company needs a name and a morada.");
@@ -26,7 +30,7 @@ export async function seedCompany(db: Database, seed: CompanySeed) {
   await db.execute(sql`
     INSERT INTO company (id, name, morada, location_label, latitude, longitude)
     SELECT ${crypto.randomUUID()}::uuid, ${seed.name.trim()}, ${seed.morada.trim()},
-           ${location.label}, ${location.latitude}, ${location.longitude}
+           ${location.value}, ${location.latitude}, ${location.longitude}
     WHERE NOT EXISTS (SELECT 1 FROM company)
   `);
 

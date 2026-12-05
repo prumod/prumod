@@ -1,4 +1,5 @@
-import { Alvara, Radius } from "../../../../server/modules/company/company.js";
+import { ok, Result } from "@prumod/shared/model";
+import { Alvara, SearchRadius } from "../../../../server/modules/company/company.js";
 import type { Company, CompanyRepository } from "../../../../server/modules/company/company.js";
 import { DataChange } from "../../../../shared/actions/actions.js";
 import type { ActionContext, Step } from "../../../../shared/actions/actions.js";
@@ -42,14 +43,48 @@ export class UpdateCompanyProfileUseCase {
 
     const patch = parsed.data;
 
+    const values = Result.combine({
+      radius:
+        patch.radiusKm === undefined ? ok(undefined) : SearchRadius.make.result(patch.radiusKm),
+      alvara: patch.alvara === undefined ? ok(undefined) : Alvara.make.result(patch.alvara),
+    });
+
+    if (!values.isOk) {
+      return {
+        company: context.company,
+        step: {
+          action: "updateCompanyProfile",
+          input: patch,
+          outcome: "refused",
+          reason: "invalidInput",
+          effect: "Os dados do perfil da empresa são inválidos.",
+          dataChanges: [],
+        },
+      };
+    }
+
     const update = context.company.updateProfile({
       name: patch.name,
       morada: patch.morada,
-      radius: patch.radiusKm === undefined ? undefined : Radius.of(patch.radiusKm),
-      alvara: patch.alvara === undefined ? undefined : Alvara.of(patch.alvara),
+      radius: values.value.radius,
+      alvara: values.value.alvara,
     });
 
-    const { company, changes } = update;
+    if (!update.isOk) {
+      return {
+        company: context.company,
+        step: {
+          action: "updateCompanyProfile",
+          input: patch,
+          outcome: "refused",
+          reason: "invalidInput",
+          effect: "Os dados do perfil da empresa são inválidos.",
+          dataChanges: [],
+        },
+      };
+    }
+
+    const { company, changes } = update.value;
 
     if (changes.length === 0) {
       return {
@@ -65,7 +100,7 @@ export class UpdateCompanyProfileUseCase {
       };
     }
 
-    await this.companies.save(update);
+    await this.companies.save(update.value);
 
     const dataChanges = changes.map((change) =>
       DataChange.of({

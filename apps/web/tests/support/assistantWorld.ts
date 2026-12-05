@@ -40,7 +40,7 @@ import {
   Alvara,
   Company,
   CompanyLocation,
-  Radius,
+  SearchRadius,
   type CompanyRepository,
 } from "../../src/server/modules/company/company.js";
 import { InMemoryCompanyRepository } from "../../src/server/modules/company/company.repository.fake.js";
@@ -208,10 +208,10 @@ export class DatabaseAssistantStore implements AssistantStore {
       id: company.id,
       name: company.name,
       morada: company.morada,
-      locationLabel: company.location.label,
+      locationLabel: company.location.value,
       latitude: company.location.latitude,
       longitude: company.location.longitude,
-      radiusKm: company.radius.km,
+      radiusKm: company.radius,
     });
 
     if (company.alvara.entries.length > 0) {
@@ -502,8 +502,8 @@ export function defaultCompany() {
     randomUUID(),
     "Prumod de teste",
     "Rua de teste, 1",
-    CompanyLocation.of("Leiria", 39.7436, -8.8071),
-    Radius.of(50),
+    CompanyLocation.make({ label: "Leiria", latitude: 39.7436, longitude: -8.8071 }),
+    SearchRadius.make(50),
     Alvara.empty(),
   );
 }

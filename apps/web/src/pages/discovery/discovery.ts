@@ -200,7 +200,7 @@ export function discoveryActions<TCompany extends SearchArea = SearchArea>(
         toDiscoverySearch(input, resolved.placeIds),
       );
 
-      const presented = presentSearchLotesStep(input, list, context.company.radius.km);
+      const presented = presentSearchLotesStep(input, list, context.company.radius);
 
       return {
         step: {
@@ -209,7 +209,7 @@ export function discoveryActions<TCompany extends SearchArea = SearchArea>(
           outcome: presented.outcome,
           effect: presented.effect,
         },
-        result: presentListingSummary(list, context.company.radius.km, input.distanceKm),
+        result: presentListingSummary(list, context.company.radius, input.distanceKm),
       };
     },
   };
