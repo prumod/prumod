@@ -1,5 +1,5 @@
-import type { Access } from "../../domain/access.entity.js";
-import type { AccessRepository } from "../../domain/access.repository.js";
+import type { Access } from "../../../../server/modules/access/access.js";
+import type { AccessRepository } from "../../../../server/modules/access/access.js";
 
 export type AccessAction = "approve" | "revoke";
 

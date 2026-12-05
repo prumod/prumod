@@ -1,6 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { PlaceCatalogue } from "@prumod/shared/places";
-import { approvedContext } from "../../../../server/modules/access/context.server.js";
+import { approvedContext } from "../../../../server/modules/access/access.server.js";
 import { discoverySearchSchema } from "./discoverySearch.schema.functions.js";
 import type { LoteList } from "../../domain/loteList.js";
 import type { SearchProfile } from "../../domain/searchProfile.js";

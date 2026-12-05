@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { PlaceCatalogue } from "@prumod/shared/places";
 import { describe, expect, it, vi } from "vitest";
 import { empreitada, idIncmOf } from "../../../../../tests/support/anuncios";
-import type { AnuncioSource } from "../../domain/anuncio.source";
+import type { AnuncioSource } from "../../infra/outgoing/anuncioSource/anuncio.source";
 import type { EntidadeKey } from "../../domain/entidadeAdjudicante";
 import {
   CollectAnunciosUseCase,

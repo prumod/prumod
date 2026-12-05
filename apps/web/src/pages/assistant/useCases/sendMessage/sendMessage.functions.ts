@@ -2,7 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { getRequest } from "@tanstack/react-start/server";
 import { ENV } from "../../../../env.server.js";
 import { createAssistantServices } from "../../../../server/composition.server.js";
-import { approvedContext } from "../../../../server/modules/access/context.server.js";
+import { approvedContext } from "../../../../server/modules/access/access.server.js";
 import type { ConversationMessageView } from "../conversation.types.js";
 import { sendMessageInputSchema, type SendMessageInput } from "./sendMessage.schema.js";
 

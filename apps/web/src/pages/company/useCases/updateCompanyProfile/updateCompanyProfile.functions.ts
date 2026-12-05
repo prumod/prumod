@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import type { AlvaraEntry, Company } from "../../../../server/modules/company/company.js";
 import { DrizzleCompanyRepository } from "../../../../server/modules/company/company.server.js";
-import { approvedContext } from "../../../../server/modules/access/context.server.js";
+import { approvedContext } from "../../../../server/modules/access/access.server.js";
 import type { RefusalReason, StepOutcome } from "../../../../shared/actions/actions.js";
 import {
   updateCompanyProfileInputSchema,
