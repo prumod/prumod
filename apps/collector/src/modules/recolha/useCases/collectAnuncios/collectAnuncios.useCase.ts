@@ -4,8 +4,9 @@ import { FeedUnavailable } from "../../infra/outgoing/anuncioSource/anuncio.sour
 import type { AnuncioSource, FeedItem } from "../../infra/outgoing/anuncioSource/anuncio.source";
 import type { Clock } from "../../domain/clock";
 import { lisbonDate } from "../../domain/clock";
-import type { CollectionFailureReason } from "../../domain/collectionFailed.event";
-import { Concurso, notMergedYetReasons } from "../../domain/Concurso.entity";
+import { CollectionRun } from "../../domain/collectionRun";
+import type { CollectionResult } from "../../domain/collectionRun";
+import { Concurso } from "../../domain/Concurso.entity";
 import type { ConcursoRepository } from "../../repos/concurso/concurso.repository";
 import { entidadeKey } from "../../domain/entidadeAdjudicante";
 import type {
@@ -16,14 +17,6 @@ import type {
 import { WriteConflict, WriteRejected } from "../../domain/writeBatch";
 import type { WriteBatches } from "../../domain/writeBatch";
 
-export type CollectionResult =
-  | { readonly outcome: "ok"; readonly publicationDate: string }
-  | {
-      readonly outcome: "failed";
-      readonly publicationDate: string;
-      readonly reason: CollectionFailureReason;
-    };
-
 /**
  * Reads today's anúncios and stores the empreitadas (PRD #104 story 5, rule 11). Each item is one
  * write batch: a new concurso with its entidade, anúncio and lotes, together with the item's
@@ -32,11 +25,7 @@ export type CollectionResult =
  * a row, and records «ok» only when it ends, so a run that stops halfway reads «falhou». An item
  * whose data the database refuses stays «por ler» and the run goes on, so one document cannot block
  * a day. An item the source cannot fetch this time stays unrecorded: the run stores the others,
- * then fails, and the next run reads it again. An item stored «por ler» for a reason this slice
- * does not defer on purpose (an unreadable PDF, a text the parser no longer recognises, data the
- * database refuses) means the source's format changed: every run of that date fails with
- * `anuncioUnreadable`, so the alert keeps firing and the date never reads «correu sem concursos»,
- * until the parser reads the item again (#310).
+ * then fails, and the next run reads it again. `CollectionRun` decides each run's result.
  */
 export class CollectAnunciosUseCase {
   constructor(
@@ -67,19 +56,23 @@ export class CollectAnunciosUseCase {
       await marking.commit();
     }
 
+    const started = CollectionRun.start(today);
     let listing;
 
     try {
       listing = await source.listToday();
     } catch (error) {
-      await this.recordFailed(today, startedAt);
+      if (!(error instanceof FeedUnavailable)) {
+        await this.recordRun(today, "failed", startedAt);
 
-      if (!(error instanceof FeedUnavailable)) throw error;
+        throw error;
+      }
 
-      return { outcome: "failed", publicationDate: today, reason: "feedUnavailable" };
+      return this.finish(CollectionRun.next(started, { type: "feedUnavailable" }), startedAt);
     }
 
     const { publicationDate } = listing;
+    const listed = CollectionRun.next(started, { type: "listed", publicationDate });
     const opening = batches.open();
 
     recolhas.start(publicationDate, startedAt, opening);
@@ -112,58 +105,42 @@ export class CollectAnunciosUseCase {
       )
         unavailable += 1;
 
-    // An item the source could not fetch this time has no record, and the listing is not
-    // confirmed, so the next run reads it again.
-    if (unavailable > 0) {
-      await this.recordFailed(publicationDate, clock.now());
+    const collected = CollectionRun.next(listed, {
+      type: "collected",
+      unavailableItems: unavailable,
+      porLerReasons: await recolhas.porLerReasons(publicationDate),
+    });
 
-      return { outcome: "failed", publicationDate, reason: "anuncioUnavailable" };
-    }
+    const result = await this.finish(collected, clock.now());
 
-    if (await this.hasUnreadable(publicationDate)) {
-      await this.recordFailed(publicationDate, clock.now());
+    if (result.outcome === "ok") await listing.confirm();
 
-      return { outcome: "failed", publicationDate, reason: "anuncioUnreadable" };
-    }
-
-    const finished = batches.open();
-
-    recolhas.recordRun(
-      {
-        publicationDate,
-        lastOutcome: "ok",
-        lastRunAt: clock.now(),
-        empreitadaAnuncios: await recolhas.countItems(publicationDate, "empreitada"),
-      },
-      finished,
-    );
-    await finished.commit();
-    await listing.confirm();
-
-    return { outcome: "ok", publicationDate };
+    return result;
   }
 
-  private async hasUnreadable(publicationDate: string) {
-    const deferred: readonly (string | null)[] = notMergedYetReasons;
-    const reasons = await this.dependencies.recolhas.porLerReasons(publicationDate);
+  /** Records the result of a finished run on its date. */
+  private async finish(run: CollectionRun, at: Date): Promise<CollectionResult> {
+    if (run.phase !== "finished") throw new Error(`A ${run.phase} collection run has no result`);
 
-    return reasons.some((reason) => !deferred.includes(reason));
+    await this.recordRun(run.result.publicationDate, run.result.outcome, at);
+
+    return run.result;
   }
 
-  private async recordFailed(publicationDate: string, at: Date) {
+  private async recordRun(publicationDate: string, lastOutcome: "ok" | "failed", at: Date) {
     const { recolhas, batches } = this.dependencies;
-    const failed = batches.open();
+    const batch = batches.open();
 
     recolhas.recordRun(
       {
         publicationDate,
-        lastOutcome: "failed",
+        lastOutcome,
         lastRunAt: at,
         empreitadaAnuncios: await recolhas.countItems(publicationDate, "empreitada"),
       },
-      failed,
+      batch,
     );
-    await failed.commit();
+    await batch.commit();
   }
 
   /** Reads and stores one item; "unavailable" when the source could not fetch it this time. */
