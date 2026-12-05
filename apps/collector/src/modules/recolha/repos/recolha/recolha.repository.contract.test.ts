@@ -1,0 +1,209 @@
+import { createDb } from "@prumod/db";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { createDisposableDatabase } from "../../../../../tests/support/disposableDatabase";
+import type { RecolhaItem, RecolhaRepository } from "./recolha.repository";
+import type { WriteBatch, WriteBatches } from "../../domain/writeBatch";
+import { InMemoryRecolhaRepository } from "./InMemoryRecolhaRepository";
+import { DrizzleRecolhaRepository } from "./DrizzleRecolhaRepository";
+import { InMemoryWriteBatches } from "../../infra/outgoing/writeBatch/InMemoryWriteBatches";
+import { NeonWriteBatches } from "../../infra/outgoing/writeBatch/NeonWriteBatches";
+
+// The shared contract of the RecolhaRepository pair, the Drizzle one as cairn_collector.
+
+type Harness = { repository: RecolhaRepository; batches: WriteBatches; close(): Promise<void> };
+
+const morning = new Date("2026-12-02T08:25:00Z");
+const noon = new Date("2026-12-02T12:25:00Z");
+
+function item(identificacao: string, overrides: Partial<RecolhaItem> = {}): RecolhaItem {
+  return {
+    fonte: "dr",
+    identificacao,
+    publicationDate: "2026-12-02",
+    link: `https://files.diariodarepublica.pt/cp_hora/2026/12/233/${identificacao}.pdf`,
+    status: "outroContrato",
+    attempts: 1,
+    lastError: null,
+    firstSeenAt: morning,
+    lastAttemptAt: morning,
+    ...overrides,
+  };
+}
+
+async function inBatch(harness: Harness, write: (batch: WriteBatch) => void) {
+  const batch = harness.batches.open();
+
+  write(batch);
+  await batch.commit();
+}
+
+function contract(name: string, createHarness: () => Promise<Harness>) {
+  describe(name + " recolha repository contract", () => {
+    let harness: Harness;
+
+    beforeEach(async () => {
+      harness = await createHarness();
+    });
+
+    afterEach(async () => {
+      await harness.close();
+    });
+
+    it("starts a date as a failed run, and marks an existing run failed until it records its outcome, keeping its count", async () => {
+      await inBatch(harness, (batch) => harness.repository.start("2026-12-02", morning, batch));
+
+      expect(await harness.repository.find("2026-12-02")).toEqual({
+        publicationDate: "2026-12-02",
+        lastOutcome: "failed",
+        lastRunAt: morning,
+        empreitadaAnuncios: 0,
+        closedAt: null,
+      });
+
+      await inBatch(harness, (batch) =>
+        harness.repository.recordRun(
+          {
+            publicationDate: "2026-12-02",
+            lastOutcome: "ok",
+            lastRunAt: noon,
+            empreitadaAnuncios: 3,
+          },
+          batch,
+        ),
+      );
+      await inBatch(harness, (batch) => harness.repository.start("2026-12-02", noon, batch));
+
+      // A run that stops before it records its outcome must read «falhou», not the earlier «ok».
+      expect(await harness.repository.find("2026-12-02")).toEqual({
+        publicationDate: "2026-12-02",
+        lastOutcome: "failed",
+        lastRunAt: noon,
+        empreitadaAnuncios: 3,
+        closedAt: null,
+      });
+    });
+
+    it("saves, replaces and counts the items of a date", async () => {
+      await inBatch(harness, (batch) => {
+        harness.repository.start("2026-12-02", morning, batch);
+        harness.repository.saveItem(item("419900001"), batch);
+        harness.repository.saveItem(
+          item("419900002", { status: "porLer", lastError: "alteracao" }),
+          batch,
+        );
+      });
+      await inBatch(harness, (batch) =>
+        harness.repository.saveItem(
+          item("419900002", {
+            status: "empreitada",
+            lastError: null,
+            attempts: 2,
+            lastAttemptAt: noon,
+          }),
+          batch,
+        ),
+      );
+
+      expect(await harness.repository.findItem("dr", "419900002")).toEqual(
+        item("419900002", { status: "empreitada", attempts: 2, lastAttemptAt: noon }),
+      );
+      expect(await harness.repository.findItem("dr", "419900003")).toBeUndefined();
+      expect(await harness.repository.countItems("2026-12-02", "outroContrato")).toBe(1);
+      expect(await harness.repository.countItems("2026-12-02", "empreitada")).toBe(1);
+      expect(await harness.repository.countItems("2026-12-02", "porLer")).toBe(0);
+    });
+
+    it("lists the distinct reasons of a date's «por ler» items, and only that date's", async () => {
+      await inBatch(harness, (batch) => {
+        harness.repository.start("2026-12-01", morning, batch);
+        harness.repository.start("2026-12-02", morning, batch);
+        harness.repository.saveItem(
+          item("419900001", { status: "porLer", lastError: "alteracao" }),
+          batch,
+        );
+        harness.repository.saveItem(
+          item("419900002", { status: "porLer", lastError: "alteracao" }),
+          batch,
+        );
+        harness.repository.saveItem(
+          item("419900003", { status: "porLer", lastError: "noContractType" }),
+          batch,
+        );
+        harness.repository.saveItem(item("419900004"), batch);
+        harness.repository.saveItem(
+          item("419900005", {
+            publicationDate: "2026-12-01",
+            status: "porLer",
+            lastError: "unreadablePdf",
+          }),
+          batch,
+        );
+      });
+
+      expect((await harness.repository.porLerReasons("2026-12-02")).sort()).toEqual([
+        "alteracao",
+        "noContractType",
+      ]);
+      expect(await harness.repository.porLerReasons("2026-11-30")).toEqual([]);
+    });
+
+    it("refuses an item whose date has no recolha, and stores nothing of that batch", async () => {
+      await expect(
+        inBatch(harness, (batch) => {
+          harness.repository.recordRun(
+            {
+              publicationDate: "2026-12-01",
+              lastOutcome: "ok",
+              lastRunAt: morning,
+              empreitadaAnuncios: 0,
+            },
+            batch,
+          );
+          harness.repository.saveItem(item("419900001"), batch);
+        }),
+      ).rejects.toThrow();
+      expect(await harness.repository.find("2026-12-01")).toBeUndefined();
+    });
+
+    it("closes the open dates before a date, and a later run keeps the closing", async () => {
+      await inBatch(harness, (batch) => {
+        harness.repository.start("2026-11-30", morning, batch);
+        harness.repository.start("2026-12-01", morning, batch);
+        harness.repository.start("2026-12-02", morning, batch);
+      });
+      await inBatch(harness, (batch) => harness.repository.closeBefore("2026-12-02", noon, batch));
+      await inBatch(harness, (batch) =>
+        harness.repository.recordRun(
+          {
+            publicationDate: "2026-12-01",
+            lastOutcome: "ok",
+            lastRunAt: noon,
+            empreitadaAnuncios: 1,
+          },
+          batch,
+        ),
+      );
+
+      expect((await harness.repository.find("2026-11-30"))?.closedAt).toEqual(noon);
+      expect((await harness.repository.find("2026-12-01"))?.closedAt).toEqual(noon);
+      expect((await harness.repository.find("2026-12-02"))?.closedAt).toBeNull();
+    });
+  });
+}
+
+contract("In-memory", async () => ({
+  repository: new InMemoryRecolhaRepository(),
+  batches: new InMemoryWriteBatches(),
+  close: async () => {},
+}));
+
+contract("Drizzle", async () => {
+  const database = await createDisposableDatabase();
+  const db = createDb({ DATABASE_URL: database.urlAs("cairn_collector") });
+
+  return {
+    repository: new DrizzleRecolhaRepository(db),
+    batches: new NeonWriteBatches(db),
+    close: () => database.close(),
+  };
+});

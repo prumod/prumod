@@ -1,10 +1,10 @@
 // The company module's server side: its tables, the Drizzle repository and the seed.
-export { companyAlvaraTable, companyTable } from "./persistence/companyTable.js";
+export { companyAlvaraTable, companyTable } from "./infra/outgoing/drizzle/companyTable.js";
 
-export { DrizzleCompanyRepository } from "./persistence/company.repository.server.js";
+export { DrizzleCompanyRepository } from "./repos/company/DrizzleCompanyRepository.server.js";
 
-export type { CompanySeed } from "./persistence/seedCompany.server.js";
+export type { CompanySeed } from "./infra/outgoing/seed/seedCompany.server.js";
 
-export { seedCompany } from "./persistence/seedCompany.server.js";
+export { seedCompany } from "./infra/outgoing/seed/seedCompany.server.js";
 
-export { parseCompanySeed } from "./persistence/companySeedConfiguration.server.js";
+export { parseCompanySeed } from "./infra/outgoing/seed/parseCompanySeed.server.js";

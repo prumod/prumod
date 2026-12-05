@@ -12,7 +12,7 @@ import {
   SearchRadius,
 } from "../../../src/server/modules/company/company.js";
 import type { CompanyRepository } from "../../../src/server/modules/company/company.js";
-import { InMemoryCompanyRepository } from "../../../src/server/modules/company/company.repository.fake.js";
+import { InMemoryCompanyRepository } from "../../../src/server/modules/company/company.js";
 import {
   companyAlvaraTable,
   companyTable,

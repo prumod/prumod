@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { PlaceCatalogue } from "@prumod/shared/places";
 import { z } from "zod";
-import { approvedContext } from "../../../../server/modules/access/context.server.js";
+import { approvedContext } from "../../../../server/modules/access/access.server.js";
 import type { ConcursoOutcome } from "../../domain/concurso.js";
 import { DrizzleLoteRepository } from "../../infra/lote.repository.server.js";
 import { GetConcursoUseCase } from "./getConcurso.useCase.js";

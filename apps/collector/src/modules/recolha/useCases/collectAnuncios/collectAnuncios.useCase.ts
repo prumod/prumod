@@ -1,18 +1,18 @@
 import type { PlaceCatalogue } from "@prumod/shared/places";
 import type { ParsedAnuncio } from "../../domain/anuncio";
-import { FeedUnavailable } from "../../domain/anuncio.source";
-import type { AnuncioSource, FeedItem } from "../../domain/anuncio.source";
+import { FeedUnavailable } from "../../infra/outgoing/anuncioSource/anuncio.source";
+import type { AnuncioSource, FeedItem } from "../../infra/outgoing/anuncioSource/anuncio.source";
 import type { Clock } from "../../domain/clock";
 import { lisbonDate } from "../../domain/clock";
 import type { CollectionFailureReason } from "../../domain/collectionFailed.event";
-import { Concurso, notMergedYetReasons } from "../../domain/concurso.entity";
-import type { ConcursoRepository } from "../../domain/concurso.repository";
+import { Concurso, notMergedYetReasons } from "../../domain/Concurso.entity";
+import type { ConcursoRepository } from "../../repos/concurso/concurso.repository";
 import { entidadeKey } from "../../domain/entidadeAdjudicante";
 import type {
   RecolhaItem,
   RecolhaItemStatus,
   RecolhaRepository,
-} from "../../domain/recolha.repository";
+} from "../../repos/recolha/recolha.repository";
 import { WriteConflict, WriteRejected } from "../../domain/writeBatch";
 import type { WriteBatches } from "../../domain/writeBatch";
 

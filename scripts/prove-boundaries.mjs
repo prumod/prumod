@@ -339,6 +339,34 @@ try {
   console.log(
     "PASS: shared/actions and server module domain roots allowed; server re-exports and .server slugs rejected.",
   );
+  // A server module's repos/<name>/ folder: the root may export the repository interface and the
+  // in-memory adapter; neither may reach the Drizzle adapter, which ends in .server.ts.
+  const webRepo = "apps/web/src/server/modules/one/repos/one/one.repository.ts";
+  const webFake = "apps/web/src/server/modules/one/repos/one/InMemoryOneRepository.ts";
+  const webDrizzle = "apps/web/src/server/modules/one/repos/one/DrizzleOneRepository.server.ts";
+  write(webRepo, importing(webRepo, "apps/web/src/server/modules/one/domain/entity.ts"));
+  write(webFake, importing(webFake, webRepo));
+  write(webDrizzle, importing(webDrizzle, "node_modules/drizzle-orm/index.ts"));
+  write(
+    "apps/web/src/server/modules/one/one.ts",
+    importing("apps/web/src/server/modules/one/one.ts", webFake),
+  );
+  cruise();
+  write(
+    "apps/web/src/server/modules/one/one.ts",
+    importing(
+      "apps/web/src/server/modules/one/one.ts",
+      "apps/web/src/server/modules/one/domain/entity.ts",
+    ),
+  );
+  console.log("PASS: a server module root exports its repository interface and in-memory adapter.");
+  prove(
+    "apps/web/src/server/modules/one/one.ts",
+    webDrizzle,
+    "server-module-domain-root-is-independent",
+  );
+  prove(webRepo, webDrizzle, "server-module-repo-is-independent");
+  prove(webFake, "node_modules/drizzle-orm/index.ts", "server-module-repo-is-independent");
   write("apps/web/src/pages/one/accessAuthClient.ts", "export const value = 1;\n");
   prove(
     "apps/web/src/server/modules/two/probe.ts",
@@ -365,20 +393,29 @@ try {
     "apps/web/src/server/modules/one/entry.ts",
     "server-shared-cannot-import-domain-modules",
   );
-  // The collector: use case → domain → packages/shared; infra and main.ts may use the database.
+  // The collector: use case → domain, abstractions → packages/shared; adapters and main.ts may use
+  // the database. An abstraction (repos/<name>/<name>.repository.ts) sits next to its adapters.
   const collectorUseCase = "apps/collector/src/modules/one/useCases/collect/collect.useCase.ts";
   const collectorDomain = "apps/collector/src/modules/one/domain/rule.ts";
-  const collectorInfra = "apps/collector/src/modules/one/infra/data.server.ts";
+  const collectorInfra = "apps/collector/src/modules/one/infra/outgoing/data/data.ts";
+  const collectorRepository = "apps/collector/src/modules/one/repos/one/one.repository.ts";
+  const collectorAdapter = "apps/collector/src/modules/one/repos/one/DrizzleOneRepository.ts";
   write(collectorDomain, importing(collectorDomain, "packages/shared/src/one/pure.ts"));
-  write(collectorUseCase, importing(collectorUseCase, collectorDomain));
+  write(collectorRepository, importing(collectorRepository, collectorDomain));
+  write(collectorUseCase, importing(collectorUseCase, collectorRepository));
   write(collectorInfra, importing(collectorInfra, "packages/db/src/index.ts"));
+  write(collectorAdapter, importing(collectorAdapter, "packages/db/src/index.ts"));
   write(
     "apps/collector/src/main.ts",
     importing("apps/collector/src/main.ts", "apps/collector/src/modules/one/entry.ts"),
   );
   cruise();
-  console.log("PASS: collector use case → domain → shared; infra → database.");
+  console.log("PASS: collector use case → repository → domain → shared; adapters → database.");
   write(collectorUseCase, "export const value = 1;\n");
+  write(collectorRepository, "export const value = 1;\n");
+  prove(collectorUseCase, collectorAdapter, "collector-usecase-is-independent");
+  prove(collectorRepository, collectorAdapter, "collector-abstraction-is-independent");
+  prove(collectorRepository, "packages/db/src/index.ts", "collector-abstraction-is-independent");
   write(collectorDomain, "export const value = 1;\n");
   prove(collectorUseCase, collectorInfra, "collector-usecase-is-independent");
   prove(collectorUseCase, "packages/db/src/index.ts", "collector-usecase-is-independent");

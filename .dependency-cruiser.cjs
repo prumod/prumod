@@ -34,13 +34,25 @@ const serverModuleDomainRoot =
 
 const serverModuleDomain = "^apps/web/src/server/modules/([a-z][A-Za-z0-9]*)/domain/[^/]+\\.ts$";
 
+// A server module's repos/<name>/ folder: the repository interface, its in-memory adapter and,
+// ending in .server.ts, its Drizzle adapter and mapper.
+const serverModuleRepo = "^apps/web/src/server/modules/([a-z][A-Za-z0-9]*)/repos/[^/]+/[^/]+\\.ts$";
+
 const serverModulePureDomainTarget =
-  "^apps/web/src/server/modules/$1/domain/(?!.*\\.(?:server|functions)\\.ts$)[^/]+\\.ts$";
+  "^apps/web/src/server/modules/$1/(?:domain|repos/[^/]+)/(?!.*\\.(?:server|functions)\\.ts$)[^/]+\\.ts$";
 
 // The collector's use cases and domain stay free of infra: only the composition file and main.ts
 // pick the database and the Diário da República adapters.
 const collectorUseCase = "^apps/collector/src/modules/([^/]+)/useCases/([^/]+)/[^/]+\\.ts$";
 const collectorDomain = "^apps/collector/src/modules/([^/]+)/domain/[^/]+\\.ts$";
+
+// An abstraction sits next to its adapters, in repos/<name>/ or infra/outgoing/<name>/. Its file
+// name starts in lower case and names its pattern: concurso.repository.ts, anuncio.source.ts.
+const collectorAbstraction =
+  "^apps/collector/src/modules/([^/]+)/(?:repos|infra/outgoing)/[^/]+/[a-z][A-Za-z0-9]*\\.(?:repository|source)\\.ts$";
+
+const collectorAbstractionTarget =
+  "^apps/collector/src/modules/$1/(?:repos|infra/outgoing)/[^/]+/[a-z][A-Za-z0-9]*\\.(?:repository|source)\\.ts$";
 
 module.exports = {
   forbidden: [
@@ -211,6 +223,21 @@ module.exports = {
       },
     },
     {
+      // The interface and the in-memory adapter may also use a feature's framework-free root, where
+      // a feature such as access keeps the entity its repository stores.
+      name: "server-module-repo-is-independent",
+      severity: "error",
+      from: { path: serverModuleRepo, pathNot: ["\\.(?:server|functions)\\.ts$", tests] },
+      to: {
+        pathNot: [
+          serverModulePureDomainTarget,
+          featureDomainRoot,
+          "^packages/shared/src/",
+          "^(?:zod(?:/|$)|.*node_modules/zod/)",
+        ],
+      },
+    },
+    {
       name: "shared-actions-is-independent",
       severity: "error",
       from: { path: sharedActionsRoot },
@@ -226,6 +253,19 @@ module.exports = {
         pathNot: [
           "^apps/collector/src/modules/$1/useCases/$2/[^/]+\\.ts$",
           "^apps/collector/src/modules/$1/domain/[^/]+\\.ts$",
+          collectorAbstractionTarget,
+          "^packages/shared/src/",
+        ],
+      },
+    },
+    {
+      name: "collector-abstraction-is-independent",
+      severity: "error",
+      from: { path: collectorAbstraction, pathNot: tests },
+      to: {
+        pathNot: [
+          "^apps/collector/src/modules/$1/domain/[^/]+\\.ts$",
+          collectorAbstractionTarget,
           "^packages/shared/src/",
         ],
       },

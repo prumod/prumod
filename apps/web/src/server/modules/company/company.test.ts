@@ -1,13 +1,17 @@
 import type { Result } from "@prumod/shared/model";
 import { describe, expect, it } from "vitest";
 import { Alvara, CompanyLocation, SearchRadius } from "./company.js";
-import { DuplicateSubcategoria } from "./domain/duplicateSubcategoria.exception.js";
-import { InvalidClasse } from "./domain/invalidClasse.exception.js";
-import { InvalidLatitude } from "./domain/invalidLatitude.exception.js";
-import { InvalidLongitude } from "./domain/invalidLongitude.exception.js";
-import { InvalidSearchRadius } from "./domain/invalidSearchRadius.exception.js";
-import { MissingLocationLabel } from "./domain/missingLocationLabel.exception.js";
-import { UnknownSubcategoria } from "./domain/unknownSubcategoria.exception.js";
+import {
+  DuplicateSubcategoria,
+  InvalidClasse,
+  UnknownSubcategoria,
+} from "./domain/Alvara.value.js";
+import {
+  InvalidLatitude,
+  InvalidLongitude,
+  MissingLocationLabel,
+} from "./domain/CompanyLocation.value.js";
+import { InvalidSearchRadius } from "./domain/SearchRadius.value.js";
 
 /** The exception a refused `Result` holds, or undefined when the result succeeded. */
 function refusal(result: Result<unknown, unknown>) {
