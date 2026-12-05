@@ -338,7 +338,7 @@ function bind(createStore: () => Promise<AssistantStore>) {
       const saved = await world.store.companies().get(world.company.id);
 
       // state verification
-      expect(saved?.radius.km).toBe(50);
+      expect(saved?.radius).toBe(50);
     })
     .and("o texto do concurso chega ao modelo apenas como dados, fora das instruções")(
       (world: World) => {

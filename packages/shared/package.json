@@ -8,6 +8,11 @@
     "check-types": "tsc --noEmit",
     "import:caop": "node scripts/importCaop.ts"
   },
+  "dependencies": {
+    "@primitivestack/core": "2.0.1",
+    "@primitivestack/domain": "^2.0.0",
+    "effect": "4.2.0"
+  },
   "devDependencies": {
     "@prumod/config": "workspace:*",
     "@types/polylabel": "2.0.0",

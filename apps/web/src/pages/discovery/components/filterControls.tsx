@@ -78,7 +78,7 @@ export function FilterControls(props: {
   onChange: (change: ViewChange) => void;
 }) {
   const { search, radiusKm, onChange } = props;
-  const radius = { km: radiusKm };
+  const radius = radiusKm;
   const [km, setKm] = useMirrored(Math.min(search.distanceKm ?? radiusKm, radiusKm));
   const [estados, setEstados] = useMirrored(search.estado);
   const [sort, setSort] = useMirrored(search.sort);

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createDisposableDatabase } from "../../../../tests/support/disposableDatabase.js";
-import { Alvara, Company, CompanyLocation, Radius } from "./company.js";
+import { Alvara, Company, CompanyLocation, SearchRadius } from "./company.js";
 import type { CompanyRepository } from "./company.js";
 import { InMemoryCompanyRepository } from "./company.repository.fake.js";
 import { companyAlvaraTable, companyTable, DrizzleCompanyRepository } from "./company.server.js";
@@ -18,9 +18,9 @@ function aCompany(radiusKm = 50) {
     randomUUID(),
     "Prumod de teste",
     "Rua de teste, 1",
-    CompanyLocation.of("Leiria", 39.7436, -8.8071),
-    Radius.of(radiusKm),
-    Alvara.of([
+    CompanyLocation.make({ label: "Leiria", latitude: 39.7436, longitude: -8.8071 }),
+    SearchRadius.make(radiusKm),
+    Alvara.make([
       { subcategoria: "2.1", classe: 3 },
       { subcategoria: "1.4", classe: 4 },
       { subcategoria: "1.1", classe: 5 },
@@ -82,9 +82,9 @@ function contract(name: string, createHarness: () => Promise<Harness>) {
         randomUUID(),
         "Outra empresa",
         "Rua do Sul, 9",
-        CompanyLocation.of("Faro", 37.0194, -7.9304),
-        Radius.of(40),
-        Alvara.of([{ subcategoria: "1.1", classe: 2 }]),
+        CompanyLocation.make({ label: "Faro", latitude: 37.0194, longitude: -7.9304 }),
+        SearchRadius.make(40),
+        Alvara.make([{ subcategoria: "1.1", classe: 2 }]),
       );
 
       await harness.add(company);
@@ -93,11 +93,11 @@ function contract(name: string, createHarness: () => Promise<Harness>) {
       const updated = company.updateProfile({
         name: "Construções Leiria, Lda.",
         morada: "Av. Marquês de Pombal, 12",
-        radius: Radius.of(25),
-        alvara: Alvara.of([{ subcategoria: "5.1", classe: 4 }]),
+        radius: SearchRadius.make(25),
+        alvara: Alvara.make([{ subcategoria: "5.1", classe: 4 }]),
       });
 
-      await harness.repository.save(updated);
+      await harness.repository.save(updated.getOrThrow());
 
       const reloaded = await harness.repository.get(company.id);
       const reloadedOther = await harness.repository.get(other.id);
@@ -105,11 +105,11 @@ function contract(name: string, createHarness: () => Promise<Harness>) {
       // state verification
       expect(reloaded?.name).toBe("Construções Leiria, Lda.");
       expect(reloaded?.morada).toBe("Av. Marquês de Pombal, 12");
-      expect(reloaded?.radius.km).toBe(25);
-      expect(reloaded?.location.equals(company.location)).toBe(true);
+      expect(reloaded?.radius).toBe(25);
+      expect(reloaded?.location.equal(company.location)).toBe(true);
       expect(reloaded?.alvara.entries).toEqual([{ subcategoria: "5.1", classe: 4 }]);
       expect(reloadedOther?.name).toBe("Outra empresa");
-      expect(reloadedOther?.radius.km).toBe(40);
+      expect(reloadedOther?.radius).toBe(40);
       expect(reloadedOther?.alvara.entries).toEqual([{ subcategoria: "1.1", classe: 2 }]);
     });
 
@@ -120,7 +120,7 @@ function contract(name: string, createHarness: () => Promise<Harness>) {
 
       const cleared = company.updateProfile({ alvara: Alvara.empty() });
 
-      await harness.repository.save(cleared);
+      await harness.repository.save(cleared.getOrThrow());
 
       const reloaded = await harness.repository.get(company.id);
 
@@ -140,24 +140,24 @@ function contract(name: string, createHarness: () => Promise<Harness>) {
       expect(staleSnapshot).toBeDefined();
 
       const radiusAndAlvaraSaved = firstSnapshot!.updateProfile({
-        radius: Radius.of(80),
-        alvara: Alvara.of([{ subcategoria: "5.1", classe: 4 }]),
+        radius: SearchRadius.make(80),
+        alvara: Alvara.make([{ subcategoria: "5.1", classe: 4 }]),
       });
 
-      await harness.repository.save(radiusAndAlvaraSaved);
+      await harness.repository.save(radiusAndAlvaraSaved.getOrThrow());
 
       const nameSavedFromStale = staleSnapshot!.updateProfile({
         name: "Construções Leiria, Lda.",
       });
 
-      await harness.repository.save(nameSavedFromStale);
+      await harness.repository.save(nameSavedFromStale.getOrThrow());
 
       const reloaded = await harness.repository.get(company.id);
 
       // state verification
       expect(reloaded?.name).toBe("Construções Leiria, Lda.");
       expect(reloaded?.morada).toBe(company.morada);
-      expect(reloaded?.radius.km).toBe(80);
+      expect(reloaded?.radius).toBe(80);
       expect(reloaded?.alvara.entries).toEqual([{ subcategoria: "5.1", classe: 4 }]);
     });
 
@@ -175,23 +175,23 @@ function contract(name: string, createHarness: () => Promise<Harness>) {
       const fieldsSaved = firstSnapshot!.updateProfile({
         name: "Construções Leiria, Lda.",
         morada: "Av. Marquês de Pombal, 12",
-        radius: Radius.of(80),
+        radius: SearchRadius.make(80),
       });
 
-      await harness.repository.save(fieldsSaved);
+      await harness.repository.save(fieldsSaved.getOrThrow());
 
       const alvaraSavedFromStale = staleSnapshot!.updateProfile({
-        alvara: Alvara.of([{ subcategoria: "5.1", classe: 4 }]),
+        alvara: Alvara.make([{ subcategoria: "5.1", classe: 4 }]),
       });
 
-      await harness.repository.save(alvaraSavedFromStale);
+      await harness.repository.save(alvaraSavedFromStale.getOrThrow());
 
       const reloaded = await harness.repository.get(company.id);
 
       // state verification
       expect(reloaded?.name).toBe("Construções Leiria, Lda.");
       expect(reloaded?.morada).toBe("Av. Marquês de Pombal, 12");
-      expect(reloaded?.radius.km).toBe(80);
+      expect(reloaded?.radius).toBe(80);
       expect(reloaded?.alvara.entries).toEqual([{ subcategoria: "5.1", classe: 4 }]);
     });
   });
@@ -219,10 +219,10 @@ contract("Drizzle", async () => {
         id: company.id,
         name: company.name,
         morada: company.morada,
-        locationLabel: company.location.label,
+        locationLabel: company.location.value,
         latitude: company.location.latitude,
         longitude: company.location.longitude,
-        radiusKm: company.radius.km,
+        radiusKm: company.radius,
       });
 
       if (company.alvara.entries.length > 0)

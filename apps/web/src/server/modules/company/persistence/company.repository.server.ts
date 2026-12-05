@@ -4,7 +4,7 @@ import { Alvara } from "../domain/alvara.valueObject.js";
 import { Company, type CompanyProfileUpdate } from "../domain/company.entity.js";
 import type { CompanyRepository } from "../domain/company.repository.js";
 import { CompanyLocation } from "../domain/companyLocation.valueObject.js";
-import { Radius } from "../domain/radius.valueObject.js";
+import { SearchRadius } from "../domain/searchRadius.valueObject.js";
 import { companyAlvaraTable, companyTable } from "./companyTable.js";
 
 export class DrizzleCompanyRepository implements CompanyRepository {
@@ -28,9 +28,13 @@ export class DrizzleCompanyRepository implements CompanyRepository {
       company.id,
       company.name,
       company.morada,
-      CompanyLocation.of(company.locationLabel, company.latitude, company.longitude),
-      Radius.of(company.radiusKm),
-      Alvara.of(
+      CompanyLocation.make({
+        label: company.locationLabel,
+        latitude: company.latitude,
+        longitude: company.longitude,
+      }),
+      SearchRadius.make(company.radiusKm),
+      Alvara.make(
         rows.flatMap(({ alvara }) =>
           alvara === null ? [] : [{ subcategoria: alvara.subcategoria, classe: alvara.classe }],
         ),
@@ -54,7 +58,7 @@ export class DrizzleCompanyRepository implements CompanyRepository {
 
     if (changed.has("morada")) columns.morada = company.morada;
 
-    if (changed.has("radiusKm")) columns.radiusKm = company.radius.km;
+    if (changed.has("radiusKm")) columns.radiusKm = company.radius;
 
     const updateCompany = this.db
       .update(companyTable)

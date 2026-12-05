@@ -17,7 +17,7 @@ export type BoundingBox = {
  */
 export function boundingBoxOf(area: SearchArea): BoundingBox {
   const { latitude, longitude } = area.location;
-  const angular = (area.radius.km + 1) / EARTH_RADIUS_KM;
+  const angular = (area.radius + 1) / EARTH_RADIUS_KM;
   const toDegrees = (radians: number) => (radians * 180) / Math.PI;
   const minLatitude = latitude - toDegrees(angular);
   const maxLatitude = latitude + toDegrees(angular);

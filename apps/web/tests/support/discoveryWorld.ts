@@ -14,7 +14,7 @@ import {
   Alvara,
   Company,
   CompanyLocation,
-  Radius,
+  SearchRadius,
 } from "../../src/server/modules/company/company.js";
 import {
   DiscoveryView,
@@ -273,8 +273,8 @@ export function companyInLeiria(radiusKm: number, name = "Prumod de teste") {
     randomUUID(),
     name,
     "Rua de teste, 1",
-    CompanyLocation.of("Leiria", 39.7436, -8.8071),
-    Radius.of(radiusKm),
+    CompanyLocation.make({ label: "Leiria", latitude: 39.7436, longitude: -8.8071 }),
+    SearchRadius.make(radiusKm),
     Alvara.empty(),
   );
 }

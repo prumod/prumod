@@ -29,8 +29,8 @@ function toFormData(company: Company): CompanyProfileFormData {
   return {
     name: company.name,
     morada: company.morada,
-    locationLabel: company.location.label,
-    radiusKm: company.radius.km,
+    locationLabel: company.location.value,
+    radiusKm: company.radius,
     alvara: company.alvara.entries,
   };
 }
