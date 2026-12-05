@@ -1,4 +1,3 @@
-import { SearchRadius } from "../../../server/modules/company/company.js";
 import { describe, expect, it } from "vitest";
 import { boundingBoxOf } from "./boundingBox.js";
 import { Distance } from "./distance.valueObject.js";
@@ -24,7 +23,7 @@ describe("boundingBoxOf", () => {
     [{ latitude: 85, longitude: 10 }, 200],
   ])("holds every point the radius admits: company %j, radius %s km", (location, km) => {
     // result verification
-    const area: SearchArea = { location, radius: SearchRadius.make(km) };
+    const area: SearchArea = { location, radius: km };
     const box = boundingBoxOf(area);
     const random = sequence(km);
 

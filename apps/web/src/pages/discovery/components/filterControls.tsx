@@ -1,4 +1,3 @@
-import { SearchRadius } from "../../../server/modules/company/company.js";
 import { useState } from "react";
 import { DiscoveryView, filterEstados, sorts } from "../discovery.js";
 import type { DateRange, DiscoverySearch, FilterEstado, Sort } from "../discovery.js";
@@ -79,7 +78,7 @@ export function FilterControls(props: {
   onChange: (change: ViewChange) => void;
 }) {
   const { search, radiusKm, onChange } = props;
-  const radius = SearchRadius.make(radiusKm);
+  const radius = radiusKm;
   const [km, setKm] = useMirrored(Math.min(search.distanceKm ?? radiusKm, radiusKm));
   const [estados, setEstados] = useMirrored(search.estado);
   const [sort, setSort] = useMirrored(search.sort);

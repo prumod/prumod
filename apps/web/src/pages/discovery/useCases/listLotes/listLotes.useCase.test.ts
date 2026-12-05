@@ -1,4 +1,3 @@
-import { SearchRadius } from "../../../../server/modules/company/company.js";
 import { PlaceCatalogue } from "@prumod/shared/places";
 import { describe, expect, it } from "vitest";
 import type { CandidateLote } from "../../domain/candidateLote.js";
@@ -46,7 +45,7 @@ describe("ListLotesUseCase over 10 000 lotes", () => {
       {
         company: {
           location: { latitude: 39.7436, longitude: -8.8071 },
-          radius: SearchRadius.make(50),
+          radius: 50,
         },
         now: new Date("2026-12-02T10:00:00Z"),
       },

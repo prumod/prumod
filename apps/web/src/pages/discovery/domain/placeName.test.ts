@@ -1,4 +1,3 @@
-import { SearchRadius } from "../../../server/modules/company/company.js";
 import { PlaceCatalogue } from "@prumod/shared/places";
 import { describe, expect, it } from "vitest";
 import { PlaceNameIndex, resolvePlace } from "./placeName.js";
@@ -11,7 +10,7 @@ const places = PlaceCatalogue.caop2025();
 
 const leiria = {
   location: { latitude: 39.7436, longitude: -8.8071 },
-  radius: SearchRadius.make(50),
+  radius: 50,
 };
 
 const tree = placeTreeOf(places, new RadiusFilter(leiria, places), new Map());
