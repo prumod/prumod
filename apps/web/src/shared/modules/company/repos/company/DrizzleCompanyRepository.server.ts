@@ -1,12 +1,32 @@
 import { asc, eq } from "drizzle-orm";
 import type { Database } from "@prumod/db";
-import type { CompanyProfileUpdate } from "../../domain/Company.entity.js";
+import { Alvara } from "../../domain/Alvara.value.js";
+import { Company, type CompanyProfileUpdate } from "../../domain/Company.entity.js";
+import { CompanyLocation } from "../../domain/CompanyLocation.value.js";
+import { SearchRadius } from "../../domain/SearchRadius.value.js";
 import type { CompanyRepository } from "./company.repository.js";
 import {
   companyAlvaraTable,
   companyTable,
 } from "../../infra/outgoing/drizzle/companyTable.server.js";
-import { DrizzleCompanyMapper } from "./DrizzleCompanyMapper.server.js";
+
+function toCompany(
+  company: typeof companyTable.$inferSelect,
+  alvara: readonly (typeof companyAlvaraTable.$inferSelect)[],
+) {
+  return new Company(
+    company.id,
+    company.name,
+    company.morada,
+    CompanyLocation.make({
+      label: company.locationLabel,
+      latitude: company.latitude,
+      longitude: company.longitude,
+    }),
+    SearchRadius.make(company.radiusKm),
+    Alvara.make(alvara.map(({ subcategoria, classe }) => ({ subcategoria, classe }))),
+  );
+}
 
 export class DrizzleCompanyRepository implements CompanyRepository {
   constructor(private readonly db: Database) {}
@@ -23,7 +43,7 @@ export class DrizzleCompanyRepository implements CompanyRepository {
 
     if (first === undefined) return undefined;
 
-    return DrizzleCompanyMapper.toDomain(
+    return toCompany(
       first.company,
       rows.flatMap(({ alvara }) => (alvara === null ? [] : [alvara])),
     );
@@ -68,9 +88,13 @@ export class DrizzleCompanyRepository implements CompanyRepository {
       return;
     }
 
-    const insertAlvara = this.db
-      .insert(companyAlvaraTable)
-      .values(DrizzleCompanyMapper.toAlvaraRows(company));
+    const insertAlvara = this.db.insert(companyAlvaraTable).values(
+      company.alvara.entries.map((entry) => ({
+        companyId: company.id,
+        subcategoria: entry.subcategoria,
+        classe: entry.classe,
+      })),
+    );
 
     await this.db.batch([updateCompany, deleteAlvara, insertAlvara]);
   }

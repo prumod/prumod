@@ -57,7 +57,7 @@ Every module, in the web app (`shared/modules/<m>/`, `pages/<page>/modules/<m>/`
   repos/<name>/
     <name>.repository.ts            # the interface
     Drizzle<Name>Repository.server.ts
-    Drizzle<Name>Mapper.server.ts   # domain entity <-> database rows, specific to Drizzle
+    Drizzle<Name>Mapper.server.ts   # only when 2+ files share a row <-> domain transformation
     InMemory<Name>Repository.ts
     <name>.repository.contract.test.ts
   infra/

@@ -173,7 +173,7 @@ Three junior developers join the team, so the code uses plain object-oriented fo
 | In-memory repository, fake clock or source                                             | next to the real                                                                                                                                             | `repos/lote/InMemoryLoteRepository.ts`                                                                    |
 | Component                                                                              | `components/`                                                                                                                                                | `components/placesMap/placesMap.tsx`                                                                      |
 
-A repository's interface, adapters, mapper and contract test go in `repos/<name>/`, and other infra in `infra/incoming/<transport>/` or `infra/outgoing/<name>/` ([module layout](project-structure.md#module-layout)). A test sits next to the file it tests.
+A repository's interface, adapters and contract test go in `repos/<name>/` (plus a Drizzle mapper only when two or more files share its row↔domain transformation), and other infra in `infra/incoming/<transport>/` or `infra/outgoing/<name>/` ([module layout](project-structure.md#module-layout)). A test sits next to the file it tests.
 
 Code properties, settled in [#206](https://github.com/prumod/prumod/issues/206) (user, 2026-11-08), in the `codebase-design` vocabulary:
 

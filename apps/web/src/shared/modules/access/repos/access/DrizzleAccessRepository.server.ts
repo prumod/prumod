@@ -2,10 +2,27 @@ import { asc, eq, sql } from "drizzle-orm";
 import { user } from "@prumod/db/schema/auth";
 import type { Database } from "@prumod/db";
 import { companyTable } from "../../../company/company.server.js";
-import type { Access } from "../../domain/Access.entity.js";
+import { Access, type AccessStatus } from "../../domain/Access.entity.js";
 import type { AccessRepository, PersonAccess } from "./access.repository.js";
 import { accessTable } from "../../infra/outgoing/drizzle/accessTable.server.js";
-import { DrizzleAccessMapper } from "./DrizzleAccessMapper.server.js";
+
+function toAccess(row: typeof accessTable.$inferSelect) {
+  if (!row.companyId) throw new Error("Access row has no company: " + row.userId);
+
+  // SAFETY: the user_access_status_check constraint allows only the three access statuses.
+  return new Access(row.userId, row.administrator, row.status as AccessStatus, row.companyId);
+}
+
+function toRow(access: Access) {
+  return {
+    userId: access.userId,
+    administrator: access.administrator,
+    status: access.status,
+    // Kept in step with `status` until release B drops the boolean (expand-then-contract).
+    approved: access.approved,
+    companyId: access.companyId,
+  };
+}
 
 export class DrizzleAccessRepository implements AccessRepository {
   constructor(private readonly db: Database) {}
@@ -17,14 +34,11 @@ export class DrizzleAccessRepository implements AccessRepository {
       .where(eq(accessTable.userId, userId))
       .limit(1);
 
-    return row ? DrizzleAccessMapper.toDomain(row) : undefined;
+    return row ? toAccess(row) : undefined;
   }
 
   async insertAccessIfAbsent(access: Access) {
-    await this.db
-      .insert(accessTable)
-      .values(DrizzleAccessMapper.toRow(access))
-      .onConflictDoNothing();
+    await this.db.insert(accessTable).values(toRow(access)).onConflictDoNothing();
   }
 
   async hasAdministrator() {
@@ -40,7 +54,7 @@ export class DrizzleAccessRepository implements AccessRepository {
   async save(access: Access) {
     await this.db
       .update(accessTable)
-      .set(DrizzleAccessMapper.toRow(access))
+      .set(toRow(access))
       .where(eq(accessTable.userId, access.userId));
   }
 
@@ -55,7 +69,7 @@ export class DrizzleAccessRepository implements AccessRepository {
       userId: row.userId,
       name: row.name,
       email: row.email,
-      access: DrizzleAccessMapper.toDomain(row.row),
+      access: toAccess(row.row),
     }));
   }
 
