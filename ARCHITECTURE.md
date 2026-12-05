@@ -2,7 +2,7 @@
 
 ## Required page and module organization
 
-Follow the [page and module structure and check-maintenance workflow](docs/reference/project-structure.md#required-page-and-module-structure). `apps/web/src/pages/<page>/` is the frontend of one page. A backend module lives in `pages/<page>/modules/<m>/` when only that page uses it, and in `shared/modules/<m>/` when two or more pages do. Each module holds its domain rules under `domain/`, its repositories under `repos/<name>/`, its other infra under `infra/{incoming,outgoing}/<name>/`, and its use cases under `useCases/<useCase>/`, each with its server-function adapter (`.functions.ts`). Use cases depend on injected interfaces; adapters handle TanStack Start, Zod, request/session concerns, and concrete wiring. The dependency rules distinguish these roles.
+Follow the [page and module structure and check-maintenance workflow](docs/reference/project-structure.md#required-page-and-module-structure). `apps/web/src/pages/<page>/` is the frontend of one page. A backend module lives in `pages/<page>/modules/<m>/` when only that page uses it, and in `shared/modules/<m>/` when two or more pages do. Each module holds its domain rules under `domain/`, its repositories under `repos/<name>/`, its other infra under `infra/{incoming,outgoing}/<name>/`, and its use cases under `useCases/<useCase>/`, each with its server-function adapter (`.functions.ts`). Use cases depend on injected interfaces; adapters handle TanStack Start, Zod and request/session concerns; `apps/web/src/composition.server.ts` does the concrete wiring. The dependency rules distinguish these roles.
 
 ## Current system
 

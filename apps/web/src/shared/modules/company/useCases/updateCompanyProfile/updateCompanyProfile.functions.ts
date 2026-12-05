@@ -1,13 +1,13 @@
 import { createServerFn } from "@tanstack/react-start";
 import type { AlvaraEntry, Company } from "../../company.js";
-import { DrizzleCompanyRepository } from "../../company.server.js";
 import { approvedContext } from "../../../access/access.server.js";
 import type { RefusalReason, StepOutcome } from "../../../../actions/actions.js";
 import {
   updateCompanyProfileInputSchema,
   type UpdateCompanyProfileInput,
 } from "./updateCompanyProfile.schema.js";
-import { UpdateCompanyProfileUseCase } from "./updateCompanyProfile.useCase.js";
+import { createServices } from "../../../../../composition.server.js";
+import { ENV } from "../../../../../env.server.js";
 
 /** Editable and fixed fields shown on the company profile page. */
 export type CompanyProfileFormData = {
@@ -55,9 +55,7 @@ export const updateCompanyProfile = createServerFn({ method: "POST" })
 
     if (!parsed.success) throw refused(400, "Os dados do perfil da empresa são inválidos.");
 
-    const useCase = new UpdateCompanyProfileUseCase(new DrizzleCompanyRepository(context.database));
-
-    const result = await useCase.execute(
+    const result = await createServices(context.database, ENV).updateCompanyProfile.execute(
       {
         company: context.company,
         actor: { kind: "person", userId: context.user.id },
