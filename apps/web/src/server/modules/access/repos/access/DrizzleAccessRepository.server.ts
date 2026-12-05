@@ -2,7 +2,8 @@ import { asc, eq, sql } from "drizzle-orm";
 import { user } from "@prumod/db/schema/auth";
 import type { Database } from "@prumod/db";
 import { companyTable } from "../../../company/company.server.js";
-import type { Access, AccessRepository, PersonAccess } from "../../../../../pages/access/access.js";
+import type { Access } from "../../../../../pages/access/access.js";
+import type { AccessRepository, PersonAccess } from "./access.repository.js";
 import { accessTable } from "../../infra/outgoing/drizzle/accessTable.js";
 import { DrizzleAccessMapper } from "./DrizzleAccessMapper.server.js";
 

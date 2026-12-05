@@ -1,5 +1,5 @@
 import { Access } from "../../domain/access.entity.js";
-import type { AccessRepository } from "../../domain/access.repository.js";
+import type { AccessRepository } from "../../../../server/modules/access/access.js";
 
 // The signed-in user as better-auth's session returns it. The server adapter reads it too.
 export type SignedInPerson = {

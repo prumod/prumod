@@ -1,4 +1,4 @@
-import type { Access } from "./access.entity.js";
+import type { Access } from "../../../../../pages/access/access.js";
 
 export type PersonAccess = {
   userId: string;

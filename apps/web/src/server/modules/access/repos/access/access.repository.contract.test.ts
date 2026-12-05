@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createDisposableDatabase } from "../../../../../../tests/support/disposableDatabase.js";
 import { companyTable } from "../../../company/company.server.js";
 import { Access } from "../../../../../pages/access/access.js";
-import type { AccessRepository } from "../../../../../pages/access/access.js";
+import type { AccessRepository } from "./access.repository.js";
 import { DrizzleAccessRepository } from "./DrizzleAccessRepository.server.js";
 import { InMemoryAccessRepository } from "./InMemoryAccessRepository.js";
 
