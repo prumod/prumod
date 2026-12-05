@@ -21,7 +21,7 @@ export type { BoundingBox } from "./domain/boundingBox.js";
 
 export type { CandidateLote, LotePlaceKind } from "./domain/candidateLote.js";
 
-export { Distance } from "./domain/distance.valueObject.js";
+export { Distance } from "./domain/distance.value.js";
 
 export {
   defaultSearch,
@@ -46,9 +46,9 @@ export { discoverySearchSchema } from "./useCases/listLotes/discoverySearch.sche
 
 export type { DateRange, DiscoverySearch, FilterEstado, Sort } from "./domain/discoverySearch.js";
 
-export { DiscoveryView } from "./domain/discoveryView.valueObject.js";
+export { DiscoveryView } from "./domain/discoveryView.value.js";
 
-export type { FiltersPatch } from "./domain/discoveryView.valueObject.js";
+export type { FiltersPatch } from "./domain/discoveryView.value.js";
 
 export type { Estado } from "./domain/estado.js";
 

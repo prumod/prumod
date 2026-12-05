@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
 import type { Database } from "@prumod/db";
-import { CompanyLocation } from "../domain/companyLocation.valueObject.js";
+import { CompanyLocation } from "../domain/companyLocation.value.js";
 
 /** The deploy configuration that names the installation's company. */
 export type CompanySeed = {

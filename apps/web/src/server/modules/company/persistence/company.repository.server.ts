@@ -1,10 +1,10 @@
 import { asc, eq } from "drizzle-orm";
 import type { Database } from "@prumod/db";
-import { Alvara } from "../domain/alvara.valueObject.js";
+import { Alvara } from "../domain/alvara.value.js";
 import { Company, type CompanyProfileUpdate } from "../domain/company.entity.js";
 import type { CompanyRepository } from "../domain/company.repository.js";
-import { CompanyLocation } from "../domain/companyLocation.valueObject.js";
-import { SearchRadius } from "../domain/searchRadius.valueObject.js";
+import { CompanyLocation } from "../domain/companyLocation.value.js";
+import { SearchRadius } from "../domain/searchRadius.value.js";
 import { companyAlvaraTable, companyTable } from "./companyTable.js";
 
 export class DrizzleCompanyRepository implements CompanyRepository {

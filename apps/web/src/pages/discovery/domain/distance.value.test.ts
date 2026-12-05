@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Distance } from "./distance.valueObject.js";
+import { Distance } from "./distance.value.js";
 
 const leiria = { latitude: 39.7436, longitude: -8.8071 };
 

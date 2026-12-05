@@ -1,6 +1,6 @@
 import type { PlaceCatalogue } from "@prumod/shared/places";
 import type { CandidateLote } from "./candidateLote.js";
-import { Distance } from "./distance.valueObject.js";
+import { Distance } from "./distance.value.js";
 import type { LoteFilter } from "./lote.filter.js";
 import type { SearchArea } from "./searchArea.js";
 

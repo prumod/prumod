@@ -10,7 +10,7 @@ import { SearchProfileHeader } from "./components/searchProfile.js";
 import { LoteTableView } from "./components/loteTable.js";
 import { prunePlaces, togglePlace } from "./discovery.js";
 import { presentConcurso, presentConcursoRefusal } from "./domain/concurso.presenter.js";
-import { DiscoveryView } from "./domain/discoveryView.valueObject.js";
+import { DiscoveryView } from "./domain/discoveryView.value.js";
 import { presentLoteList } from "./domain/loteList.presenter.js";
 import { getConcurso } from "./useCases/getConcurso/getConcurso.functions.js";
 import { listLotes } from "./useCases/listLotes/listLotes.functions.js";
