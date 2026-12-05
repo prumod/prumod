@@ -1,5 +1,5 @@
 import { Link, Outlet } from "@tanstack/react-router";
-import { defaultSearch } from "./pages/discovery/discovery.js";
+import { defaultSearch } from "./shared/modules/discovery/discovery.js";
 import { ThemeToggle } from "./shared/theme/theme.js";
 
 export function AppLayout() {

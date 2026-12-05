@@ -8,15 +8,15 @@ import {
   ListLotesUseCase,
   pathTo,
   presentLoteList,
-} from "../../../src/pages/discovery/discovery.js";
-import type { LoteList, PlaceNode } from "../../../src/pages/discovery/discovery.js";
+} from "../../../src/shared/modules/discovery/discovery.js";
+import type { LoteList, PlaceNode } from "../../../src/shared/modules/discovery/discovery.js";
 import { ActionCatalogue } from "../../../src/shared/actions/actions.js";
 import type {
   ActionContext,
   ActionInputPayload,
   Step,
 } from "../../../src/shared/actions/actions.js";
-import type { Company } from "../../../src/server/modules/company/company.js";
+import type { Company } from "../../../src/shared/modules/company/company.js";
 import {
   DatabaseLoteStore,
   DiscoveryWorld,

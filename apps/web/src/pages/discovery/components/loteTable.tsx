@@ -1,5 +1,5 @@
 import { Button } from "@ui-sdk/react/button";
-import type { LoteTable, RecolhaNotice } from "../domain/loteList.presenter.js";
+import type { LoteTable, RecolhaNotice } from "../../../shared/modules/discovery/discovery.js";
 
 const columns = [
   "Lote",

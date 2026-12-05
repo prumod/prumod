@@ -14,11 +14,11 @@ import {
   type ConversationRepository,
   type ConversationView,
   type SendMessageResult,
-} from "../../src/pages/assistant/assistant.js";
+} from "../../src/pages/discovery/modules/assistant/assistant.js";
 import {
   assistantUsageTable,
   DrizzleConversationRepository,
-} from "../../src/pages/assistant/assistant.server.js";
+} from "../../src/pages/discovery/modules/assistant/assistant.server.js";
 import {
   InMemoryLoteRepository,
   InMemoryRecolhaRepository,
@@ -27,28 +27,25 @@ import {
   type CandidateLote,
   type LoteRepository,
   type RecolhaRepository,
-} from "../../src/pages/discovery/discovery.js";
+} from "../../src/shared/modules/discovery/discovery.js";
 import {
   DrizzleLoteRepository,
   DrizzleRecolhaRepository,
-} from "../../src/pages/discovery/discovery.server.js";
-import {
-  createActionCatalogue,
-  createAssistantRuntime,
-} from "../../src/server/composition.server.js";
+} from "../../src/shared/modules/discovery/discovery.server.js";
+import { createActionCatalogue, createAssistantRuntime } from "../../src/composition.server.js";
 import {
   Alvara,
   Company,
   CompanyLocation,
   SearchRadius,
   type CompanyRepository,
-} from "../../src/server/modules/company/company.js";
-import { InMemoryCompanyRepository } from "../../src/server/modules/company/company.js";
+} from "../../src/shared/modules/company/company.js";
+import { InMemoryCompanyRepository } from "../../src/shared/modules/company/company.js";
 import {
   companyAlvaraTable,
   companyTable,
   DrizzleCompanyRepository,
-} from "../../src/server/modules/company/company.server.js";
+} from "../../src/shared/modules/company/company.server.js";
 import type { ActionContext, ActionInputPayload, Step } from "../../src/shared/actions/actions.js";
 import { createDisposableDatabase, type DisposableDatabase } from "./disposableDatabase.js";
 import { winterInstant } from "./discoveryWorld.js";

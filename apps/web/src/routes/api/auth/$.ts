@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { getRuntime } from "../../../server/runtime.server.js";
+import { getRuntime } from "../../../runtime.server.js";
 
 // Only these method and path pairs reach better-auth. Every other path answers 404.
 const allowedRoutes = [

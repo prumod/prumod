@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import pg from "pg";
 import { z } from "zod";
 import { createDb } from "@prumod/db";
-import { seedCompany } from "../../src/server/modules/company/company.server.js";
+import { seedCompany } from "../../src/shared/modules/company/company.server.js";
 import { testAuthSettings } from "./testAuth.js";
 
 const environmentKeys = [

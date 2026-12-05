@@ -2,22 +2,22 @@ import { randomUUID } from "node:crypto";
 import { createDb } from "@prumod/db";
 import { afterAll, beforeAll, describe, expect } from "vitest";
 import { feature } from "../../../../../features/company/update-the-company-profile.feature";
-import { UpdateCompanyProfileUseCase } from "../../../src/pages/company/company.js";
-import type { UpdateCompanyProfileInput } from "../../../src/pages/company/company.js";
-import { createActionCatalogue } from "../../../src/server/composition.server.js";
+import { UpdateCompanyProfileUseCase } from "../../../src/shared/modules/company/company.js";
+import type { UpdateCompanyProfileInput } from "../../../src/shared/modules/company/company.js";
+import { createActionCatalogue } from "../../../src/composition.server.js";
 import {
   Alvara,
   Company,
   CompanyLocation,
   SearchRadius,
-} from "../../../src/server/modules/company/company.js";
-import type { CompanyRepository } from "../../../src/server/modules/company/company.js";
-import { InMemoryCompanyRepository } from "../../../src/server/modules/company/company.js";
+} from "../../../src/shared/modules/company/company.js";
+import type { CompanyRepository } from "../../../src/shared/modules/company/company.js";
+import { InMemoryCompanyRepository } from "../../../src/shared/modules/company/company.js";
 import {
   companyAlvaraTable,
   companyTable,
   DrizzleCompanyRepository,
-} from "../../../src/server/modules/company/company.server.js";
+} from "../../../src/shared/modules/company/company.server.js";
 import type { ActionContext, Step } from "../../../src/shared/actions/actions.js";
 import { createDisposableDatabase } from "../../support/disposableDatabase.js";
 import type { DisposableDatabase } from "../../support/disposableDatabase.js";

@@ -1,7 +1,8 @@
 import { createFileRoute, stripSearchParams } from "@tanstack/react-router";
 import { z } from "zod";
 import { AccessPage } from "../pages/access/access.page.js";
-import { defaultSearch, discoverySearchSchema } from "../pages/discovery/discovery.js";
+import { DiscoveryPage } from "../pages/discovery/discovery.page.js";
+import { defaultSearch, discoverySearchSchema } from "../shared/modules/discovery/discovery.js";
 
 // The discovery's filters and sort live in the URL. Sign-in sends a failure back as `?error`.
 const searchSchema = discoverySearchSchema.extend({
@@ -11,5 +12,13 @@ const searchSchema = discoverySearchSchema.extend({
 export const Route = createFileRoute("/")({
   validateSearch: searchSchema,
   search: { middlewares: [stripSearchParams(defaultSearch)] },
-  component: AccessPage,
+  component: HomePage,
 });
+
+function HomePage() {
+  return (
+    <AccessPage>
+      <DiscoveryPage />
+    </AccessPage>
+  );
+}

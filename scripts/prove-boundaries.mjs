@@ -8,13 +8,14 @@ import { fileURLToPath } from "node:url";
 const repository = fileURLToPath(new URL("../", import.meta.url));
 const sandbox = mkdtempSync(join(tmpdir(), "prumod-boundaries-"));
 
+// One concrete folder per module root in .dependency-cruiser.cjs, with the root's rule name.
 const roots = [
-  "apps/collector/src/modules",
-  "apps/web/src/pages",
-  "apps/web/src/shared",
-  "apps/web/src/server/modules",
-  "apps/web/src/server/shared",
-  "packages/shared/src",
+  { path: "apps/collector/src/modules", name: "apps-collector-src-modules" },
+  { path: "apps/web/src/pages", name: "apps-web-src-pages" },
+  { path: "apps/web/src/pages/one/modules", name: "apps-web-src-page-modules" },
+  { path: "apps/web/src/shared/modules", name: "apps-web-src-shared-modules" },
+  { path: "apps/web/src/shared", name: "apps-web-src-shared" },
+  { path: "packages/shared/src", name: "packages-shared-src" },
 ];
 
 function write(path, content) {
@@ -65,7 +66,7 @@ function prove(from, to, rule) {
 }
 
 try {
-  for (const root of roots) {
+  for (const { path: root } of roots) {
     write(
       `${root}/one/entry.ts`,
       importing(`${root}/one/entry.ts`, `${root}/one/implementation/value.ts`),
@@ -82,6 +83,10 @@ try {
     write(`${root}/two/entry.ts`, "export const value = 1;\n");
   }
 
+  // A shared module (shared/modules/<m>/) and a page module (pages/<page>/modules/<m>/).
+  const shared = "apps/web/src/shared/modules/one";
+  const pageModule = "apps/web/src/pages/one/modules/one";
+
   write("packages/db/src/index.ts", "export const value = 1;\n");
   write("packages/infra/alchemy.run.ts", "export const value = 1;\n");
   write("packages/ui/src/probe.ts", "export const value = 1;\n");
@@ -91,28 +96,24 @@ try {
   );
   write(
     "apps/web/tests/acceptance/integration/example.spec.ts",
-    importing(
-      "apps/web/tests/acceptance/integration/example.spec.ts",
-      "apps/web/src/server/modules/one/entry.ts",
-    ),
+    importing("apps/web/tests/acceptance/integration/example.spec.ts", `${shared}/entry.ts`),
   );
   write(
     "apps/web/src/routes/api/example.ts",
-    importing("apps/web/src/routes/api/example.ts", "apps/web/src/server/modules/one/entry.ts"),
+    importing("apps/web/src/routes/api/example.ts", `${shared}/entry.ts`),
   );
   cruise();
   console.log(
     "PASS: public entry points, route-to-server imports, own-module tests, and integration tests.",
   );
 
-  for (const root of roots) {
-    const ruleName = `entrypoint-boundary-${root.replaceAll("/", "-")}`;
-    prove(`${root}/two/probe.ts`, `${root}/one/implementation/value.ts`, ruleName);
+  for (const { path: root, name } of roots) {
     prove(
-      `${root}/two/probe.spec.ts`,
-      `${root}/one/entry.spec.ts`,
-      `tests-private-${root.replaceAll("/", "-")}`,
+      `${root}/two/probe.ts`,
+      `${root}/one/implementation/value.ts`,
+      `entrypoint-boundary-${name}`,
     );
+    prove(`${root}/two/probe.spec.ts`, `${root}/one/entry.spec.ts`, `tests-private-${name}`);
   }
 
   prove(
@@ -122,7 +123,7 @@ try {
   );
   prove(
     "apps/web/tests/acceptance/integration/example.spec.ts",
-    "apps/web/src/server/modules/one/implementation/value.ts",
+    `${shared}/implementation/value.ts`,
     "entrypoint-boundary-from-app",
   );
   prove(
@@ -132,20 +133,23 @@ try {
   );
   prove(
     "apps/web/tests/acceptance/integration/example.spec.ts",
-    "apps/web/src/server/modules/one/entry.spec.ts",
+    `${shared}/entry.spec.ts`,
     "app-cannot-import-module-tests",
   );
+
+  // Server-only code is marked by the .server suffix, in any folder.
+  write(`${shared}/one.server.ts`, "export const value = 1;\n");
   prove(
     "apps/web/src/pages/two/probe.ts",
-    "apps/web/src/server/modules/one/entry.ts",
+    `${shared}/one.server.ts`,
     "client-cannot-import-server",
   );
 
   const page = "apps/web/src/pages/one/entry.ts";
-  const rpc = "apps/web/src/pages/one/useCases/action/action.functions.ts";
-  const useCase = "apps/web/src/pages/one/useCases/action/action.ts";
-  const otherUseCase = "apps/web/src/pages/one/useCases/other/other.ts";
-  const adapter = "apps/web/src/pages/one/infra/data.server.ts";
+  const rpc = `${shared}/useCases/action/action.functions.ts`;
+  const useCase = `${shared}/useCases/action/action.ts`;
+  const otherUseCase = `${shared}/useCases/other/other.ts`;
+  const adapter = `${shared}/infra/outgoing/data/data.server.ts`;
 
   for (const path of [rpc, useCase, adapter]) write(path, "export const value = 1;\n");
   write(page, importing(page, rpc));
@@ -154,15 +158,14 @@ try {
   cruise();
   write(rpc, importing(rpc, adapter));
   cruise();
-  console.log("PASS: same-feature UI → RPC → application/server adapter → database.");
+  console.log("PASS: page UI → module RPC → use case / server adapter → database.");
   prove(page, adapter, "client-cannot-import-server");
-  prove("apps/web/src/pages/two/probe.ts", rpc, "entrypoint-boundary-apps-web-src-pages");
   prove(useCase, adapter, "feature-usecase-cannot-import-adapters");
   prove(useCase, rpc, "feature-usecase-cannot-import-adapters");
-  const useCaseHelper = "apps/web/src/pages/one/useCases/helper.ts";
+  const useCaseHelper = `${shared}/useCases/helper.ts`;
   write(otherUseCase, "export type Other = number; export const value = 1;\n");
   write(useCaseHelper, "export const value = 1;\n");
-  // Same-feature use case → use-case helper (allowed), type-only → other use case (allowed), value → other use case (rejected).
+  // Same-module use case → use-case helper (allowed), type-only → other use case (allowed), value → other use case (rejected).
   write(useCase, importing(useCase, useCaseHelper));
   cruise();
   write(useCase, 'import type { Other } from "../other/other"; export type T = Other;\n');
@@ -173,37 +176,33 @@ try {
   prove(useCaseHelper, adapter, "feature-usecase-cannot-import-adapters");
   prove(useCaseHelper, rpc, "feature-usecase-cannot-import-adapters");
   prove(useCaseHelper, "packages/db/src/index.ts", "feature-usecase-helper-is-independent");
-  // Cross-feature: another feature's use case is rejected; its framework-free root file is allowed.
-  write("apps/web/src/pages/two/two.ts", "export const value = 1;\n");
-  write("apps/web/src/pages/two/useCases/secret/secret.ts", "export const value = 1;\n");
-  write(useCase, importing(useCase, "apps/web/src/pages/two/two.ts"));
+  // Cross-module: another module's framework-free root is allowed, its use case is not.
+  write("apps/web/src/shared/modules/two/two.ts", "export const value = 1;\n");
+  write("apps/web/src/shared/modules/two/useCases/secret/secret.ts", "export const value = 1;\n");
+  write(useCase, importing(useCase, "apps/web/src/shared/modules/two/two.ts"));
   cruise();
   write(useCase, "export const value = 1;\n");
   prove(
     useCase,
-    "apps/web/src/pages/two/useCases/secret/secret.ts",
-    "entrypoint-boundary-apps-web-src-pages",
+    "apps/web/src/shared/modules/two/useCases/secret/secret.ts",
+    "entrypoint-boundary-apps-web-src-shared-modules",
   );
   console.log(
-    "PASS: use-case helper role, same-feature type-only use-case import, and cross-feature root import.",
+    "PASS: use-case helper role, same-module type-only use-case import, and cross-module root import.",
   );
-  const domainRule = "apps/web/src/pages/one/domain/rule.ts";
+  const domainRule = `${shared}/domain/rule.ts`;
   write(domainRule, "export const value = 1;\n");
   write(useCase, importing(useCase, domainRule));
   cruise();
   write(useCase, "export const value = 1;\n");
-  prove(domainRule, useCase, "feature-domain-is-independent");
-  prove(domainRule, adapter, "feature-domain-is-independent");
+  prove(domainRule, useCase, "module-domain-is-independent");
+  prove(domainRule, adapter, "module-domain-is-independent");
 
-  for (const target of [
-    "packages/db/src/index.ts",
-    "apps/web/src/server/modules/one/entry.ts",
-    "apps/web/src/pages/one/entry.ts",
-  ]) {
+  for (const target of ["packages/db/src/index.ts", `${shared}/entry.ts`, page]) {
     prove(useCase, target, "feature-usecase-is-independent");
   }
 
-  prove(rpc, "apps/web/src/pages/one/entry.ts", "rpc-cannot-import-client");
+  prove(rpc, page, "rpc-cannot-import-client");
   write(useCase, 'import { request as value } from "node:http"; export { value };\n');
   cruise("feature-usecase-is-independent");
   write(useCase, "export const value = 1;\n");
@@ -221,11 +220,7 @@ try {
     "apps/collector/src/composition.ts",
     "cross-application-shared-is-independent",
   );
-  prove(
-    "apps/web/src/routes/index.tsx",
-    "apps/web/src/server/modules/one/entry.ts",
-    "client-cannot-import-server",
-  );
+  prove("apps/web/src/routes/index.tsx", adapter, "client-cannot-import-server");
 
   for (const packageName of ["react", "@tanstack/react-start", "drizzle-orm"]) {
     const target = `node_modules/${packageName}/index.ts`;
@@ -250,154 +245,69 @@ try {
     prove("packages/ui/src/probe.ts", target, "client-cannot-import-server");
   }
 
-  prove(
-    "apps/web/src/server/modules/two/probe.ts",
-    "apps/web/src/pages/one/implementation/value.ts",
-    "server-cannot-import-client",
-  );
-  // Only the feature root file (pages/<feature>/<feature>.ts) is its public entry, and only server
-  // code outside server/modules (the composition file) may import it.
-  write("apps/web/src/pages/one/one.ts", "export const value = 1;\n");
-  write(
-    "apps/web/src/server/probe.server.ts",
-    importing("apps/web/src/server/probe.server.ts", "apps/web/src/pages/one/one.ts"),
-  );
+  // The composition file (src/*.server.ts) wires module roots, shared or page-owned; never page UI.
+  const composition = "apps/web/src/composition.server.ts";
+  write(`${shared}/one.ts`, "export const value = 1;\n");
+  write(`${pageModule}/one.ts`, "export const value = 1;\n");
+  write(composition, importing(composition, `${shared}/one.ts`));
   cruise();
-  write("apps/web/src/server/probe.server.ts", "export const value = 1;\n");
-  console.log("PASS: server-cannot-import-client allows a feature root file.");
-  prove(
-    "apps/web/src/server/modules/two/probe.ts",
-    "apps/web/src/pages/one/one.ts",
-    "server-module-cannot-import-pages",
-  );
+  write(composition, importing(composition, `${pageModule}/one.ts`));
+  cruise();
+  write(composition, "export const value = 1;\n");
+  console.log("PASS: the composition file imports shared and page module roots.");
+  prove(composition, page, "server-cannot-import-client");
+  write("apps/web/src/pages/one/view.tsx", "export const value = 1;\n");
+  prove(composition, "apps/web/src/pages/one/view.tsx", "server-cannot-import-client");
+  prove(adapter, page, "server-cannot-import-client");
 
-  // Isomorphic shared/actions/actions.ts and server module domain roots (server/modules/<m>/<m>.ts)
-  // are allowed for use cases, RPC adapters and server composition; server adapters remain rejected.
-  write("apps/web/src/shared/actions/actions.ts", "export const value = 1;\n");
-  write("apps/web/src/server/modules/one/domain/entity.ts", "export const value = 1;\n");
-  write(
-    "apps/web/src/server/modules/one/one.ts",
-    importing(
-      "apps/web/src/server/modules/one/one.ts",
-      "apps/web/src/server/modules/one/domain/entity.ts",
-    ),
-  );
-  write("apps/web/src/server/modules/one/one.server.ts", "export const value = 1;\n");
-  write("apps/web/src/server/modules/one/persistence/table.ts", "export const value = 1;\n");
-  write(
-    "apps/web/src/server/modules/billing.server/billing.server.ts",
-    "export const value = 1;\n",
-  );
-  write(useCase, importing(useCase, "apps/web/src/shared/actions/actions.ts"));
+  // A page module belongs to its page: that page's UI uses its root, other pages cannot.
+  write(page, importing(page, `${pageModule}/one.ts`));
   cruise();
-  write(useCase, importing(useCase, "apps/web/src/server/modules/one/one.ts"));
-  cruise();
-  write(useCase, "export const value = 1;\n");
-  write(rpc, importing(rpc, "apps/web/src/shared/actions/actions.ts"));
-  cruise();
-  write(rpc, "export const value = 1;\n");
-  write(
-    "apps/web/src/server/modules/two/probe.ts",
-    importing("apps/web/src/server/modules/two/probe.ts", "apps/web/src/shared/actions/actions.ts"),
-  );
-  cruise();
-  write("apps/web/src/server/modules/two/probe.ts", "export const value = 1;\n");
-  prove(
-    useCase,
-    "apps/web/src/server/modules/one/one.server.ts",
-    "feature-usecase-cannot-import-adapters",
-  );
-  prove(
-    "apps/web/src/server/modules/one/one.ts",
-    "apps/web/src/server/modules/one/one.server.ts",
-    "server-module-domain-root-is-independent",
-  );
-  prove(
-    "apps/web/src/server/modules/one/one.ts",
-    "apps/web/src/server/modules/one/persistence/table.ts",
-    "server-module-domain-root-is-independent",
-  );
-  prove(
-    "apps/web/src/server/modules/one/one.ts",
-    "packages/db/src/index.ts",
-    "server-module-domain-root-is-independent",
-  );
-  prove(
-    "apps/web/src/server/modules/one/one.ts",
-    "node_modules/drizzle-orm/index.ts",
-    "server-module-domain-root-is-independent",
-  );
-  prove(
-    "apps/web/src/server/modules/one/domain/entity.ts",
-    "apps/web/src/server/modules/one/one.server.ts",
-    "server-module-domain-is-independent",
-  );
+  write(page, "export const value = 1;\n");
+  console.log("PASS: a page imports its own page module's root.");
+  prove(page, `${pageModule}/implementation/value.ts`, "page-ui-imports-module-entries");
   prove(
     "apps/web/src/pages/two/probe.ts",
-    "apps/web/src/server/modules/billing.server/billing.server.ts",
-    "client-cannot-import-server",
+    `${pageModule}/one.ts`,
+    "entrypoint-boundary-apps-web-src-pages",
   );
-  prove(
-    useCase,
-    "apps/web/src/server/modules/billing.server/billing.server.ts",
-    "feature-usecase-is-independent",
-  );
-  console.log(
-    "PASS: shared/actions and server module domain roots allowed; server re-exports and .server slugs rejected.",
-  );
-  // A server module's repos/<name>/ folder: the root may export the repository interface and the
-  // in-memory adapter; neither may reach the Drizzle adapter, which ends in .server.ts.
-  const webRepo = "apps/web/src/server/modules/one/repos/one/one.repository.ts";
-  const webFake = "apps/web/src/server/modules/one/repos/one/InMemoryOneRepository.ts";
-  const webDrizzle = "apps/web/src/server/modules/one/repos/one/DrizzleOneRepository.server.ts";
-  write(webRepo, importing(webRepo, "apps/web/src/server/modules/one/domain/entity.ts"));
+  prove(`${pageModule}/entry.ts`, page, "page-module-cannot-import-pages");
+  prove(`${shared}/entry.ts`, page, "shared-cannot-import-pages");
+
+  // A module's repos/<name>/ folder: the root may export the repository interface and the in-memory
+  // adapter; neither may reach the Drizzle adapter, which ends in .server.ts.
+  write("apps/web/src/shared/actions/actions.ts", "export const value = 1;\n");
+  write(`${shared}/domain/entity.ts`, "export const value = 1;\n");
+  const webRepo = `${shared}/repos/one/one.repository.ts`;
+  const webFake = `${shared}/repos/one/InMemoryOneRepository.ts`;
+  const webDrizzle = `${shared}/repos/one/DrizzleOneRepository.server.ts`;
+  write(webRepo, importing(webRepo, `${shared}/domain/entity.ts`));
   write(webFake, importing(webFake, webRepo));
   write(webDrizzle, importing(webDrizzle, "node_modules/drizzle-orm/index.ts"));
-  write(
-    "apps/web/src/server/modules/one/one.ts",
-    importing("apps/web/src/server/modules/one/one.ts", webFake),
-  );
+  write(`${shared}/one.ts`, importing(`${shared}/one.ts`, webFake));
+  write(useCase, importing(useCase, webRepo));
   cruise();
-  write(
-    "apps/web/src/server/modules/one/one.ts",
-    importing(
-      "apps/web/src/server/modules/one/one.ts",
-      "apps/web/src/server/modules/one/domain/entity.ts",
-    ),
+  write(useCase, importing(useCase, "apps/web/src/shared/actions/actions.ts"));
+  cruise();
+  write(useCase, "export const value = 1;\n");
+  console.log(
+    "PASS: a module root exports its repository interface and in-memory adapter; use cases use the interface and shared/actions.",
   );
-  console.log("PASS: a server module root exports its repository interface and in-memory adapter.");
-  prove(
-    "apps/web/src/server/modules/one/one.ts",
-    webDrizzle,
-    "server-module-domain-root-is-independent",
-  );
-  prove(webRepo, webDrizzle, "server-module-repo-is-independent");
-  prove(webFake, "node_modules/drizzle-orm/index.ts", "server-module-repo-is-independent");
-  write("apps/web/src/pages/one/accessAuthClient.ts", "export const value = 1;\n");
-  prove(
-    "apps/web/src/server/modules/two/probe.ts",
-    "apps/web/src/pages/one/accessAuthClient.ts",
-    "server-cannot-import-client",
-  );
-  prove(
-    "packages/shared/src/two/probe.ts",
-    "apps/web/src/pages/one/entry.ts",
-    "cross-application-shared-is-independent",
-  );
-  prove(
-    "packages/shared/src/two/probe.ts",
-    "apps/web/src/server/modules/one/entry.ts",
-    "cross-application-shared-is-independent",
-  );
+  prove(`${shared}/one.ts`, webDrizzle, "client-cannot-import-server");
+  prove(useCase, webDrizzle, "feature-usecase-cannot-import-adapters");
+  prove(webRepo, webDrizzle, "module-repo-is-independent");
+  prove(webFake, "node_modules/drizzle-orm/index.ts", "module-repo-is-independent");
+  prove(`${shared}/domain/entity.ts`, webDrizzle, "module-domain-is-independent");
   prove(
     "apps/web/src/shared/two/probe.ts",
-    "apps/web/src/pages/one/entry.ts",
-    "frontend-shared-cannot-import-pages",
+    `${shared}/one.ts`,
+    "shared-support-cannot-import-modules",
   );
+  prove("packages/shared/src/two/probe.ts", page, "cross-application-shared-is-independent");
   prove(
-    "apps/web/src/server/shared/two/probe.ts",
-    "apps/web/src/server/modules/one/entry.ts",
-    "server-shared-cannot-import-domain-modules",
+    "packages/shared/src/two/probe.ts",
+    `${shared}/entry.ts`,
+    "cross-application-shared-is-independent",
   );
   // The collector: use case → domain, abstractions → packages/shared; adapters and main.ts may use
   // the database. An abstraction (repos/<name>/<name>.repository.ts) sits next to its adapters.
@@ -430,11 +340,11 @@ try {
   prove(collectorDomain, collectorInfra, "collector-domain-is-independent");
   prove(
     "apps/collector/src/main.ts",
-    "apps/web/src/server/modules/one/entry.ts",
+    "apps/web/src/shared/modules/one/entry.ts",
     "collector-and-web-are-independent",
   );
   prove(
-    "apps/web/src/server/modules/two/probe.ts",
+    "apps/web/src/shared/modules/two/probe.ts",
     "apps/collector/src/main.ts",
     "collector-and-web-are-independent",
   );

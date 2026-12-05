@@ -1,8 +1,8 @@
 import { afterAll, beforeAll, describe, expect } from "vitest";
 import { feature } from "../../../../../features/recolha/recolha-messages.feature";
 import type { RecolhaRun, RecolhaState } from "@prumod/shared/recolha";
-import { presentLoteList } from "../../../src/pages/discovery/discovery.js";
-import type { LoteList } from "../../../src/pages/discovery/discovery.js";
+import { presentLoteList } from "../../../src/shared/modules/discovery/discovery.js";
+import type { LoteList } from "../../../src/shared/modules/discovery/discovery.js";
 import {
   DatabaseLoteStore,
   DiscoveryWorld,

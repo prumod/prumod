@@ -1,0 +1,28 @@
+import type { ActionContext, ActionEntry } from "../../../../actions/actions.js";
+import type { Company } from "../../domain/Company.entity.js";
+import {
+  updateCompanyProfileInputSchema,
+  type UpdateCompanyProfileInput,
+} from "./updateCompanyProfile.schema.js";
+import type { UpdateCompanyProfileUseCase } from "./updateCompanyProfile.useCase.js";
+
+/** Registers the company module's actions for the shared ActionCatalogue. */
+export function companyActions(
+  updateCompanyProfile: UpdateCompanyProfileUseCase,
+): readonly ActionEntry<ActionContext<Company>, unknown>[] {
+  const entry: ActionEntry<ActionContext<Company>, UpdateCompanyProfileInput> = {
+    name: "updateCompanyProfile",
+    kind: "data",
+    description:
+      "Atualiza o nome, a morada, o alvará ou o raio de pesquisa (1 a 200 km) da empresa.",
+    inputSchema: updateCompanyProfileInputSchema,
+    async execute(context, input) {
+      const { step } = await updateCompanyProfile.execute(context, input);
+
+      return step;
+    },
+  };
+
+  // SAFETY: ActionCatalogue validates raw input with entry.inputSchema before invoking execute.
+  return [entry as ActionEntry<ActionContext<Company>, unknown>];
+}

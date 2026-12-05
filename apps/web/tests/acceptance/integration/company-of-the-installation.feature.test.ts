@@ -7,14 +7,14 @@ import {
   Company,
   CompanyLocation,
   SearchRadius,
-} from "../../../src/server/modules/company/company.js";
+} from "../../../src/shared/modules/company/company.js";
 import {
   DrizzleCompanyRepository,
   companyAlvaraTable,
   companyTable,
   seedCompany,
-} from "../../../src/server/modules/company/company.server.js";
-import type { CompanySeed } from "../../../src/server/modules/company/company.server.js";
+} from "../../../src/shared/modules/company/company.server.js";
+import type { CompanySeed } from "../../../src/shared/modules/company/company.server.js";
 import { createDisposableDatabase } from "../../support/disposableDatabase.js";
 import type { DisposableDatabase } from "../../support/disposableDatabase.js";
 import { fields } from "../../support/tables.js";

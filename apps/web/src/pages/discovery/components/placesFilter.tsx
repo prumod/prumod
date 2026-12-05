@@ -1,6 +1,11 @@
 import { useState } from "react";
-import { isPlaceChecked, leafCountOf, pathTo, placeLabelOf } from "../discovery.js";
-import type { PlaceNode } from "../discovery.js";
+import {
+  isPlaceChecked,
+  leafCountOf,
+  pathTo,
+  placeLabelOf,
+} from "../../../shared/modules/discovery/discovery.js";
+import type { PlaceNode } from "../../../shared/modules/discovery/discovery.js";
 
 export type PlacesFilterProps = {
   /** «Todo o país» with every place inside the radius, counted under the current filters. */

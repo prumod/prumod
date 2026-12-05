@@ -1,6 +1,15 @@
 import { useState } from "react";
-import { DiscoveryView, filterEstados, sorts } from "../discovery.js";
-import type { DateRange, DiscoverySearch, FilterEstado, Sort } from "../discovery.js";
+import {
+  DiscoveryView,
+  filterEstados,
+  sorts,
+} from "../../../shared/modules/discovery/discovery.js";
+import type {
+  DateRange,
+  DiscoverySearch,
+  FilterEstado,
+  Sort,
+} from "../../../shared/modules/discovery/discovery.js";
 
 const estadoLabels = {
   aberto: "Aberto",

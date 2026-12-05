@@ -7,8 +7,8 @@ import {
   SCRIPTED_SUMMARY_TEXT,
   ScriptedAssistantRuntime,
   type AssistantModelMessage,
-} from "../../../src/pages/assistant/assistant.js";
-import { defaultSearch } from "../../../src/pages/discovery/discovery.js";
+} from "../../../src/pages/discovery/modules/assistant/assistant.js";
+import { defaultSearch } from "../../../src/shared/modules/discovery/discovery.js";
 import { winterInstant } from "../../support/discoveryWorld.js";
 import {
   ALERT_REQUESTS,

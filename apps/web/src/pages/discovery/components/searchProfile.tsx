@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
-import { presentSearchProfile } from "../domain/searchProfile.js";
-import type { SearchProfile } from "../domain/searchProfile.js";
+import { presentSearchProfile } from "../../../shared/modules/discovery/discovery.js";
+import type { SearchProfile } from "../../../shared/modules/discovery/discovery.js";
 
 const fields = [
   ["Nome", "nome"],

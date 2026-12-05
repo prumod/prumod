@@ -1,0 +1,59 @@
+import { PlaceCatalogue } from "@prumod/shared/places";
+import { describe, expect, it } from "vitest";
+import type { CandidateLote } from "../../domain/candidateLote.js";
+import { defaultSearch } from "../../domain/discoverySearch.js";
+import { InMemoryLoteRepository } from "../../repos/lote/InMemoryLoteRepository.js";
+import { InMemoryRecolhaRepository } from "../../repos/recolha/InMemoryRecolhaRepository.js";
+import { ListLotesUseCase } from "./listLotes.useCase.js";
+
+// Typical test of the pure pass (design «Lote listing», CPU): 10 000 lotes are listed in a time
+// that a quadratic pass could not meet. The bound is generous, because CI hosts vary.
+describe("ListLotesUseCase over 10 000 lotes", () => {
+  it("decides the radius, the groups and the order in well under a second", async () => {
+    const lotes: CandidateLote[] = Array.from({ length: 10_000 }, (_, index) => ({
+      id: String(index),
+      numero: (index % 5) + 1,
+      obra: "Obra " + index,
+      placeKind: "freguesia",
+      placeId: "100934",
+      distritoCode: "10",
+      latitude: 39.7436 + (index % 100) / 100,
+      longitude: -8.8071,
+      pointApproximate: false,
+      valorCents: 1_000_000,
+      prazoExecucaoDias: null,
+      categoriaCpv: "1",
+      concurso: {
+        id: "concurso-" + Math.floor(index / 5),
+        titulo: "Concurso " + Math.floor(index / 5),
+        publicationDate: "2026-12-02",
+        deadline: null,
+        intencaoCancelamento: false,
+        lotesAlterados: false,
+      },
+    }));
+
+    const useCase = new ListLotesUseCase({
+      lotes: new InMemoryLoteRepository(lotes),
+      recolhas: new InMemoryRecolhaRepository([]),
+      places: PlaceCatalogue.caop2025(),
+    });
+
+    const started = performance.now();
+
+    const list = await useCase.execute(
+      {
+        company: {
+          location: { latitude: 39.7436, longitude: -8.8071 },
+          radius: 50,
+        },
+        now: new Date("2026-12-02T10:00:00Z"),
+      },
+      defaultSearch,
+    );
+
+    // result verification
+    expect(list.count).toBeGreaterThan(0);
+    expect(performance.now() - started).toBeLessThan(1_000);
+  });
+});

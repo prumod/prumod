@@ -9,15 +9,15 @@ import {
   ListLotesUseCase,
   defaultSearch,
   presentLoteList,
-} from "../../apps/web/src/pages/discovery/discovery";
+} from "../../apps/web/src/shared/modules/discovery/discovery";
 import {
   DrizzleLoteRepository,
   DrizzleRecolhaRepository,
-} from "../../apps/web/src/pages/discovery/discovery.server";
+} from "../../apps/web/src/shared/modules/discovery/discovery.server";
 import {
   DrizzleCompanyRepository,
   seedCompany,
-} from "../../apps/web/src/server/modules/company/company.server";
+} from "../../apps/web/src/shared/modules/company/company.server";
 
 // System test: a controlled Diário da República, the collector's main.ts as cairn_collector, the
 // disposable database, and the web app's ListLotesUseCase reading it as cairn_web. It is the one

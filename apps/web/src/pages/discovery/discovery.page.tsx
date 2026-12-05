@@ -1,19 +1,22 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { getRouteApi } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { AssistantPanel } from "../assistant/assistantPanel.js";
+import { AssistantPanel } from "./components/assistantPanel.js";
 import { ConcursoConsultaView } from "./components/consultaPanel.js";
 import { FilterControls } from "./components/filterControls.js";
 import type { ViewChange } from "./components/filterControls.js";
 import { PlacesFilter } from "./components/placesFilter.js";
 import { SearchProfileHeader } from "./components/searchProfile.js";
 import { LoteTableView } from "./components/loteTable.js";
-import { prunePlaces, togglePlace } from "./discovery.js";
-import { presentConcurso, presentConcursoRefusal } from "./domain/concurso.presenter.js";
-import { DiscoveryView } from "./domain/discoveryView.value.js";
-import { presentLoteList } from "./domain/loteList.presenter.js";
-import { getConcurso } from "./useCases/getConcurso/getConcurso.functions.js";
-import { listLotes } from "./useCases/listLotes/listLotes.functions.js";
+import { prunePlaces, togglePlace } from "../../shared/modules/discovery/discovery.js";
+import {
+  presentConcurso,
+  presentConcursoRefusal,
+} from "../../shared/modules/discovery/discovery.js";
+import { DiscoveryView } from "../../shared/modules/discovery/discovery.js";
+import { presentLoteList } from "../../shared/modules/discovery/discovery.js";
+import { getConcurso } from "../../shared/modules/discovery/useCases/getConcurso/getConcurso.functions.js";
+import { listLotes } from "../../shared/modules/discovery/useCases/listLotes/listLotes.functions.js";
 
 const route = getRouteApi("/");
 
