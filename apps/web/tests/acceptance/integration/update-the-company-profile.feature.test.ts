@@ -9,7 +9,7 @@ import {
   Alvara,
   Company,
   CompanyLocation,
-  Radius,
+  SearchRadius,
 } from "../../../src/server/modules/company/company.js";
 import type { CompanyRepository } from "../../../src/server/modules/company/company.js";
 import { InMemoryCompanyRepository } from "../../../src/server/modules/company/company.repository.fake.js";
@@ -68,10 +68,10 @@ class DatabaseCompanyStore implements CompanyStore {
         id: company.id,
         name: company.name,
         morada: company.morada,
-        locationLabel: company.location.label,
+        locationLabel: company.location.value,
         latitude: company.location.latitude,
         longitude: company.location.longitude,
-        radiusKm: company.radius.km,
+        radiusKm: company.radius,
       });
 
       if (company.alvara.entries.length > 0) {
@@ -108,8 +108,8 @@ function defaultCompany(morada = "Rua de teste, 1", alvara = Alvara.empty()) {
     randomUUID(),
     "Prumod de teste",
     morada,
-    CompanyLocation.of("Leiria", 39.7436, -8.8071),
-    Radius.of(50),
+    CompanyLocation.make({ label: "Leiria", latitude: 39.7436, longitude: -8.8071 }),
+    SearchRadius.make(50),
     alvara,
   );
 }
@@ -201,8 +201,8 @@ function bind(createStore: () => Promise<CompanyStore>) {
       // state verification
       expect(saved.name).toBe(map.get("nome"));
       expect(saved.morada).toBe(map.get("morada"));
-      expect(saved.location.label).toBe(map.get("localização"));
-      expect(saved.radius.km).toBe(Number(map.get("raio")));
+      expect(saved.location.value).toBe(map.get("localização"));
+      expect(saved.radius).toBe(Number(map.get("raio")));
       expect(formatAlvara(saved)).toBe(map.get("alvará"));
     })
     .and("são registadas 4 alterações de dados nos campos «name», «morada», «radiusKm» e «alvara»")(
@@ -220,7 +220,7 @@ function bind(createStore: () => Promise<CompanyStore>) {
     .scenario("Alterar apenas o raio mantém os restantes campos e regista uma única alteração")
     .given("que a empresa tem a morada «Rua de teste, 1» e o alvará «1.1:5»")(
       async (world: World) => {
-        world.company = defaultCompany("Rua de teste, 1", Alvara.of(parseAlvaraRaw("1.1:5")));
+        world.company = defaultCompany("Rua de teste, 1", Alvara.make(parseAlvaraRaw("1.1:5")));
         await seedWorld(world);
       },
     )
@@ -237,8 +237,8 @@ function bind(createStore: () => Promise<CompanyStore>) {
       // state verification
       expect(saved.name).toBe(map.get("nome"));
       expect(saved.morada).toBe(map.get("morada"));
-      expect(saved.location.label).toBe(map.get("localização"));
-      expect(saved.radius.km).toBe(Number(map.get("raio")));
+      expect(saved.location.value).toBe(map.get("localização"));
+      expect(saved.radius).toBe(Number(map.get("raio")));
       expect(formatAlvara(saved)).toBe(map.get("alvará"));
     })
     .and("é registada 1 alteração de dados no campo «radiusKm» de 50 para 25")((world: World) => {
@@ -284,7 +284,7 @@ function bind(createStore: () => Promise<CompanyStore>) {
     })
     .and("o raio da empresa continua a ser 50 km")(async (world: World) => {
       // state verification
-      expect((await reloadCompany(world)).radius.km).toBe(50);
+      expect((await reloadCompany(world)).radius).toBe(50);
     })
     .scenario("Um nome ou morada vazios são recusados")
     .when("a Ana tenta atualizar o campo «<campo>» da empresa para «   »")(
@@ -311,7 +311,7 @@ function bind(createStore: () => Promise<CompanyStore>) {
     .scenario("Um alvará inválido é recusado sem alterar o perfil")
     .given("que a empresa tem a morada «Rua de teste, 1» e o alvará «1.1:5»")(
       async (world: World) => {
-        world.company = defaultCompany("Rua de teste, 1", Alvara.of(parseAlvaraRaw("1.1:5")));
+        world.company = defaultCompany("Rua de teste, 1", Alvara.make(parseAlvaraRaw("1.1:5")));
         await seedWorld(world);
       },
     )
@@ -342,8 +342,8 @@ function bind(createStore: () => Promise<CompanyStore>) {
           randomUUID(),
           "Obras do Sul",
           "Rua do Sul, 2",
-          CompanyLocation.of("Faro", 37.0194, -7.9304),
-          Radius.of(40),
+          CompanyLocation.make({ label: "Faro", latitude: 37.0194, longitude: -7.9304 }),
+          SearchRadius.make(40),
           Alvara.empty(),
         );
         await seedWorld(world);
@@ -357,20 +357,20 @@ function bind(createStore: () => Promise<CompanyStore>) {
     })
     .then("o raio da empresa continua a ser 20 km")(async (world: World) => {
       // state verification
-      expect((await reloadCompany(world)).radius.km).toBe(20);
+      expect((await reloadCompany(world)).radius).toBe(20);
     })
     .but("a empresa «Obras do Sul» mantém o raio de pesquisa de 40 km")(async (world: World) => {
       const other = await world.store.repository().get(world.otherCompany!.id);
 
       // state verification
-      expect(other?.radius.km).toBe(40);
+      expect(other?.radius).toBe(40);
     })
     .scenario(
       "Alterar um campo a partir de uma leitura anterior não desfaz alterações noutros campos",
     )
     .given("que a empresa tem a morada «Rua de teste, 1» e o alvará «1.1:5»")(
       async (world: World) => {
-        world.company = defaultCompany("Rua de teste, 1", Alvara.of(parseAlvaraRaw("1.1:5")));
+        world.company = defaultCompany("Rua de teste, 1", Alvara.make(parseAlvaraRaw("1.1:5")));
         await seedWorld(world);
       },
     )
@@ -409,8 +409,8 @@ function bind(createStore: () => Promise<CompanyStore>) {
       // state verification
       expect(saved.name).toBe(map.get("nome"));
       expect(saved.morada).toBe(map.get("morada"));
-      expect(saved.location.label).toBe(map.get("localização"));
-      expect(saved.radius.km).toBe(Number(map.get("raio")));
+      expect(saved.location.value).toBe(map.get("localização"));
+      expect(saved.radius).toBe(Number(map.get("raio")));
       expect(formatAlvara(saved)).toBe(map.get("alvará"));
     })
     .scenario("A ação de atualização do perfil está registada no catálogo como ação de dados")
@@ -433,7 +433,7 @@ function bind(createStore: () => Promise<CompanyStore>) {
     })
     .and("o raio da empresa continua a ser 35 km")(async (world: World) => {
       // state verification
-      expect((await reloadCompany(world)).radius.km).toBe(35);
+      expect((await reloadCompany(world)).radius).toBe(35);
     })
     .run({ includeTags: ["@backend"] });
 }

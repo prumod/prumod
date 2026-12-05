@@ -1,3 +1,4 @@
+import { SearchRadius } from "../../../server/modules/company/company.js";
 import { PlaceCatalogue } from "@prumod/shared/places";
 import { describe, expect, it } from "vitest";
 import { PlaceNameIndex, resolvePlace } from "./placeName.js";
@@ -7,7 +8,12 @@ import { RadiusFilter } from "./radius.filter.js";
 // Typical tests of the spellings a name may take; the scenarios in
 // features/discovery/filter-by-places.feature cover the searchLotes action that uses it.
 const places = PlaceCatalogue.caop2025();
-const leiria = { location: { latitude: 39.7436, longitude: -8.8071 }, radius: { km: 50 } };
+
+const leiria = {
+  location: { latitude: 39.7436, longitude: -8.8071 },
+  radius: SearchRadius.make(50),
+};
+
 const tree = placeTreeOf(places, new RadiusFilter(leiria, places), new Map());
 
 describe("resolvePlace", () => {

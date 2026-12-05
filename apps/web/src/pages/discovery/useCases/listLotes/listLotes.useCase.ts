@@ -126,8 +126,8 @@ export class ListLotesUseCase {
     const radius = new RadiusFilter(context.company, places);
 
     const distanceKm = Math.min(
-      search.distanceKm ?? context.company.radius.km,
-      context.company.radius.km,
+      search.distanceKm ?? context.company.radius,
+      context.company.radius,
     );
 
     // Every filter but the place filter: the place tree counts the lotes that pass these.

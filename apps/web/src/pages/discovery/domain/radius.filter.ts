@@ -79,7 +79,7 @@ export class RadiusFilter implements LoteFilter {
   }
 
   private isInside(point: { latitude: number; longitude: number }) {
-    return Distance.between(this.area.location, point).rounded() <= this.area.radius.km;
+    return Distance.between(this.area.location, point).rounded() <= this.area.radius;
   }
 
   private distritoIsInside(distritoCode: string) {

@@ -17,4 +17,4 @@ export type { CompanyRepository } from "./domain/company.repository.js";
 
 export { CompanyLocation } from "./domain/companyLocation.valueObject.js";
 
-export { Radius } from "./domain/radius.valueObject.js";
+export { SearchRadius } from "./domain/searchRadius.valueObject.js";

@@ -1,10 +1,15 @@
+import { SearchRadius } from "../../../server/modules/company/company.js";
 import { PlaceCatalogue } from "@prumod/shared/places";
 import { describe, expect, it } from "vitest";
 import type { CandidateLote } from "./candidateLote.js";
 import { RadiusFilter } from "./radius.filter.js";
 
 const places = PlaceCatalogue.caop2025();
-const leiria = { location: { latitude: 39.7436, longitude: -8.8071 }, radius: { km: 50 } };
+
+const leiria = {
+  location: { latitude: 39.7436, longitude: -8.8071 },
+  radius: SearchRadius.make(50),
+};
 
 function loteAt(kmNorth: number, overrides: Partial<CandidateLote> = {}): CandidateLote {
   return {
@@ -56,7 +61,7 @@ describe("RadiusFilter", () => {
 
   it("admits «Todo o país», and both kinds of unplaced lote, whatever the radius", () => {
     // result verification
-    const filter = new RadiusFilter({ ...leiria, radius: { km: 1 } }, places);
+    const filter = new RadiusFilter({ ...leiria, radius: SearchRadius.make(1) }, places);
 
     for (const placeKind of ["todoPais", "variosLocais", "localizacaoDesconhecida"] as const)
       expect(filter.admits(loteAt(0, { placeKind, placeId: null, ...withoutPoint }))).toBe(true);

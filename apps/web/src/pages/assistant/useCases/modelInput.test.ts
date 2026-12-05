@@ -5,7 +5,7 @@ import {
   Alvara,
   Company,
   CompanyLocation,
-  Radius,
+  SearchRadius,
 } from "../../../server/modules/company/company.js";
 import {
   InMemoryLoteRepository,
@@ -22,8 +22,8 @@ const company = new Company(
   randomUUID(),
   "Prumod de teste",
   "Rua de teste, 1",
-  CompanyLocation.of("Leiria", 39.7436, -8.8071),
-  Radius.of(50),
+  CompanyLocation.make({ label: "Leiria", latitude: 39.7436, longitude: -8.8071 }),
+  SearchRadius.make(50),
   Alvara.empty(),
 );
 

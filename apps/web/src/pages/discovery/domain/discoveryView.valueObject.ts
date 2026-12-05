@@ -1,3 +1,4 @@
+import { SearchRadius } from "../../../server/modules/company/company.js";
 import { ValueObject } from "@prumod/shared/model";
 import { defaultSearch, normalisePlaceIds, normaliseEstados } from "./discoverySearch.js";
 import type { DateRange, DiscoverySearch, FilterEstado, Sort } from "./discoverySearch.js";
@@ -36,7 +37,7 @@ export class DiscoveryView extends ValueObject<{ search: DiscoverySearch }> {
   }
 
   /** A distance at or above the radius is no filter, because the search never goes past it. */
-  withFilters(patch: FiltersPatch, radius: { km: number }) {
+  withFilters(patch: FiltersPatch, radius: SearchRadius) {
     const { distanceKm: current, ...others } = this.props.search;
 
     const search: DiscoverySearch = {
@@ -50,7 +51,7 @@ export class DiscoveryView extends ValueObject<{ search: DiscoverySearch }> {
 
     return new DiscoveryView({
       search:
-        asked === undefined || asked >= radius.km
+        asked === undefined || asked >= radius
           ? search
           : { ...search, distanceKm: Math.max(1, asked) },
     });

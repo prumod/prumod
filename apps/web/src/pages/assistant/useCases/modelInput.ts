@@ -129,14 +129,14 @@ function formatAlvaraSummary(company: Company): string {
 }
 
 function buildTurnBlock(turn: ModelTurnInput): string {
-  const listingSummary = presentListingSummary(turn.currentList, turn.company.radius.km);
+  const listingSummary = presentListingSummary(turn.currentList, turn.company.radius);
 
   const lines = [
     "--- Bloco do turno ---",
     `Data e hora (Europe/Lisbon): ${lisbonDateTime(turn.now)} (${lisbonDate(turn.now)})`,
     `Empresa: ${turn.company.name}`,
-    `Localização da empresa: ${turn.company.location.label}`,
-    `Raio de pesquisa: ${turn.company.radius.km} km`,
+    `Localização da empresa: ${turn.company.location.value}`,
+    `Raio de pesquisa: ${turn.company.radius} km`,
     `Alvará: ${formatAlvaraSummary(turn.company)}`,
     `Vista atual: ${JSON.stringify(turn.view)}`,
     `Resumo da listagem atual: ${JSON.stringify(listingSummary)}`,
@@ -404,8 +404,8 @@ export class ModelInput {
       modelId,
       instructions: this.instructions(),
       tools: toolSummary,
-      companyLocation: company.location.label,
-      companyRadiusKm: company.radius.km,
+      companyLocation: company.location.value,
+      companyRadiusKm: company.radius,
       view,
     });
   }

@@ -16,7 +16,7 @@ export class GetConcursoUseCase {
 
   async execute(context: ListLotesContext, concursoId: string): Promise<ConcursoOutcome> {
     const { lotes, places } = this.dependencies;
-    const radiusKm = context.company.radius.km;
+    const radiusKm = context.company.radius;
 
     const found = await lotes.findConcurso(concursoId);
 
