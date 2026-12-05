@@ -17,7 +17,11 @@ import {
   DrizzleConversationRepository,
 } from "./pages/discovery/modules/assistant/assistant.server.js";
 import { companyActions, UpdateCompanyProfileUseCase } from "./shared/modules/company/company.js";
-import { discoveryActions, ListLotesUseCase } from "./shared/modules/discovery/discovery.js";
+import {
+  discoveryActions,
+  GetConcursoUseCase,
+  ListLotesUseCase,
+} from "./shared/modules/discovery/discovery.js";
 import {
   DrizzleLoteRepository,
   DrizzleRecolhaRepository,
@@ -222,26 +226,38 @@ export function createActionCatalogue(companies: CompanyRepository, listLotes?: 
   ]);
 }
 
-/** Composes the request-scoped assistant use cases for server functions. */
-export function createAssistantServices(database: Database, env: AssistantEnvironment) {
+/**
+ * Wires the web app's use cases for one request: the one place that picks their adapters
+ * (CODING_STANDARDS.md «Constructor injection, wired by hand»). Server functions call it with the
+ * request's database. The access module's use cases are the exception: they take the access
+ * repository that the request context already built to check the session. The assistant's runtime
+ * is built only when a request reads `sendMessage`, so a misconfigured provider cannot break the
+ * other server functions.
+ */
+export function createServices(database: Database, env: AssistantEnvironment) {
   const places = PlaceCatalogue.caop2025();
+  const companies = new DrizzleCompanyRepository(database);
   const lotes = new DrizzleLoteRepository(database);
   const recolhas = new DrizzleRecolhaRepository(database);
-  const listLotes = new ListLotesUseCase({ lotes, recolhas, places });
-  const companies = new DrizzleCompanyRepository(database);
-  const catalogue = createActionCatalogue(companies, listLotes);
   const conversations = new DrizzleConversationRepository(database);
-  const { runtime, dailyLimit, historyTokenLimit } = createAssistantRuntime(env);
+  const listLotes = new ListLotesUseCase({ lotes, recolhas, places });
 
   return {
+    updateCompanyProfile: new UpdateCompanyProfileUseCase(companies),
+    listLotes,
+    getConcurso: new GetConcursoUseCase({ lotes, places }),
     getConversation: new GetConversationUseCase(conversations),
-    sendMessage: new SendMessageUseCase({
-      conversations,
-      listLotes,
-      catalogue,
-      runtime,
-      modelInput: new ModelInput(historyTokenLimit),
-      dailyLimit,
-    }),
+    get sendMessage() {
+      const { runtime, dailyLimit, historyTokenLimit } = createAssistantRuntime(env);
+
+      return new SendMessageUseCase({
+        conversations,
+        listLotes,
+        catalogue: createActionCatalogue(companies, listLotes),
+        runtime,
+        modelInput: new ModelInput(historyTokenLimit),
+        dailyLimit,
+      });
+    },
   };
 }

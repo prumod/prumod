@@ -1,10 +1,9 @@
 import { createServerFn } from "@tanstack/react-start";
-import { PlaceCatalogue } from "@prumod/shared/places";
 import { z } from "zod";
 import { approvedContext } from "../../../access/access.server.js";
 import type { ConcursoOutcome } from "../../domain/concurso.js";
-import { DrizzleLoteRepository } from "../../repos/lote/DrizzleLoteRepository.server.js";
-import { GetConcursoUseCase } from "./getConcurso.useCase.js";
+import { createServices } from "../../../../../composition.server.js";
+import { ENV } from "../../../../../env.server.js";
 
 export const getConcursoInputSchema = z.object({ concursoId: z.uuid() });
 
@@ -14,8 +13,8 @@ export const getConcurso = createServerFn({ method: "GET" })
   .handler(async ({ data }): Promise<ConcursoOutcome> => {
     const context = await approvedContext();
 
-    return new GetConcursoUseCase({
-      lotes: new DrizzleLoteRepository(context.database),
-      places: PlaceCatalogue.caop2025(),
-    }).execute({ company: context.company, now: new Date() }, data.concursoId);
+    return createServices(context.database, ENV).getConcurso.execute(
+      { company: context.company, now: new Date() },
+      data.concursoId,
+    );
   });

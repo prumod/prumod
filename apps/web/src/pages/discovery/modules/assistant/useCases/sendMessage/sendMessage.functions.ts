@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { getRequest } from "@tanstack/react-start/server";
 import { ENV } from "../../../../../../env.server.js";
-import { createAssistantServices } from "../../../../../../composition.server.js";
+import { createServices } from "../../../../../../composition.server.js";
 import { approvedContext } from "../../../../../../shared/modules/access/access.server.js";
 import type { ConversationMessageView } from "../../domain/conversation.types.js";
 import { sendMessageInputSchema, type SendMessageInput } from "./sendMessage.schema.js";
@@ -38,7 +38,7 @@ export const sendMessage = createServerFn({ method: "POST" })
     }
 
     const request = getRequest();
-    const services = createAssistantServices(context.database, ENV);
+    const services = createServices(context.database, ENV);
 
     const result = await services.sendMessage.execute(
       {
