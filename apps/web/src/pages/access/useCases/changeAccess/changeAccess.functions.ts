@@ -1,6 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { AccessRefusal } from "../../domain/access.entity.js";
+import { AccessRefusal } from "../../../../server/modules/access/access.js";
 import { approvedContext } from "../../../../server/modules/access/access.server.js";
 import { ChangeAccessUseCase, PersonNotFound } from "./changeAccess.useCase.js";
 

@@ -17,7 +17,7 @@ export const accessTable = pgTable(
     companyId: uuid("company_id").references(() => companyTable.id, { onDelete: "restrict" }),
   },
   (table) => [
-    // Keep the list in step with accessStatuses in access.entity.ts.
+    // Keep the list in step with accessStatuses in domain/Access.entity.ts.
     check("user_access_status_check", sql`${table.status} in ('pending', 'approved', 'revoked')`),
     // At most one administrator: every row in this partial index has the same key, true.
     uniqueIndex("user_access_one_administrator")

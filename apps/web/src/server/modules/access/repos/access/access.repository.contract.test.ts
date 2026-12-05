@@ -3,7 +3,7 @@ import { user } from "@prumod/db/schema/auth";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createDisposableDatabase } from "../../../../../../tests/support/disposableDatabase.js";
 import { companyTable } from "../../../company/company.server.js";
-import { Access } from "../../../../../pages/access/access.js";
+import { Access } from "../../domain/Access.entity.js";
 import type { AccessRepository } from "./access.repository.js";
 import { DrizzleAccessRepository } from "./DrizzleAccessRepository.server.js";
 import { InMemoryAccessRepository } from "./InMemoryAccessRepository.js";

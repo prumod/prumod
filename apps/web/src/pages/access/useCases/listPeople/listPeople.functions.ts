@@ -1,5 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
-import type { AccessStatus } from "../../domain/access.entity.js";
+import type { AccessStatus } from "../../../../server/modules/access/access.js";
 import { approvedContext } from "../../../../server/modules/access/access.server.js";
 import { ListPeopleUseCase } from "./listPeople.useCase.js";
 

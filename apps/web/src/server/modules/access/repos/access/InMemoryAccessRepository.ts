@@ -1,4 +1,4 @@
-import { Access } from "../../../../../pages/access/access.js";
+import { Access } from "../../domain/Access.entity.js";
 import type { AccessRepository, PersonAccess } from "./access.repository.js";
 
 type FakePerson = { userId: string; name: string; email: string };

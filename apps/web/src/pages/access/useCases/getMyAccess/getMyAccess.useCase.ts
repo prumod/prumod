@@ -1,13 +1,5 @@
-import { Access } from "../../domain/access.entity.js";
-import type { AccessRepository } from "../../../../server/modules/access/access.js";
-
-// The signed-in user as better-auth's session returns it. The server adapter reads it too.
-export type SignedInPerson = {
-  id: string;
-  name: string;
-  email: string;
-  emailVerified: boolean;
-};
+import { Access } from "../../../../server/modules/access/access.js";
+import type { AccessRepository, SignedInPerson } from "../../../../server/modules/access/access.js";
 
 // Finds the caller's access row, or creates it once. The first verified e-mail equal to the
 // bootstrap address becomes the administrator, and only while no administrator exists.

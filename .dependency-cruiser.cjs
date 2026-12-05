@@ -223,15 +223,12 @@ module.exports = {
       },
     },
     {
-      // The interface and the in-memory adapter may also use a feature's framework-free root, where
-      // a feature such as access keeps the entity its repository stores.
       name: "server-module-repo-is-independent",
       severity: "error",
       from: { path: serverModuleRepo, pathNot: ["\\.(?:server|functions)\\.ts$", tests] },
       to: {
         pathNot: [
           serverModulePureDomainTarget,
-          featureDomainRoot,
           "^packages/shared/src/",
           "^(?:zod(?:/|$)|.*node_modules/zod/)",
         ],
@@ -292,6 +289,13 @@ module.exports = {
         path: "^apps/web/src/(?:shared/|pages/)",
         pathNot: ["^apps/web/src/pages/[^/]+/(?:useCases|domain|infra)/", sharedActionsRoot],
       },
+    },
+    {
+      // A server module owns its domain; it never imports a page feature, not even its root file.
+      name: "server-module-cannot-import-pages",
+      severity: "error",
+      from: { path: "^apps/web/src/server/modules/" },
+      to: { path: "^apps/web/src/pages/" },
     },
     {
       name: "server-cannot-import-client",

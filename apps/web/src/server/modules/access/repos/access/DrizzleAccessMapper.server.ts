@@ -1,4 +1,4 @@
-import { Access, type AccessStatus } from "../../../../../pages/access/access.js";
+import { Access, type AccessStatus } from "../../domain/Access.entity.js";
 import type { accessTable } from "../../infra/outgoing/drizzle/accessTable.js";
 
 /** Maps an access between the domain and its Drizzle row. */

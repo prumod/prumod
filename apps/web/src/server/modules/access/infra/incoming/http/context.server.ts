@@ -1,7 +1,7 @@
 import { getRequest, setResponseHeader } from "@tanstack/react-start/server";
 import { DrizzleAccessRepository } from "../../../repos/access/DrizzleAccessRepository.server.js";
 import { DrizzleCompanyRepository } from "../../../../company/company.server.js";
-import type { SignedInPerson } from "../../../../../../pages/access/access.js";
+import type { SignedInPerson } from "../../../domain/SignedInPerson.js";
 import type { AccessRepository } from "../../../repos/access/access.repository.js";
 import { getRuntime } from "../../../../../runtime.server.js";
 

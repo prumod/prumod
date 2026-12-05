@@ -255,15 +255,21 @@ try {
     "apps/web/src/pages/one/implementation/value.ts",
     "server-cannot-import-client",
   );
-  // Only the feature root file (pages/<feature>/<feature>.ts) is its public entry.
+  // Only the feature root file (pages/<feature>/<feature>.ts) is its public entry, and only server
+  // code outside server/modules (the composition file) may import it.
   write("apps/web/src/pages/one/one.ts", "export const value = 1;\n");
   write(
-    "apps/web/src/server/modules/two/probe.ts",
-    importing("apps/web/src/server/modules/two/probe.ts", "apps/web/src/pages/one/one.ts"),
+    "apps/web/src/server/probe.server.ts",
+    importing("apps/web/src/server/probe.server.ts", "apps/web/src/pages/one/one.ts"),
   );
   cruise();
-  write("apps/web/src/server/modules/two/probe.ts", "export const value = 1;\n");
+  write("apps/web/src/server/probe.server.ts", "export const value = 1;\n");
   console.log("PASS: server-cannot-import-client allows a feature root file.");
+  prove(
+    "apps/web/src/server/modules/two/probe.ts",
+    "apps/web/src/pages/one/one.ts",
+    "server-module-cannot-import-pages",
+  );
 
   // Isomorphic shared/actions/actions.ts and server module domain roots (server/modules/<m>/<m>.ts)
   // are allowed for use cases, RPC adapters and server composition; server adapters remain rejected.
