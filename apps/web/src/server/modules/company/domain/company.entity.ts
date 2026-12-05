@@ -1,10 +1,10 @@
 import type { CategoriaId } from "@prumod/shared/categorias";
 import { Entity, err, ok, Result } from "@prumod/shared/model";
-import { Alvara } from "./alvara.valueObject.js";
-import type { CompanyLocation } from "./companyLocation.valueObject.js";
+import { Alvara } from "./alvara.value.js";
+import type { CompanyLocation } from "./companyLocation.value.js";
 import { InvalidCompanyMorada } from "./invalidCompanyMorada.exception.js";
 import { InvalidCompanyName } from "./invalidCompanyName.exception.js";
-import type { SearchRadius } from "./searchRadius.valueObject.js";
+import type { SearchRadius } from "./searchRadius.value.js";
 
 /** What the discovery header says about the company the search uses. */
 export type CompanyProfile = {

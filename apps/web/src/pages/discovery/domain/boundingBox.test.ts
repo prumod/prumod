@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { boundingBoxOf } from "./boundingBox.js";
-import { Distance } from "./distance.valueObject.js";
+import { Distance } from "./distance.value.js";
 import type { SearchArea } from "./searchArea.js";
 
 // A small deterministic generator, so a failure repeats.
