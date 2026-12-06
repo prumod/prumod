@@ -34,7 +34,7 @@ Also planned for Now, with the first slice that needs each (base: [What is the p
 
 `apps/web/src/` splits the frontend from the modules that serve it:
 
-- `pages/<page>/` is one page of the frontend: `<page>.page.tsx`, `components/`, page-only client files (such as `pages/access/accessAuthClient.ts`), and `modules/<m>/` for the backend modules that only this page uses.
+- `pages/<page>/` is one page of the frontend: `<page>.page.tsx`, `components/`, `viewModels/` (the page's `*.viewModel.ts` files), page-only client files (such as `pages/access/accessAuthClient.ts`), and `modules/<m>/` for the backend modules that only this page uses.
 - `shared/modules/<m>/` holds a module that two or more pages use.
 - `shared/<support>/` (`actions/`, `analytics/`, `api/`, `observability/`, `theme/`) holds support code that sits below the modules.
 - `routes/` holds the TanStack file routes. They stay thin: they compose pages and never hold behavior.
@@ -53,6 +53,8 @@ Every module, in the web app (`shared/modules/<m>/`, `pages/<page>/modules/<m>/`
   <m>.ts                            # isomorphic public root
   <m>.server.ts                     # server-only public root (apps/web)
   domain/                           # entities, value objects, filters, with the exceptions only they use
+    <name>.readModel.ts             # a read model a repository returns that is not an entity
+    <name>.unitOfWork.ts            # only when the module has a unit of work
     exceptions/<name>.exception.ts  # an exception that two or more objects use
   repos/<name>/
     <name>.repository.ts            # the interface
@@ -70,6 +72,8 @@ Every module, in the web app (`shared/modules/<m>/`, `pages/<page>/modules/<m>/`
       <useCase>.useCase.ts
       <useCase>.controller.ts        # the RPC entry (apps/web), also public
 ```
+
+A page's view models live in the page, not in the module: `pages/<page>/viewModels/<name>.viewModel.ts`.
 
 `<m>.ts`, `<m>.server.ts` and `useCases/*/*.controller.ts` are a module's public entries; every other file is private. A use case owns its operation's rules and receives its dependencies through its constructor. It does not import TanStack Start, React, HTTP/request APIs, database clients, or adapters. Its `.controller.ts` file defines the `createServerFn` entry, registers the Zod input schema, builds the context with `approvedContext` or `signedInContext`, and calls the use case from `createServices(context.database, ENV)` in `apps/web/src/compositionRoot.server.ts`. The access module's functions are the exception: they build their use cases with the context's `repository`, the access repository it already built to check the session. A page's components receive the server functions as props, so their tests inject fakes; the page binds the real ones with `useServerFn`.
 
