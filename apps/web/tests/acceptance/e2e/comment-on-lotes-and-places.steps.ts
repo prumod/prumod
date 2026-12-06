@@ -298,9 +298,3 @@ Then(
     await expect(dialog.getByRole("button", { name: confirm, exact: true })).toBeVisible();
   },
 );
-
-Then(/^não aparece nenhum pedido de confirmação$/, async ({ browser }) => {
-  const { page } = await actorFor(browser, "Ana");
-
-  await expect(confirmation(page)).toHaveCount(0);
-});
