@@ -19,6 +19,7 @@ import {
 } from "../../src/shared/modules/company/company.js";
 import {
   DiscoveryView,
+  GetComparisonUseCase,
   GetConcursoUseCase,
   InMemoryLoteCategoriaRepositorySpy,
   InMemoryLoteRepositorySpy,
@@ -711,6 +712,13 @@ export class DiscoveryWorld {
     await this.store.updateCategoriaCpv(this.loteIdOf(concurso, numero), categoria);
     // The store now holds what the seeds say, so the next read does not save over it.
     this.saved = this.snapshot().signature;
+  }
+
+  /** The comparison read of the lotes the Given steps describe, as the server answers it. */
+  async getComparisonUseCase(): Promise<GetComparisonUseCase> {
+    const lotes = await this.persist();
+
+    return new GetComparisonUseCase({ lotes, places });
   }
 
   /** The consulta of a concurso, as the server answers it. */

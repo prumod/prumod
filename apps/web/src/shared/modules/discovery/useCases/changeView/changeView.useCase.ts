@@ -1,16 +1,22 @@
 import type { ActionContext, ActionInputPayload, Step } from "../../../../actions/actions.js";
 import { DiscoveryView } from "../../domain/DiscoveryView.value.js";
+import { LoteComparison } from "../../domain/LoteComparison.value.js";
 import type { LoteList } from "../../domain/loteList.js";
 import type { CompanyArea } from "../../domain/searchArea.js";
+import type { GetComparisonUseCase } from "../getComparison/getComparison.useCase.js";
 import type { ListLotesUseCase } from "../listLotes/listLotes.useCase.js";
 import {
   presentClearSelectionEffect,
+  presentCloseComparisonEffect,
+  presentCompareLotesEffect,
+  presentComparisonRefusalEffect,
+  presentComparisonSizeEffect,
   presentListingCount,
   presentSelectLotesEffect,
   presentSetFiltersEffect,
   presentUnlistedLotesEffect,
 } from "./changeView.mapper.js";
-import type { SelectLotesInputDto, ViewAction } from "./changeView.schema.js";
+import type { CompareLotesInputDto, SelectLotesInputDto, ViewAction } from "./changeView.schema.js";
 
 /** Context for a discovery view action: the shared action context plus the current DiscoveryView. */
 export type ViewActionContext<TCompany extends CompanyArea = CompanyArea> =
@@ -27,6 +33,7 @@ export type ChangeViewOutput = {
 
 export type ChangeViewDependencies = {
   readonly listLotes: ListLotesUseCase;
+  readonly getComparison: GetComparisonUseCase;
 };
 
 function listedLoteIdsOf(list: LoteList): readonly string[] {
@@ -86,6 +93,20 @@ export class ChangeViewUseCase {
           result: { ...presented, selectedLoteIds: [...view.selection.loteIds] },
         };
       }
+
+      case "compareLotes":
+        return this.compareLotes(context, action.input);
+
+      case "closeComparison": {
+        const view = DiscoveryView.closeComparison(context.view);
+        const effect = presentCloseComparisonEffect();
+
+        return {
+          view,
+          step: { action: action.name, input: action.input, outcome: "applied", effect },
+          result: { outcome: "applied", effect },
+        };
+      }
     }
   }
 
@@ -119,6 +140,59 @@ export class ChangeViewUseCase {
       view,
       step: { action: "selectLotes", input, outcome: "applied", effect },
       result: { outcome: "applied", effect, selectedLoteIds: [...view.selection.loteIds] },
+    };
+  }
+
+  /**
+   * Opens a comparison of 2 to 4 lotes inside the radius. A size outside 2 to 4 is refused before
+   * any read; a lote outside the radius, or one that no longer exists, refuses the whole call. The
+   * current filters do not limit it (PRD rule 5), and the person's selection stays (rule 4).
+   */
+  private async compareLotes<TCompany extends CompanyArea>(
+    context: ViewActionContext<TCompany>,
+    input: CompareLotesInputDto,
+  ): Promise<ChangeViewOutput> {
+    const comparison = LoteComparison.make.result(input.loteIds);
+
+    if (!comparison.isOk) {
+      const effect = presentComparisonSizeEffect(input.loteIds.length);
+
+      return {
+        view: context.view,
+        step: {
+          action: "compareLotes",
+          input,
+          outcome: "refused",
+          reason: "comparisonSize",
+          effect,
+        },
+        result: { outcome: "refused", reason: "comparisonSize", effect },
+      };
+    }
+
+    const outcome = await this.dependencies.getComparison.execute(
+      { company: context.company, now: context.now },
+      comparison.value,
+    );
+
+    if (outcome.outcome === "refused") {
+      const effect = presentComparisonRefusalEffect(outcome.reason, outcome.radiusKm);
+
+      return {
+        view: context.view,
+        step: { action: "compareLotes", input, outcome: "refused", reason: outcome.reason, effect },
+        result: { outcome: "refused", reason: outcome.reason, effect },
+      };
+    }
+
+    const { loteIds } = comparison.value;
+    const view = DiscoveryView.withComparison(context.view, loteIds);
+    const effect = presentCompareLotesEffect(loteIds.length);
+
+    return {
+      view,
+      step: { action: "compareLotes", input, outcome: "applied", effect },
+      result: { outcome: "applied", effect, comparedLoteIds: [...loteIds] },
     };
   }
 

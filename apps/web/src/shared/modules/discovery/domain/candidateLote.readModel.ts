@@ -54,3 +54,12 @@ export type CandidateLoteReadModel = PublicLoteReadModel & {
   /** The categoria the company chose for this lote; null when it chose none. */
   readonly categoriaManual: CategoriaId | null;
 };
+
+/**
+ * A lote as the comparison reads it for one company: the listing's fields, with that company's
+ * manual categoria, and the plataforma of its concurso.
+ */
+export type ComparisonLoteReadModel = CandidateLoteReadModel & {
+  /** Null when the anúncio names no plataforma. */
+  readonly plataforma: string | null;
+};

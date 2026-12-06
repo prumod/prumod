@@ -58,6 +58,8 @@ export type DiscoverySearch = {
   readonly sort: Sort;
   /** The concurso in the consulta; absent is none. It never limits the listing. */
   readonly consultaId?: string;
+  /** The 2 to 4 lotes in the comparison; absent is none. It never limits the listing. */
+  readonly comparisonLoteIds?: string[];
 };
 
 export const defaultSearch: DiscoverySearch = {

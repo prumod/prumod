@@ -89,13 +89,18 @@ async function expectCategoria(
 
 // Preconditions
 
-Given(/^que a categoria do CPV do lote (\d+) é «([^»]+)»$/, async ({}, numero, label) => {
-  await database().query(
-    `UPDATE lote SET categoria_cpv = $3
+// playwright-bdd reads the fixtures from a destructured first argument, so the steps that need
+// none name the auto-injected «$testInfo» instead of destructuring an empty object.
+Given(
+  /^que a categoria do CPV do lote (\d+) é «([^»]+)»$/,
+  async ({ $testInfo: _testInfo }, numero, label) => {
+    await database().query(
+      `UPDATE lote SET categoria_cpv = $3
       WHERE numero = $2 AND concurso_id = (SELECT id FROM concurso WHERE titulo = $1)`,
-    [await currentConcurso(), Number(numero), categoriaIdOf(label)],
-  );
-});
+      [await currentConcurso(), Number(numero), categoriaIdOf(label)],
+    );
+  },
+);
 
 Given(
   /^que a empresa definiu a categoria do lote (\d+) como «([^»]+)»$/,

@@ -51,6 +51,18 @@ const places = new Map<string, Place>([
     },
   ],
   [
+    "Leiria|Leiria|Todas",
+    {
+      placeKind: "todoConcelho",
+      placeId: "1009:todo",
+      distritoCode: "10",
+      concelhoCode: "1009",
+      freguesiaCode: null,
+      latitude: 39.76205,
+      longitude: -8.77453,
+    },
+  ],
+  [
     "Coimbra|Soure|Todas",
     {
       placeKind: "todoConcelho",

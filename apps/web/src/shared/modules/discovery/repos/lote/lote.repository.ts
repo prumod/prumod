@@ -1,6 +1,7 @@
 import type { BoundingBox } from "../../domain/boundingBox.js";
 import type {
   CandidateLoteReadModel,
+  ComparisonLoteReadModel,
   PublicLoteReadModel,
 } from "../../domain/candidateLote.readModel.js";
 import type { ConcursoWithLotesReadModel } from "../../domain/concurso.readModel.js";
@@ -26,6 +27,12 @@ export interface LoteRepository {
    * carries the manual categoria of this company, never another company's.
    */
   findCandidates(companyId: string, narrowing: Narrowing): Promise<CandidateLoteReadModel[]>;
+
+  /**
+   * The lotes with these ids, in no particular order; ids matching no lote are omitted. Each lote
+   * carries the manual categoria of this company, never another company's.
+   */
+  findLotes(companyId: string, ids: readonly string[]): Promise<ComparisonLoteReadModel[]>;
 
   /** The known entidades among these ids; ids matching no entidade are omitted. */
   findEntidades(ids: readonly string[]): Promise<EntidadeReadModel[]>;

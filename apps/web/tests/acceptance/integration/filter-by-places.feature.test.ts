@@ -4,6 +4,7 @@ import { PlaceCatalogue } from "@prumod/shared/places";
 import { z } from "zod";
 import {
   ChangeViewUseCase,
+  GetComparisonUseCase,
   DiscoveryView,
   discoveryActions,
   InMemoryRecolhaRepositorySpy,
@@ -166,7 +167,14 @@ function bind(createStore: () => Promise<LoteStore>) {
     });
 
     const catalogue = new ActionCatalogue<DiscoveryActionContext<Company>, DiscoveryView>(
-      discoveryActions<Company>(listLotes, places, new ChangeViewUseCase({ listLotes })),
+      discoveryActions<Company>(
+        listLotes,
+        places,
+        new ChangeViewUseCase({
+          listLotes,
+          getComparison: new GetComparisonUseCase({ lotes: requireStore().repository(), places }),
+        }),
+      ),
     );
 
     return catalogue.call(
