@@ -22,7 +22,7 @@ A migração cria `cairn_backup` sem senha. Este passo, feito pelo dono da base 
    export BACKUP_PW="$(openssl rand -hex 24)"
    ```
 
-2. Ligue-se como dono da base. Defina `PGHOST`, `PGUSER`, `PGDATABASE` e `PGPASSWORD` no ambiente, sem URL na linha de comandos. Depois execute:
+2. Ligue-se como dono da base. Defina no ambiente `PGHOST` (endpoint direto), `PGPORT=5432`, `PGSSLMODE=require`, `PGUSER`, `PGDATABASE` e `PGPASSWORD`, sem URL na linha de comandos. Depois execute:
 
    ```sh
    psql -X -v ON_ERROR_STOP=1 <<SQL
@@ -31,7 +31,7 @@ A migração cria `cairn_backup` sem senha. Este passo, feito pelo dono da base 
    ```
 
 3. Em `prumod/cairn-backups`, crie o segredo `BACKUP_DATABASE_URL` com a URL do utilizador `cairn_backup` no endpoint direto, com `?sslmode=require`. Nenhum ficheiro guarda a senha.
-4. Apague a variável: `unset BACKUP_PW`.
+4. Apague as variáveis: `unset BACKUP_PW PGHOST PGPORT PGSSLMODE PGUSER PGDATABASE PGPASSWORD`.
 
 ## 1. Obter a cópia
 
@@ -80,11 +80,12 @@ Só o responsável do produto a faz, à mão. Ensaie este procedimento no estág
 
 A reposição só acrescenta as linhas que faltam em produção. Não apaga, não atualiza e não trunca nenhuma tabela, porque as tabelas da web referenciam as públicas com `RESTRICT` ([Cópia de segurança](../reference/technical-design-now-discovery.md#irreversible-actions)). Os dois ficheiros SQL estão em `apps/backup/sql/` do clone.
 
-Faça os passos seguintes com o clone de `prumod` no commit da cópia e o servidor descartável da secção 3 ligado. `<clone>` é a pasta desse clone.
+Faça os passos seguintes com o clone de `prumod` no commit da cópia e o servidor descartável da secção 3 ligado. Use o mesmo terminal em toda a secção 4: cada `export` fica definido nos passos seguintes. `<clone>` é o caminho absoluto da pasta desse clone, por exemplo `/home/operador/prumod`.
 
 **4.1 Repor a cópia numa base de trabalho.** Esta base fica no servidor descartável e não toca em produção:
 
 ```sh
+cd <clone>
 export PGHOST=127.0.0.1 PGPORT=54399 PGUSER=postgres PGPASSWORD="$PGPW"
 createdb cairn_restore
 DATABASE_URL="postgresql://postgres:$PGPW@127.0.0.1:54399/cairn_restore" bun run db:migrate
@@ -98,14 +99,16 @@ mkdir ~/copias/AAAA-MM-DD/csv && cd ~/copias/AAAA-MM-DD/csv
 psql -X -v ON_ERROR_STOP=1 --dbname cairn_restore -f <clone>/apps/backup/sql/export-collection.sql
 ```
 
-**4.3 Inserir as linhas em falta em produção.** Defina `PGHOST` (endpoint direto), `PGUSER`, `PGDATABASE` e `PGPASSWORD` do dono da base no ambiente. O script corre numa única transação: se parar, nada fica gravado.
+**4.3 Inserir as linhas em falta em produção.** Defina no mesmo terminal as variáveis de produção. Elas substituem as do servidor descartável, incluindo `PGPORT=54399`. `PGSSLMODE=require` define-se só aqui, porque o servidor descartável não usa SSL. Defina `PGPASSWORD` sem a escrever na linha de comandos. O script abre e fecha a sua própria transação: se parar, nada fica gravado.
 
 ```sh
+export PGHOST=<endpoint direto> PGPORT=5432 PGSSLMODE=require PGUSER=<dono da base> PGDATABASE=<base de produção>
+read -r -s PGPASSWORD && export PGPASSWORD
 cd ~/copias/AAAA-MM-DD/csv
-psql -X -1 -v ON_ERROR_STOP=1 -f <clone>/apps/backup/sql/insert-missing-rows.sql
+psql -X -v ON_ERROR_STOP=1 -f <clone>/apps/backup/sql/insert-missing-rows.sql
 ```
 
-- Resultado esperado: uma linha `INSERT 0 n` por tabela e saída 0.
+- Resultado esperado: uma linha `INSERT 0 n` por tabela, depois `COMMIT`, e saída 0.
 - Se a saída tiver `Nothing was inserted`, nada foi gravado. Não repita sem investigar a causa. Abra uma issue com a mensagem completa.
 
 **4.4 Verificar.** Depois da reposição, as contagens de produção têm de ser iguais ou maiores do que as do `manifest.json`.
@@ -114,7 +117,7 @@ psql -X -1 -v ON_ERROR_STOP=1 -f <clone>/apps/backup/sql/insert-missing-rows.sql
 
 ```sh
 docker rm -f cairn-restore
-unset PGPASSWORD PGPW
+unset PGHOST PGPORT PGSSLMODE PGUSER PGDATABASE PGPASSWORD PGPW
 ```
 
 ## Se a verificação falhar
