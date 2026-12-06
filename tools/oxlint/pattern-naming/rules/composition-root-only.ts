@@ -13,8 +13,13 @@ const WEB_COMPOSITION_ROOT = /(?:^|\/)apps\/web\/src\/compositionRoot\.server\.t
 
 const COLLECTOR_COMPOSITION_ROOT = /(?:^|\/)apps\/collector\/src\/compositionRoot\.ts$/;
 
-/** A relative path or a workspace package holds this project's adapters; any other import is a library. */
-const PROJECT_IMPORT = /^(?:\.|\/|@prumod\/)/;
+/**
+ * Library classes whose names look like adapters, by the package that exports them. Only these are
+ * exempt: a package path could re-export one of this repository's adapters under its own name.
+ */
+const LIBRARY_CLASSES: ReadonlyMap<string, ReadonlySet<string>> = new Map([
+  ["@tanstack/react-query", new Set(["QueryClient"])],
+]);
 
 const COMPOSITION_ROOT_BASENAME = /(?:^|\/)compositionRoot(?:\.[^/]+)?\.[cm]?[jt]sx?$/;
 
@@ -42,13 +47,25 @@ function isAdapterClassName(name: string): boolean {
   return ADAPTER_PREFIX.test(name) || ADAPTER_SUFFIX.test(name);
 }
 
-/** Local names imported from third-party packages, such as `QueryClient` from @tanstack/react-query. */
+/** Local names bound to a known library class, such as `QueryClient` from @tanstack/react-query. */
 function libraryImports(program: ESTree.Program): Set<string> {
   return new Set(
     program.body
       .filter((stmt) => stmt.type === "ImportDeclaration")
-      .filter((stmt) => !PROJECT_IMPORT.test(stmt.source.value))
-      .flatMap((stmt) => stmt.specifiers.map((specifier) => specifier.local.name)),
+      .flatMap((stmt) => {
+        const classes = LIBRARY_CLASSES.get(stmt.source.value);
+
+        if (!classes) return [];
+
+        return stmt.specifiers
+          .filter(
+            (specifier) =>
+              specifier.type === "ImportSpecifier" &&
+              specifier.imported.type === "Identifier" &&
+              classes.has(specifier.imported.name),
+          )
+          .map((specifier) => specifier.local.name);
+      }),
   );
 }
 
