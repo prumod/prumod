@@ -23,6 +23,7 @@ import {
   ListLotesUseCase,
   DiscoveryView,
   viewDtoOf,
+  type PublicLoteReadModel,
 } from "../../../src/shared/modules/discovery/discovery.js";
 import {
   ANA_ID,
@@ -709,4 +710,73 @@ describe("the end of a request's tool calls", () => {
       ]);
     },
   );
+});
+
+describe("the subrequest budget of a view action", () => {
+  const forgedEntidade = "00000000-0000-4000-8000-000000000001";
+
+  /** A view that makes a listing as dear as it gets: a bounded date range and a chosen entidade. */
+  const dearView = DiscoveryView.make({
+    ...defaultSearch,
+    publicationDate: { from: "2026-12-02", to: "2026-12-02" },
+    entidadeIds: [forgedEntidade],
+  });
+
+  function guardOver(lotes: InMemoryLoteRepositorySpy, recolhas: InMemoryRecolhaRepositorySpy) {
+    const listLotes = new ListLotesUseCase({ lotes, recolhas, places });
+
+    return new GuardedTools({
+      catalogue: createActionCatalogue(new InMemoryCompanyRepositorySpy([company]), {
+        listLotes,
+        getComparison: new GetComparisonUseCase({ lotes, places }),
+        getConcurso: new GetConcursoUseCase({ lotes, places }),
+      }),
+      context,
+      view: dearView,
+      allowedKinds: ["read", "view"],
+    });
+  }
+
+  it.each([
+    ["setFilters", () => ({ publicationDate: { from: "2026-12-03", to: "2026-12-03" } })],
+    ["setSort", () => ({ sort: "deadline" })],
+    ["clearFilters", () => ({})],
+    ["openConcurso", (found: PublicLoteReadModel[]) => ({ concursoId: found[0]!.concurso.id })],
+    [
+      "selectLotes",
+      (found: PublicLoteReadModel[]) => ({ loteIds: [found[0]!.id], mode: "replace" }),
+    ],
+    ["compareLotes", (found: PublicLoteReadModel[]) => ({ loteIds: found.map((lote) => lote.id) })],
+  ])("counts the queries that «%s» makes on a dear view", async (name, inputOf) => {
+    const candidates = toCandidateLotes(concursos(2));
+    const lotes = new InMemoryLoteRepositorySpy(candidates);
+    const recolhas = new InMemoryRecolhaRepositorySpy([]);
+    const tools = guardOver(lotes, recolhas);
+
+    await tools.call(name, inputOf(candidates));
+
+    // The model call that reads the result is one more.
+    const made = lotes.calls.length + recolhas.calls.length + 1;
+
+    // result verification
+    expect(tools.subrequests()).toBeGreaterThanOrEqual(made);
+  });
+
+  it("never lets ten setFilters calls make more subrequests than the guard counted", async () => {
+    const lotes = new InMemoryLoteRepositorySpy(toCandidateLotes(concursos(2)));
+    const recolhas = new InMemoryRecolhaRepositorySpy([]);
+    const tools = guardOver(lotes, recolhas);
+
+    for (let day = 1; day <= 10; day += 1) {
+      const date = `2026-12-${String(day + 2).padStart(2, "0")}`;
+
+      await tools.call("setFilters", { publicationDate: { from: date, to: date } });
+    }
+
+    const made = lotes.calls.length + recolhas.calls.length + tools.steps().length;
+
+    // result verification
+    expect(tools.subrequests()).toBeGreaterThanOrEqual(made);
+    expect(tools.subrequests() + 3).toBeLessThanOrEqual(50);
+  });
 });

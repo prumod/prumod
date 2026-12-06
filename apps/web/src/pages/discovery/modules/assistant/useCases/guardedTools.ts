@@ -35,7 +35,7 @@ export const SUBREQUEST_LIMIT = 50;
  */
 export const SUBREQUEST_RESERVE = 3;
 
-/** The most queries one tool call makes (design «Assistant loop», Limits). */
+/** The most queries one tool call makes unless its catalogue entry says otherwise (design «Assistant loop», Limits). */
 const QUERIES_PER_TOOL_CALL = 2;
 
 const SUBREQUEST_NOTE = "Limite de pedidos externos atingido neste pedido.";
@@ -70,7 +70,7 @@ export type GuardedToolsOptions = {
  * Each call takes its slot in the count before it awaits, so parallel calls in one model step
  * cannot pass the ceiling together.
  * Counts the request's subrequests the same way: every call pays for the model call that follows
- * it, and a call that runs pays for its queries. A call that would leave less than
+ * it, and a call that runs pays for the queries its catalogue entry declares. A call that would leave less than
  * SUBREQUEST_RESERVE is refused as a step, so the final reply, the write and the alert event
  * still fit under the Worker's limit.
  */
@@ -162,7 +162,7 @@ export class GuardedTools implements ToolExecutor {
       return this.refuse(name, entry.kind, rawInput, "invalidInput", INVALID_INPUT_NOTE);
     }
 
-    const cost = 1 + QUERIES_PER_TOOL_CALL;
+    const cost = 1 + (entry.queries?.(parsed.data) ?? QUERIES_PER_TOOL_CALL);
 
     if (this.subrequestsSpent + cost + SUBREQUEST_RESERVE > this.subrequestLimit) {
       this.subrequestsExhausted = true;

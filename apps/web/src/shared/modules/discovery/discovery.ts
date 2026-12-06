@@ -319,6 +319,7 @@ function viewEntry<TCompany extends ListingCompany, TInput>(
     readonly name: string;
     readonly description: string;
     readonly inputSchema: z.ZodType<TInput>;
+    readonly queries: (input: TInput) => number;
     readonly action: (input: TInput) => ViewAction;
   },
 ): ActionEntry<DiscoveryActionContext<TCompany>, unknown, DiscoveryView> {
@@ -327,6 +328,7 @@ function viewEntry<TCompany extends ListingCompany, TInput>(
     kind: "view",
     description: spec.description,
     inputSchema: spec.inputSchema,
+    queries: spec.queries,
     async execute(context, input) {
       const { step } = await this.call!(context, input);
 
@@ -534,6 +536,7 @@ export function discoveryActions<TCompany extends ListingCompany = ListingCompan
     kind: "view",
     description: "Fecha a comparação de lotes aberta.",
     inputSchema: closeComparisonInputSchema,
+    queries: () => 0,
     async execute(context, input) {
       const { step } = await this.call!(context, input);
 
@@ -554,6 +557,7 @@ export function discoveryActions<TCompany extends ListingCompany = ListingCompan
     description:
       "Altera a seleção de lotes listados na tabela em modo substituir (replace), acrescentar (add) ou retirar (remove). Recusa se algum lote não estiver listado.",
     inputSchema: selectLotesInputSchema,
+    queries: () => 3,
     async execute(context, input) {
       const { step } = await this.call!(context, input);
 
@@ -573,6 +577,7 @@ export function discoveryActions<TCompany extends ListingCompany = ListingCompan
     kind: "view",
     description: "Limpa a seleção de lotes (lotes) ou a seleção de locais (places).",
     inputSchema: clearSelectionInputSchema,
+    queries: () => 0,
     async execute(context, input) {
       const { step } = await this.call!(context, input);
 
@@ -599,6 +604,7 @@ export function discoveryActions<TCompany extends ListingCompany = ListingCompan
       description:
         "Altera os filtros da tabela, como a pessoa os altera: só os filtros indicados mudam. Aceita distanceKm (limitado ao raio da empresa), publicationDate e deadline (intervalos AAAA-MM-DD), estado, valor (min e max em euros inteiros sem IVA), entidadeIds (identificadores de entidades adjudicantes) e categorias ('1' a '5' ou 'porClassificar'). Alterar um filtro fecha a comparação e retira da seleção os lotes que deixam de estar listados.",
       inputSchema: setFiltersInputSchema,
+      queries: () => 3,
       action: (input) => ({ name: "setFilters", input }),
     }),
     viewEntry<TCompany, z.infer<typeof clearFiltersInputSchema>>(changeView, {
@@ -606,6 +612,7 @@ export function discoveryActions<TCompany extends ListingCompany = ListingCompan
       description:
         "Limpa os filtros da tabela e volta ao estado «Aberto»; a ordem e o concurso em consulta mantêm-se.",
       inputSchema: clearFiltersInputSchema,
+      queries: () => 1,
       action: (input) => ({ name: "clearFilters", input }),
     }),
     viewEntry<TCompany, z.infer<typeof filterByPlacesInputSchema>>(changeView, {
@@ -613,6 +620,7 @@ export function discoveryActions<TCompany extends ListingCompany = ListingCompan
       description:
         "Substitui o filtro de locais pelos locais indicados (códigos de distrito, concelho ou freguesia, ou as folhas especiais), dentro do raio da empresa; uma lista vazia retira o filtro. Um local fora do raio é recusado.",
       inputSchema: filterByPlacesInputSchema,
+      queries: () => 3,
       action: (input) => ({ name: "filterByPlaces", input }),
     }),
     viewEntry<TCompany, z.infer<typeof setSortInputSchema>>(changeView, {
@@ -620,6 +628,7 @@ export function discoveryActions<TCompany extends ListingCompany = ListingCompan
       description:
         "Ordena a tabela por data de publicação (publicationDate, mais recente primeiro) ou por prazo de entrega (deadline, mais próximo primeiro, com os prazos não indicados no fim).",
       inputSchema: setSortInputSchema,
+      queries: () => 3,
       action: (input) => ({ name: "setSort", input }),
     }),
     viewEntry<TCompany, z.infer<typeof openConcursoInputSchema>>(changeView, {
@@ -627,12 +636,14 @@ export function discoveryActions<TCompany extends ListingCompany = ListingCompan
       description:
         "Abre na consulta o concurso com o identificador indicado (obtido de findConcurso ou de uma pesquisa), mesmo que os filtros atuais não o listem; a tabela não muda. Um concurso fora do raio da empresa é recusado.",
       inputSchema: openConcursoInputSchema,
+      queries: () => 4,
       action: (input) => ({ name: "openConcurso", input }),
     }),
     viewEntry<TCompany, z.infer<typeof closeConcursoInputSchema>>(changeView, {
       name: "closeConcurso",
       description: "Fecha o concurso em consulta.",
       inputSchema: closeConcursoInputSchema,
+      queries: () => 0,
       action: (input) => ({ name: "closeConcurso", input }),
     }),
     viewEntry<TCompany, z.infer<typeof openScreenInputSchema>>(changeView, {
@@ -640,6 +651,7 @@ export function discoveryActions<TCompany extends ListingCompany = ListingCompan
       description:
         "Abre um ecrã: 'descoberta' (a tabela de concursos) ou 'empresa' (o perfil da empresa).",
       inputSchema: openScreenInputSchema,
+      queries: () => 0,
       action: (input) => ({ name: "openScreen", input }),
     }),
   ];
