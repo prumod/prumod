@@ -1,3 +1,4 @@
+import type { Result } from "@prumod/shared/model";
 import type { DiscoverySearch } from "../../../../../../shared/modules/discovery/discovery.js";
 import type {
   AssistantModelMessage,
@@ -5,6 +6,7 @@ import type {
   LoadedConversation,
   StoredAssistantStep,
 } from "../../domain/conversation.types.js";
+import type { ConversationPositionConflict } from "../../domain/exceptions/conversationPositionConflict.exception.js";
 import type { ConversationHistoryReadModel } from "../../domain/conversationHistory.readModel.js";
 
 /** Complete turn payload committed atomically by ConversationRepository.saveTurn. */
@@ -79,7 +81,7 @@ export interface ConversationRepository {
    */
   releaseRequest(companyId: string, ownerUserId: string, until: Date): Promise<void>;
   /** Commits the turn in one write, counts the request and ends the request's claim. */
-  saveTurn(turn: SaveTurnRecord): Promise<void>;
+  saveTurn(turn: SaveTurnRecord): Promise<Result<void, ConversationPositionConflict>>;
   /**
    * Deletes the person's messages from `fromPosition` on, with their runs, steps and the summary
    * stored with any of them. It is the persistence step of Reverter (the message and the ones

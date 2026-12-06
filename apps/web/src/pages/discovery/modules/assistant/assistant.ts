@@ -16,22 +16,23 @@ export type {
   SaveTurnRecord,
 } from "./repos/conversation/conversation.repository.js";
 
-export {
-  ConversationPositionConflictError,
-  type AssistantModelMessage,
-  type AssistantRunOutcome,
-  type AssistantToolCall,
-  type ConversationMessageView,
-  type ConversationStepView,
-  type ConversationUsage,
-  type ConversationView,
-  type LoadedConversation,
-  type RecordedStep,
-  type StoredAssistantRun,
-  type StoredAssistantStep,
-  type StoredConversationMessage,
-  type StoredConversationSummary,
+export type {
+  AssistantModelMessage,
+  AssistantRunOutcome,
+  AssistantToolCall,
+  ConversationMessageView,
+  ConversationStepView,
+  ConversationUsage,
+  ConversationView,
+  LoadedConversation,
+  RecordedStep,
+  StoredAssistantRun,
+  StoredAssistantStep,
+  StoredConversationMessage,
+  StoredConversationSummary,
 } from "./domain/conversation.types.js";
+
+export { ConversationPositionConflict } from "./domain/exceptions/conversationPositionConflict.exception.js";
 
 export { GuardedTools, type GuardedToolsOptions } from "./useCases/guardedTools.js";
 
@@ -52,8 +53,15 @@ export {
 } from "./useCases/sendMessage/sendMessage.schema.js";
 
 export {
+  AssistantUnavailable,
+  ConversationTooLarge,
+  DailyRequestLimitReached,
+  InvalidMessageInput,
+  RequestAborted,
   SendMessageUseCase,
   type SendMessageDependencies,
+  type SendMessageException,
+  type SendMessageReply,
   type SendMessageResult,
 } from "./useCases/sendMessage/sendMessage.useCase.js";
 

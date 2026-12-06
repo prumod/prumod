@@ -111,14 +111,6 @@ export type LoadedConversation = {
   readonly usage: ConversationUsage;
 };
 
-/** Thrown when a concurrent request writes the same message position in a conversation. */
-export class ConversationPositionConflictError extends Error {
-  constructor(message = "A conversa foi atualizada por outro pedido.") {
-    super(message);
-    this.name = "ConversationPositionConflictError";
-  }
-}
-
 /** Client-facing summary of one recorded step. */
 export type ConversationStepView = {
   readonly id: string;

@@ -8,6 +8,7 @@ import {
 } from "../../../../../../shared/modules/access/access.server.js";
 import type { ConversationMessageView } from "../../domain/conversation.types.js";
 import { sendMessageInputSchema, type SendMessageInputDto } from "./sendMessage.schema.js";
+import type { SendMessageException } from "./sendMessage.useCase.js";
 
 export type SendMessageOutputDto =
   | {
@@ -29,6 +30,20 @@ export type SendMessageOutputDto =
 function httpError(status: 400 | 409, error: string) {
   return Response.json({ error }, { status, headers: { "Cache-Control": "no-store" } });
 }
+
+const mapFailure: Record<SendMessageException["_tag"], (message: string) => SendMessageOutputDto> =
+  {
+    InvalidMessageInput: (message) => {
+      throw httpError(400, message);
+    },
+    ConversationPositionConflict: (message) => {
+      throw httpError(409, message);
+    },
+    DailyRequestLimitReached: (message) => ({ kind: "refused", reason: "dailyLimit", message }),
+    ConversationTooLarge: (message) => ({ kind: "refused", reason: "tooLarge", message }),
+    AssistantUnavailable: (message) => ({ kind: "unavailable", message }),
+    RequestAborted: (message) => ({ kind: "unavailable", message }),
+  };
 
 export const sendMessage = createServerFn({ method: "POST" })
   .validator((raw: SendMessageInputDto) => raw)
@@ -56,19 +71,9 @@ export const sendMessage = createServerFn({ method: "POST" })
       request.signal,
     );
 
-    if (result.kind === "refused") {
-      if (result.reason === "invalidInput") throw httpError(400, result.message);
-
-      return { kind: "refused", reason: result.reason, message: result.message };
+    if (result.isOk) {
+      return { kind: "replied", ...result.value };
     }
 
-    if (result.kind === "conflict") {
-      throw httpError(409, result.message);
-    }
-
-    if (result.kind === "aborted") {
-      return { kind: "unavailable", message: "Pedido cancelado." };
-    }
-
-    return result;
+    return mapFailure[result.error._tag](result.error.message);
   });

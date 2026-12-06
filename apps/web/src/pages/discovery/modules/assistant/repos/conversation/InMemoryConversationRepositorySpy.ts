@@ -1,14 +1,14 @@
-import { Spy } from "@prumod/shared/model";
+import { err, ok, Spy, type Result } from "@prumod/shared/model";
 import type {
   ConversationRepository,
   RequestClaim,
   SaveTurnRecord,
 } from "./conversation.repository.js";
-import {
-  ConversationPositionConflictError,
-  type LoadedConversation,
-  type StoredConversationMessage,
+import type {
+  LoadedConversation,
+  StoredConversationMessage,
 } from "../../domain/conversation.types.js";
+import { ConversationPositionConflict } from "../../domain/exceptions/conversationPositionConflict.exception.js";
 import type { ConversationHistoryReadModel } from "../../domain/conversationHistory.readModel.js";
 
 type StoredConversation = {
@@ -161,26 +161,26 @@ export class InMemoryConversationRepositorySpy
       usage.inFlightUntil = null;
   }
 
-  async saveTurn(turn: SaveTurnRecord): Promise<void> {
+  async saveTurn(turn: SaveTurnRecord): Promise<Result<void, ConversationPositionConflict>> {
     this.record("saveTurn", turn);
 
     const existingForOwner = this.findByOwner(turn.companyId, turn.ownerUserId);
 
     if (turn.createConversation && existingForOwner !== undefined) {
-      throw new ConversationPositionConflictError();
+      return err(new ConversationPositionConflict());
     }
 
     const target = existingForOwner ?? this.conversations.get(turn.conversationId);
 
     if (!turn.createConversation && target === undefined) {
-      throw new ConversationPositionConflictError();
+      return err(new ConversationPositionConflict());
     }
 
     if (
       target !== undefined &&
       target.messages.some((message) => message.position === turn.message.position)
     ) {
-      throw new ConversationPositionConflictError();
+      return err(new ConversationPositionConflict());
     }
 
     // All preconditions succeeded: apply the whole turn atomically.
@@ -233,6 +233,8 @@ export class InMemoryConversationRepositorySpy
       requests: nextRequests,
       inFlightUntil: null,
     });
+
+    return ok(undefined);
   }
 
   async discardFrom(companyId: string, ownerUserId: string, fromPosition: number): Promise<void> {

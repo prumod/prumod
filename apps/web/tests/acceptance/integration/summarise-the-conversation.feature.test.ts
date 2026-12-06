@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect } from "vitest";
 import { feature } from "../../../../../features/assistant/summarise-the-conversation.feature";
 import {
+  AssistantUnavailable,
   GetConversationUseCase,
   ModelInput,
   SCRIPTED_SUMMARY_TEXT,
@@ -191,7 +192,7 @@ function bind(createStore: () => Promise<AssistantStore>) {
       "o assistente resume os 16 pedidos mais antigos numa única chamada ao modelo sem ferramentas",
     )((world: World) => {
       // communication verification
-      expect(world.lastResult?.kind).toBe("replied");
+      expect(world.lastResult?.isOk).toBe(true);
       expect(world.runtime.summaryCalls).toHaveLength(1);
 
       const [call] = world.runtime.summaryCalls;
@@ -263,7 +264,7 @@ function bind(createStore: () => Promise<AssistantStore>) {
     })
     .then("o assistente não resume a conversa")((world: World) => {
       // communication verification
-      expect(world.lastResult?.kind).toBe("replied");
+      expect(world.lastResult?.isOk).toBe(true);
       expect(world.runtime.summaryCalls).toHaveLength(0);
     })
     .and("a entrada enviada ao modelo inclui os pedidos 1 a 6 e «e agora?»")((world: World) => {
@@ -295,7 +296,7 @@ function bind(createStore: () => Promise<AssistantStore>) {
     .then("o assistente não resume a conversa")((world: World) => {
       // communication verification: 4 exchanges of about 4 000 tokens pass the 12 000 limit,
       // but a compaction keeps the last 4 exchanges, so nothing is left to summarise.
-      expect(world.lastResult?.kind).toBe("replied");
+      expect(world.lastResult?.isOk).toBe(true);
       expect(world.runtime.summaryCalls).toHaveLength(0);
     })
     .and("a entrada enviada ao modelo inclui os pedidos 1 a 4 e «e agora?»")((world: World) => {
@@ -339,9 +340,9 @@ function bind(createStore: () => Promise<AssistantStore>) {
     })
     .and("o assistente regista 10 passos aplicados e nenhum recusado")((world: World) => {
       // result verification
-      if (world.lastResult?.kind !== "replied") throw new Error("Expected replied result.");
+      if (!world.lastResult?.isOk) throw new Error("Expected replied result.");
 
-      const { steps } = world.lastResult.message;
+      const { steps } = world.lastResult.value.message;
 
       expect(steps).toHaveLength(10);
       expect(steps.every((step) => step.outcome === "applied")).toBe(true);
@@ -364,7 +365,7 @@ function bind(createStore: () => Promise<AssistantStore>) {
     })
     .then("o assistente resumiu a conversa uma só vez")((world: World) => {
       // communication verification
-      expect(world.lastResult?.kind).toBe("replied");
+      expect(world.lastResult?.isOk).toBe(true);
       expect(world.runtime.summaryCalls).toHaveLength(1);
     })
     .and(
@@ -403,7 +404,7 @@ function bind(createStore: () => Promise<AssistantStore>) {
     })
     .then("o assistente resumiu a conversa duas vezes")((world: World) => {
       // communication verification
-      expect(world.lastResult?.kind).toBe("replied");
+      expect(world.lastResult?.isOk).toBe(true);
       expect(world.runtime.summaryCalls).toHaveLength(2);
     })
     .and("o segundo resumo parte do primeiro resumo e do pedido 5, sem o pedido 1")(
@@ -557,9 +558,9 @@ function bind(createStore: () => Promise<AssistantStore>) {
     })
     .then("o assistente regista 10 passos aplicados e nenhum recusado")((world: World) => {
       // result verification
-      if (world.lastResult?.kind !== "replied") throw new Error("Expected replied result.");
+      if (!world.lastResult?.isOk) throw new Error("Expected replied result.");
 
-      const { steps } = world.lastResult.message;
+      const { steps } = world.lastResult.value.message;
 
       expect(world.runtime.summaryCalls).toHaveLength(1);
       expect(steps).toHaveLength(10);
@@ -617,7 +618,7 @@ function bind(createStore: () => Promise<AssistantStore>) {
       const request = world.runtime.calls.at(-1);
 
       // communication verification
-      expect(world.lastResult?.kind).toBe("replied");
+      expect(world.lastResult?.isOk).toBe(true);
       expect(JSON.stringify(request?.messages)).not.toContain(SCRIPTED_SUMMARY_TEXT);
       expect(JSON.stringify(request?.messages)).not.toContain("Resumo da conversa anterior");
     })
@@ -703,10 +704,12 @@ function bind(createStore: () => Promise<AssistantStore>) {
     })
     .then("o assistente responde que não está disponível agora")((world: World) => {
       // result verification
-      expect(world.lastResult).toEqual({
-        kind: "unavailable",
-        message: "O assistente não está disponível agora.",
-      });
+      expect(world.lastResult?.isOk).toBe(false);
+
+      if (world.lastResult && !world.lastResult.isOk) {
+        expect(world.lastResult.error).toBeInstanceOf(AssistantUnavailable);
+        expect(world.lastResult.error.message).toBe("O assistente não está disponível agora.");
+      }
     })
     .and("o modelo do assistente não responde ao pedido")((world: World) => {
       // communication verification
@@ -802,7 +805,7 @@ function bind(createStore: () => Promise<AssistantStore>) {
       "o servidor de modelo controlado recebe primeiro uma chamada sem ferramentas que limita a resposta a 1024 tokens",
     )((world: World) => {
       // communication verification: the summary, then the two calls of the request itself.
-      expect(world.lastResult?.kind).toBe("replied");
+      expect(world.lastResult?.isOk).toBe(true);
       expect(world.controlledSeen?.toolNames[0]).toEqual([]);
       expect(world.controlledSeen?.maxTokens[0]).toBe(1024);
       expect(world.controlledSeen?.toolNames.slice(1)).toEqual([["searchLotes"], ["searchLotes"]]);

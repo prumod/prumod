@@ -1,3 +1,4 @@
+import { err, ok, type Result } from "@prumod/shared/model";
 import { and, asc, eq, gte, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import type { Database } from "@prumod/db";
@@ -14,18 +15,18 @@ import type {
   RequestClaim,
   SaveTurnRecord,
 } from "./conversation.repository.js";
-import {
-  ConversationPositionConflictError,
-  type AssistantModelMessage,
-  type HistoryMessage,
-  type HistoryRun,
-  type LoadedConversation,
-  type StoredAssistantRun,
-  type StoredAssistantStep,
-  type StoredConversationMessage,
-  type StoredConversationSummary,
-  type StoredStepSummary,
+import type {
+  AssistantModelMessage,
+  HistoryMessage,
+  HistoryRun,
+  LoadedConversation,
+  StoredAssistantRun,
+  StoredAssistantStep,
+  StoredConversationMessage,
+  StoredConversationSummary,
+  StoredStepSummary,
 } from "../../domain/conversation.types.js";
+import { ConversationPositionConflict } from "../../domain/exceptions/conversationPositionConflict.exception.js";
 import type { ConversationHistoryReadModel } from "../../domain/conversationHistory.readModel.js";
 import {
   assistantRunTable,
@@ -475,7 +476,7 @@ export class DrizzleConversationRepository implements ConversationRepository {
       );
   }
 
-  async saveTurn(turn: SaveTurnRecord): Promise<void> {
+  async saveTurn(turn: SaveTurnRecord): Promise<Result<void, ConversationPositionConflict>> {
     const firstStatement = turn.createConversation
       ? this.db.insert(conversationTable).values({
           id: turn.conversationId,
@@ -585,9 +586,11 @@ export class DrizzleConversationRepository implements ConversationRepository {
 
     try {
       await this.db.batch(statements);
+
+      return ok(undefined);
     } catch (error) {
       if (error instanceof Error && isPositionConflictError(error)) {
-        throw new ConversationPositionConflictError();
+        return err(new ConversationPositionConflict());
       }
 
       throw error;

@@ -7,7 +7,7 @@ import {
 } from "../../../../../../../tests/support/disposableDatabase.js";
 import { defaultSearch } from "../../../../../../shared/modules/discovery/discovery.js";
 import type { ConversationRepository, SaveTurnRecord } from "./conversation.repository.js";
-import { ConversationPositionConflictError } from "../../domain/conversation.types.js";
+import { ConversationPositionConflict } from "../../domain/exceptions/conversationPositionConflict.exception.js";
 import { InMemoryConversationRepositorySpy } from "./InMemoryConversationRepositorySpy.js";
 import { DrizzleConversationRepository } from "./DrizzleConversationRepository.server.js";
 
@@ -226,9 +226,15 @@ function describeContract(name: string, createFixture: () => Promise<Conversatio
       await repo.saveTurn(sampleTurn(fixture.companyA, fixture.userA, conversationId, 1, true));
 
       // result verification
-      await expect(
-        repo.saveTurn(sampleTurn(fixture.companyA, fixture.userA, conversationId, 1, false)),
-      ).rejects.toBeInstanceOf(ConversationPositionConflictError);
+      const conflict = await repo.saveTurn(
+        sampleTurn(fixture.companyA, fixture.userA, conversationId, 1, false),
+      );
+
+      expect(conflict.isOk).toBe(false);
+
+      if (!conflict.isOk) {
+        expect(conflict.error).toBeInstanceOf(ConversationPositionConflict);
+      }
 
       // state verification: usage count and messages stay unchanged from the failed batch
       const loaded = await repo.load(fixture.companyA, fixture.userA, "2026-12-02");
