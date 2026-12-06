@@ -129,7 +129,7 @@ Funcionalidade: Orientação, prazos mais urgentes e respeito pelo raio no assis
     Dado que a Ana tem o e-mail verificado "ana@exemplo.test" e o acesso aprovado
     E a Ana tem sessão iniciada
     Quando a Ana abre a descoberta
-    Então a Ana vê pedidos sugeridos no painel do assistente, incluindo «Concursos até 30 km» e «Os 2 prazos mais urgentes»
+    Então a Ana vê pedidos sugeridos no painel do assistente, incluindo «Concursos até 30 km», «Os 2 prazos mais urgentes», «Compara a Escola e o Pavilhão», «Abre o mercado de Pombal» e «Limpa os filtros»
 
   Cenário: Depois do primeiro pedido, os pedidos sugeridos deixam de aparecer
     Dado que a Ana tem o e-mail verificado "ana@exemplo.test" e o acesso aprovado
