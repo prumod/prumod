@@ -53,7 +53,8 @@ const notAdapter = "(?!.*\\.(?:server|controller)\\.ts$)";
 const ownAbstraction =
   "^$1/(?:repos|infra/outgoing)/[^/]+/[a-z][A-Za-z0-9]*\\.(?:repository|runtime|source)\\.ts$";
 
-const ownDomain = `^$1/domain/(?:exceptions/)?${notAdapter}[^/]+\\.ts$`;
+// domain/exceptions/ holds only exceptions that several domain files share: <name>.exception.ts.
+const ownDomain = `^$1/domain/(?:exceptions/${notAdapter}[^/]+\\.exception|${notAdapter}[^/]+)\\.ts$`;
 const ownRepos = `^$1/repos/[^/]+/${notAdapter}[^/]+\\.ts$`;
 
 // What a use case or its helpers may use besides its own folder.

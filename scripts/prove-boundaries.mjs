@@ -203,6 +203,10 @@ try {
   prove(domainRule, useCase, "module-domain-is-independent");
   prove(domainRule, adapter, "module-domain-is-independent");
   prove(domainException, useCase, "module-domain-is-independent");
+  // Only <name>.exception.ts files in domain/exceptions/ count as the domain's own.
+  const exceptionFolderHelper = `${shared}/domain/exceptions/lookup.ts`;
+  write(exceptionFolderHelper, "export const value = 1;\n");
+  prove(domainRule, exceptionFolderHelper, "module-domain-is-independent");
   prove(domainException, adapter, "module-domain-is-independent");
 
   for (const target of ["packages/db/src/index.ts", `${shared}/entry.ts`, page]) {
