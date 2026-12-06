@@ -1,5 +1,8 @@
 import type { BoundingBox } from "../../domain/boundingBox.js";
-import type { CandidateLoteReadModel } from "../../domain/candidateLote.readModel.js";
+import type {
+  CandidateLoteReadModel,
+  ComparisonLoteReadModel,
+} from "../../domain/candidateLote.readModel.js";
 import type { ConcursoWithLotesReadModel } from "../../domain/concurso.readModel.js";
 import type { DateRange } from "../../domain/discoverySearch.js";
 import type { EntidadeReadModel } from "../../domain/entidade.readModel.js";
@@ -23,6 +26,9 @@ export interface LoteRepository {
    */
   findCandidates(narrowing: Narrowing): Promise<CandidateLoteReadModel[]>;
 
+  /** The lotes with these ids, in no particular order; ids matching no lote are omitted. */
+  findLotes(ids: readonly string[]): Promise<ComparisonLoteReadModel[]>;
+
   /** The known entidades among these ids; ids matching no entidade are omitted. */
   findEntidades(ids: readonly string[]): Promise<EntidadeReadModel[]>;
 
@@ -32,9 +38,6 @@ export interface LoteRepository {
    * it: the caller tells a concurso inside the radius from one outside.
    */
   findByTitleWords(words: readonly string[]): Promise<CandidateLoteReadModel[]>;
-
-  /** The lotes with these ids; ids matching no lote are omitted. The radius does not narrow it. */
-  findByIds(ids: readonly string[]): Promise<CandidateLoteReadModel[]>;
 
   /** The concurso and every one of its lotes, or null when no concurso has this id. */
   findConcurso(concursoId: string): Promise<ConcursoWithLotesReadModel | null>;

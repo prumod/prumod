@@ -30,6 +30,7 @@ import {
   discoveryActions,
   FindConcursoUseCase,
   FindLotesUseCase,
+  GetComparisonUseCase,
   GetConcursoUseCase,
   ListLotesUseCase,
   type DiscoveryActionContext,
@@ -224,28 +225,37 @@ export function createAssistantRuntime(env: AssistantEnvironment): ComposedAssis
   }
 }
 
+/** The discovery reads the catalogue's entries run; the concurso reads are optional. */
+export type DiscoveryReads = {
+  readonly listLotes: ListLotesUseCase;
+  readonly getComparison: GetComparisonUseCase;
+  readonly concursos?: {
+    readonly getConcurso: GetConcursoUseCase;
+    readonly findConcurso: FindConcursoUseCase;
+  };
+};
+
 /**
  * Builds the web app's ActionCatalogue from its feature action registrations
  * (design «Action catalogue», «Module map»).
  */
 export function createActionCatalogue(
   companies: CompanyRepository,
-  listLotes?: ListLotesUseCase,
-  concursos?: { getConcurso: GetConcursoUseCase; findConcurso: FindConcursoUseCase },
+  reads?: DiscoveryReads,
   comment?: CommentUseCase,
 ) {
   const updateCompanyProfile = new UpdateCompanyProfileUseCase(companies);
 
-  const discovery = listLotes
+  const discovery = reads
     ? discoveryActions<Company>(
-        listLotes,
+        reads.listLotes,
         PlaceCatalogue.caop2025(),
-        new ChangeViewUseCase({ listLotes }),
+        new ChangeViewUseCase({ listLotes: reads.listLotes, getComparison: reads.getComparison }),
       )
     : [];
 
-  const concursoReads = concursos
-    ? concursoActions<Company>(concursos.getConcurso, concursos.findConcurso)
+  const concursoReads = reads?.concursos
+    ? concursoActions<Company>(reads.concursos.getConcurso, reads.concursos.findConcurso)
     : [];
 
   return new ActionCatalogue<DiscoveryActionContext<Company>, DiscoveryView>([
@@ -287,6 +297,7 @@ export function createServices(database: Database, env: AssistantEnvironment) {
   const conversations = new DrizzleConversationRepository(database);
   const contexts = new DrizzleContextItemRepository(database);
   const listLotes = new ListLotesUseCase({ lotes, recolhas, places });
+  const getComparison = new GetComparisonUseCase({ lotes, places });
   const getConcurso = new GetConcursoUseCase({ lotes, places });
   const findConcurso = new FindConcursoUseCase({ lotes, places, listLotes });
   const findLotes = new FindLotesUseCase({ lotes, places });
@@ -295,6 +306,7 @@ export function createServices(database: Database, env: AssistantEnvironment) {
     updateCompanyProfile: new UpdateCompanyProfileUseCase(companies),
     listLotes,
     getConcurso,
+    getComparison,
     getConversation: new GetConversationUseCase(conversations),
     comment: new CommentUseCase({ contexts, findLotes, places, newId: () => crypto.randomUUID() }),
     getContext: new GetContextUseCase({ contexts, findLotes, places }),
@@ -307,7 +319,11 @@ export function createServices(database: Database, env: AssistantEnvironment) {
       return new SendMessageUseCase({
         conversations,
         listLotes,
-        catalogue: createActionCatalogue(companies, listLotes, { getConcurso, findConcurso }),
+        catalogue: createActionCatalogue(companies, {
+          listLotes,
+          getComparison,
+          concursos: { getConcurso, findConcurso },
+        }),
         runtime,
         modelInput: new ModelInput(historyTokenLimit),
         dailyLimit,

@@ -80,12 +80,7 @@ function services(world: CommentWorld) {
     edit: new EditContextItemUseCase(contexts),
     remove: new DeleteContextItemUseCase(contexts),
     clear: new ClearUnsentContextUseCase(contexts),
-    catalogue: createActionCatalogue(
-      world.store.companies(),
-      makeListLotes(world),
-      undefined,
-      comment,
-    ),
+    catalogue: createActionCatalogue(world.store.companies(), undefined, comment),
   };
 }
 

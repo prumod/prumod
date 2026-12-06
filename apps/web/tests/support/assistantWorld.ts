@@ -23,6 +23,7 @@ import {
   DrizzleConversationRepository,
 } from "../../src/pages/discovery/modules/assistant/assistant.server.js";
 import {
+  GetComparisonUseCase,
   InMemoryLoteRepositorySpy,
   InMemoryRecolhaRepositorySpy,
   ListLotesUseCase,
@@ -573,6 +574,15 @@ export function makeListLotes(world: World) {
   });
 }
 
+export function makeGetComparison(world: World) {
+  return new GetComparisonUseCase({
+    lotes: new CountingLoteRepository(world.store.lotes(), () => {
+      world.externalRequests += 1;
+    }),
+    places,
+  });
+}
+
 /** Counts each call to the database as one request, as the Drizzle adapters make them (one each). */
 class CountingConversationRepository implements ConversationRepository {
   constructor(
@@ -629,6 +639,12 @@ class CountingLoteRepository implements LoteRepository {
     return this.inner.findCandidates(...args);
   }
 
+  findLotes(...args: Parameters<LoteRepository["findLotes"]>) {
+    this.count();
+
+    return this.inner.findLotes(...args);
+  }
+
   findEntidades(...args: Parameters<LoteRepository["findEntidades"]>) {
     this.count();
 
@@ -639,12 +655,6 @@ class CountingLoteRepository implements LoteRepository {
     this.count();
 
     return this.inner.findByTitleWords(...args);
-  }
-
-  findByIds(...args: Parameters<LoteRepository["findByIds"]>) {
-    this.count();
-
-    return this.inner.findByIds(...args);
   }
 
   findConcurso(...args: Parameters<LoteRepository["findConcurso"]>) {
@@ -672,7 +682,11 @@ export function makeSendUseCase(
   runtime: AssistantRuntime = world.customRuntime ?? world.runtime,
 ) {
   const listLotes = makeListLotes(world);
-  const catalogue = createActionCatalogue(world.store.companies(), listLotes);
+
+  const catalogue = createActionCatalogue(world.store.companies(), {
+    listLotes,
+    getComparison: makeGetComparison(world),
+  });
 
   return new SendMessageUseCase({
     conversations: new CountingConversationRepository(world.store.conversations(), () => {

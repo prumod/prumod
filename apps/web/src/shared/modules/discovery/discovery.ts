@@ -18,8 +18,12 @@ import {
 } from "./useCases/changeView/changeView.useCase.js";
 import {
   clearSelectionInputSchema,
+  closeComparisonInputSchema,
+  compareLotesInputSchema,
   selectLotesInputSchema,
   type ClearSelectionInputDto,
+  type CloseComparisonInputDto,
+  type CompareLotesInputDto,
   type SelectLotesInputDto,
 } from "./useCases/changeView/changeView.schema.js";
 import type { ListLotesUseCase } from "./useCases/listLotes/listLotes.useCase.js";
@@ -161,6 +165,20 @@ export type {
 export type { ConcursoReadModel, ConcursoWithLotesReadModel } from "./domain/concurso.readModel.js";
 
 export { GetConcursoUseCase } from "./useCases/getConcurso/getConcurso.useCase.js";
+
+export { InvalidComparisonSize, LoteComparison } from "./domain/LoteComparison.value.js";
+
+export { GetComparisonUseCase } from "./useCases/getComparison/getComparison.useCase.js";
+
+export type {
+  ComparedLote,
+  ComparisonOutcome,
+} from "./useCases/getComparison/getComparison.useCase.js";
+
+export {
+  comparisonLoteIdsSchema,
+  getComparisonInputSchema,
+} from "./useCases/getComparison/getComparison.schema.js";
 
 export { FindConcursoUseCase } from "./useCases/findConcurso/findConcurso.useCase.js";
 
@@ -407,6 +425,45 @@ export function discoveryActions<TCompany extends ListingCompany = ListingCompan
     },
   };
 
+  const compareLotesEntry: ActionEntry<
+    DiscoveryActionContext<TCompany>,
+    CompareLotesInputDto,
+    DiscoveryView
+  > = {
+    name: "compareLotes",
+    kind: "view",
+    description:
+      "Compara de 2 a 4 lotes dentro do raio da empresa, lado a lado, abrindo a comparação e fechando a consulta. Recusa se o número de lotes não for de 2 a 4 ou se algum lote estiver fora do raio.",
+    inputSchema: compareLotesInputSchema,
+    async execute(context, input) {
+      const { step } = await this.call!(context, input);
+
+      return step;
+    },
+    async call(context, input) {
+      return changeView.execute(viewContextOf(context), { name: "compareLotes", input });
+    },
+  };
+
+  const closeComparisonEntry: ActionEntry<
+    DiscoveryActionContext<TCompany>,
+    CloseComparisonInputDto,
+    DiscoveryView
+  > = {
+    name: "closeComparison",
+    kind: "view",
+    description: "Fecha a comparação de lotes aberta.",
+    inputSchema: closeComparisonInputSchema,
+    async execute(context, input) {
+      const { step } = await this.call!(context, input);
+
+      return step;
+    },
+    async call(context, input) {
+      return changeView.execute(viewContextOf(context), { name: "closeComparison", input });
+    },
+  };
+
   const selectLotesEntry: ActionEntry<
     DiscoveryActionContext<TCompany>,
     SelectLotesInputDto,
@@ -453,6 +510,10 @@ export function discoveryActions<TCompany extends ListingCompany = ListingCompan
     selectLotesEntry as ActionEntry<DiscoveryActionContext<TCompany>, unknown, DiscoveryView>,
     // SAFETY: ActionCatalogue validates raw input with entry.inputSchema before invoking execute or call.
     clearSelectionEntry as ActionEntry<DiscoveryActionContext<TCompany>, unknown, DiscoveryView>,
+    // SAFETY: ActionCatalogue validates raw input with entry.inputSchema before invoking execute or call.
+    compareLotesEntry as ActionEntry<DiscoveryActionContext<TCompany>, unknown, DiscoveryView>,
+    // SAFETY: ActionCatalogue validates raw input with entry.inputSchema before invoking execute or call.
+    closeComparisonEntry as ActionEntry<DiscoveryActionContext<TCompany>, unknown, DiscoveryView>,
   ];
 }
 

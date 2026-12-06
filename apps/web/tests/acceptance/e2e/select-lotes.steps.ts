@@ -412,12 +412,13 @@ Then(/^a consulta mostra o concurso «([^»]+)»$/, async ({ browser }, titulo) 
 });
 
 Then(
-  /^(?:a|o) (\p{L}+) vê a barra de seleção com «Abrir» desativado e «Limpar seleção» ativo$/u,
+  /^(?:a|o) (\p{L}+) vê a barra de seleção com «Abrir» desativado, «Comparar» ativo e «Limpar seleção» ativo$/u,
   async ({ browser }, name) => {
     const { page } = await actorFor(browser, name);
     const bar = selectionBar(page);
 
     await expect(bar.getByRole("button", { name: "Abrir", exact: true })).toBeDisabled(SHOW);
+    await expect(bar.getByRole("button", { name: "Comparar", exact: true })).toBeEnabled();
     await expect(bar.getByRole("button", { name: "Limpar seleção", exact: true })).toBeEnabled();
   },
 );
@@ -429,17 +430,6 @@ Then(/^(?:a|o) (\p{L}+) vê «Comentar» ativo na barra de seleção$/u, async (
     selectionBar(page).getByRole("button", { name: "Comentar", exact: true }),
   ).toBeEnabled(SHOW);
 });
-
-Then(
-  /^(?:a|o) (\p{L}+) não vê «Comparar» na barra de seleção nesta fatia$/u,
-  async ({ browser }, name) => {
-    const { page } = await actorFor(browser, name);
-    const bar = selectionBar(page);
-
-    await expect(bar).toBeVisible(SHOW);
-    await expect(bar.getByRole("button", { name: "Comparar" })).toHaveCount(0);
-  },
-);
 
 Then(/^o concelho de Leiria continua selecionado na seleção de locais$/, async ({ browser }) => {
   const { page } = await actorFor(browser, "Ana");

@@ -2,6 +2,7 @@ import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-quer
 import { getRouteApi } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { AssistantPanel } from "./components/assistantPanel.js";
+import { ComparisonPanel } from "./components/comparisonPanel.js";
 import { ConcursoConsultaView } from "./components/consultaPanel.js";
 import { FilterControls } from "./components/filterControls.js";
 import type { ViewChange } from "./components/filterControls.js";
@@ -20,12 +21,14 @@ import {
   prunePlaces,
   togglePlace,
 } from "../../shared/modules/discovery/discovery.js";
-import { DiscoveryView } from "../../shared/modules/discovery/discovery.js";
+import { DiscoveryView, LoteComparison } from "../../shared/modules/discovery/discovery.js";
 import {
   ConcursoPanelViewModel,
   concursoRefusalText,
 } from "./viewModels/concursoPanel.viewModel.js";
+import { ComparisonViewModel, comparisonRefusalText } from "./viewModels/comparison.viewModel.js";
 import { LoteTableViewModel } from "./viewModels/loteTable.viewModel.js";
+import { getComparison } from "../../shared/modules/discovery/useCases/getComparison/getComparison.controller.js";
 import { getConcurso } from "../../shared/modules/discovery/useCases/getConcurso/getConcurso.controller.js";
 import { listLotes } from "../../shared/modules/discovery/useCases/listLotes/listLotes.controller.js";
 import { comment } from "./modules/assistant/useCases/comment/comment.controller.js";
@@ -35,9 +38,13 @@ type Commenting = "lotes" | "places";
 
 const route = getRouteApi("/");
 
+/** The text that says why the selection cannot be compared (PRD story 23, rule 9). */
+const comparisonSizeNotice = "Comparar aceita 2 a 4 lotes";
+
 // The first screen of Now: the lotes within the company's radius in one table, and the concurso
-// open in the consulta. The filters, the sort and the consulta are the URL's search. Filters and
-// the sort replace the history entry; opening or closing the consulta adds one, so Back closes it.
+// open in the consulta and the comparison open beside it. The filters, the sort, the consulta and
+// the comparison are the URL's search. Filters and the sort replace the history entry; opening or
+// closing the consulta or the comparison adds one, so Back undoes it.
 export function DiscoveryPage() {
   const {
     distanceKm,
@@ -50,6 +57,7 @@ export function DiscoveryPage() {
     placeIds,
     sort,
     consultaId,
+    comparisonLoteIds,
   } = route.useSearch();
 
   const navigate = route.useNavigate();
@@ -65,6 +73,7 @@ export function DiscoveryPage() {
     placeIds,
     sort,
     consultaId,
+    comparisonLoteIds,
   });
 
   // The places ticked in the location filter. They are in memory, so a reload empties them.
@@ -94,8 +103,19 @@ export function DiscoveryPage() {
   const context = useQuery({ queryKey: contextQueryKey, queryFn: () => getContext() });
   const [commenting, setCommenting] = useState<Commenting | null>(null);
 
+  const comparisonKey = (comparisonLoteIds ?? []).join(",");
+
+  const comparison = useQuery({
+    queryKey: ["getComparison", comparisonKey],
+    queryFn: () => getComparison({ data: { loteIds: comparisonLoteIds ?? [] } }),
+    enabled: comparisonLoteIds !== undefined,
+  });
+
   const [refusal, setRefusal] = useState<string | null>(null);
+  const [comparisonRefusal, setComparisonRefusal] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const outcome = consulta.data;
+  const comparisonOutcome = comparison.data;
 
   const groups = result.data?.list.groups ?? [];
 
@@ -137,6 +157,28 @@ export function DiscoveryPage() {
     });
   }, [outcome, consulta.isFetching, consultaId, navigate]);
 
+  // A comparison with a lote outside the radius, or one that no longer exists, shows why and the
+  // URL drops it, replacing the entry (design «Stale ids»). Its refusal waits while it is fetched.
+  useEffect(() => {
+    if (comparisonOutcome === undefined || comparison.isFetching) return;
+
+    if (comparisonOutcome.outcome === "shown") {
+      setComparisonRefusal(null);
+
+      return;
+    }
+
+    setComparisonRefusal(comparisonRefusalText(comparisonOutcome));
+
+    void navigate({
+      search: (latest) =>
+        (latest.comparisonLoteIds ?? []).join(",") === comparisonKey
+          ? DiscoveryView.closeComparison(DiscoveryView.make(latest)).search
+          : latest,
+      replace: true,
+    });
+  }, [comparisonOutcome, comparison.isFetching, comparisonKey, navigate]);
+
   if (result.isPending) return <p>A carregar os lotes…</p>;
 
   if (result.isError) return <p role="alert">Não foi possível carregar os lotes.</p>;
@@ -156,7 +198,16 @@ export function DiscoveryPage() {
 
   function openConcurso(concursoId: string) {
     setRefusal(null);
+    setNotice(null);
     change((latest) => DiscoveryView.openConcurso(latest, concursoId));
+  }
+
+  // The comparison opens in the order the table shows the lotes, and the selection empties.
+  function openComparison(loteIds: readonly string[]) {
+    setComparisonRefusal(null);
+    setNotice(null);
+    setLoteSelection(SelectionGestures.clear(loteSelection));
+    change((latest) => DiscoveryView.withComparison(latest, loteIds));
   }
 
   // «Abrir» and Enter act on one selected lote; after an action the selection is empty.
@@ -204,6 +255,23 @@ export function DiscoveryPage() {
     await queryClient.invalidateQueries({ queryKey: contextQueryKey });
   }
 
+  // «Comparar» and Enter act on 2 to 4 selected lotes; with 5 or more, the page says why it does not.
+  function compareSelected() {
+    const inTableOrder = groups
+      .flatMap((group) => group.lotes.map((lote) => lote.id))
+      .filter((id) => loteSelection.loteIds.includes(id));
+
+    const candidate = LoteComparison.make.result(inTableOrder);
+
+    if (candidate.isOk) {
+      openComparison(candidate.value.loteIds);
+
+      return;
+    }
+
+    setNotice(comparisonSizeNotice);
+  }
+
   const tableSelection: TableSelection = {
     selected: new Set(loteSelection.loteIds),
     focus: loteSelection.focus,
@@ -213,7 +281,8 @@ export function DiscoveryPage() {
     onFocus: (loteId) => setLoteSelection(gestures.focus(loteSelection, loteId)),
     onKey: (key, modifiers) => {
       if (key === "Enter") {
-        openSelected();
+        if (loteSelection.loteIds.length > 1) compareSelected();
+        else openSelected();
 
         return true;
       }
@@ -250,6 +319,16 @@ export function DiscoveryPage() {
             {refusal}
           </p>
         )}
+        {comparisonRefusal === null ? null : (
+          <p role="alert" className="mb-4 text-amber">
+            {comparisonRefusal}
+          </p>
+        )}
+        {notice === null ? null : (
+          <p role="alert" className="mb-4 text-amber">
+            {notice}
+          </p>
+        )}
         {consultaId !== undefined && outcome?.outcome === "shown" ? (
           <ConcursoConsultaView
             panel={ConcursoPanelViewModel.fromDomain(outcome.concurso)}
@@ -264,6 +343,22 @@ export function DiscoveryPage() {
         {consultaId !== undefined && consulta.isPending ? (
           <p role="status" className="mb-4 text-muted">
             A carregar o concurso…
+          </p>
+        ) : null}
+        {comparisonLoteIds !== undefined && comparisonOutcome?.outcome === "shown" ? (
+          <ComparisonPanel
+            panel={ComparisonViewModel.fromDomain(comparisonOutcome.lotes)}
+            onClose={() => change((latest) => DiscoveryView.closeComparison(latest))}
+          />
+        ) : null}
+        {comparisonLoteIds !== undefined && comparison.isError ? (
+          <p role="alert" className="mb-4 text-amber">
+            Não foi possível comparar os lotes.
+          </p>
+        ) : null}
+        {comparisonLoteIds !== undefined && comparison.isPending ? (
+          <p role="status" className="mb-4 text-muted">
+            A comparar os lotes…
           </p>
         ) : null}
         <FilterControls
@@ -293,6 +388,7 @@ export function DiscoveryPage() {
           <SelectionBar
             count={loteSelection.loteIds.length}
             onOpen={openSelected}
+            onCompare={compareSelected}
             onComment={() => setCommenting("lotes")}
             onClear={() => setLoteSelection(SelectionGestures.clear(loteSelection))}
           />

@@ -13,6 +13,7 @@ import { InMemoryCompanyRepositorySpy } from "../../src/shared/modules/company/c
 import type { Company } from "../../src/shared/modules/company/company.js";
 import {
   FindConcursoUseCase,
+  GetComparisonUseCase,
   GetConcursoUseCase,
   ListLotesUseCase,
   defaultSearch,
@@ -81,14 +82,14 @@ export class GuidanceWorld {
     const { company, now } = this.discovery;
     const listLotes = new ListLotesUseCase({ lotes, recolhas, places });
 
-    const catalogue = createActionCatalogue(
-      new InMemoryCompanyRepositorySpy([company]),
+    const catalogue = createActionCatalogue(new InMemoryCompanyRepositorySpy([company]), {
       listLotes,
-      {
+      getComparison: new GetComparisonUseCase({ lotes, places }),
+      concursos: {
         getConcurso: new GetConcursoUseCase({ lotes, places }),
         findConcurso: new FindConcursoUseCase({ lotes, places, listLotes }),
       },
-    );
+    });
 
     const context: ActionContext<Company> = {
       company,
