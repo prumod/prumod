@@ -1,8 +1,10 @@
 import { defineRule } from "@oxlint/plugins";
+import type { ESTree } from "@oxlint/plugins";
 
 const ADAPTER_PREFIX = /^(?:Drizzle|Neon|AiSdk|DiarioDaRepublica|InMemory|Scripted|Fixture)[A-Z]/;
 
-const ADAPTER_SUFFIX = /(?:Repository|RepositorySpy|Source|Runtime|WriteBatches|WriteBatchesSpy)$/;
+/** Every adapter pattern word (Decision 12), so a new adapter cannot escape by its prefix. */
+const ADAPTER_SUFFIX = /(?:Repository|Source|Runtime|Client|UnitOfWork|WriteBatches|Spy)$/;
 
 const TEST_FILE =
   /(?:\.(?:test|spec)\.[cm]?[jt]sx?$|(?:^|\/)(?:apps|packages)\/[^/]+\/tests\/|(?:^|\/)tests\/)/;
@@ -10,6 +12,9 @@ const TEST_FILE =
 const WEB_COMPOSITION_ROOT = /(?:^|\/)apps\/web\/src\/compositionRoot\.server\.ts$/;
 
 const COLLECTOR_COMPOSITION_ROOT = /(?:^|\/)apps\/collector\/src\/compositionRoot\.ts$/;
+
+/** A relative path or a workspace package holds this project's adapters; any other import is a library. */
+const PROJECT_IMPORT = /^(?:\.|\/|@prumod\/)/;
 
 const COMPOSITION_ROOT_BASENAME = /(?:^|\/)compositionRoot(?:\.[^/]+)?\.[cm]?[jt]sx?$/;
 
@@ -37,6 +42,16 @@ function isAdapterClassName(name: string): boolean {
   return ADAPTER_PREFIX.test(name) || ADAPTER_SUFFIX.test(name);
 }
 
+/** Local names imported from third-party packages, such as `QueryClient` from @tanstack/react-query. */
+function libraryImports(program: ESTree.Program): Set<string> {
+  return new Set(
+    program.body
+      .filter((stmt) => stmt.type === "ImportDeclaration")
+      .filter((stmt) => !PROJECT_IMPORT.test(stmt.source.value))
+      .flatMap((stmt) => stmt.specifiers.map((specifier) => specifier.local.name)),
+  );
+}
+
 /**
  * Decision 5: The composition root is exactly apps/web/src/compositionRoot.server.ts and
  * apps/collector/src/compositionRoot.ts; adapters are constructed with `new` only there and in tests.
@@ -57,10 +72,12 @@ export const compositionRootOnlyRule = defineRule({
   },
   createOnce(context) {
     let declaredClasses = new Set<string>();
+    let libraryNames = new Set<string>();
 
     return {
       Program(node) {
         declaredClasses = new Set();
+        libraryNames = libraryImports(node);
 
         for (const stmt of node.body) {
           if (stmt.type === "ClassDeclaration" && stmt.id) {
@@ -83,7 +100,7 @@ export const compositionRootOnlyRule = defineRule({
 
         const name = node.callee.name;
 
-        if (!isAdapterClassName(name)) return;
+        if (!isAdapterClassName(name) || libraryNames.has(name)) return;
 
         // A factory adapter (such as NeonWriteBatches) may instantiate its own local class in the same file.
         if (declaredClasses.has(name)) return;
