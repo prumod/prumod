@@ -1,7 +1,6 @@
 import { afterAll, beforeAll, describe, expect } from "vitest";
 import { feature } from "../../../../../features/discovery/compare-lotes.feature";
 import {
-  ChangeViewUseCase,
   DiscoveryView,
   LoteComparison,
   discoveryActions,
@@ -121,10 +120,7 @@ async function runAssistantAction(
 ): Promise<Step> {
   const listLotes = await world.listLotesUseCase();
 
-  const changeView = new ChangeViewUseCase({
-    listLotes,
-    getComparison: await world.getComparisonUseCase(),
-  });
+  const changeView = await world.changeViewUseCase();
 
   const catalogue = new ActionCatalogue<DiscoveryActionContext<Company>, DiscoveryViewValue>(
     discoveryActions<Company>(listLotes, places, changeView),

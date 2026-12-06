@@ -5,7 +5,7 @@ import {
   GetConversationUseCase,
   ScriptedAssistantRuntime,
 } from "../../../src/pages/discovery/modules/assistant/assistant.js";
-import { defaultSearch } from "../../../src/shared/modules/discovery/discovery.js";
+import { DiscoveryView, viewDtoOf } from "../../../src/shared/modules/discovery/discovery.js";
 import { winterInstant } from "../../support/discoveryWorld.js";
 import {
   ANA_ID,
@@ -75,7 +75,7 @@ function bind(createStore: () => Promise<AssistantStore>) {
 
     world.lastResult = await makeSendUseCase(world).execute(contextFor(world, userId), {
       text,
-      view: defaultSearch,
+      view: viewDtoOf(DiscoveryView.initial()),
       position: 1,
     });
   };

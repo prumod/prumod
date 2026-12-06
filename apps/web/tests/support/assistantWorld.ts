@@ -22,13 +22,15 @@ import {
 } from "../../src/pages/discovery/modules/assistant/assistant.server.js";
 import {
   GetComparisonUseCase,
+  GetConcursoUseCase,
   InMemoryLoteRepositorySpy,
   InMemoryRecolhaRepositorySpy,
   ListLotesUseCase,
-  defaultSearch,
   type PublicLoteReadModel,
   type LoteRepository,
   type RecolhaRepository,
+  DiscoveryView,
+  viewDtoOf,
 } from "../../src/shared/modules/discovery/discovery.js";
 import {
   DrizzleLoteRepository,
@@ -565,6 +567,34 @@ export function makeListLotes(world: World) {
   });
 }
 
+/**
+ * The tools a request offers the model when the catalogue has the search and the view actions, in
+ * the catalogue's order: no data action, which comes only under the person's mode.
+ */
+export const OFFERED_TOOLS = [
+  "searchLotes",
+  "selectLotes",
+  "clearSelection",
+  "compareLotes",
+  "closeComparison",
+  "setFilters",
+  "clearFilters",
+  "filterByPlaces",
+  "setSort",
+  "openConcurso",
+  "closeConcurso",
+  "openScreen",
+] as const;
+
+export function makeGetConcurso(world: World) {
+  return new GetConcursoUseCase({
+    lotes: new CountingLoteRepository(world.store.lotes(), () => {
+      world.externalRequests += 1;
+    }),
+    places,
+  });
+}
+
 export function makeGetComparison(world: World) {
   return new GetComparisonUseCase({
     lotes: new CountingLoteRepository(world.store.lotes(), () => {
@@ -683,6 +713,7 @@ export function makeSendUseCase(
   const catalogue = createActionCatalogue(world.store.companies(), {
     listLotes,
     getComparison: makeGetComparison(world),
+    getConcurso: makeGetConcurso(world),
   });
 
   return new SendMessageUseCase({
@@ -718,7 +749,7 @@ export async function askAna(world: World, text: string, position = 1) {
 
   world.lastResult = await useCase.execute(contextFor(world, ANA_ID), {
     text,
-    view: defaultSearch,
+    view: viewDtoOf(DiscoveryView.initial()),
     position,
   });
 }
@@ -763,7 +794,7 @@ export async function askThroughControlledAiSdk(world: World, text: string) {
 
     world.lastResult = await useCase.execute(contextFor(world, ANA_ID), {
       text,
-      view: defaultSearch,
+      view: viewDtoOf(DiscoveryView.initial()),
       position: loaded.nextPosition,
     });
 

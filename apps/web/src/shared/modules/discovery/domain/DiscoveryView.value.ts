@@ -126,6 +126,11 @@ export const DiscoveryView = {
     ok({ value: null, search, selection: emptySelection }),
   ),
 
+  /** A view whose search and selection are given, as the browser sends it or the server answers it. */
+  of(search: DiscoverySearch, selection: DiscoverySelection): DiscoveryView {
+    return buildView({ search, selection });
+  },
+
   initial(): DiscoveryView {
     return DiscoveryView.make(defaultSearch);
   },
@@ -152,6 +157,17 @@ export const DiscoveryView = {
       sameListingField.categorias(one.categorias, two.categorias) &&
       sameListingField.placeIds(one.placeIds, two.placeIds) &&
       sameListingField.sort(one.sort, two.sort)
+    );
+  },
+
+  /** Whether two views are the same to the person: the same search, and the same selections. */
+  same(view: DiscoveryView, other: DiscoveryView): boolean {
+    return (
+      DiscoveryView.sameListing(view, other) &&
+      view.search.consultaId === other.search.consultaId &&
+      sameIds(view.search.comparisonLoteIds ?? [], other.search.comparisonLoteIds ?? []) &&
+      sameIds(view.selection.loteIds, other.selection.loteIds) &&
+      sameIds(view.selection.placeIds, other.selection.placeIds)
     );
   },
 

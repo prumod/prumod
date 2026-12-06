@@ -4,6 +4,7 @@ import { POR_CLASSIFICAR, type CategoriaOfCpv } from "@prumod/shared/categorias"
 import type { PlaceCatalogue } from "@prumod/shared/places";
 import { Alvara } from "../company/company.js";
 import type { ActionContext, ActionEntry, Step } from "../../actions/actions.js";
+import type { z } from "zod";
 import type { CompanyArea, ListingCompany, SearchArea } from "./domain/searchArea.js";
 import { resolveCategoria } from "./domain/categoriaName.js";
 import { resolveEntidade } from "./domain/entidadeName.js";
@@ -11,20 +12,28 @@ import type { EntidadeOption } from "./domain/loteList.js";
 import { PlaceNameIndex } from "./domain/placeName.js";
 import { placeTreeOf } from "./domain/placeTree.js";
 import { RadiusFilter } from "./domain/RadiusFilter.js";
-import type { DiscoveryView } from "./domain/DiscoveryView.value.js";
+import { DiscoveryView } from "./domain/DiscoveryView.value.js";
 import {
   ChangeViewUseCase,
   type ViewActionContext,
 } from "./useCases/changeView/changeView.useCase.js";
 import {
+  clearFiltersInputSchema,
   clearSelectionInputSchema,
   closeComparisonInputSchema,
+  closeConcursoInputSchema,
   compareLotesInputSchema,
+  filterByPlacesInputSchema,
+  openConcursoInputSchema,
+  openScreenInputSchema,
   selectLotesInputSchema,
+  setFiltersInputSchema,
+  setSortInputSchema,
   type ClearSelectionInputDto,
   type CloseComparisonInputDto,
   type CompareLotesInputDto,
   type SelectLotesInputDto,
+  type ViewAction,
 } from "./useCases/changeView/changeView.schema.js";
 import type { ListLotesUseCase } from "./useCases/listLotes/listLotes.useCase.js";
 import {
@@ -93,7 +102,13 @@ export {
 
 export { leafCountOf, placeLabelOf } from "./domain/placeTree.js";
 
-export { discoverySearchSchema } from "./useCases/listLotes/discoverySearch.schema.controller.js";
+export {
+  discoverySearchSchema,
+  discoveryViewSchema,
+  viewDtoOf,
+} from "./useCases/listLotes/discoverySearch.schema.controller.js";
+
+export type { DiscoveryViewDto } from "./useCases/listLotes/discoverySearch.schema.controller.js";
 
 export type {
   DateRange,
@@ -111,6 +126,12 @@ export type { FiltersPatch, SelectionMode } from "./domain/DiscoveryView.value.j
 export { ChangeViewUseCase };
 
 export type { ViewActionContext };
+
+export {
+  openScreenInputSchema,
+  screens,
+  type Screen,
+} from "./useCases/changeView/changeView.schema.js";
 
 /** Context accepted by discovery catalogue entries: read actions ignore view, view actions read it. */
 export type DiscoveryActionContext<TCompany extends CompanyArea = CompanyArea> =
@@ -278,6 +299,38 @@ function viewContextOf<TCompany extends CompanyArea>(
   if (view === undefined) throw new Error("A view action was called without the current view.");
 
   return { ...context, view };
+}
+
+/**
+ * One catalogue entry of a view action that runs through `ChangeViewUseCase`: it keeps its own
+ * name, description and Zod input, and tags the input with its name (design «View actions: one use case»).
+ */
+function viewEntry<TCompany extends ListingCompany, TInput>(
+  changeView: ChangeViewUseCase,
+  spec: {
+    readonly name: string;
+    readonly description: string;
+    readonly inputSchema: z.ZodType<TInput>;
+    readonly action: (input: TInput) => ViewAction;
+  },
+): ActionEntry<DiscoveryActionContext<TCompany>, unknown, DiscoveryView> {
+  const entry: ActionEntry<DiscoveryActionContext<TCompany>, TInput, DiscoveryView> = {
+    name: spec.name,
+    kind: "view",
+    description: spec.description,
+    inputSchema: spec.inputSchema,
+    async execute(context, input) {
+      const { step } = await this.call!(context, input);
+
+      return step;
+    },
+    async call(context, input) {
+      return changeView.execute(viewContextOf(context), spec.action(input));
+    },
+  };
+
+  // SAFETY: ActionCatalogue validates raw input with entry.inputSchema before invoking execute or call.
+  return entry as ActionEntry<DiscoveryActionContext<TCompany>, unknown, DiscoveryView>;
 }
 
 function resolveCategorias(
@@ -533,6 +586,54 @@ export function discoveryActions<TCompany extends ListingCompany = ListingCompan
     compareLotesEntry as ActionEntry<DiscoveryActionContext<TCompany>, unknown, DiscoveryView>,
     // SAFETY: ActionCatalogue validates raw input with entry.inputSchema before invoking execute or call.
     closeComparisonEntry as ActionEntry<DiscoveryActionContext<TCompany>, unknown, DiscoveryView>,
+    viewEntry<TCompany, z.infer<typeof setFiltersInputSchema>>(changeView, {
+      name: "setFilters",
+      description:
+        "Altera os filtros da tabela, como a pessoa os altera: só os filtros indicados mudam. Aceita distanceKm (limitado ao raio da empresa), publicationDate e deadline (intervalos AAAA-MM-DD), estado, valor (min e max em euros inteiros sem IVA), entidadeIds (identificadores de entidades adjudicantes) e categorias ('1' a '5' ou 'porClassificar'). Alterar um filtro fecha a comparação e retira da seleção os lotes que deixam de estar listados.",
+      inputSchema: setFiltersInputSchema,
+      action: (input) => ({ name: "setFilters", input }),
+    }),
+    viewEntry<TCompany, z.infer<typeof clearFiltersInputSchema>>(changeView, {
+      name: "clearFilters",
+      description:
+        "Limpa os filtros da tabela e volta ao estado «Aberto»; a ordem e o concurso em consulta mantêm-se.",
+      inputSchema: clearFiltersInputSchema,
+      action: (input) => ({ name: "clearFilters", input }),
+    }),
+    viewEntry<TCompany, z.infer<typeof filterByPlacesInputSchema>>(changeView, {
+      name: "filterByPlaces",
+      description:
+        "Substitui o filtro de locais pelos locais indicados (códigos de distrito, concelho ou freguesia, ou as folhas especiais), dentro do raio da empresa; uma lista vazia retira o filtro. Um local fora do raio é recusado.",
+      inputSchema: filterByPlacesInputSchema,
+      action: (input) => ({ name: "filterByPlaces", input }),
+    }),
+    viewEntry<TCompany, z.infer<typeof setSortInputSchema>>(changeView, {
+      name: "setSort",
+      description:
+        "Ordena a tabela por data de publicação (publicationDate, mais recente primeiro) ou por prazo de entrega (deadline, mais próximo primeiro, com os prazos não indicados no fim).",
+      inputSchema: setSortInputSchema,
+      action: (input) => ({ name: "setSort", input }),
+    }),
+    viewEntry<TCompany, z.infer<typeof openConcursoInputSchema>>(changeView, {
+      name: "openConcurso",
+      description:
+        "Abre na consulta o concurso com o identificador indicado (obtido de findConcurso ou de uma pesquisa), mesmo que os filtros atuais não o listem; a tabela não muda. Um concurso fora do raio da empresa é recusado.",
+      inputSchema: openConcursoInputSchema,
+      action: (input) => ({ name: "openConcurso", input }),
+    }),
+    viewEntry<TCompany, z.infer<typeof closeConcursoInputSchema>>(changeView, {
+      name: "closeConcurso",
+      description: "Fecha o concurso em consulta.",
+      inputSchema: closeConcursoInputSchema,
+      action: (input) => ({ name: "closeConcurso", input }),
+    }),
+    viewEntry<TCompany, z.infer<typeof openScreenInputSchema>>(changeView, {
+      name: "openScreen",
+      description:
+        "Abre um ecrã: 'descoberta' (a tabela de concursos) ou 'empresa' (o perfil da empresa).",
+      inputSchema: openScreenInputSchema,
+      action: (input) => ({ name: "openScreen", input }),
+    }),
   ];
 }
 
@@ -543,8 +644,8 @@ export function discoveryActions<TCompany extends ListingCompany = ListingCompan
 export function concursoActions<TCompany extends ListingCompany = ListingCompany>(
   getConcurso: GetConcursoUseCase,
   findConcurso: FindConcursoUseCase,
-): readonly ActionEntry<ActionContext<TCompany>, unknown>[] {
-  const get: ActionEntry<ActionContext<TCompany>, GetConcursoInputDto> = {
+): readonly ActionEntry<DiscoveryActionContext<TCompany>, unknown, DiscoveryView>[] {
+  const get: ActionEntry<DiscoveryActionContext<TCompany>, GetConcursoInputDto, DiscoveryView> = {
     name: "getConcurso",
     kind: "read",
     description:
@@ -572,7 +673,7 @@ export function concursoActions<TCompany extends ListingCompany = ListingCompany
     },
   };
 
-  const find: ActionEntry<ActionContext<TCompany>, FindConcursoInputDto> = {
+  const find: ActionEntry<DiscoveryActionContext<TCompany>, FindConcursoInputDto, DiscoveryView> = {
     name: "findConcurso",
     kind: "read",
     description:
@@ -584,7 +685,12 @@ export function concursoActions<TCompany extends ListingCompany = ListingCompany
       return step;
     },
     async call(context, input) {
-      const found = await findConcurso.execute(context, input.name);
+      // «Listado» is read against the view the person sees, when the caller has one.
+      const found = await findConcurso.execute(
+        context,
+        input.name,
+        context.view === undefined ? undefined : DiscoveryView.listing(context.view),
+      );
 
       return {
         step: {
@@ -600,7 +706,7 @@ export function concursoActions<TCompany extends ListingCompany = ListingCompany
 
   // SAFETY: ActionCatalogue validates raw input with entry.inputSchema before invoking execute or call.
   return [
-    get as ActionEntry<ActionContext<TCompany>, unknown>,
-    find as ActionEntry<ActionContext<TCompany>, unknown>,
+    get as ActionEntry<DiscoveryActionContext<TCompany>, unknown, DiscoveryView>,
+    find as ActionEntry<DiscoveryActionContext<TCompany>, unknown, DiscoveryView>,
   ];
 }

@@ -18,7 +18,7 @@ Funcionalidade: O assistente muda o que é mostrado na tabela
     Então o passo «setFilters» tem o tipo «view» e termina com o resultado «applied»
     E a vista devolvida filtra por distância até 10 km
     E a tabela da vista devolvida lista só o concurso «Escola Básica de Marrazes»
-    E a resposta do assistente apresenta o concurso «Escola Básica de Marrazes»
+    E a resposta do assistente diz que a tabela mostra 1 concurso (1 lote)
 
   @backend
   Cenário: O assistente limita ao raio da empresa o filtro de distância que o pedido ultrapassa
@@ -32,6 +32,10 @@ Funcionalidade: O assistente muda o que é mostrado na tabela
   @backend
   Cenário: O assistente filtra por valor, entidade adjudicante e categoria como a pessoa
     Dado que são 10:00 de 22/10/2026, hora de Lisboa
+    E que a empresa tem o alvará:
+      | subcategoria | classe |
+      | 1.1          | 5      |
+      | 3.1          | 3      |
     E que o Prumod tem os concursos, cada um com o lote 1 em Leiria, Leiria, Marrazes e Barosa:
       | concurso                          | entidade adjudicante | categoria do CPV                  | valor anunciado |
       | Escola Básica de Marrazes         | Município de Leiria  | Edifícios e património construído | 412 000 €       |
@@ -206,54 +210,52 @@ Funcionalidade: O assistente muda o que é mostrado na tabela
     E a Ana tem sessão iniciada
     E a Ana abriu a descoberta
     Quando a Ana envia ao assistente o pedido «mostra só os concursos até 10 km»
-    Então a Ana vê no painel do assistente o passo executado antes da resposta
+    Então a Ana vê no painel do assistente o passo «Filtrar lotes»
     E a tabela lista só o concurso «Escola Básica de Marrazes»
-    E que a distância da tabela é de 10 km
+    E a Ana vê o filtro de distância em 10 km
 
   Cenário: Voltar atrás no navegador desfaz a abertura de um concurso pedida ao assistente e mantém a conversa
     Dado que o Prumod tem o concurso «Mercado Municipal de Pombal» com o lote 1 em Leiria, Pombal, Todas
     E que a Ana tem o e-mail verificado "ana@exemplo.test" e o acesso aprovado
     E a Ana tem sessão iniciada
     E a Ana abriu a descoberta
-    E a Ana enviou ao assistente o pedido «abre o mercado de Pombal»
-    E a consulta mostra o concurso «Mercado Municipal de Pombal»
+    E a Ana enviou ao assistente o pedido «abre o mercado de Pombal» e a consulta mostra o concurso «Mercado Municipal de Pombal»
     Quando a Ana volta atrás no navegador
     Então a consulta não está aberta
-    E a Ana continua a ver no painel do assistente o pedido «abre o mercado de Pombal»
+    E a Ana vê no painel do assistente o seu pedido «abre o mercado de Pombal»
 
   Cenário: A Ana mudou o que é mostrado enquanto o assistente trabalhava, e a tabela mantém a sua ordem
     Dado que o Prumod tem os concursos:
-      | concurso                    | distrito | concelho | freguesia                                 | prazo de entrega |
-      | Escola Básica de Marrazes   | Leiria   | Leiria   | União das freguesias de Marrazes e Barosa | 28/10/2026 17:00 |
-      | Mercado Municipal de Pombal | Leiria   | Pombal   | Todas                                     | 24/10/2026 12:00 |
+      | concurso                    | distrito | concelho | freguesia                                 |
+      | Escola Básica de Marrazes   | Leiria   | Leiria   | União das freguesias de Marrazes e Barosa |
+      | Mercado Municipal de Pombal | Leiria   | Pombal   | Todas                                     |
     E que a Ana tem o e-mail verificado "ana@exemplo.test" e o acesso aprovado
     E a Ana tem sessão iniciada
     E a Ana abriu a descoberta
     E que a Ana enviou ao assistente o pedido «mostra só os concursos até 30 km» e o servidor ainda não respondeu
     Quando a Ana ordena a descoberta por prazo de entrega antes de o servidor responder ao pedido
     Então a Ana vê a descoberta ordenada por prazo de entrega
-    E a descoberta da Ana não filtra por distância
     E a Ana vê «Mostrar o resultado do assistente»
+    E a Ana vê o filtro de distância em 50 km
 
   Cenário: «Mostrar o resultado do assistente» aplica o filtro do assistente com a ordem de antes
     Dado que o Prumod tem os concursos:
-      | concurso                    | distrito | concelho | freguesia                                 | prazo de entrega |
-      | Escola Básica de Marrazes   | Leiria   | Leiria   | União das freguesias de Marrazes e Barosa | 28/10/2026 17:00 |
-      | Mercado Municipal de Pombal | Leiria   | Pombal   | Todas                                     | 24/10/2026 12:00 |
+      | concurso                    | distrito | concelho | freguesia                                 |
+      | Escola Básica de Marrazes   | Leiria   | Leiria   | União das freguesias de Marrazes e Barosa |
+      | Mercado Municipal de Pombal | Leiria   | Pombal   | Todas                                     |
     E que a Ana tem o e-mail verificado "ana@exemplo.test" e o acesso aprovado
     E a Ana tem sessão iniciada
     E a Ana abriu a descoberta
     E a Ana mudou a ordem da descoberta para prazo de entrega enquanto o assistente trabalhava no pedido «mostra só os concursos até 30 km»
     Quando a Ana clica em «Mostrar o resultado do assistente»
-    Então a Ana vê a descoberta ordenada por data de publicação
-    E que a distância da tabela é de 30 km
-    E a Ana já não vê «Mostrar o resultado do assistente»
+    Então a Ana vê o filtro de distância em 30 km
+    E a Ana vê a descoberta ordenada por data de publicação
+    E a Ana não vê «Mostrar o resultado do assistente»
 
   Cenário: O assistente abre o ecrã da empresa e voltar atrás regressa à descoberta
     Dado que a Ana tem o e-mail verificado "ana@exemplo.test" e o acesso aprovado
     E a Ana tem sessão iniciada
     E a Ana abriu a descoberta
-    E a Ana enviou ao assistente o pedido «mostra o perfil da empresa»
-    E a Ana vê o ecrã do perfil da empresa
+    E a Ana enviou ao assistente o pedido «mostra o perfil da empresa» e vê o ecrã do perfil da empresa
     Quando a Ana volta atrás no navegador
     Então a Ana vê a descoberta

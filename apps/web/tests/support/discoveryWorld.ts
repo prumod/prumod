@@ -18,6 +18,7 @@ import {
   SearchRadius,
 } from "../../src/shared/modules/company/company.js";
 import {
+  ChangeViewUseCase,
   DiscoveryView,
   GetComparisonUseCase,
   GetConcursoUseCase,
@@ -719,6 +720,18 @@ export class DiscoveryWorld {
     const lotes = await this.persist();
 
     return new GetComparisonUseCase({ lotes, places });
+  }
+
+  /** The use case that runs the view actions, over the lotes the Given steps describe. */
+  async changeViewUseCase(): Promise<ChangeViewUseCase> {
+    const lotes = await this.persist();
+
+    return new ChangeViewUseCase({
+      listLotes: await this.listLotesUseCase(),
+      getComparison: new GetComparisonUseCase({ lotes, places }),
+      getConcurso: new GetConcursoUseCase({ lotes, places }),
+      places,
+    });
   }
 
   /** The consulta of a concurso, as the server answers it. */

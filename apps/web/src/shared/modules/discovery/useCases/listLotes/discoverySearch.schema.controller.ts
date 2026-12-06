@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { DiscoveryView } from "../../domain/DiscoveryView.value.js";
 import { comparisonLoteIdsSchema } from "../getComparison/getComparison.schema.js";
 import {
   defaultSearch,
@@ -65,3 +66,27 @@ export const discoverySearchSchema = z.object({
   consultaId: z.uuid().optional().catch(undefined),
   comparisonLoteIds: comparisonLoteIdsSchema.optional().catch(undefined),
 });
+
+const maxSelected = 1_000;
+
+/**
+ * Reads what the browser sends of the whole view: its search and its in-memory selection (design
+ * «Discovery view state», Wire). The selection holds lote uuids and place ids, both bounded.
+ */
+export const discoveryViewSchema = z.object({
+  search: discoverySearchSchema,
+  selection: z.object({
+    loteIds: z.array(z.uuid()).max(maxSelected),
+    placeIds: z.array(z.string().regex(/^[A-Za-z0-9:]{1,24}$/)).max(maxSelected),
+  }),
+});
+
+export type DiscoveryViewDto = z.infer<typeof discoveryViewSchema>;
+
+/** The wire form of a view: its search and its selection, as plain data. */
+export function viewDtoOf(view: DiscoveryView): DiscoveryViewDto {
+  return {
+    search: view.search,
+    selection: { loteIds: [...view.selection.loteIds], placeIds: [...view.selection.placeIds] },
+  };
+}

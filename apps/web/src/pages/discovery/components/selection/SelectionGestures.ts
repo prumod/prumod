@@ -20,6 +20,11 @@ const emptySelection: LoteSelection = { loteIds: [], anchor: null, focus: null }
 export class SelectionGestures {
   static readonly empty = emptySelection;
 
+  /** A selection that the assistant's reply made: the focus goes to its last lote. */
+  static of(loteIds: readonly string[]): LoteSelection {
+    return { loteIds, anchor: loteIds[0] ?? null, focus: loteIds.at(-1) ?? null };
+  }
+
   constructor(private readonly visible: readonly string[]) {}
 
   /** Click replaces the selection; Ctrl+click toggles one lote; Shift+click selects the range. */

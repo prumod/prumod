@@ -6,7 +6,7 @@ import type {
   OutsideCandidate,
 } from "../../domain/concursoCandidates.js";
 import { nameWords } from "../../domain/concursoName.js";
-import { defaultSearch } from "../../domain/discoverySearch.js";
+import { defaultSearch, type DiscoverySearch } from "../../domain/discoverySearch.js";
 import { RadiusFilter } from "../../domain/RadiusFilter.js";
 import type { LoteRepository } from "../../repos/lote/lote.repository.js";
 import type { ListLotesContext, ListLotesUseCase } from "../listLotes/listLotes.useCase.js";
@@ -32,7 +32,7 @@ const byDistance = (one: number | null, other: number | null) =>
 /**
  * Finds a concurso by name (the assistant's one capability beyond the person's). The company's
  * radius is the only limit: a concurso is inside when one of its lotes is, and outside it only its
- * title and distance are returned. «Listed» tells whether the default listing shows the concurso.
+ * title and distance are returned. «Listed» tells whether the person's listing shows the concurso.
  */
 export class FindConcursoUseCase {
   constructor(
@@ -43,7 +43,12 @@ export class FindConcursoUseCase {
     },
   ) {}
 
-  async execute(context: ListLotesContext, name: string): Promise<ConcursoCandidates> {
+  /** `listing` is the search of the view the person sees; without one, the default listing. */
+  async execute(
+    context: ListLotesContext,
+    name: string,
+    listing: Omit<DiscoverySearch, "consultaId" | "comparisonLoteIds"> = defaultSearch,
+  ): Promise<ConcursoCandidates> {
     const { lotes, places, listLotes } = this.dependencies;
     const radius = new RadiusFilter(context.company, places);
     const found = await lotes.findByTitleWords(nameWords(name));
@@ -66,7 +71,7 @@ export class FindConcursoUseCase {
       insideConcursos.length === 0
         ? new Set<string>()
         : new Set(
-            (await listLotes.execute(context, defaultSearch)).groups.map((each) => each.concursoId),
+            (await listLotes.execute(context, listing)).groups.map((each) => each.concursoId),
           );
 
     const inside = insideConcursos

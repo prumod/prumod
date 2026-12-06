@@ -10,7 +10,7 @@ import {
   ModelInput,
   ScriptedAssistantRuntime,
 } from "../../../src/pages/discovery/modules/assistant/assistant.js";
-import { DiscoveryView, defaultSearch } from "../../../src/shared/modules/discovery/discovery.js";
+import { DiscoveryView, viewDtoOf } from "../../../src/shared/modules/discovery/discovery.js";
 import { createActionCatalogue } from "../../../src/compositionRoot.server.js";
 import { winterInstant } from "../../support/discoveryWorld.js";
 import { isoDate } from "../../support/tables.js";
@@ -32,7 +32,9 @@ import {
   contextFor,
   defaultCompany,
   ensureSeeded,
+  OFFERED_TOOLS,
   makeGetComparison,
+  makeGetConcurso,
   makeListLotes,
   makeSendUseCase,
 } from "../../support/assistantWorld.js";
@@ -148,6 +150,7 @@ function bind(createStore: () => Promise<AssistantStore>) {
       const catalogue = createActionCatalogue(world.store.companies(), {
         listLotes: makeListLotes(world),
         getComparison: makeGetComparison(world),
+        getConcurso: makeGetConcurso(world),
       });
 
       const entry = catalogue.get("searchLotes");
@@ -318,8 +321,8 @@ function bind(createStore: () => Promise<AssistantStore>) {
     .and("que o modelo tenta executar «updateCompanyProfile» por causa dessa injeção")(
       (world: World) => {
         world.runtime = new ScriptedAssistantRuntime(async (request) => {
-          // Verify updateCompanyProfile is never even exposed in read-only definitions.
-          expect(request.tools.definitions().map((def) => def.name)).toEqual(["searchLotes"]);
+          // Verify updateCompanyProfile is never even exposed: only the read and view actions are.
+          expect(request.tools.definitions().map((def) => def.name)).toEqual([...OFFERED_TOOLS]);
 
           const search = await request.tools.call("searchLotes", {});
 
@@ -443,7 +446,11 @@ function bind(createStore: () => Promise<AssistantStore>) {
         const useCase = makeSendUseCase(world);
 
         const send = (text: string) =>
-          useCase.execute(contextFor(world, ANA_ID), { text, view: defaultSearch, position: 1 });
+          useCase.execute(contextFor(world, ANA_ID), {
+            text,
+            view: viewDtoOf(DiscoveryView.initial()),
+            position: 1,
+          });
 
         world.concurrentResults = await Promise.all([
           send("o que há hoje até 30 km?"),
@@ -554,6 +561,7 @@ function bind(createStore: () => Promise<AssistantStore>) {
         const catalogue = createActionCatalogue(world.store.companies(), {
           listLotes,
           getComparison: makeGetComparison(world),
+          getConcurso: makeGetConcurso(world),
         });
 
         const modelInput = new ModelInput();
@@ -822,7 +830,7 @@ function bind(createStore: () => Promise<AssistantStore>) {
 
       // communication verification
       expect(world.controlledSeen?.count).toBe(2);
-      expect(world.controlledSeen?.toolNames[0]).toEqual(["searchLotes"]);
+      expect(world.controlledSeen?.toolNames[0]).toEqual([...OFFERED_TOOLS]);
     })
     .then("o assistente executa o passo «searchLotes» com o resultado «applied»")(
       (world: World) => {

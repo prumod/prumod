@@ -1,7 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getRouteApi } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { AssistantPanel } from "./components/assistantPanel.js";
+import { AssistantPanel, type AssistantViewChange } from "./components/assistantPanel.js";
 import { ComparisonPanel } from "./components/comparisonPanel.js";
 import { ConcursoConsultaView } from "./components/consultaPanel.js";
 import { FilterControls } from "./components/filterControls.js";
@@ -127,8 +127,12 @@ export function DiscoveryPage() {
       .flatMap((group) => group.lotes.map((lote) => lote.id)),
   );
 
+  // The previous listing stays on screen while a new one loads; it must not prune lotes that the
+  // new listing has, such as the ones the assistant has just selected.
   const loteSelection =
-    result.data === undefined ? rawLoteSelection : gestures.prune(rawLoteSelection);
+    result.data === undefined || result.isPlaceholderData
+      ? rawLoteSelection
+      : gestures.prune(rawLoteSelection);
 
   // A lote that a filter or a collapsed group hides leaves the selection for good.
   useEffect(() => {
@@ -196,6 +200,32 @@ export function DiscoveryPage() {
       search: (latest) => apply(DiscoveryView.make(latest)).search,
       replace: DiscoveryView.historyModeFor(apply(view), view) === "replace",
     });
+  }
+
+  // What the person sees now: the search of the URL and the selections in memory.
+  const shown = DiscoveryView.of(view.search, {
+    loteIds: loteSelection.loteIds,
+    placeIds: ticked,
+  });
+
+  // The assistant's result goes where the person's own change would: the view with the same Back
+  // rules (the consulta and the comparison push, filters and the sort replace), the selections,
+  // and the screen the assistant opened.
+  function showAssistantView({ view: next, screen }: AssistantViewChange) {
+    setLoteSelection(SelectionGestures.of(next.selection.loteIds));
+    setSelection(next.selection.placeIds);
+    setRefusal(null);
+    setComparisonRefusal(null);
+    setNotice(null);
+
+    if (!DiscoveryView.same(next, shown)) {
+      void navigate({
+        search: next.search,
+        replace: DiscoveryView.historyModeFor(next, shown) === "replace",
+      });
+    }
+
+    if (screen === "empresa") void navigate({ to: "/empresa" });
   }
 
   function openConcurso(concursoId: string) {
@@ -366,7 +396,7 @@ export function DiscoveryPage() {
           selection={tableSelection}
         />
       </section>
-      <AssistantPanel view={view.search} />
+      <AssistantPanel view={shown} onShow={showAssistantView} />
     </div>
   );
 }

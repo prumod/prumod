@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { ActionInputPayload } from "../../../../../../../shared/actions/actions.js";
 import type {
+  ToolExecutor,
   AssistantRunRequest,
   AssistantRunOutput,
   AssistantRuntime,
@@ -46,13 +47,28 @@ const summaryResultSchema = z.object({
 });
 
 const candidatesResultSchema = z.object({
-  inside: z.array(z.object({ titulo: z.string(), distancia: z.string() })),
+  inside: z.array(z.object({ concursoId: z.string(), titulo: z.string(), distancia: z.string() })),
   outside: z.array(z.object({ titulo: z.string(), distancia: z.string(), raio: z.string() })),
+});
+
+const effectResultSchema = z.object({ effect: z.string() });
+
+const concursoResultSchema = z.object({
+  lotes: z.array(z.object({ loteId: z.string() })),
+});
+
+const urgentSummarySchema = z.object({
+  concursos: z.array(
+    z.object({
+      prazoEntrega: z.string().nullable(),
+      lotes: z.array(z.object({ loteId: z.string() })),
+    }),
+  ),
 });
 
 /** What the scripted runtime says it can do in this slice: its reply to a request it cannot serve. */
 const WHAT_I_CAN_DO =
-  "pesquisar lotes, encontrar concursos pelo nome e consultar concursos dentro do raio";
+  "pesquisar lotes, encontrar concursos pelo nome, consultar concursos dentro do raio, filtrar, ordenar, abrir e fechar concursos, comparar e selecionar lotes e abrir os ecrãs";
 
 const UNKNOWN_REQUEST_REPLY = `Não sei fazer isso. Sei ${WHAT_I_CAN_DO}.`;
 
@@ -198,44 +214,174 @@ function formatFindReply(rawResult: ActionInputPayload, name: string): string {
   return [...insideReply, ...outsideLines].join("\n");
 }
 
-type Plan = {
-  readonly tool: string;
+/** One tool call a plan made, with what the tool answered. */
+type ExecutedCall = {
+  readonly toolName: string;
   readonly input: ActionInputPayload;
-  readonly reply: (result: ActionInputPayload) => string;
+  readonly result: ActionInputPayload;
 };
 
-/** The one tool call that this request needs, or null when the assistant does not know how to help. */
+type Executed = { readonly calls: readonly ExecutedCall[]; readonly reply: string };
+
+/** The tool calls that one request needs, and the reply they make; it runs them in order. */
+type Plan = (
+  run: (name: string, input: ActionInputPayload) => Promise<ActionInputPayload>,
+) => Promise<string>;
+
+const clearFiltersIntent = /^limp(?:a|ar)\s+(?:os\s+)?filtros/;
+
+const closeConcursoIntent = /^fech(?:a|ar)\s+(?:o\s+)?concurso/;
+
+const onlyIntent = /^(?:mostra|mostrar|filtra|filtrar)\s+só(?=\s|$)/;
+
+const sortIntent = /^orden(?:a|ar)\b/;
+
+const screenIntent = /^(?:mostra|mostrar|abre|abrir)\s+(?:o\s+)?perfil\s+da\s+empresa/;
+
+const openIntent = /^(?:abre|abrir)\b/;
+
+const compareIntent =
+  /^compar(?:a|ar)\s+(?:o|a|os|as)?\s*(.+?)\s+e\s+(?:o|a|os|as)?\s*(.+?)\s*\??$/i;
+
+/** The reply to a view action: the effect the guard recorded, which carries the size of the table. */
+function effectOf(result: ActionInputPayload): string {
+  const parsed = effectResultSchema.safeParse(result);
+
+  return parsed.success ? `${parsed.data.effect}.` : "Não foi possível ler o resultado.";
+}
+
+/** The one candidate inside the radius that a name finds, or null when it finds none or several. */
+function onlyInside(result: ActionInputPayload): { concursoId: string; titulo: string } | null {
+  const parsed = candidatesResultSchema.safeParse(result);
+
+  return parsed.success && parsed.data.inside.length === 1 ? parsed.data.inside[0]! : null;
+}
+
+function comparePlan(first: string, second: string): Plan {
+  return async (run) => {
+    const found = [
+      await run("findConcurso", { name: first }),
+      await run("findConcurso", { name: second }),
+    ];
+
+    const concursos = found.map(onlyInside);
+
+    if (concursos.some((each) => each === null)) {
+      return found
+        .map((each, index) => formatFindReply(each, index === 0 ? first : second))
+        .join("\n");
+    }
+
+    const loteIds: string[] = [];
+
+    // One after the other, so the steps keep the order of the request.
+    for (const each of concursos) {
+      const read = concursoResultSchema.safeParse(
+        await run("getConcurso", { concursoId: each!.concursoId }),
+      );
+
+      if (read.success && read.data.lotes[0] !== undefined) loteIds.push(read.data.lotes[0].loteId);
+    }
+
+    return effectOf(await run("compareLotes", { loteIds }));
+  };
+}
+
+function urgentPlan(wanted: number): Plan {
+  return async (run) => {
+    const searched = await run("searchLotes", { estado: ["aberto"], sort: "deadline" });
+    const reply = formatUrgentReply(searched, wanted);
+    const summary = urgentSummarySchema.safeParse(searched);
+
+    const loteIds = summary.success
+      ? summary.data.concursos
+          .filter((concurso) => concurso.prazoEntrega !== null)
+          .slice(0, wanted)
+          .flatMap((concurso) => concurso.lotes.map((lote) => lote.loteId))
+      : [];
+
+    await run("setFilters", { estado: ["aberto"] });
+    await run("setSort", { sort: "deadline" });
+
+    if (loteIds.length > 0) await run("selectLotes", { loteIds, mode: "replace" });
+
+    return reply;
+  };
+}
+
+function findPlan(name: string, andOpen: boolean): Plan {
+  return async (run) => {
+    const found = await run("findConcurso", { name });
+    const only = andOpen ? onlyInside(found) : null;
+
+    if (only === null) return formatFindReply(found, name);
+
+    return effectOf(await run("openConcurso", { concursoId: only.concursoId }));
+  };
+}
+
+function searchPlan(question: string, today: string | undefined): Plan {
+  return async (run) =>
+    formatReplyFromSummary(await run("searchLotes", buildSearchInput(question, today)));
+}
+
+/** The tool calls that this request needs, or null when the assistant does not know how to help. */
 function planFor(question: string, today: string | undefined): Plan | null {
   const lower = question.toLowerCase();
   const name = question.match(findIntent)?.[1];
+  const compared = question.match(compareIntent);
 
-  if (name !== undefined) {
-    return {
-      tool: "findConcurso",
-      input: { name },
-      reply: (result) => formatFindReply(result, name),
-    };
+  if (compared?.[1] !== undefined && compared[2] !== undefined)
+    return comparePlan(compared[1], compared[2]);
+
+  if (closeConcursoIntent.test(lower))
+    return async (run) => effectOf(await run("closeConcurso", {}));
+
+  if (clearFiltersIntent.test(lower)) return async (run) => effectOf(await run("clearFilters", {}));
+
+  if (screenIntent.test(lower))
+    return async (run) => effectOf(await run("openScreen", { screen: "empresa" }));
+
+  if (sortIntent.test(lower)) {
+    const sort = lower.includes("prazo") ? "deadline" : "publicationDate";
+
+    return async (run) => effectOf(await run("setSort", { sort }));
   }
 
-  if (urgentIntent.test(lower)) {
-    const wanted = Number(lower.match(/(\d+)\s+prazos?/)?.[1] ?? 3);
+  if (onlyIntent.test(lower)) {
+    const { distanceKm, publicationDate } = buildSearchInput(question, today);
+    const filters: Record<string, ActionInputPayload[string]> = {};
 
-    return {
-      tool: "searchLotes",
-      input: { estado: ["aberto"], sort: "deadline" },
-      reply: (result) => formatUrgentReply(result, wanted),
-    };
+    if (distanceKm !== undefined) filters.distanceKm = distanceKm;
+
+    if (publicationDate !== undefined) filters.publicationDate = publicationDate;
+
+    return async (run) => effectOf(await run("setFilters", filters));
   }
+
+  if (urgentIntent.test(lower)) return urgentPlan(Number(lower.match(/(\d+)\s+prazos?/)?.[1] ?? 3));
+
+  if (name !== undefined) return findPlan(name, openIntent.test(lower));
 
   const unsupported = unsupportedParts.some((part) => part.marker.test(lower));
 
   if (unsupported && !searchIntent.test(lower)) return null;
 
-  return {
-    tool: "searchLotes",
-    input: buildSearchInput(question, today),
-    reply: formatReplyFromSummary,
-  };
+  return searchPlan(question, today);
+}
+
+async function execute(plan: Plan, tools: ToolExecutor): Promise<Executed> {
+  const calls: ExecutedCall[] = [];
+
+  const reply = await plan(async (toolName, input) => {
+    const { result } = await tools.call(toolName, input);
+
+    calls.push({ toolName, input, result });
+
+    return result;
+  });
+
+  return { calls, reply };
 }
 
 async function defaultScriptedHandler(request: AssistantRunRequest): Promise<AssistantRunOutput> {
@@ -252,31 +398,36 @@ async function defaultScriptedHandler(request: AssistantRunRequest): Promise<Ass
     };
   }
 
-  const toolCallId = "call_scripted_1";
-  const { result } = await request.tools.call(plan.tool, plan.input);
+  const executed = await execute(plan, request.tools);
 
   const notes = unsupportedParts.flatMap((part) =>
     part.marker.test(question.toLowerCase()) ? [part.note] : [],
   );
 
-  const reply = [plan.reply(result), ...notes].join("\n");
+  const reply = [executed.reply, ...notes].join("\n");
+
+  const withIds = executed.calls.map((call, index) => ({
+    ...call,
+    toolCallId: `call_scripted_${index + 1}`,
+  }));
 
   const modelMessages: AssistantModelMessage[] = [
     {
       role: "assistant",
       content: "",
-      toolCalls: [{ toolCallId, toolName: plan.tool, input: plan.input }],
+      toolCalls: withIds.map(({ toolCallId, toolName, input }) => ({
+        toolCallId,
+        toolName,
+        input,
+      })),
     },
-    {
+    ...withIds.map(({ toolCallId, toolName, result }): AssistantModelMessage => ({
       role: "tool",
       toolCallId,
-      toolName: plan.tool,
+      toolName,
       result,
-    },
-    {
-      role: "assistant",
-      content: reply,
-    },
+    })),
+    { role: "assistant", content: reply },
   ];
 
   return { outcome: "completed", reply, modelMessages };

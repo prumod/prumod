@@ -25,16 +25,16 @@ Given(
 // Observations
 
 Then(
-  /^(?:a|o) (\p{L}+) vê pedidos sugeridos no painel do assistente, incluindo «([^»]+)» e «([^»]+)»$/u,
-  async ({ browser }, name, first, second) => {
+  /^(?:a|o) (\p{L}+) vê pedidos sugeridos no painel do assistente, incluindo (.+)$/u,
+  async ({ browser }, name, list) => {
     const { page } = await actorFor(browser, name);
 
     const suggestions = page
       .getByRole("region", { name: "Assistente" })
       .getByRole("group", { name: "Pedidos sugeridos" });
 
-    await expect(suggestions.getByRole("button", { name: first, exact: true })).toBeVisible(SHOW);
-    await expect(suggestions.getByRole("button", { name: second, exact: true })).toBeVisible(SHOW);
+    for (const [, text] of list.matchAll(/«([^»]+)»/g))
+      await expect(suggestions.getByRole("button", { name: text!, exact: true })).toBeVisible(SHOW);
   },
 );
 

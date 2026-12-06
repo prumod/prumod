@@ -1,8 +1,11 @@
 import type { LoteList } from "../../domain/loteList.js";
 import type {
   ClearSelectionInputDto,
+  FilterByPlacesInputDto,
+  OpenScreenInputDto,
   SelectLotesInputDto,
   SetFiltersInputDto,
+  SetSortInputDto,
 } from "./changeView.schema.js";
 
 function plural(count: number, singular: string, pluralWord: string): string {
@@ -82,4 +85,63 @@ export function presentSetFiltersEffect(
 /** «2 concursos (3 lotes)», the size of the listing after a view action changed the search. */
 export function presentListingCount(list: LoteList): string {
   return `${plural(list.groups.length, "concurso", "concursos")} (${plural(list.count, "lote", "lotes")})`;
+}
+
+/** The Portuguese effect of `clearFilters`. */
+export function presentClearFiltersEffect(): string {
+  return "Limpar filtros";
+}
+
+/** The Portuguese effect of `filterByPlaces`; an empty list removes the place filter. */
+export function presentFilterByPlacesEffect(input: FilterByPlacesInputDto): string {
+  if (input.placeIds.length === 0) return "Retirar o filtro de locais";
+
+  return `Filtrar por ${plural(input.placeIds.length, "local", "locais")}`;
+}
+
+/** The Portuguese refusal of a place that the catalogue does not have. */
+export function presentUnknownPlaceEffect(placeId: string): string {
+  return `Local desconhecido: ${placeId}.`;
+}
+
+/** The Portuguese refusal of a place outside the company's radius (PRD story 40). */
+export function presentPlaceOutsideRadiusEffect(placeId: string, radiusKm: number): string {
+  return `Local fora do raio de pesquisa de ${radiusKm} km: ${placeId}.`;
+}
+
+/** The Portuguese effect of `setSort`. */
+export function presentSetSortEffect(input: SetSortInputDto): string {
+  return input.sort === "deadline"
+    ? "Ordenar por prazo de entrega"
+    : "Ordenar por data de publicação";
+}
+
+/** The Portuguese effect of an applied `openConcurso`. */
+export function presentOpenConcursoEffect(titulo: string): string {
+  return `Abrir o concurso «${titulo}»`;
+}
+
+/** The Portuguese refusal of a concurso that is outside the radius, or one that is gone (PRD story 40). */
+export function presentOpenConcursoRefusalEffect(
+  reason: "outsideRadius" | "notFound",
+  radiusKm: number,
+): string {
+  if (reason === "notFound") return "O concurso não foi encontrado.";
+
+  return `O concurso está fora do raio de pesquisa de ${radiusKm} km.`;
+}
+
+/** The Portuguese effect of `closeConcurso`. */
+export function presentCloseConcursoEffect(): string {
+  return "Fechar o concurso";
+}
+
+const screenLabels = {
+  descoberta: "Concursos dentro do raio",
+  empresa: "Perfil da empresa",
+} as const satisfies Record<OpenScreenInputDto["screen"], string>;
+
+/** The Portuguese effect of `openScreen`: the screen by its title. */
+export function presentOpenScreenEffect(input: OpenScreenInputDto): string {
+  return `Abrir o ecrã «${screenLabels[input.screen]}»`;
 }

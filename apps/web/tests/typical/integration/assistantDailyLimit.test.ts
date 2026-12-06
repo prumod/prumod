@@ -9,11 +9,13 @@ import {
 import { createActionCatalogue } from "../../../src/compositionRoot.server.js";
 import { InMemoryCompanyRepositorySpy } from "../../../src/shared/modules/company/company.js";
 import {
-  defaultSearch,
   GetComparisonUseCase,
+  GetConcursoUseCase,
   InMemoryLoteRepositorySpy,
   InMemoryRecolhaRepositorySpy,
   ListLotesUseCase,
+  DiscoveryView,
+  viewDtoOf,
 } from "../../../src/shared/modules/discovery/discovery.js";
 import { ANA_ID, defaultCompany, places } from "../../support/assistantWorld.js";
 
@@ -44,12 +46,13 @@ async function askAfterTwentyOnSecondOfJuly(now: Date) {
     catalogue: createActionCatalogue(new InMemoryCompanyRepositorySpy([company]), {
       listLotes,
       getComparison: new GetComparisonUseCase({ lotes, places }),
+      getConcurso: new GetConcursoUseCase({ lotes, places }),
     }),
     runtime: new ScriptedAssistantRuntime(),
     dailyLimit: 20,
   }).execute(
     { company, actor: { kind: "person", userId: ANA_ID }, now },
-    { text: "o que há hoje?", view: defaultSearch, position: 1 },
+    { text: "o que há hoje?", view: viewDtoOf(DiscoveryView.initial()), position: 1 },
   );
 }
 

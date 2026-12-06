@@ -20,6 +20,7 @@ import {
   MemoryAssistantStore,
   SIGN_IN_REQUESTS,
   type World,
+  OFFERED_TOOLS,
   askAna,
   askNext,
   askThroughControlledAiSdk,
@@ -810,7 +811,10 @@ function bind(createStore: () => Promise<AssistantStore>) {
       expect(world.lastResult?.isOk).toBe(true);
       expect(world.controlledSeen?.toolNames[0]).toEqual([]);
       expect(world.controlledSeen?.maxTokens[0]).toBe(1024);
-      expect(world.controlledSeen?.toolNames.slice(1)).toEqual([["searchLotes"], ["searchLotes"]]);
+      expect(world.controlledSeen?.toolNames.slice(1)).toEqual([
+        [...OFFERED_TOOLS],
+        [...OFFERED_TOOLS],
+      ]);
     })
     .and("o resumo guardado é o texto devolvido pelo servidor de modelo controlado")(
       async (world: World) => {

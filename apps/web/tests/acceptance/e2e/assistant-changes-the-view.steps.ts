@@ -1,0 +1,160 @@
+import { expect, type Page } from "@playwright/test";
+import { createBdd } from "playwright-bdd";
+import { insertLote } from "./discovery.steps.js";
+import { actorFor } from "./support/actors.js";
+
+const SHOW = { timeout: 30_000 };
+
+const { Before, After, Given, When, Then } = createBdd();
+
+const RESULT_BUTTON = "Mostrar o resultado do assistente";
+
+/** Lets the server answer the request the page holds; null when none is held. */
+let releaseHeldRequest: (() => void) | undefined;
+
+Before(() => {
+  releaseHeldRequest = undefined;
+});
+
+After(() => {
+  releaseHeldRequest?.();
+  releaseHeldRequest = undefined;
+});
+
+function panelOf(page: Page) {
+  return page.getByRole("region", { name: "Assistente" });
+}
+
+/** The server holds its answer to the assistant's request until the scenario lets it go. */
+async function holdTheServer(page: Page) {
+  const released = new Promise<void>((resolve) => {
+    releaseHeldRequest = resolve;
+  });
+
+  await page.route("**/_serverFn/**", async (route) => {
+    if (route.request().method() === "POST") await released;
+
+    await route.continue();
+  });
+}
+
+async function send(page: Page, text: string) {
+  const panel = panelOf(page);
+
+  await panel.getByLabel("Mensagem").fill(text);
+  await panel.getByRole("button", { name: "Enviar" }).click();
+}
+
+async function waitForTheReply(page: Page) {
+  await expect(panelOf(page).getByRole("list", { name: "Passos dados" })).toBeVisible(SHOW);
+}
+
+async function sortByDeadlineWhileTheServerHolds(page: Page) {
+  await page.getByLabel("Ordenar por").selectOption({ label: "Prazo de entrega" });
+  await expect.poll(() => new URL(page.url()).searchParams.get("sort"), SHOW).toBe("deadline");
+
+  releaseHeldRequest?.();
+  releaseHeldRequest = undefined;
+  await waitForTheReply(page);
+}
+
+// Preconditions
+
+Given(
+  /^que o Prumod tem o concurso «([^»]+)» com o lote 1 em Leiria, Pombal, Todas$/,
+  async ({}, titulo) => {
+    await insertLote(titulo, {
+      lote: "1",
+      distrito: "Leiria",
+      concelho: "Pombal",
+      freguesia: "Todas",
+    });
+  },
+);
+
+Given(
+  /^que (?:a|o) (\p{L}+) enviou ao assistente o pedido «([^»]+)» e o servidor ainda não respondeu$/u,
+  async ({ browser }, name, text) => {
+    const { page } = await actorFor(browser, name);
+
+    await holdTheServer(page);
+    await send(page, text);
+    await expect(panelOf(page).getByRole("status")).toHaveText("a trabalhar…", SHOW);
+  },
+);
+
+Given(
+  /^(?:a|o) (\p{L}+) enviou ao assistente o pedido «([^»]+)» e a consulta mostra o concurso «([^»]+)»$/u,
+  async ({ browser }, name, text, titulo) => {
+    const { page } = await actorFor(browser, name);
+
+    await send(page, text);
+    await waitForTheReply(page);
+    await expect(page.getByRole("region", { name: titulo })).toBeVisible(SHOW);
+  },
+);
+
+Given(
+  /^(?:a|o) (\p{L}+) enviou ao assistente o pedido «([^»]+)» e vê o ecrã do perfil da empresa$/u,
+  async ({ browser }, name, text) => {
+    const { page } = await actorFor(browser, name);
+
+    await send(page, text);
+    await expect(page.getByRole("heading", { name: "Perfil da empresa" })).toBeVisible(SHOW);
+    await expect(page).toHaveURL(/\/empresa$/, SHOW);
+  },
+);
+
+Given(
+  /^(?:a|o) (\p{L}+) mudou a ordem da descoberta para prazo de entrega enquanto o assistente trabalhava no pedido «([^»]+)»$/u,
+  async ({ browser }, name, text) => {
+    const { page } = await actorFor(browser, name);
+
+    await holdTheServer(page);
+    await send(page, text);
+    await expect(panelOf(page).getByRole("status")).toHaveText("a trabalhar…", SHOW);
+    await sortByDeadlineWhileTheServerHolds(page);
+    await expect(panelOf(page).getByRole("button", { name: RESULT_BUTTON })).toBeVisible(SHOW);
+  },
+);
+
+// Actions
+
+When(
+  /^(?:a|o) (\p{L}+) ordena a descoberta por prazo de entrega antes de o servidor responder ao pedido$/u,
+  async ({ browser }, name) => {
+    const { page } = await actorFor(browser, name);
+
+    await sortByDeadlineWhileTheServerHolds(page);
+  },
+);
+
+When(
+  /^(?:a|o) (\p{L}+) clica em «Mostrar o resultado do assistente»$/u,
+  async ({ browser }, name) => {
+    const { page } = await actorFor(browser, name);
+
+    await panelOf(page).getByRole("button", { name: RESULT_BUTTON }).click();
+  },
+);
+
+// Observations
+
+Then(
+  /^(?:a|o) (\p{L}+) vê no painel do assistente o passo «([^»]+)»$/u,
+  async ({ browser }, name, effect) => {
+    const { page } = await actorFor(browser, name);
+
+    await expect(panelOf(page).getByRole("list", { name: "Passos dados" }).first()).toContainText(
+      effect,
+      SHOW,
+    );
+  },
+);
+
+Then(/^(?:a|o) (\p{L}+) vê a descoberta$/u, async ({ browser }, name) => {
+  const { page } = await actorFor(browser, name);
+
+  await expect(page.getByRole("heading", { name: "Concursos dentro do raio" })).toBeVisible(SHOW);
+  await expect(page).not.toHaveURL(/\/empresa$/, SHOW);
+});

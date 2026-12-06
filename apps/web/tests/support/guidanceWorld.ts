@@ -7,18 +7,21 @@ import {
   SendMessageUseCase,
   type ConversationMessageView,
   type RecordedStep,
+  type SendMessageReply,
 } from "../../src/pages/discovery/modules/assistant/assistant.js";
 import { createActionCatalogue } from "../../src/compositionRoot.server.js";
 import type { ActionContext, ActionInputPayload } from "../../src/shared/actions/actions.js";
 import { InMemoryCompanyRepositorySpy } from "../../src/shared/modules/company/company.js";
 import type { Company } from "../../src/shared/modules/company/company.js";
 import {
+  DiscoveryView,
   FindConcursoUseCase,
   GetComparisonUseCase,
   GetConcursoUseCase,
   ListLotesUseCase,
-  defaultSearch,
+  lisbonDate,
   lisbonDateTime,
+  viewDtoOf,
 } from "../../src/shared/modules/discovery/discovery.js";
 import { DiscoveryWorld } from "./discoveryWorld.js";
 import type { LoteStore } from "./discoveryWorld.js";
@@ -69,6 +72,12 @@ export class GuidanceWorld {
   step: RecordedStep | undefined;
   result: ActionInputPayload | undefined;
   message: ConversationMessageView | undefined;
+  /** What the last request answered: the message, and the view and screen it ends with. */
+  reply: SendMessageReply | undefined;
+  /** The view after the last tool call, which a view action changed. */
+  toolView: DiscoveryView | undefined;
+  /** The person's mode for the assistant's data changes; the data actions come with the mode (#280). */
+  mode: "Confirmar" | "Desligado" = "Confirmar";
 
   constructor(company: Company, store: LoteStore) {
     this.discovery = new DiscoveryWorld(company, store);
@@ -86,10 +95,8 @@ export class GuidanceWorld {
     const catalogue = createActionCatalogue(new InMemoryCompanyRepositorySpy([company]), {
       listLotes,
       getComparison: new GetComparisonUseCase({ lotes, places }),
-      concursos: {
-        getConcurso: new GetConcursoUseCase({ lotes, places }),
-        findConcurso: new FindConcursoUseCase({ lotes, places, listLotes }),
-      },
+      getConcurso: new GetConcursoUseCase({ lotes, places }),
+      findConcurso: new FindConcursoUseCase({ lotes, places, listLotes }),
     });
 
     const context: ActionContext<Company> = {
@@ -104,10 +111,19 @@ export class GuidanceWorld {
   /** The assistant calls one tool, through the guard that every request uses. */
   async callTool(name: string, input: ActionInputPayload) {
     const { catalogue, context } = await this.composed();
-    const called = await new GuardedTools({ catalogue, context }).call(name, input);
+
+    const tools = new GuardedTools({
+      catalogue,
+      context,
+      view: this.discovery.view,
+      allowedKinds: ["read", "view"],
+    });
+
+    const called = await tools.call(name, input);
 
     this.step = called.step;
     this.result = called.result;
+    this.toolView = tools.view();
   }
 
   /** The person writes a request to the assistant, as the panel would send the first one. */
@@ -120,10 +136,47 @@ export class GuidanceWorld {
       listLotes,
       catalogue,
       runtime: this.runtime,
-    }).execute(context, { text, view: defaultSearch, position: 1 });
+    }).execute(context, { text, view: viewDtoOf(this.discovery.view), position: 1 });
 
     if (!sent.isOk) throw new Error(`The request was refused: ${sent.error.message}`);
 
     this.message = sent.value.message;
+    this.reply = sent.value;
+  }
+
+  /** The view the last request answered with, as the browser would apply it. */
+  returnedView() {
+    if (this.reply === undefined) throw new Error("The assistant gave no answer.");
+
+    return DiscoveryView.of(this.reply.view.search, this.reply.view.selection);
+  }
+
+  /** The concursos a view lists, in the order of its table. */
+  async tableOf(view: DiscoveryView) {
+    const { lotes, recolhas } = await this.discovery.repositories();
+    const listLotes = new ListLotesUseCase({ lotes, recolhas, places });
+
+    const list = await listLotes.execute(
+      { company: this.discovery.company, now: this.discovery.now },
+      DiscoveryView.listing(view),
+    );
+
+    return list.groups.map((group) => group.titulo);
+  }
+
+  /** What the tools answered the model during the last request, by tool. */
+  async toolResults(toolName: string) {
+    const loaded = await this.conversations.load(
+      this.discovery.company.id,
+      USER_ID,
+      lisbonDate(this.discovery.now),
+    );
+
+    return loaded.messages
+      .flatMap((message) => message.runs)
+      .flatMap((run) => run.modelMessages)
+      .flatMap((message) =>
+        message.role === "tool" && message.toolName === toolName ? [message.result] : [],
+      );
   }
 }
