@@ -1,4 +1,8 @@
+import type { ActionInputPayload } from "../../../../actions/actions.js";
+import { lisbonDateTime } from "../../domain/lisbon.js";
+import { categoriaName, distanceText, formatEuros, EMPTY } from "../../domain/loteFormat.js";
 import type { LoteList } from "../../domain/loteList.js";
+import type { ComparedLote } from "../getComparison/getComparison.useCase.js";
 import type {
   ClearSelectionInputDto,
   FilterByPlacesInputDto,
@@ -134,4 +138,33 @@ const screenLabels = {
 /** The Portuguese effect of `openScreen`: the screen by its title. */
 export function presentOpenScreenEffect(input: OpenScreenInputDto): string {
   return `Abrir o ecrã «${screenLabels[input.screen]}»`;
+}
+
+/** What follows a listing count when the valor range is inverted and so is not applied. */
+export function presentValorNotAppliedEffect(): string {
+  return "; o valor mínimo supera o máximo e o filtro de valor não foi aplicado";
+}
+
+const NOT_GIVEN = "não indicado";
+
+/** The rows of an opened comparison, in the order the person chose, for the model (design «Action catalogue»). */
+export function presentComparisonRows(lotes: readonly ComparedLote[]): ActionInputPayload[] {
+  return lotes.map((lote) => ({
+    loteId: lote.id,
+    numero: lote.numero,
+    concurso: lote.concurso.titulo,
+    obra: lote.obra,
+    categoria: categoriaName(lote.categoria),
+    valor: lote.valorCents === null ? NOT_GIVEN : formatEuros(lote.valorCents),
+    prazoExecucao: lote.prazoExecucaoDias === null ? NOT_GIVEN : `${lote.prazoExecucaoDias} dias`,
+    prazoEntrega:
+      lote.concurso.deadline === null
+        ? NOT_GIVEN
+        : lisbonDateTime(new Date(lote.concurso.deadline)),
+    plataforma: lote.concurso.plataforma ?? NOT_GIVEN,
+    distrito: lote.place.distrito ?? EMPTY,
+    concelho: lote.place.concelho ?? EMPTY,
+    freguesia: lote.place.freguesia ?? EMPTY,
+    distancia: distanceText(lote),
+  }));
 }

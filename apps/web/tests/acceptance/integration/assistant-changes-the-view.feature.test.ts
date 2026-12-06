@@ -507,13 +507,14 @@ function bind(createStore: () => Promise<LoteStore>) {
       ]);
     })
     .then(
-      "nenhum resultado dessas ações devolve o lote 1 de «Escola Básica de Marrazes» nem o local «concelho de Pombal»",
+      "nenhum resultado dessas ações diz que o lote 1 de «Escola Básica de Marrazes» ou o local «concelho de Pombal» estão selecionados",
     )(({ world }: Context) => {
       // result verification
       const read = JSON.stringify(world.results);
 
       expect(world.results).toHaveLength(3);
-      expect(read).not.toContain(world.discovery.loteIdOf("Escola Básica de Marrazes", 1));
+      // A listing summary names the lotes the table lists, selected or not; no result says which are selected.
+      expect(read).not.toMatch(/select/i);
       expect(read).not.toContain(placeIdOf("concelho de Pombal"));
     })
     .and(
@@ -567,6 +568,91 @@ function bind(createStore: () => Promise<LoteStore>) {
       // state verification
       expect(world.returnedView().selection.placeIds).toEqual([]);
     })
+    .scenario("O assistente diz quando o intervalo de valor está invertido e não foi aplicado")
+    .given("que são 10:00 de 22/10/2026, hora de Lisboa")(at10On22October)
+    .and(
+      "que o Prumod tem o concurso «Escola Básica de Marrazes» com o lote 1 em Leiria, Leiria, Marrazes e Barosa",
+    )(({ world }: Context) => {
+      addConcursoAt(world, "Escola Básica de Marrazes", marrazes);
+    })
+    .when("o assistente filtra a tabela por «setFilters» com o valor entre 500 000 € e 100 000 €")(
+      async ({ world }: Context) => {
+        await world.callTool("setFilters", { valor: { min: 500_000, max: 100_000 } });
+      },
+    )
+    .then("o resultado do passo diz que o valor não foi aplicado")(({ world }: Context) => {
+      // result verification
+      expect(world.result).toMatchObject({ valorApplied: false });
+      expect(world.step?.effect).toContain("valor");
+    })
+    .scenario(
+      "O resultado de um filtro de distância sem efeito diz quantos concursos a tabela lista",
+    )
+    .given("que são 10:00 de 22/10/2026, hora de Lisboa")(at10On22October)
+    .and(
+      "que o Prumod tem o concurso «Escola Básica de Marrazes» com o lote 1 em Leiria, Leiria, Marrazes e Barosa",
+    )(({ world }: Context) => {
+      addConcursoAt(world, "Escola Básica de Marrazes", marrazes);
+    })
+    .when("o assistente filtra a tabela por «setFilters» com a distância de 80 km")(
+      async ({ world }: Context) => {
+        await world.callTool("setFilters", { distanceKm: 80 });
+      },
+    )
+    .then("o resultado do passo diz que a tabela lista 1 concurso com 1 lote")(
+      ({ world }: Context) => {
+        // result verification
+        expect(world.result).toMatchObject({ totalConcursos: 1, totalLotes: 1 });
+        expect(world.step?.effect).toContain("1 concurso (1 lote)");
+      },
+    )
+    .scenario("Abrir um concurso devolve ao assistente os dados do concurso")
+    .given("que são 10:00 de 22/10/2026, hora de Lisboa")(at10On22October)
+    .and(
+      "que o Prumod tem o concurso «Mercado Municipal de Pombal» com o lote 1 em Leiria, Pombal, Todas",
+    )(({ world }: Context) => {
+      addConcursoAt(world, "Mercado Municipal de Pombal", pombal);
+    })
+    .when("o assistente abre o concurso «Mercado Municipal de Pombal» através de «openConcurso»")(
+      async ({ world }: Context) => {
+        await world.callTool("openConcurso", {
+          concursoId: world.discovery.idOf("Mercado Municipal de Pombal"),
+        });
+      },
+    )
+    .then("o resultado do passo traz o lote 1 do concurso «Mercado Municipal de Pombal»")(
+      ({ world }: Context) => {
+        // result verification
+        expect(world.result).toMatchObject({
+          titulo: "Mercado Municipal de Pombal",
+          lotes: [{ loteId: world.discovery.loteIdOf("Mercado Municipal de Pombal", 1) }],
+        });
+      },
+    )
+    .scenario("Comparar lotes devolve ao assistente as linhas da comparação")
+    .given("que são 10:00 de 22/10/2026, hora de Lisboa")(at10On22October)
+    .and(
+      "que o Prumod tem os concursos, cada um com o lote 1 em Leiria, Leiria, Marrazes e Barosa:",
+    )(({ world }: Context, { table }: { table: Rows }) => {
+      addConcursosAt(world, table, marrazes);
+    })
+    .when(
+      "o assistente compara o lote 1 de «Escola Básica de Marrazes» e o lote 1 de «Pavilhão Desportivo» através de «compareLotes»",
+    )(async ({ world }: Context) => {
+      await world.callTool("compareLotes", {
+        loteIds: loteIdsOf(world, ["Escola Básica de Marrazes", "Pavilhão Desportivo"]),
+      });
+    })
+    .then("o resultado do passo traz as linhas da comparação por esta ordem:")(
+      ({ world }: Context, { table }: { table: Rows }) => {
+        // result verification
+        const rows = world.result?.["linhas"];
+
+        expect(Array.isArray(rows) ? rows : []).toMatchObject(
+          table.map((row) => ({ concurso: row["concurso"] })),
+        );
+      },
+    )
     .scenario("O assistente ordena a tabela pelo prazo de entrega")
     .given("que são 10:00 de 22/10/2026, hora de Lisboa")(at10On22October)
     .and(

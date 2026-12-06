@@ -34,10 +34,7 @@ import {
   type ViewAction,
 } from "./useCases/changeView/changeView.schema.js";
 import type { ListLotesUseCase } from "./useCases/listLotes/listLotes.useCase.js";
-import {
-  presentListingSummary,
-  presentSearchLotesStep,
-} from "./useCases/searchLotes/listingSummary.mapper.js";
+import { presentListingSummary, presentSearchLotesStep } from "./useCases/listingSummary.mapper.js";
 import {
   searchLotesInputSchema,
   toDiscoverySearch,
@@ -53,7 +50,7 @@ import {
   type FindConcursoInputDto,
 } from "./useCases/findConcurso/findConcurso.schema.js";
 import type { GetConcursoUseCase } from "./useCases/getConcurso/getConcurso.useCase.js";
-import { presentGetConcurso } from "./useCases/getConcurso/getConcurso.mapper.js";
+import { presentGetConcurso } from "./useCases/concursoSummary.mapper.js";
 import {
   getConcursoInputSchema,
   type GetConcursoInputDto,

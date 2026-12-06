@@ -1,6 +1,6 @@
-import type { ActionInputPayload } from "../../../../actions/actions.js";
-import type { ConcursoDetail, ConcursoLote, ConcursoOutcome } from "../../domain/concurso.js";
-import { lisbonDateTime } from "../../domain/lisbon.js";
+import type { ActionInputPayload } from "../../../actions/actions.js";
+import type { ConcursoDetail, ConcursoLote, ConcursoOutcome } from "../domain/concurso.js";
+import { lisbonDateTime } from "../domain/lisbon.js";
 import {
   EMPTY,
   categoriaName,
@@ -10,7 +10,7 @@ import {
   formatEuros,
   portugueseDate,
   warningLabels,
-} from "../../domain/loteFormat.js";
+} from "../domain/loteFormat.js";
 
 const NOT_GIVEN = "não indicado";
 

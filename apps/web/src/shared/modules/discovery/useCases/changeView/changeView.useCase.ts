@@ -18,6 +18,8 @@ import {
   type FilterRefusal,
 } from "../filterNames.js";
 import type { ListLotesUseCase } from "../listLotes/listLotes.useCase.js";
+import { presentGetConcurso } from "../concursoSummary.mapper.js";
+import { presentListingSummary } from "../listingSummary.mapper.js";
 import {
   presentClearFiltersEffect,
   presentClearSelectionEffect,
@@ -30,11 +32,13 @@ import {
   presentListingCount,
   presentOpenConcursoEffect,
   presentOpenConcursoRefusalEffect,
+  presentComparisonRows,
   presentOpenScreenEffect,
   presentSelectLotesEffect,
   presentSetFiltersEffect,
   presentSetSortEffect,
   presentUnlistedLotesEffect,
+  presentValorNotAppliedEffect,
 } from "./changeView.mapper.js";
 import type {
   CompareLotesInputDto,
@@ -66,6 +70,19 @@ export type ChangeViewDependencies = {
   readonly places: PlaceCatalogue;
 };
 
+/** The actions that change the filters or the sort: their result says what the table lists now. */
+function changesListing(action: ViewAction): boolean {
+  switch (action.name) {
+    case "setFilters":
+    case "clearFilters":
+    case "filterByPlaces":
+    case "setSort":
+      return true;
+    default:
+      return false;
+  }
+}
+
 function listedLoteIdsOf(list: LoteList): readonly string[] {
   return list.groups.flatMap((group) => group.lotes.map((lote) => lote.id));
 }
@@ -84,9 +101,15 @@ export class ChangeViewUseCase {
   ): Promise<ChangeViewOutput> {
     const changed = await this.apply(context, action);
 
-    if (DiscoveryView.sameListing(changed.view, context.view)) return changed;
+    // Only an applied change of the filters or the sort reads the new listing (a refusal changed nothing).
+    if (changed.step.outcome === "refused" || !changesListing(action)) return changed;
 
-    return this.prune(changed, await this.listingOf(context, changed.view));
+    return this.prune(
+      changed,
+      await this.listingOf(context, changed.view),
+      context.company.radius,
+      action,
+    );
   }
 
   private listingOf<TCompany extends CompanyArea>(
@@ -325,11 +348,11 @@ export class ChangeViewUseCase {
     return {
       view,
       step: { action: "openConcurso", input, outcome: "applied", effect },
+      // The consulta's summary, as `getConcurso` gives it, and whether the table lists the concurso.
       result: {
+        ...presentGetConcurso(outcome).result,
         outcome: "applied",
         effect,
-        concursoId: input.concursoId,
-        titulo: outcome.concurso.titulo,
         listado: listed,
       },
     };
@@ -417,23 +440,38 @@ export class ChangeViewUseCase {
     return {
       view,
       step: { action: "compareLotes", input, outcome: "applied", effect },
-      result: { outcome: "applied", effect, comparedLoteIds: [...loteIds] },
+      result: {
+        outcome: "applied",
+        effect,
+        comparedLoteIds: [...loteIds],
+        linhas: presentComparisonRows(outcome.lotes),
+      },
     };
   }
 
-  /** Prunes the selection to the listed lotes and adds the listing summary to the step. */
-  private prune(changed: ChangeViewOutput, list: LoteList): ChangeViewOutput {
+  /**
+   * Prunes the selection to the listed lotes and gives the step and the result the listing's
+   * summary, which says how many concursos the table lists and whether the valor filter applied.
+   */
+  private prune(
+    changed: ChangeViewOutput,
+    list: LoteList,
+    radiusKm: number,
+    action: ViewAction,
+  ): ChangeViewOutput {
     const view = DiscoveryView.pruneSelection(changed.view, listedLoteIdsOf(list));
-    const effect = `${changed.step.effect} → ${presentListingCount(list)}`;
+    const valorNote = list.filters.valorApplied ? "" : presentValorNotAppliedEffect();
+    const effect = `${changed.step.effect} → ${presentListingCount(list)}${valorNote}`;
+
+    const requestedDistanceKm = action.name === "setFilters" ? action.input.distanceKm : undefined;
 
     return {
       view,
       step: { ...changed.step, effect },
       result: {
         ...changed.result,
+        ...presentListingSummary(list, radiusKm, requestedDistanceKm),
         effect,
-        totalConcursos: list.groups.length,
-        totalLotes: list.count,
       },
     };
   }

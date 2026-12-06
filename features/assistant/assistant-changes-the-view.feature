@@ -145,7 +145,7 @@ Funcionalidade: O assistente muda o que é mostrado na tabela
     E que a seleção de lotes atual tem «Escola Básica de Marrazes»
     E que a seleção de locais atual tem «concelho de Pombal»
     Quando o assistente ordena a tabela por prazo de entrega, limpa a seleção de locais e acrescenta o lote 1 de «Pavilhão Desportivo» à seleção
-    Então nenhum resultado dessas ações devolve o lote 1 de «Escola Básica de Marrazes» nem o local «concelho de Pombal»
+    Então nenhum resultado dessas ações diz que o lote 1 de «Escola Básica de Marrazes» ou o local «concelho de Pombal» estão selecionados
     E a seleção de lotes da vista devolvida tem «Escola Básica de Marrazes» e «Pavilhão Desportivo»
     E a seleção de locais da vista devolvida fica vazia
 
@@ -159,6 +159,40 @@ Funcionalidade: O assistente muda o que é mostrado na tabela
     Quando a Ana pede ao assistente «mostra o perfil da empresa»
     Então a seleção de lotes da vista devolvida fica vazia
     E a seleção de locais da vista devolvida fica vazia
+
+  @backend
+  Cenário: O assistente diz quando o intervalo de valor está invertido e não foi aplicado
+    Dado que são 10:00 de 22/10/2026, hora de Lisboa
+    E que o Prumod tem o concurso «Escola Básica de Marrazes» com o lote 1 em Leiria, Leiria, Marrazes e Barosa
+    Quando o assistente filtra a tabela por «setFilters» com o valor entre 500 000 € e 100 000 €
+    Então o resultado do passo diz que o valor não foi aplicado
+
+  @backend
+  Cenário: O resultado de um filtro de distância sem efeito diz quantos concursos a tabela lista
+    Dado que são 10:00 de 22/10/2026, hora de Lisboa
+    E que o Prumod tem o concurso «Escola Básica de Marrazes» com o lote 1 em Leiria, Leiria, Marrazes e Barosa
+    Quando o assistente filtra a tabela por «setFilters» com a distância de 80 km
+    Então o resultado do passo diz que a tabela lista 1 concurso com 1 lote
+
+  @backend
+  Cenário: Abrir um concurso devolve ao assistente os dados do concurso
+    Dado que são 10:00 de 22/10/2026, hora de Lisboa
+    E que o Prumod tem o concurso «Mercado Municipal de Pombal» com o lote 1 em Leiria, Pombal, Todas
+    Quando o assistente abre o concurso «Mercado Municipal de Pombal» através de «openConcurso»
+    Então o resultado do passo traz o lote 1 do concurso «Mercado Municipal de Pombal»
+
+  @backend
+  Cenário: Comparar lotes devolve ao assistente as linhas da comparação
+    Dado que são 10:00 de 22/10/2026, hora de Lisboa
+    E que o Prumod tem os concursos, cada um com o lote 1 em Leiria, Leiria, Marrazes e Barosa:
+      | concurso                  |
+      | Escola Básica de Marrazes |
+      | Pavilhão Desportivo       |
+    Quando o assistente compara o lote 1 de «Escola Básica de Marrazes» e o lote 1 de «Pavilhão Desportivo» através de «compareLotes»
+    Então o resultado do passo traz as linhas da comparação por esta ordem:
+      | concurso                  |
+      | Escola Básica de Marrazes |
+      | Pavilhão Desportivo       |
 
   @backend
   Cenário: O assistente ordena a tabela pelo prazo de entrega
