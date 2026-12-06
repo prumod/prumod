@@ -50,14 +50,68 @@ function checkTypeMembers(
   }
 }
 
-function checkTypeNode(node: ESTree.TSType, report: (node: ESTree.Node, method: string) => void) {
-  if (node.type === "TSTypeLiteral") {
-    checkTypeMembers(node.members, report);
-  } else if (node.type === "TSIntersectionType" || node.type === "TSUnionType") {
-    for (const part of node.types) checkTypeNode(part, report);
-  } else if (node.type === "TSParenthesizedType") {
-    checkTypeNode(node.typeAnnotation, report);
-  }
+type Report = (node: ESTree.Node, method: string) => void;
+
+type LocalType = ESTree.TSTypeAliasDeclaration | ESTree.TSInterfaceDeclaration;
+
+/** Same-file type aliases and interfaces by name, so a Dto or ViewModel cannot hide methods behind one. */
+function localTypes(program: ESTree.Program): Map<string, LocalType> {
+  return new Map(
+    program.body
+      .map((stmt) => (stmt.type === "ExportNamedDeclaration" ? stmt.declaration : stmt))
+      .filter(
+        (decl): decl is LocalType =>
+          decl?.type === "TSTypeAliasDeclaration" || decl?.type === "TSInterfaceDeclaration",
+      )
+      .map((decl) => [decl.id.name, decl]),
+  );
+}
+
+/**
+ * Checks a named Dto or ViewModel and every same-file type it is built from: aliases, interface
+ * `extends`, intersections, unions, and generic arguments.
+ */
+function checkLocalType(name: string, types: ReadonlyMap<string, LocalType>, report: Report) {
+  const visited = new Set<string>();
+
+  const checkType = (node: ESTree.TSType): void => {
+    if (node.type === "TSTypeLiteral") {
+      checkTypeMembers(node.members, report);
+    } else if (node.type === "TSIntersectionType" || node.type === "TSUnionType") {
+      node.types.forEach(checkType);
+    } else if (node.type === "TSParenthesizedType") {
+      checkType(node.typeAnnotation);
+    } else if (node.type === "TSTypeReference") {
+      if (node.typeName.type === "Identifier") checkLocal(node.typeName.name);
+
+      // A generic such as Readonly<{ refresh(): void }> keeps its argument's members.
+      node.typeArguments?.params.forEach(checkType);
+    }
+  };
+
+  const checkLocal = (localName: string): void => {
+    const declaration = types.get(localName);
+
+    if (!declaration || visited.has(localName)) return;
+
+    visited.add(localName);
+
+    if (declaration.type === "TSTypeAliasDeclaration") {
+      checkType(declaration.typeAnnotation);
+
+      return;
+    }
+
+    checkTypeMembers(declaration.body.body, report);
+
+    for (const heritage of declaration.extends) {
+      if (heritage.expression.type === "Identifier") checkLocal(heritage.expression.name);
+
+      heritage.typeArguments?.params.forEach(checkType);
+    }
+  };
+
+  checkLocal(name);
 }
 
 /** Decision 1: Dto and ViewModel types hold data only (no methods other than fromDomain/fromDto). */
@@ -74,28 +128,26 @@ export const dtoViewModelDataOnlyRule = defineRule({
     },
   },
   createOnce(context) {
+    let types: ReadonlyMap<string, LocalType> = new Map();
+
+    const check = (name: string) =>
+      checkLocalType(name, types, (member, method) => {
+        context.report({ node: member, messageId: "forbiddenMethod", data: { name, method } });
+      });
+
     return {
+      Program(node) {
+        types = localTypes(node);
+      },
       TSTypeAliasDeclaration(node) {
         if (!isDataOnlyName(node.id.name)) return;
 
-        checkTypeNode(node.typeAnnotation, (member, method) => {
-          context.report({
-            node: member,
-            messageId: "forbiddenMethod",
-            data: { name: node.id.name, method },
-          });
-        });
+        check(node.id.name);
       },
       TSInterfaceDeclaration(node) {
         if (!isDataOnlyName(node.id.name)) return;
 
-        checkTypeMembers(node.body.body, (member, method) => {
-          context.report({
-            node: member,
-            messageId: "forbiddenMethod",
-            data: { name: node.id.name, method },
-          });
-        });
+        check(node.id.name);
       },
       ClassDeclaration(node) {
         if (!node.id || !isDataOnlyName(node.id.name)) return;
