@@ -18,6 +18,7 @@ const IMPLEMENTED_PATTERNS = [
   "Repository",
   "Filter",
   "Source",
+  "Client",
   "Runtime",
   "UseCase",
   "Mapper",

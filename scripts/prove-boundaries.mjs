@@ -354,8 +354,13 @@ try {
   const collectorInfra = "apps/collector/src/modules/one/infra/outgoing/data/data.ts";
   const collectorRepository = "apps/collector/src/modules/one/repos/one/one.repository.ts";
   const collectorAdapter = "apps/collector/src/modules/one/repos/one/DrizzleOneRepository.ts";
+  const collectorAlerts = "apps/collector/src/modules/one/infra/outgoing/alerts";
+  const collectorClient = `${collectorAlerts}/alert.client.ts`;
+  const collectorClientAdapter = `${collectorAlerts}/HttpAlertClient.ts`;
   write(collectorDomain, importing(collectorDomain, "packages/shared/src/one/pure.ts"));
   write(collectorRepository, importing(collectorRepository, collectorDomain));
+  write(collectorClient, importing(collectorClient, collectorDomain));
+  write(collectorClientAdapter, importing(collectorClientAdapter, "packages/db/src/index.ts"));
   write(collectorUseCase, importing(collectorUseCase, collectorRepository));
   write(collectorInfra, importing(collectorInfra, "packages/db/src/index.ts"));
   write(collectorAdapter, importing(collectorAdapter, "packages/db/src/index.ts"));
@@ -364,12 +369,18 @@ try {
     importing("apps/collector/src/main.ts", "apps/collector/src/modules/one/entry.ts"),
   );
   cruise();
-  console.log("PASS: collector use case → repository → domain → shared; adapters → database.");
+  write(collectorUseCase, importing(collectorUseCase, collectorClient));
+  cruise();
+  console.log(
+    "PASS: collector use case → repository or client abstraction → domain → shared; adapters → database.",
+  );
   write(collectorUseCase, "export const value = 1;\n");
   write(collectorRepository, "export const value = 1;\n");
   prove(collectorUseCase, collectorAdapter, "collector-usecase-is-independent");
   prove(collectorRepository, collectorAdapter, "collector-abstraction-is-independent");
   prove(collectorRepository, "packages/db/src/index.ts", "collector-abstraction-is-independent");
+  write(collectorClient, "export const value = 1;\n");
+  prove(collectorClient, collectorClientAdapter, "collector-abstraction-is-independent");
   write(collectorDomain, "export const value = 1;\n");
   prove(collectorUseCase, collectorInfra, "collector-usecase-is-independent");
   prove(collectorUseCase, "packages/db/src/index.ts", "collector-usecase-is-independent");
