@@ -146,7 +146,7 @@ try {
   );
 
   const page = "apps/web/src/pages/one/entry.ts";
-  const rpc = `${shared}/useCases/action/action.functions.ts`;
+  const rpc = `${shared}/useCases/action/action.controller.ts`;
   const useCase = `${shared}/useCases/action/action.ts`;
   const otherUseCase = `${shared}/useCases/other/other.ts`;
   const adapter = `${shared}/infra/outgoing/data/data.server.ts`;

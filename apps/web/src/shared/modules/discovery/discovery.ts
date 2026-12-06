@@ -42,7 +42,7 @@ export {
 
 export { leafCountOf, placeLabelOf } from "./domain/placeTree.js";
 
-export { discoverySearchSchema } from "./useCases/listLotes/discoverySearch.schema.functions.js";
+export { discoverySearchSchema } from "./useCases/listLotes/discoverySearch.schema.controller.js";
 
 export type { DateRange, DiscoverySearch, FilterEstado, Sort } from "./domain/discoverySearch.js";
 

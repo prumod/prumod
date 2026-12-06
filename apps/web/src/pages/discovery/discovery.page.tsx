@@ -15,8 +15,8 @@ import {
 } from "../../shared/modules/discovery/discovery.js";
 import { DiscoveryView } from "../../shared/modules/discovery/discovery.js";
 import { presentLoteList } from "../../shared/modules/discovery/discovery.js";
-import { getConcurso } from "../../shared/modules/discovery/useCases/getConcurso/getConcurso.functions.js";
-import { listLotes } from "../../shared/modules/discovery/useCases/listLotes/listLotes.functions.js";
+import { getConcurso } from "../../shared/modules/discovery/useCases/getConcurso/getConcurso.controller.js";
+import { listLotes } from "../../shared/modules/discovery/useCases/listLotes/listLotes.controller.js";
 
 const route = getRouteApi("/");
 

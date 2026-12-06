@@ -75,7 +75,7 @@ Use `fix/` para uma correção ou `chore/` para uma tarefa técnica. Substitua `
 
 ### 4. Encontre o código relacionado
 
-A aplicação TanStack Start fica em `apps/web/`. As rotas estão em `apps/web/src/routes/`, as páginas client em `apps/web/src/pages/` e os módulos de backend (domínio, casos de uso e handlers `.functions.ts`) em `apps/web/src/shared/modules/` ou, quando só uma página os usa, em `apps/web/src/pages/<página>/modules/`. O acesso à base de dados e a infraestrutura Cloudflare estão em `packages/db/` e `packages/infra/`. Use a pesquisa do editor para encontrar o texto, componente ou rota mencionado na Issue. Leia o código relacionado e os componentes que o chamam antes de decidir onde fazer a alteração.
+A aplicação TanStack Start fica em `apps/web/`. As rotas estão em `apps/web/src/routes/`, as páginas client em `apps/web/src/pages/` e os módulos de backend (domínio, casos de uso e handlers `.controller.ts`) em `apps/web/src/shared/modules/` ou, quando só uma página os usa, em `apps/web/src/pages/<página>/modules/`. O acesso à base de dados e a infraestrutura Cloudflare estão em `packages/db/` e `packages/infra/`. Use a pesquisa do editor para encontrar o texto, componente ou rota mencionado na Issue. Leia o código relacionado e os componentes que o chamam antes de decidir onde fazer a alteração.
 
 Mantenha a alteração limitada ao pedido. Não reformate nem reorganize ficheiros sem relação com a funcionalidade. Se a estrutura existente não for clara, peça orientação antes de introduzir um padrão novo.
 

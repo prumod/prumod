@@ -1,6 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { approvedContext } from "../../../access/access.server.js";
-import { discoverySearchSchema } from "./discoverySearch.schema.functions.js";
+import { discoverySearchSchema } from "./discoverySearch.schema.controller.js";
 import type { LoteList } from "../../domain/loteList.js";
 import type { SearchProfile } from "../../domain/searchProfile.js";
 import { createServices } from "../../../../../composition.server.js";

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { defaultSearch } from "../../domain/discoverySearch.js";
-import { discoverySearchSchema } from "./discoverySearch.schema.functions.js";
+import { discoverySearchSchema } from "./discoverySearch.schema.controller.js";
 
 // The URL is outside input: every value it can hold must fall back to its default, never throw.
 const badRanges = [

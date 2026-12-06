@@ -4,12 +4,12 @@ import { authClient } from "./accessAuthClient.js";
 import {
   getMyAccess,
   type MyAccessView,
-} from "../../shared/modules/access/useCases/getMyAccess/getMyAccess.functions.js";
+} from "../../shared/modules/access/useCases/getMyAccess/getMyAccess.controller.js";
 import {
   listPeople,
   type PersonView,
-} from "../../shared/modules/access/useCases/listPeople/listPeople.functions.js";
-import { changeAccess } from "../../shared/modules/access/useCases/changeAccess/changeAccess.functions.js";
+} from "../../shared/modules/access/useCases/listPeople/listPeople.controller.js";
+import { changeAccess } from "../../shared/modules/access/useCases/changeAccess/changeAccess.controller.js";
 
 type View =
   | { kind: "loading" }

@@ -8,7 +8,7 @@ import {
   getCompanyProfile,
   updateCompanyProfile,
   type CompanyProfileFormData,
-} from "../../shared/modules/company/useCases/updateCompanyProfile/updateCompanyProfile.functions.js";
+} from "../../shared/modules/company/useCases/updateCompanyProfile/updateCompanyProfile.controller.js";
 
 const primaryButton =
   "cursor-pointer rounded-md border border-accent bg-accent px-4 py-2 font-medium text-onaccent";
