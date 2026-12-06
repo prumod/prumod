@@ -101,6 +101,14 @@ Funcionalidade: O assistente muda o que é mostrado na tabela
     E a vista devolvida não filtra por locais
 
   @backend
+  Cenário: O assistente recusa um código de local malformado, mesmo que comece por um código que existe
+    Dado que são 10:00 de 22/10/2026, hora de Lisboa
+    E que o Prumod tem o concurso «Mercado Municipal de Pombal» com o lote 1 em Leiria, Pombal, Todas
+    Quando o assistente filtra a tabela por locais através de «filterByPlaces» com o código «1009:bogus»
+    Então o passo «filterByPlaces» é recusado com o motivo «invalidInput»
+    E a vista devolvida não filtra por locais
+
+  @backend
   Cenário: O assistente retira o filtro de locais com uma lista vazia
     Dado que são 10:00 de 22/10/2026, hora de Lisboa
     E que o Prumod tem os concursos:

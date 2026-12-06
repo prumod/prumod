@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { compareLotesInputSchema } from "./changeView.schema.js";
+import { compareLotesInputSchema, setFiltersInputSchema } from "./changeView.schema.js";
 
 describe("compareLotesInputSchema", () => {
   it("refuses a lote id that is not a uuid, before any read of the database", () => {
@@ -12,5 +12,25 @@ describe("compareLotesInputSchema", () => {
     const five = Array.from({ length: 5 }, () => crypto.randomUUID());
 
     expect(compareLotesInputSchema.safeParse({ loteIds: five }).success).toBe(true);
+  });
+});
+
+describe("setFiltersInputSchema", () => {
+  it.each(["2026-13-45", "2026-02-30", "2026-00-10", "26-01-01"])(
+    "refuses the date «%s», which is no calendar day, so that no listing reads it",
+    (date) => {
+      // result verification
+      expect(setFiltersInputSchema.safeParse({ publicationDate: { from: date } }).success).toBe(
+        false,
+      );
+      expect(setFiltersInputSchema.safeParse({ deadline: { to: date } }).success).toBe(false);
+    },
+  );
+
+  it("accepts a real calendar day, the 29th of February of a leap year included", () => {
+    // result verification
+    expect(
+      setFiltersInputSchema.safeParse({ publicationDate: { from: "2028-02-29" } }).success,
+    ).toBe(true);
   });
 });

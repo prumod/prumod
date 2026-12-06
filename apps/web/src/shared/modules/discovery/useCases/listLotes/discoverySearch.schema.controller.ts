@@ -13,21 +13,13 @@ import {
   normalisePlaceIds,
   sorts,
 } from "../../domain/discoverySearch.js";
+import { isoDateSchema } from "../../domain/isoDate.schema.js";
 import { placeIdSchema } from "../../domain/placeId.schema.js";
-
-/** A real calendar day, YYYY-MM-DD. A check that throws is no check: it never reaches toISOString on an invalid Date. */
-const isoDate = z.string().refine((text) => {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) return false;
-
-  const date = new Date(`${text}T00:00:00Z`);
-
-  return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(text);
-});
 
 // Each end falls back on its own, so a valid `from` survives a malformed `to`.
 const dateRange = z.object({
-  from: isoDate.optional().catch(undefined),
-  to: isoDate.optional().catch(undefined),
+  from: isoDateSchema.optional().catch(undefined),
+  to: isoDateSchema.optional().catch(undefined),
 });
 
 // Whole non-negative euros only; each end falls back on its own so a valid min survives a bad max.

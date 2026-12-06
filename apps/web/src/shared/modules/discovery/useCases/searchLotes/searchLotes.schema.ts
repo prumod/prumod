@@ -11,17 +11,9 @@ import {
   sorts,
 } from "../../domain/discoverySearch.js";
 import type { DiscoverySearch, FilterCategoria } from "../../domain/discoverySearch.js";
+import { isoDateSchema } from "../../domain/isoDate.schema.js";
 
-const isoDate = z
-  .string()
-  .describe("Data no formato AAAA-MM-DD (calendário de Lisboa).")
-  .refine((text) => {
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) return false;
-
-    const date = new Date(`${text}T00:00:00Z`);
-
-    return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(text);
-  }, "Data inválida; use AAAA-MM-DD.");
+const isoDate = isoDateSchema.describe("Data no formato AAAA-MM-DD (calendário de Lisboa).");
 
 const dateRangeSchema = z
   .object({

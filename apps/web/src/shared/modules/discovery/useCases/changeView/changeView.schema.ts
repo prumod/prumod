@@ -1,12 +1,11 @@
 import { z } from "zod";
 import { filterEstados, maxEntidadeIds, maxPlaceIds, sorts } from "../../domain/discoverySearch.js";
-
-const isoDateString = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+import { isoDateSchema } from "../../domain/isoDate.schema.js";
 
 const dateRangeSchema = z
   .object({
-    from: isoDateString.optional(),
-    to: isoDateString.optional(),
+    from: isoDateSchema.optional(),
+    to: isoDateSchema.optional(),
   })
   .strict();
 

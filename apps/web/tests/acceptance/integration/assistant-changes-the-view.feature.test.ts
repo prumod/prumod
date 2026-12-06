@@ -402,6 +402,31 @@ function bind(createStore: () => Promise<LoteStore>) {
       // state verification
       expect(viewOf(world).search.placeIds).toEqual([]);
     })
+    .scenario(
+      "O assistente recusa um código de local malformado, mesmo que comece por um código que existe",
+    )
+    .given("que são 10:00 de 22/10/2026, hora de Lisboa")(at10On22October)
+    .and(
+      "que o Prumod tem o concurso «Mercado Municipal de Pombal» com o lote 1 em Leiria, Pombal, Todas",
+    )(({ world }: Context) => {
+      addConcursoAt(world, "Mercado Municipal de Pombal", pombal);
+    })
+    .when(
+      "o assistente filtra a tabela por locais através de «filterByPlaces» com o código «1009:bogus»",
+    )(async ({ world }: Context) => {
+      await world.callTool("filterByPlaces", { places: ["1009:bogus"] });
+    })
+    .then("o passo «filterByPlaces» é recusado com o motivo «invalidInput»")(
+      ({ world }: Context) => {
+        // result verification
+        expect(world.step?.outcome).toBe("refused");
+        expect(world.step?.reason).toBe("invalidInput");
+      },
+    )
+    .and("a vista devolvida não filtra por locais")(({ world }: Context) => {
+      // state verification
+      expect(viewOf(world).search.placeIds).toEqual([]);
+    })
     .scenario("O assistente retira o filtro de locais com uma lista vazia")
     .given("que são 10:00 de 22/10/2026, hora de Lisboa")(at10On22October)
     .and("que o Prumod tem os concursos:")(({ world }: Context, { table }: { table: Rows }) => {
