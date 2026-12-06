@@ -71,13 +71,6 @@ Then(
   },
 );
 
-Then(/^a tabela lista só o concurso «([^»]+)»$/, async ({ browser }, titulo: string) => {
-  const { page } = await actorFor(browser, "Ana");
-
-  await expect(page.locator("tbody[aria-label]")).toHaveCount(1, SHOW);
-  await expect(page.locator("tbody[aria-label]")).toHaveAttribute("aria-label", titulo);
-});
-
 Then(
   /^a página de privacidade indica «([^»]+)» como fornecedor do modelo do assistente$/,
   async ({ browser }, provider: string) => {
