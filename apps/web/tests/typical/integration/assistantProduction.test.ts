@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import {
+  GuardedTools,
   InMemoryAlertClientSpy,
   InMemoryConversationRepositorySpy,
   ModelInput,
@@ -517,6 +518,30 @@ describe("a tool call the model makes", () => {
 });
 
 describe("the end of a request's tool calls", () => {
+  it("stops tool calls once refused calls spend the subrequest budget down to the reserve", () => {
+    // Each refused call pays for the model call that reads it; 3 stay reserved, so 7 fill 10.
+    const lotes = new InMemoryLoteRepositorySpy([]);
+
+    const listLotes = new ListLotesUseCase({
+      lotes,
+      recolhas: new InMemoryRecolhaRepositorySpy([]),
+      places,
+    });
+
+    const tools = new GuardedTools({
+      catalogue: createActionCatalogue(new InMemoryCompanyRepositorySpy([company]), {
+        listLotes,
+        getComparison: new GetComparisonUseCase({ lotes, places }),
+      }),
+      context,
+      subrequestLimit: 10,
+    });
+
+    for (let call = 0; call < 7; call += 1) tools.reject("naoExiste", {});
+
+    expect(tools.limitRefused()).toBe(true);
+  });
+
   it("once the subrequest budget is spent, asks for one reply with the same tools and no tool calls", async () => {
     vi.spyOn(console, "log").mockImplementation(() => {});
 

@@ -149,11 +149,15 @@ function withRefusals(
     return {
       ...message,
       content: message.content.map((part) => {
-        const refusal = part.type === "tool-result" ? refusals.get(part.toolCallId) : undefined;
+        // Only the AI SDK's error results are replaced: a result that ran keeps its output, even
+        // when a provider reuses its tool call id in a later turn.
+        if (part.type !== "tool-result") return part;
 
-        return refusal === undefined || part.type !== "tool-result"
-          ? part
-          : { ...part, output: { type: "json" as const, value: refusal } };
+        if (part.output.type !== "error-text" && part.output.type !== "error-json") return part;
+
+        const refusal = refusals.get(part.toolCallId) ?? REJECTED_CALL_RESULT;
+
+        return { ...part, output: { type: "json" as const, value: refusal } };
       }),
     };
   });

@@ -274,6 +274,11 @@ export class GuardedTools implements ToolExecutor {
     // The model call that reads this refusal.
     this.subrequestsSpent += 1;
 
+    // Refusals spend too: once only the reserve is left, the next step is the final reply.
+    if (this.subrequestsSpent + SUBREQUEST_RESERVE >= this.subrequestLimit) {
+      this.subrequestsExhausted = true;
+    }
+
     return {
       step,
       result: { outcome: "refused", reason, effect } satisfies ActionInputPayload,
