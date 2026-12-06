@@ -8,6 +8,7 @@ import { collectionTables } from "../../src/manifest";
  */
 export const privateTables = [
   "account",
+  "assistant_preference",
   "assistant_run",
   "assistant_step",
   "assistant_usage",
