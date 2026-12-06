@@ -156,9 +156,14 @@ async function learnConfirmationRequest(browser: Browser, request: APIRequestCon
       panel.getByRole("button", { name: "Confirmar", exact: true }).click(),
     );
 
-    await database().query(
-      "DELETE FROM assistant_step; DELETE FROM assistant_run; DELETE FROM conversation_message; DELETE FROM conversation; DELETE FROM assistant_usage",
-    );
+    // Only the learner's rows: another person's pending change may already exist (it cascades
+    // from the conversation to its messages, runs and steps).
+    await database().query("DELETE FROM conversation WHERE owner_user_id = $1", [
+      "user-assistant-learner",
+    ]);
+    await database().query("DELETE FROM assistant_usage WHERE user_id = $1", [
+      "user-assistant-learner",
+    ]);
 
     return { ...found, stepId };
   });
