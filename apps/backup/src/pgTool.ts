@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 
 export type ToolOptions = {
-  /** Variables the tool adds to the environment, such as libpq's connection variables. */
+  /** The tool's connection variables, such as libpq's PGHOST and PGPASSWORD, from parseConnection. */
   readonly environment?: Readonly<Record<string, string>>;
   /** The folder the tool runs in; the process's own folder by default. */
   readonly cwd?: string;
@@ -10,12 +10,14 @@ export type ToolOptions = {
 /**
  * Runs a PostgreSQL client tool and returns its standard output. A failure throws the tool's name and
  * its standard error, never its arguments or its environment: the connection is in the environment.
+ * The tool's environment is this process's, without its PG* variables, plus the given connection, so
+ * a variable exported in the operator's shell cannot change the database the URL names.
  */
 export function runTool(tool: string, args: string[], options: ToolOptions = {}): Promise<string> {
   return new Promise((resolve, reject) => {
     const child = spawn(tool, args, {
       cwd: options.cwd,
-      env: { ...process.env, ...options.environment },
+      env: { ...withoutPostgresVariables(process.env), ...options.environment },
       stdio: ["ignore", "pipe", "pipe"],
     });
 
@@ -30,4 +32,8 @@ export function runTool(tool: string, args: string[], options: ToolOptions = {})
       else reject(new Error(`${tool} exited with ${code}: ${stderr.join("").trim()}`));
     });
   });
+}
+
+function withoutPostgresVariables(environment: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  return Object.fromEntries(Object.entries(environment).filter(([key]) => !key.startsWith("PG")));
 }

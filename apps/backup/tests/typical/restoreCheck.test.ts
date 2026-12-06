@@ -100,6 +100,35 @@ describe("#270 restore check", () => {
     expect(result.migrations).not.toContain(newestMigration);
   });
 
+  /** The message of the rejected restore check, or an empty string when it passes. */
+  const failureOf = async (adminUrlValue: string): Promise<string> => {
+    try {
+      await restoreCheck({ dumpFolder, migrationsFolder, adminUrl: adminUrlValue });
+
+      return "";
+    } catch (error) {
+      return error instanceof Error ? error.message : String(error);
+    }
+  };
+
+  test("refuses an admin URL that is not a libpq URL before it connects, without quoting it", async () => {
+    const message = await failureOf("postgres:MY_SECRET_ADMIN_PW");
+
+    expect(message).toMatch(/postgres:\/\/ or postgresql:\/\//);
+    expect(message).not.toContain("SECRET_ADMIN_PW");
+  });
+
+  test("refuses an admin URL with a parameter the backup does not support, without quoting it", async () => {
+    const url = new URL(adminUrl());
+
+    url.searchParams.set("MY_SECRET_KEY", "1");
+
+    const message = await failureOf(url.toString());
+
+    expect(message).toMatch(/does not support/);
+    expect(message).not.toContain("MY_SECRET_KEY");
+  });
+
   test("refuses a dump whose bytes differ from the manifest's checksum", async () => {
     const tampered = await copyDump("tampered-bytes");
 

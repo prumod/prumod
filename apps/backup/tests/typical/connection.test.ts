@@ -53,14 +53,41 @@ describe("#270 connection to the PostgreSQL client tools", () => {
     expect(message).not.toContain("MY_SECRET_PW");
   });
 
-  test("refuses a parameter the backup does not support, by its name only", async () => {
+  test("refuses a parameter the backup does not support, without quoting its name", async () => {
     const message = await errorMessageOf(() =>
       parseConnection("postgresql://u:SECRET_ONE@h/db?password=SECRET_TWO"),
     );
 
-    expect(message).toContain("password");
+    expect(message).toMatch(/does not support/);
+    expect(message).not.toContain("password");
     expect(message).not.toContain("SECRET_ONE");
     expect(message).not.toContain("SECRET_TWO");
+  });
+
+  test("never quotes the rest of a password that holds an unencoded / and ?", async () => {
+    const message = await errorMessageOf(() =>
+      parseConnection("postgres://cairn_backup:5432/abc?MY_SECRET_PW@ep-quiet.neon.tech/cairn"),
+    );
+
+    expect(message).toMatch(/does not support/);
+    expect(message).not.toContain("MY_SECRET_PW");
+    expect(message).not.toContain("ep-quiet");
+  });
+
+  test("refuses a value libpq does not accept, without quoting the value", async () => {
+    const message = await errorMessageOf(() =>
+      parseConnection("postgresql://u:p@h/db?sslmode=MY_SECRET_VALUE"),
+    );
+
+    expect(message).toMatch(/sslmode/);
+    expect(message).not.toContain("MY_SECRET_VALUE");
+  });
+
+  test("refuses a postgres: string without the // that libpq needs, without quoting it", async () => {
+    const message = await errorMessageOf(() => parseConnection("postgres:MY_SECRET_PW"));
+
+    expect(message).toMatch(/postgres:\/\/ or postgresql:\/\//);
+    expect(message).not.toContain("SECRET_PW");
   });
 
   test("refuses a URL that names no database", async () => {
@@ -88,5 +115,30 @@ describe("#270 connection to the PostgreSQL client tools", () => {
 
     expect(message).toMatch(/exited with 3: refused/);
     expect(message).not.toContain("SECRET-VALUE");
+  });
+
+  test("gives a tool only the environment the caller passes, not this process's PG* variables", async () => {
+    const saved = { PGPORT: process.env.PGPORT, PGSSLMODE: process.env.PGSSLMODE };
+
+    process.env.PGPORT = "54399";
+    process.env.PGSSLMODE = "require";
+
+    try {
+      const output = await runTool(
+        process.execPath,
+        [
+          "-e",
+          "process.stdout.write([process.env.PGPORT ?? 'unset', process.env.PGSSLMODE ?? 'unset'].join(' '))",
+        ],
+        { environment: { PGPASSWORD: "x" } },
+      );
+
+      expect(output).toBe("unset unset");
+    } finally {
+      for (const [key, value] of Object.entries(saved)) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
+    }
   });
 });

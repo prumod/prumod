@@ -49,6 +49,9 @@ export type RestoreCheckOutcome = {
 export async function restoreCheck(options: RestoreCheckOptions): Promise<RestoreCheckOutcome> {
   const { dumpFolder, migrationsFolder, adminUrl, previous, pgRestore = "pg_restore" } = options;
 
+  // Refuses a malformed admin URL before anything connects, as dumpCollection does.
+  parseConnection(adminUrl);
+
   const manifest = parseManifest(await readFile(join(dumpFolder, manifestFileName), "utf8"));
 
   const dumpPath = join(dumpFolder, dumpFileName);
