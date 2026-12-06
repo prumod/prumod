@@ -128,6 +128,15 @@ function contract(name: string, create: () => Promise<Fixture>) {
       expect(await fixture.repository.modeOf(fixture.companyB, fixture.userA)).toBe("confirm");
     });
 
+    it("keeps one choice per person: choosing in another company replaces the earlier one", async () => {
+      await fixture.repository.setMode(fixture.companyA, fixture.userA, "off");
+      await fixture.repository.setMode(fixture.companyB, fixture.userA, "off");
+
+      // state verification: the table holds one row for the person, now for company B
+      expect(await fixture.repository.modeOf(fixture.companyB, fixture.userA)).toBe("off");
+      expect(await fixture.repository.modeOf(fixture.companyA, fixture.userA)).toBe("confirm");
+    });
+
     it("forgets the mode when the account goes", async () => {
       await fixture.repository.setMode(fixture.companyA, fixture.userA, "off");
       await fixture.removeUser(fixture.userA);

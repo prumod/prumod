@@ -52,7 +52,7 @@ const candidatesResultSchema = z.object({
 
 /** What the scripted runtime says it can do in this slice: its reply to a request it cannot serve. */
 const WHAT_I_CAN_DO =
-  "pesquisar lotes, encontrar concursos pelo nome e consultar concursos dentro do raio";
+  "pesquisar lotes, encontrar concursos pelo nome, consultar concursos dentro do raio e alterar o perfil da empresa e a categoria de um lote";
 
 const UNKNOWN_REQUEST_REPLY = `Não sei fazer isso. Sei ${WHAT_I_CAN_DO}.`;
 

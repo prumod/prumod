@@ -493,14 +493,14 @@ function bind(createStore: () => Promise<LoteStore>) {
       expect(replyOf(world)).toContain("Não sei fazer isso");
     })
     .and(
-      "a resposta do assistente lista apenas o que sabe fazer nesta fatia (pesquisar lotes, encontrar concursos pelo nome e consultar concursos dentro do raio)",
+      "a resposta do assistente lista apenas o que sabe fazer nesta fatia (pesquisar lotes, encontrar concursos pelo nome, consultar concursos dentro do raio e alterar o perfil da empresa e a categoria de um lote)",
     )(({ world }: Context) => {
       // result verification
       expect(replyOf(world)).toContain(
-        "pesquisar lotes, encontrar concursos pelo nome e consultar concursos dentro do raio",
+        "pesquisar lotes, encontrar concursos pelo nome, consultar concursos dentro do raio e alterar o perfil da empresa e a categoria de um lote",
       );
 
-      for (const later of ["comparar", "selecionar", "comentar", "citar", "perfil", "abrir"])
+      for (const later of ["comparar", "selecionar", "comentar", "citar", "abrir"])
         expect(replyOf(world)).not.toContain(later);
     })
     .scenario(
