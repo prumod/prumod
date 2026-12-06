@@ -100,7 +100,9 @@ export {
   togglePlace,
 } from "./domain/placeSelection.js";
 
-export { leafCountOf, placeLabelOf } from "./domain/placeTree.js";
+export { placeIdSchema } from "./domain/placeId.schema.js";
+
+export { leafCountOf, placeLabelIn, placeLabelOf } from "./domain/placeTree.js";
 
 export {
   discoverySearchSchema,
@@ -227,6 +229,12 @@ export {
 } from "./useCases/getComparison/getComparison.schema.js";
 
 export { FindConcursoUseCase } from "./useCases/findConcurso/findConcurso.useCase.js";
+
+export {
+  FindLotesUseCase,
+  type FoundLote,
+  type LotesFound,
+} from "./useCases/findLotes/findLotes.useCase.js";
 
 export type {
   ConcursoCandidates,

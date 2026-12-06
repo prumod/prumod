@@ -13,6 +13,7 @@ import {
   normalisePlaceIds,
   sorts,
 } from "../../domain/discoverySearch.js";
+import { placeIdSchema } from "../../domain/placeId.schema.js";
 
 /** A real calendar day, YYYY-MM-DD. A check that throws is no check: it never reaches toISOString on an invalid Date. */
 const isoDate = z.string().refine((text) => {
@@ -57,11 +58,7 @@ export const discoverySearchSchema = z.object({
   categorias: z.array(z.enum(filterCategorias)).max(20).transform(normaliseCategorias).catch([]),
   // A place id is a CAOP code, «pais:todo» or a special leaf's «:todo» / «:porIdentificar» id;
   // one that the catalogue or the radius does not have is dropped by the listing.
-  placeIds: z
-    .array(z.string().regex(/^[A-Za-z0-9:]{1,24}$/))
-    .max(maxPlaceIds)
-    .transform(normalisePlaceIds)
-    .catch([]),
+  placeIds: z.array(placeIdSchema).max(maxPlaceIds).transform(normalisePlaceIds).catch([]),
   sort: z.enum(sorts).catch(defaultSearch.sort),
   consultaId: z.uuid().optional().catch(undefined),
   comparisonLoteIds: comparisonLoteIdsSchema.optional().catch(undefined),

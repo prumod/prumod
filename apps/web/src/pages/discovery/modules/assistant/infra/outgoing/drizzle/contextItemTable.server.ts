@@ -1,0 +1,59 @@
+import { sql } from "drizzle-orm";
+import { check, index, pgTable, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
+import { loteTable } from "@prumod/db/schema/concursos";
+import { user } from "@prumod/db/schema/auth";
+import { companyTable } from "../../../../../../../shared/modules/company/company.server.js";
+
+/**
+ * A comment (later also a citation) that a person prepares for the assistant (design «Comments
+ * and citations (context)»). It belongs to one person and their company; no one else reads it.
+ * Account removal sets owner_user_id to null: the item stays with the company and no one can load
+ * it (D18). The text may be empty: «Apagar» asks for confirmation only when it has text.
+ */
+export const contextItemTable = pgTable(
+  "context_item",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    companyId: uuid("company_id")
+      .notNull()
+      .references(() => companyTable.id, { onDelete: "cascade" }),
+    ownerUserId: text("owner_user_id").references(() => user.id, { onDelete: "set null" }),
+    kind: text("kind").notNull(),
+    author: text("author").notNull(),
+    text: text("text").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("context_item_owner_idx").on(table.companyId, table.ownerUserId),
+    check("context_item_kind_check", sql`${table.kind} IN ('comment', 'citation')`),
+    check("context_item_author_check", sql`${table.author} IN ('person', 'assistant')`),
+    check("context_item_text_length_check", sql`char_length(${table.text}) <= 2000`),
+  ],
+);
+
+/**
+ * The lotes or places a comment refers to, by id: never a copy of their data. Exactly one of
+ * lote_id and place_id is set. Lotes are never deleted, so the lote reference restricts.
+ */
+export const contextItemTargetTable = pgTable(
+  "context_item_target",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    itemId: uuid("item_id")
+      .notNull()
+      .references(() => contextItemTable.id, { onDelete: "cascade" }),
+    loteId: uuid("lote_id").references(() => loteTable.id, { onDelete: "restrict" }),
+    placeId: text("place_id"),
+  },
+  (table) => [
+    unique("context_item_target_item_lote_unique").on(table.itemId, table.loteId),
+    unique("context_item_target_item_place_unique").on(table.itemId, table.placeId),
+    index("context_item_target_lote_idx").on(table.loteId),
+    index("context_item_target_place_idx").on(table.placeId),
+    check(
+      "context_item_target_one_of_check",
+      sql`(${table.loteId} IS NULL) <> (${table.placeId} IS NULL)`,
+    ),
+  ],
+);

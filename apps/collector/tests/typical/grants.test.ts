@@ -28,6 +28,8 @@ const web = [
   "assistant_usage",
   "company",
   "company_alvara",
+  "context_item",
+  "context_item_target",
   "conversation",
   "conversation_message",
   "lote_categoria_manual",

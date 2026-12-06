@@ -105,6 +105,17 @@ export function placeLabelOf(
   }
 }
 
+/** The name a person reads for the place with this id, or undefined when the catalogue has none. */
+export function placeLabelIn(places: PlaceCatalogue, id: string): string | undefined {
+  const place = places.get(id);
+
+  if (place === undefined) return undefined;
+
+  const parent = place.parent === null ? undefined : places.get(place.parent);
+
+  return placeLabelOf(place, parent);
+}
+
 /** The places below a concelho that have lotes, and all of them: «2 de 19 locais com lotes». */
 export function leafCountOf(concelho: PlaceNode) {
   return {
