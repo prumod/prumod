@@ -12,6 +12,7 @@ import type {
   CandidateLoteReadModel,
   LotePlaceKind,
 } from "../../domain/candidateLote.readModel.js";
+import { accentedLetters, plainLetters } from "../../domain/concursoName.js";
 import type { AnuncioRecord } from "../../domain/concurso.js";
 import type {
   ConcursoReadModel,
@@ -104,6 +105,11 @@ function candidateOf(row: CandidateRow): CandidateLoteReadModel {
   };
 }
 
+/** A word as a LIKE pattern's literal text: «%», «_» and the escape character lose their meaning. */
+function escapeLike(word: string) {
+  return word.replaceAll(/[\\%_]/g, (character) => `\\${character}`);
+}
+
 function narrowingKey({ box, publicationDate, deadlineNotBefore }: Narrowing): string {
   return JSON.stringify({
     box,
@@ -164,6 +170,25 @@ export class DrizzleLoteRepository implements LoteRepository {
     this.cache.set(key, candidates);
 
     return [...candidates];
+  }
+
+  async findByTitleWords(words: readonly string[]) {
+    if (words.length === 0) return [];
+
+    // The title is folded as `foldTitle` does: accents removed, then lower case.
+    const folded = sql`lower(translate(${concursoTable.titulo}, ${accentedLetters}, ${plainLetters}))`;
+
+    const rows = await this.db
+      .select(candidateColumns)
+      .from(loteTable)
+      .innerJoin(concursoTable, eq(concursoTable.id, loteTable.concursoId))
+      .innerJoin(
+        entidadeAdjudicanteTable,
+        eq(entidadeAdjudicanteTable.id, concursoTable.entidadeId),
+      )
+      .where(and(...words.map((word) => sql`${folded} like ${`%${escapeLike(word)}%`}`)));
+
+    return rows.map(candidateOf);
   }
 
   async findEntidades(ids: readonly string[]): Promise<EntidadeReadModel[]> {

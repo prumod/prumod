@@ -4,6 +4,7 @@ import type {
   ConcursoReadModel,
   ConcursoWithLotesReadModel,
 } from "../../domain/concurso.readModel.js";
+import { titleHoldsWords } from "../../domain/concursoName.js";
 import type { EntidadeReadModel, LoteRepository, Narrowing } from "./lote.repository.js";
 
 /** Holds the lotes and concursos in memory and narrows nothing: it returns every one, as the contract allows. */
@@ -36,6 +37,12 @@ export class InMemoryLoteRepositorySpy extends Spy<LoteRepository> implements Lo
     }
 
     return [...found].map(([id, designacao]) => ({ id, designacao }));
+  }
+
+  async findByTitleWords(words: readonly string[]) {
+    this.record("findByTitleWords", words);
+
+    return this.lotes.filter((lote) => titleHoldsWords(lote.concurso.titulo, words));
   }
 
   async findConcurso(concursoId: string): Promise<ConcursoWithLotesReadModel | null> {

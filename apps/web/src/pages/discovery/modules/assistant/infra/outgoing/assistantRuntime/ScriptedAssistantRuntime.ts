@@ -32,6 +32,7 @@ const summaryResultSchema = z.object({
     z.object({
       titulo: z.string(),
       estado: z.string(),
+      prazoEntrega: z.string().nullable(),
       lotes: z.array(
         z.object({
           numero: z.number(),
@@ -41,6 +42,33 @@ const summaryResultSchema = z.object({
     }),
   ),
 });
+
+const candidatesResultSchema = z.object({
+  inside: z.array(z.object({ titulo: z.string(), distancia: z.string() })),
+  outside: z.array(z.object({ titulo: z.string(), distancia: z.string(), raio: z.string() })),
+});
+
+/** What the scripted runtime says it can do in this slice: its reply to a request it cannot serve. */
+const WHAT_I_CAN_DO =
+  "pesquisar lotes, encontrar concursos pelo nome e consultar concursos dentro do raio";
+
+const UNKNOWN_REQUEST_REPLY = `Não sei fazer isso. Sei ${WHAT_I_CAN_DO}.`;
+
+/** The parts of a request that the assistant cannot do, and what it says about each. */
+const unsupportedParts = [
+  { marker: /lucro/, note: "Não consigo calcular qual dá mais lucro." },
+  {
+    marker: /melhor|recomend|opini/,
+    note: "Não dou opiniões nem recomendações sobre qual é a melhor obra.",
+  },
+];
+
+const searchIntent = /\d+\s*km|hoje|concursos|lotes|obras até/;
+
+const findIntent =
+  /^(?:abre|abrir|procura|procurar|encontra|encontrar)\s+(?:o|a|os|as)?\s*(?:concurso\s+)?(.+?)\s*\??$/i;
+
+const urgentIntent = /urgente/;
 
 function extractToday(turnInput: string): string | undefined {
   const match = turnInput.match(/Data e hora \(Europe\/Lisbon\): [^(]+\((\d{4}-\d{2}-\d{2})\)/);
@@ -66,9 +94,7 @@ function buildSearchInput(question: string, today: string | undefined): ActionIn
     input.publicationDate = { from: today, to: today };
   }
 
-  if (lower.includes("urgente") || lower.includes("prazo de entrega")) {
-    input.sort = "deadline";
-  }
+  if (lower.includes("prazo de entrega")) input.sort = "deadline";
 
   return input;
 }
@@ -107,27 +133,142 @@ function formatReplyFromSummary(rawResult: ActionInputPayload): string {
   return `${limitNote}Encontrei ${totalConcursos} ${concursoWord} (${totalLotes} ${loteWord}) até ${effectiveDistanceKm} km:\n${lines.join("\n")}`;
 }
 
+/** The most urgent prazos, never one the anúncio leaves unknown: the search lists those last. */
+function formatUrgentReply(rawResult: ActionInputPayload, wanted: number): string {
+  const parsed = summaryResultSchema.safeParse(rawResult);
+
+  if (!parsed.success) return "Não foi possível ler o resultado da pesquisa.";
+
+  const known = parsed.data.concursos
+    .filter((concurso) => concurso.prazoEntrega !== null)
+    .slice(0, wanted);
+
+  if (known.length === 0) return "Não há concursos abertos com prazo de entrega indicado.";
+
+  const heading =
+    known.length === 1 ? "O prazo mais urgente:" : `Os ${known.length} prazos mais urgentes:`;
+
+  return [
+    heading,
+    ...known.map((concurso) => `• ${concurso.titulo} (${concurso.prazoEntrega})`),
+  ].join("\n");
+}
+
+function describeInside(
+  inside: readonly { titulo: string; distancia: string }[],
+  insideLines: readonly string[],
+  name: string,
+): string[] {
+  const [only] = inside;
+
+  if (only === undefined) return [];
+
+  if (inside.length === 1) return [`Encontrei o concurso «${only.titulo}», a ${only.distancia}.`];
+
+  return [
+    `Encontrei ${inside.length} concursos dentro do raio que correspondem a «${name}»:`,
+    ...insideLines,
+    "Qual deles pretende?",
+  ];
+}
+
+/** What the candidates say: who matches, who must be chosen, and who is out of the radius. */
+function formatFindReply(rawResult: ActionInputPayload, name: string): string {
+  const parsed = candidatesResultSchema.safeParse(rawResult);
+
+  if (!parsed.success) return "Não foi possível ler o resultado da procura.";
+
+  const { inside, outside } = parsed.data;
+
+  const outsideLines = outside.map(
+    (candidate) =>
+      `«${candidate.titulo}» está a ${candidate.distancia} e o raio da empresa é ${candidate.raio}.`,
+  );
+
+  const insideLines = inside.map((candidate) => `• ${candidate.titulo} (${candidate.distancia})`);
+
+  if (inside.length === 0 && outside.length === 0) {
+    return `Não encontrei nenhum concurso com o nome «${name}».`;
+  }
+
+  const insideReply = describeInside(inside, insideLines, name);
+
+  return [...insideReply, ...outsideLines].join("\n");
+}
+
+type Plan = {
+  readonly tool: string;
+  readonly input: ActionInputPayload;
+  readonly reply: (result: ActionInputPayload) => string;
+};
+
+/** The one tool call that this request needs, or null when the assistant does not know how to help. */
+function planFor(question: string, today: string | undefined): Plan | null {
+  const lower = question.toLowerCase();
+  const name = question.match(findIntent)?.[1];
+
+  if (name !== undefined) {
+    return {
+      tool: "findConcurso",
+      input: { name },
+      reply: (result) => formatFindReply(result, name),
+    };
+  }
+
+  if (urgentIntent.test(lower)) {
+    const wanted = Number(lower.match(/(\d+)\s+prazos?/)?.[1] ?? 3);
+
+    return {
+      tool: "searchLotes",
+      input: { estado: ["aberto"], sort: "deadline" },
+      reply: (result) => formatUrgentReply(result, wanted),
+    };
+  }
+
+  const unsupported = unsupportedParts.some((part) => part.marker.test(lower));
+
+  if (unsupported && !searchIntent.test(lower)) return null;
+
+  return {
+    tool: "searchLotes",
+    input: buildSearchInput(question, today),
+    reply: formatReplyFromSummary,
+  };
+}
+
 async function defaultScriptedHandler(request: AssistantRunRequest): Promise<AssistantRunResult> {
   const lastUser = [...request.messages].reverse().find((message) => message.role === "user");
   const content = lastUser?.content ?? "";
-  const today = extractToday(content);
   const question = extractUserQuestion(content);
-  const input = buildSearchInput(question, today);
-  const toolCallId = "call_scripted_1";
+  const plan = planFor(question, extractToday(content));
 
-  const { result } = await request.tools.call("searchLotes", input);
-  const reply = formatReplyFromSummary(result);
+  if (plan === null) {
+    return {
+      outcome: "completed",
+      reply: UNKNOWN_REQUEST_REPLY,
+      modelMessages: [{ role: "assistant", content: UNKNOWN_REQUEST_REPLY }],
+    };
+  }
+
+  const toolCallId = "call_scripted_1";
+  const { result } = await request.tools.call(plan.tool, plan.input);
+
+  const notes = unsupportedParts.flatMap((part) =>
+    part.marker.test(question.toLowerCase()) ? [part.note] : [],
+  );
+
+  const reply = [plan.reply(result), ...notes].join("\n");
 
   const modelMessages: AssistantModelMessage[] = [
     {
       role: "assistant",
       content: "",
-      toolCalls: [{ toolCallId, toolName: "searchLotes", input }],
+      toolCalls: [{ toolCallId, toolName: plan.tool, input: plan.input }],
     },
     {
       role: "tool",
       toolCallId,
-      toolName: "searchLotes",
+      toolName: plan.tool,
       result,
     },
     {

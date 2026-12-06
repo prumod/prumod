@@ -1,11 +1,9 @@
 import { createServerFn } from "@tanstack/react-start";
-import { z } from "zod";
 import { accessRefusalResponse, approvedContext } from "../../../access/access.server.js";
 import type { ConcursoOutcome } from "../../domain/concurso.js";
 import { createServices } from "../../../../../compositionRoot.server.js";
 import { ENV } from "../../../../../env.server.js";
-
-export const getConcursoInputSchema = z.object({ concursoId: z.uuid() });
+import { getConcursoInputSchema } from "./getConcurso.schema.js";
 
 /** The consulta of one concurso for an approved person, limited by the company's radius. */
 export const getConcurso = createServerFn({ method: "GET" })

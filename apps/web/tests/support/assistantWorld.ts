@@ -621,6 +621,12 @@ class CountingLotes implements LoteRepository {
     return this.inner.findEntidades(...args);
   }
 
+  findByTitleWords(...args: Parameters<LoteRepository["findByTitleWords"]>) {
+    this.count();
+
+    return this.inner.findByTitleWords(...args);
+  }
+
   findConcurso(...args: Parameters<LoteRepository["findConcurso"]>) {
     this.count();
 
