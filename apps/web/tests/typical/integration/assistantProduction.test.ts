@@ -15,6 +15,7 @@ import {
 import { InMemoryCompanyRepositorySpy } from "../../../src/shared/modules/company/company.js";
 import {
   defaultSearch,
+  GetComparisonUseCase,
   InMemoryLoteRepositorySpy,
   InMemoryRecolhaRepositorySpy,
   ListLotesUseCase,
@@ -102,7 +103,10 @@ function sendMessage(options: {
     conversations: options.conversations,
     alerts: options.alerts ?? new InMemoryAlertClientSpy(),
     listLotes,
-    catalogue: createActionCatalogue(new InMemoryCompanyRepositorySpy([company]), listLotes),
+    catalogue: createActionCatalogue(new InMemoryCompanyRepositorySpy([company]), {
+      listLotes,
+      getComparison: new GetComparisonUseCase({ lotes: options.lotes, places }),
+    }),
     runtime: options.runtime,
     modelInput: new ModelInput(ModelInput.PRODUCTION_HISTORY_TOKENS),
   });
