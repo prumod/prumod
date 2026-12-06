@@ -32,6 +32,7 @@ import {
   contextFor,
   defaultCompany,
   ensureSeeded,
+  makeGetComparison,
   makeListLotes,
   makeSendUseCase,
 } from "../../support/assistantWorld.js";
@@ -144,7 +145,11 @@ function bind(createStore: () => Promise<AssistantStore>) {
     .when("o catálogo de ações executa «searchLotes» até 30 km")(async (world: World) => {
       await ensureSeeded(world);
 
-      const catalogue = createActionCatalogue(world.store.companies(), makeListLotes(world));
+      const catalogue = createActionCatalogue(world.store.companies(), {
+        listLotes: makeListLotes(world),
+        getComparison: makeGetComparison(world),
+      });
+
       const entry = catalogue.get("searchLotes");
 
       world.readActionKind = entry?.kind;
@@ -545,7 +550,12 @@ function bind(createStore: () => Promise<AssistantStore>) {
         await ensureSeeded(world);
 
         const listLotes = makeListLotes(world);
-        const catalogue = createActionCatalogue(world.store.companies(), listLotes);
+
+        const catalogue = createActionCatalogue(world.store.companies(), {
+          listLotes,
+          getComparison: makeGetComparison(world),
+        });
+
         const modelInput = new ModelInput();
 
         const emptyConversation = await world.store

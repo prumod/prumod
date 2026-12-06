@@ -18,6 +18,7 @@ import {
 } from "../../src/shared/modules/company/company.js";
 import {
   DiscoveryView,
+  GetComparisonUseCase,
   GetConcursoUseCase,
   InMemoryLoteRepositorySpy,
   InMemoryRecolhaRepositorySpy,
@@ -578,6 +579,13 @@ export class DiscoveryWorld {
       { company: this.company, now: this.now },
       DiscoveryView.listing(this.view),
     );
+  }
+
+  /** The comparison read of the lotes the Given steps describe, as the server answers it. */
+  async getComparisonUseCase(): Promise<GetComparisonUseCase> {
+    const lotes = await this.persist();
+
+    return new GetComparisonUseCase({ lotes, places });
   }
 
   /** The consulta of a concurso, as the server answers it. */

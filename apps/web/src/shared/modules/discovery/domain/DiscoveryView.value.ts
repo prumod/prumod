@@ -47,7 +47,7 @@ const emptySelection: DiscoverySelection = {
   placeIds: [],
 };
 
-type ListingSearch = Omit<DiscoverySearch, "consultaId">;
+type ListingSearch = Omit<DiscoverySearch, "consultaId" | "comparisonLoteIds">;
 
 const sameDates = (one: DateRange, other: DateRange) =>
   one.from === other.from && one.to === other.to;
@@ -130,9 +130,9 @@ export const DiscoveryView = {
     return DiscoveryView.make(defaultSearch);
   },
 
-  /** The search the listing depends on: the open consulta does not change which lotes are listed. */
-  listing(view: DiscoveryView): DiscoverySearch {
-    const { consultaId: _open, ...filters } = view.search;
+  /** The search the listing depends on: the open consulta and comparison do not change which lotes are listed. */
+  listing(view: DiscoveryView): ListingSearch {
+    const { consultaId: _open, comparisonLoteIds: _compared, ...filters } = view.search;
 
     return filters;
   },
@@ -155,9 +155,12 @@ export const DiscoveryView = {
     );
   },
 
-  /** A distance at or above the radius is no filter, because the search never goes past it. */
+  /**
+   * A distance at or above the radius is no filter, because the search never goes past it. A
+   * change of filters closes the comparison (PRD rule 7).
+   */
   withFilters(view: DiscoveryView, patch: FiltersPatch, radius: number): DiscoveryView {
-    const { distanceKm: current, ...others } = view.search;
+    const { distanceKm: current, comparisonLoteIds: _closed, ...others } = view.search;
 
     const search: DiscoverySearch = {
       ...others,
@@ -195,10 +198,15 @@ export const DiscoveryView = {
     return buildView({ search: { ...view.search, sort }, selection: view.selection });
   },
 
-  /** The chosen places become the place filter, replacing the one before; empties the place selection (PRD rule 2). */
+  /**
+   * The chosen places become the place filter, replacing the one before; empties the place
+   * selection (PRD rule 2). A filter change closes the comparison (PRD rule 7).
+   */
   filterByPlaces(view: DiscoveryView, placeIds: readonly string[]): DiscoveryView {
+    const { comparisonLoteIds: _closed, ...others } = view.search;
+
     return buildView({
-      search: { ...view.search, placeIds: normalisePlaceIds(placeIds) },
+      search: { ...others, placeIds: normalisePlaceIds(placeIds) },
       selection: { ...view.selection, placeIds: [] },
     });
   },
@@ -212,6 +220,22 @@ export const DiscoveryView = {
 
   closeConcurso(view: DiscoveryView): DiscoveryView {
     const { consultaId: _closed, ...others } = view.search;
+
+    return buildView({ search: others, selection: view.selection });
+  },
+
+  /** Opening the comparison closes the consulta (PRD «Discovery view state»). */
+  withComparison(view: DiscoveryView, loteIds: readonly string[]): DiscoveryView {
+    const { consultaId: _closed, ...others } = view.search;
+
+    return buildView({
+      search: { ...others, comparisonLoteIds: [...loteIds] },
+      selection: view.selection,
+    });
+  },
+
+  closeComparison(view: DiscoveryView): DiscoveryView {
+    const { comparisonLoteIds: _closed, ...others } = view.search;
 
     return buildView({ search: others, selection: view.selection });
   },
@@ -276,10 +300,15 @@ export const DiscoveryView = {
   },
 
   /**
-   * How the browser records this view after `previous`: a change of the open concurso pushes an
-   * entry, so Back closes it; filters, the sort and «Limpar filtros» replace the entry.
+   * How the browser records this view after `previous`: opening or closing the consulta or the
+   * comparison pushes an entry, so Back undoes it; a change that also changes the listing (filters,
+   * the sort, «Limpar filtros») replaces the entry.
    */
   historyModeFor(view: DiscoveryView, previous: DiscoveryView): "push" | "replace" {
-    return view.search.consultaId === previous.search.consultaId ? "replace" : "push";
+    const screenChanged =
+      view.search.consultaId !== previous.search.consultaId ||
+      !sameIds(view.search.comparisonLoteIds ?? [], previous.search.comparisonLoteIds ?? []);
+
+    return screenChanged && DiscoveryView.sameListing(view, previous) ? "push" : "replace";
   },
 };

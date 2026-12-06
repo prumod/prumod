@@ -412,24 +412,24 @@ Then(/^a consulta mostra o concurso «([^»]+)»$/, async ({ browser }, titulo) 
 });
 
 Then(
-  /^(?:a|o) (\p{L}+) vê a barra de seleção com «Abrir» desativado e «Limpar seleção» ativo$/u,
+  /^(?:a|o) (\p{L}+) vê a barra de seleção com «Abrir» desativado, «Comparar» ativo e «Limpar seleção» ativo$/u,
   async ({ browser }, name) => {
     const { page } = await actorFor(browser, name);
     const bar = selectionBar(page);
 
     await expect(bar.getByRole("button", { name: "Abrir", exact: true })).toBeDisabled(SHOW);
+    await expect(bar.getByRole("button", { name: "Comparar", exact: true })).toBeEnabled();
     await expect(bar.getByRole("button", { name: "Limpar seleção", exact: true })).toBeEnabled();
   },
 );
 
 Then(
-  /^(?:a|o) (\p{L}+) não vê «Comparar» nem «Comentar» na barra de seleção nesta fatia$/u,
+  /^(?:a|o) (\p{L}+) não vê «Comentar» na barra de seleção nesta fatia$/u,
   async ({ browser }, name) => {
     const { page } = await actorFor(browser, name);
     const bar = selectionBar(page);
 
     await expect(bar).toBeVisible(SHOW);
-    await expect(bar.getByRole("button", { name: "Comparar" })).toHaveCount(0);
     await expect(bar.getByRole("button", { name: "Comentar" })).toHaveCount(0);
   },
 );

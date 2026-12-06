@@ -251,8 +251,8 @@ Funcionalidade: Selecionar lotes e agir pela barra de seleção
     E a Ana clicou no lote 1 de «Escola Básica de Marrazes»
     E a Ana viu a barra de seleção com «Abrir» ativo
     Quando a Ana faz Ctrl+clique no lote 1 de «Pavilhão Desportivo»
-    Então a Ana vê a barra de seleção com «Abrir» desativado e «Limpar seleção» ativo
-    Mas a Ana não vê «Comparar» nem «Comentar» na barra de seleção nesta fatia
+    Então a Ana vê a barra de seleção com «Abrir» desativado, «Comparar» ativo e «Limpar seleção» ativo
+    Mas a Ana não vê «Comentar» na barra de seleção nesta fatia
 
   Cenário: Abrir um lote pela barra de seleção abre a consulta e esvazia a seleção
     Dado que o Prumod tem o concurso «Escola Básica de Marrazes» com o lote 1 em Leiria, Leiria, Marrazes e Barosa

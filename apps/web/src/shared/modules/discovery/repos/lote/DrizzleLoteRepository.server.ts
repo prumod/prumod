@@ -10,6 +10,7 @@ import type { CategoriaId } from "@prumod/shared/categorias";
 import { lotePlaceKinds } from "../../domain/candidateLote.readModel.js";
 import type {
   CandidateLoteReadModel,
+  ComparisonLoteReadModel,
   LotePlaceKind,
 } from "../../domain/candidateLote.readModel.js";
 import { accentedLetters, plainLetters } from "../../domain/concursoName.js";
@@ -171,6 +172,22 @@ export class DrizzleLoteRepository implements LoteRepository {
     this.cache.set(key, candidates);
 
     return [...candidates];
+  }
+
+  async findLotes(ids: readonly string[]): Promise<ComparisonLoteReadModel[]> {
+    if (ids.length === 0) return [];
+
+    const rows = await this.db
+      .select({ ...candidateColumns, plataforma: concursoTable.plataforma })
+      .from(loteTable)
+      .innerJoin(concursoTable, eq(concursoTable.id, loteTable.concursoId))
+      .innerJoin(
+        entidadeAdjudicanteTable,
+        eq(entidadeAdjudicanteTable.id, concursoTable.entidadeId),
+      )
+      .where(inArray(loteTable.id, [...ids]));
+
+    return rows.map((row) => ({ ...candidateOf(row), plataforma: row.plataforma }));
   }
 
   async findByTitleWords(words: readonly string[]) {
