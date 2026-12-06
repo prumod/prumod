@@ -4,7 +4,8 @@ import type {
   RequestClaim,
   SaveTurnRecord,
 } from "./conversation.repository.js";
-import type { LoadedConversation, StoredConversationMessage } from "../../domain/conversation.js";
+import type { StoredConversationMessage } from "../../domain/conversation.js";
+import type { LoadedConversationReadModel } from "../../domain/loadedConversation.readModel.js";
 import { ConversationPositionConflict } from "../../domain/exceptions/conversationPositionConflict.exception.js";
 import type { ConversationHistoryReadModel } from "../../domain/conversationHistory.readModel.js";
 
@@ -49,7 +50,7 @@ export class InMemoryConversationRepositorySpy
     companyId: string,
     ownerUserId: string,
     todayLisbon: string,
-  ): Promise<LoadedConversation> {
+  ): Promise<LoadedConversationReadModel> {
     this.record("load", companyId, ownerUserId, todayLisbon);
 
     const conversation = this.findByOwner(companyId, ownerUserId);

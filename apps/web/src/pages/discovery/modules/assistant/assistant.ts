@@ -24,13 +24,16 @@ export type {
   ConversationStepView,
   ConversationUsage,
   ConversationView,
-  LoadedConversation,
   RecordedStep,
   StoredAssistantRun,
   StoredAssistantStep,
   StoredConversationMessage,
   StoredConversationSummary,
 } from "./domain/conversation.js";
+
+export type { ConversationHistoryReadModel } from "./domain/conversationHistory.readModel.js";
+
+export type { LoadedConversationReadModel } from "./domain/loadedConversation.readModel.js";
 
 export { ConversationPositionConflict } from "./domain/exceptions/conversationPositionConflict.exception.js";
 

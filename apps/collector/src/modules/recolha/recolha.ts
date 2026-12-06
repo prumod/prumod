@@ -21,6 +21,8 @@ export {
 
 export type { Anuncio, Concurso, Lote } from "./domain/Concurso.entity";
 
+export type { EntidadeAdjudicante } from "./domain/entidadeAdjudicante";
+
 export type { ConcursoRepository } from "./repos/concurso/concurso.repository";
 
 export type { Recolha, RecolhaItem, RecolhaRepository } from "./repos/recolha/recolha.repository";

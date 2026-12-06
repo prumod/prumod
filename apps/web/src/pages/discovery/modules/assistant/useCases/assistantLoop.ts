@@ -3,16 +3,13 @@ import type {
   AssistantRuntime,
   ToolExecutor,
 } from "../infra/outgoing/assistantRuntime/assistant.runtime.js";
-import type {
-  AssistantModelMessage,
-  LoadedConversation,
-  RecordedStep,
-} from "../domain/conversation.js";
+import type { AssistantModelMessage, RecordedStep } from "../domain/conversation.js";
+import type { LoadedConversationReadModel } from "../domain/loadedConversation.readModel.js";
 import type { GuardedTools } from "./guardedTools.js";
 import { ModelInput, type CompactionSummary, type ModelTurnInput } from "./modelInput.js";
 
 export type AssistantLoopInput = {
-  readonly conversation: LoadedConversation;
+  readonly conversation: LoadedConversationReadModel;
   readonly turn: ModelTurnInput;
   readonly tools: GuardedTools;
   readonly maxActions: number;

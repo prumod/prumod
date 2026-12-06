@@ -12,10 +12,10 @@ import type {
 } from "../infra/outgoing/assistantRuntime/assistant.runtime.js";
 import type {
   AssistantModelMessage,
-  LoadedConversation,
   StoredConversationMessage,
   StoredConversationSummary,
 } from "../domain/conversation.js";
+import type { LoadedConversationReadModel } from "../domain/loadedConversation.readModel.js";
 
 export type ModelTurnInput = {
   readonly company: Company;
@@ -266,7 +266,10 @@ export class ModelInput {
    * The compaction this request needs, or null: the input is within the limit, or no more than
    * four exchanges follow the stored summary, so there is nothing to summarise.
    */
-  planCompaction(conversation: LoadedConversation, turn: ModelTurnInput): CompactionPlan | null {
+  planCompaction(
+    conversation: LoadedConversationReadModel,
+    turn: ModelTurnInput,
+  ): CompactionPlan | null {
     const through = conversation.summary?.throughPosition ?? 0;
     const uncovered = conversation.messages.filter((message) => message.position > through);
 
@@ -293,7 +296,7 @@ export class ModelInput {
   }
 
   build(
-    conversation: LoadedConversation,
+    conversation: LoadedConversationReadModel,
     turn: ModelTurnInput,
     compaction?: CompactionSummary,
   ): BuiltModelInput {
@@ -353,7 +356,7 @@ export class ModelInput {
    * in full and in order. One message, so the history that follows starts with its own turn.
    */
   private summaryMessages(
-    conversation: LoadedConversation,
+    conversation: LoadedConversationReadModel,
     summary: StoredConversationSummary | null,
   ): AssistantModelMessage[] {
     if (summary === null) return [];
