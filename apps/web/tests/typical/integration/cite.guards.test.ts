@@ -172,6 +172,13 @@ function servicesOf(world: World, lotes: LoteRepository = world.store.lotes()) {
   };
 }
 
+/** The summaries of these concursos, as the discovery boundary gives them to the company's radius. */
+function summariesOf(world: World, company: Company, concursoIds: readonly string[]) {
+  const concursos = new GetCitableConcursoUseCase({ lotes: world.store.lotes(), places });
+
+  return concursos.executeMany(contextOf(world, company), concursoIds);
+}
+
 /** The lote of a concurso whose title holds `word` and whose obra is `obra`. */
 async function loteOf(world: World, word: string, obra: string) {
   await ensureSeeded(world);
@@ -357,6 +364,45 @@ function bind(createStore: () => Promise<AssistantStore>) {
       expect(await unsentOf(world)).toEqual([]);
     });
 
+    it("says the lote is outside the radius when the concurso is inside it", async () => {
+      const world = newWorld();
+      const lote = await loteOf(world, "misto", "Obra Pombal");
+
+      const refusal = await refusalOf(
+        world,
+        { concursoId: lote.concurso.id, field: "obra", loteId: lote.id, excerpt: "Obra Pombal" },
+        withRadius(world.company, 10),
+      );
+
+      expect(refusal.message).toBe("O lote está fora do raio de pesquisa da empresa.");
+    });
+
+    it("refuses a note of more than 2 000 characters with the note's message, and stores nothing", async () => {
+      const world = newWorld();
+
+      const refusal = await refusalOf(world, {
+        concursoId: await concursoIdOf(world, "marrazes"),
+        field: "titulo",
+        excerpt: "Escola Básica",
+        note: "a".repeat(2001),
+      });
+
+      expect(refusal.message).toBe("A nota pode ter no máximo 2 000 caracteres.");
+      expect(await unsentOf(world)).toEqual([]);
+    });
+
+    it("says the concurso is outside the radius when the concurso is outside it", async () => {
+      const world = newWorld();
+
+      const refusal = await refusalOf(world, {
+        concursoId: await concursoIdOf(world, "biblioteca"),
+        field: "titulo",
+        excerpt: "Biblioteca Municipal",
+      });
+
+      expect(refusal.message).toBe("O concurso está fora do raio de pesquisa da empresa.");
+    });
+
     it("refuses an excerpt that is only whitespace with 400, and stores nothing", async () => {
       const world = newWorld();
 
@@ -441,6 +487,18 @@ function bind(createStore: () => Promise<AssistantStore>) {
         expect(parsed.success).toBe(false);
         expect(parsed.error?.issues.map((issue) => issue.message)).toContain(message);
       }
+    });
+
+    it("rejects a note of 2 001 characters with the note's message, and accepts one of 2 000", () => {
+      const input = { concursoId: randomUUID(), field: "titulo", excerpt: "Escola" };
+
+      const over = citeInputSchema.safeParse({ ...input, note: "a".repeat(2001) });
+      const atLimit = citeInputSchema.safeParse({ ...input, note: "a".repeat(2000) });
+
+      expect(over.error?.issues.map((issue) => issue.message)).toEqual([
+        "A nota pode ter no máximo 2 000 caracteres.",
+      ]);
+      expect(atLimit.success).toBe(true);
     });
 
     it("rejects a field outside the closed list", () => {
@@ -545,6 +603,44 @@ function bind(createStore: () => Promise<AssistantStore>) {
 
       expect(summary).toBeDefined();
       expect(summary).not.toHaveProperty("texto");
+    });
+  });
+
+  describe("the citable summaries at the discovery boundary keep only what the radius admits", () => {
+    it("gives no numero for a lote outside the radius, and keeps the anúncios of a concurso with a lote inside", async () => {
+      const world = newWorld();
+      const concursoId = await concursoIdOf(world, "misto");
+      const leiria = await loteOf(world, "misto", "Obra Leiria");
+      const pombal = await loteOf(world, "misto", "Obra Pombal");
+
+      const [everything] = await summariesOf(world, world.company, [concursoId]);
+      const [redacted] = await summariesOf(world, withRadius(world.company, 10), [concursoId]);
+
+      const numeroOf = (summary: typeof everything, loteId: string) =>
+        summary?.lotes.find((lote) => lote.id === loteId)?.numero;
+
+      expect(numeroOf(everything, pombal.id)).not.toBeNull();
+      expect(numeroOf(redacted, pombal.id)).toBeNull();
+      expect(numeroOf(redacted, leiria.id)).toBe(numeroOf(everything, leiria.id));
+      expect(redacted?.lotes.find((lote) => lote.id === pombal.id)).toMatchObject({
+        insideRadius: false,
+      });
+      expect(redacted?.anuncios).toEqual(everything?.anuncios);
+    });
+
+    it("gives no anúncios and no numero for a concurso the radius leaves wholly outside", async () => {
+      const world = newWorld();
+      const concursoId = await concursoIdOf(world, "mercado");
+
+      const [everything] = await summariesOf(world, world.company, [concursoId]);
+      const [redacted] = await summariesOf(world, withRadius(world.company, 10), [concursoId]);
+
+      expect(everything?.anuncios).not.toHaveLength(0);
+      expect(everything?.lotes.every((lote) => lote.numero !== null)).toBe(true);
+      expect(redacted).toMatchObject({ titulo: MERCADO, anuncios: [] });
+      expect(redacted?.lotes).toEqual([
+        expect.objectContaining({ insideRadius: false, numero: null }),
+      ]);
     });
   });
 }

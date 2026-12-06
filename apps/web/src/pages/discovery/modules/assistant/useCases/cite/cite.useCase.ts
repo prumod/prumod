@@ -24,10 +24,18 @@ export class CitationTargetNotFound extends Exception("CitationTargetNotFound")<
   }
 }
 
-/** Returned when the concurso is outside the company's radius. It names no data of the concurso. */
+const OUTSIDE_RADIUS_MESSAGES = {
+  concurso: "O concurso está fora do raio de pesquisa da empresa.",
+  lote: "O lote está fora do raio de pesquisa da empresa.",
+} as const;
+
+/**
+ * Returned when the concurso, or the lote of it, is outside the company's radius. It names no data of
+ * the concurso, and says which of the two the radius leaves outside.
+ */
 export class CitationOutsideRadius extends Exception("CitationOutsideRadius")<{ message: string }> {
-  constructor() {
-    super({ message: "O concurso está fora do raio de pesquisa da empresa." });
+  constructor(target: keyof typeof OUTSIDE_RADIUS_MESSAGES) {
+    super({ message: OUTSIDE_RADIUS_MESSAGES[target] });
   }
 }
 
@@ -104,11 +112,11 @@ export class CiteUseCase {
 
     if (read.outcome === "notFound") return err(new CitationTargetNotFound());
 
-    if (read.outcome === "outsideRadius") return err(new CitationOutsideRadius());
+    if (read.outcome === "outsideRadius") return err(new CitationOutsideRadius("concurso"));
 
     // A lote of this concurso that the radius leaves outside is refused as outside, not as unknown.
     if (read.concurso.outsideLotes.some((lote) => lote.id === input.loteId))
-      return err(new CitationOutsideRadius());
+      return err(new CitationOutsideRadius("lote"));
 
     const target = targetOf(read.concurso, input);
 

@@ -1,7 +1,10 @@
 import { z } from "zod";
 import { CITABLE_FIELDS } from "../../domain/CitationSource.value.js";
 import { INVALID_EXCERPT_MESSAGE, isValidExcerpt } from "../../domain/Citation.value.js";
-import { CONTEXT_TEXT_TOO_LONG, MAX_CONTEXT_TEXT_LENGTH } from "../../domain/ContextItem.entity.js";
+import {
+  CITATION_NOTE_TOO_LONG,
+  MAX_CONTEXT_TEXT_LENGTH,
+} from "../../domain/ContextItem.entity.js";
 
 /**
  * Input of the `cite` action: the concurso, the field the excerpt comes from, the excerpt (1 to
@@ -16,7 +19,7 @@ export const citeInputSchema = z
     loteId: z.uuid().optional(),
     anuncioId: z.uuid().optional(),
     excerpt: z.string().refine(isValidExcerpt, { message: INVALID_EXCERPT_MESSAGE }),
-    note: z.string().max(MAX_CONTEXT_TEXT_LENGTH, { message: CONTEXT_TEXT_TOO_LONG }).optional(),
+    note: z.string().max(MAX_CONTEXT_TEXT_LENGTH, { message: CITATION_NOTE_TOO_LONG }).optional(),
   })
   .strict()
   .refine((input) => (input.field === "obra") === (input.loteId !== undefined), {

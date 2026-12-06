@@ -5,9 +5,12 @@ export const MAX_CONTEXT_TEXT_LENGTH = 2000;
 
 export const CONTEXT_TEXT_TOO_LONG = "O comentário pode ter no máximo 2 000 caracteres.";
 
+export const CITATION_NOTE_TOO_LONG = "A nota pode ter no máximo 2 000 caracteres.";
+
+/** A comment's text or a citation's note that is too long; the sentence says which one. */
 export class InvalidContextText extends Exception("InvalidContextText")<{ message: string }> {
-  constructor() {
-    super({ message: CONTEXT_TEXT_TOO_LONG });
+  constructor(message: string) {
+    super({ message });
   }
 }
 
@@ -27,8 +30,8 @@ export type CitationContent = { readonly kind: "citation"; readonly citation: Ci
 
 export type ContextContent = CommentContent | CitationContent;
 
-function checkText(text: string): Result<string, InvalidContextText> {
-  return text.length > MAX_CONTEXT_TEXT_LENGTH ? err(new InvalidContextText()) : ok(text);
+function checkText(text: string, tooLong: string): Result<string, InvalidContextText> {
+  return text.length > MAX_CONTEXT_TEXT_LENGTH ? err(new InvalidContextText(tooLong)) : ok(text);
 }
 
 /**
@@ -64,7 +67,7 @@ export class ContextItem extends Entity {
     readonly targets: ContextTargets;
     readonly now: Date;
   }): Result<ContextItem, InvalidContextText> {
-    const text = checkText(input.text);
+    const text = checkText(input.text, CONTEXT_TEXT_TOO_LONG);
 
     if (!text.isOk) return err(text.error);
 
@@ -91,7 +94,7 @@ export class ContextItem extends Entity {
     readonly citation: Citation;
     readonly now: Date;
   }): Result<ContextItem, InvalidContextText> {
-    const note = checkText(input.note);
+    const note = checkText(input.note, CITATION_NOTE_TOO_LONG);
 
     if (!note.isOk) return err(note.error);
 
@@ -114,7 +117,7 @@ export class ContextItem extends Entity {
    * Only the person edits, so an edited item is the person's, even when the assistant wrote it.
    */
   edit(text: string, now: Date): Result<ContextItem, InvalidContextText> {
-    const checked = checkText(text);
+    const checked = checkText(text, CONTEXT_TEXT_TOO_LONG);
 
     if (!checked.isOk) return err(checked.error);
 

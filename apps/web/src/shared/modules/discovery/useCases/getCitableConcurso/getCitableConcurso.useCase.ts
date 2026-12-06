@@ -46,7 +46,8 @@ export type CitableConcursoOutcome =
 
 /**
  * A concurso as a citation's origin shows it: its título and anúncios, and each lote with whether
- * the radius admits it. It carries no texto, entidade or plataforma.
+ * the radius admits it. It carries no texto, entidade or plataforma. Outside the radius a lote gives
+ * no numero, and a concurso with no lote inside gives no anúncios.
  */
 export type CitableConcursoSummary = {
   readonly id: string;
@@ -54,7 +55,7 @@ export type CitableConcursoSummary = {
   readonly anuncios: readonly { readonly id: string; readonly numero: string | null }[];
   readonly lotes: readonly {
     readonly id: string;
-    readonly numero: number;
+    readonly numero: number | null;
     readonly insideRadius: boolean;
     readonly distanceKm: number | null;
   }[];
@@ -134,17 +135,24 @@ export class GetCitableConcursoUseCase {
     const found = await lotes.findConcursoSummaries(concursoIds);
 
     return found.map((concurso) => {
-      const lotesOf = concurso.lotes.map((lote) => ({
-        id: lote.id,
-        numero: lote.numero,
-        insideRadius: radius.admits(lote),
-        distanceKm: radius.distanceKmOf(lote),
-      }));
+      const lotesOf = concurso.lotes.map((lote) => {
+        const insideRadius = radius.admits(lote);
+
+        return {
+          id: lote.id,
+          numero: insideRadius ? lote.numero : null,
+          insideRadius,
+          distanceKm: radius.distanceKmOf(lote),
+        };
+      });
+
+      // A concurso is inside when one of its lotes is, as in `execute`; outside, it gives no anúncio.
+      const inside = lotesOf.some((lote) => lote.insideRadius);
 
       return {
         id: concurso.id,
         titulo: concurso.titulo,
-        anuncios: concurso.anuncios,
+        anuncios: inside ? concurso.anuncios : [],
         lotes: lotesOf,
         nearestKm: nearestOf(lotesOf.map((lote) => lote.distanceKm)),
       };
