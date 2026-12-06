@@ -9,6 +9,8 @@ export type FoundLote = {
   readonly numero: number;
   readonly concursoTitulo: string;
   readonly insideRadius: boolean;
+  /** The distance from the company in whole km; null when the lote has no point. */
+  readonly distanceKm: number | null;
 };
 
 export type LotesFound = {
@@ -34,6 +36,7 @@ export class FindLotesUseCase {
       numero: lote.numero,
       concursoTitulo: lote.concurso.titulo,
       insideRadius: radius.admits(lote),
+      distanceKm: radius.distanceKmOf(lote),
     }));
 
     const known = new Set(found.map((lote) => lote.id));

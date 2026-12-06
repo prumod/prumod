@@ -14,8 +14,9 @@ const collator = new Intl.Collator("pt-PT");
 
 /**
  * Loads the person's unsent comments, their lotes and places by name, and the marks they make. A
- * lote or a place that the company's radius no longer admits is not shown: the comment stays, and
- * names nothing outside the radius.
+ * lote or a place that the company's radius no longer admits stays on its comment, marked as
+ * outside the radius and naming no more than the design allows (a lote: its concurso's title, its
+ * distance and the radius; a place: its name). Only the targets inside the radius make marks.
  */
 export class GetContextUseCase {
   constructor(
@@ -38,29 +39,54 @@ export class GetContextUseCase {
     const lotes = new Map(found.map((lote) => [lote.id, lote]));
     const radius = new RadiusFilter(context.company, places);
 
+    const radiusKm = context.company.radius;
+
+    function loteTarget(id: string): ContextTargetView[] {
+      const lote = lotes.get(id);
+
+      if (lote === undefined) return [];
+
+      if (lote.insideRadius) {
+        return [
+          {
+            id,
+            name: lote.concursoTitulo,
+            label: `Lote ${lote.numero} de «${lote.concursoTitulo}»`,
+            outsideRadius: false,
+          },
+        ];
+      }
+
+      const reach =
+        lote.distanceKm === null
+          ? `raio de ${radiusKm} km`
+          : `${lote.distanceKm} km; raio de ${radiusKm} km`;
+
+      return [
+        {
+          id,
+          name: lote.concursoTitulo,
+          label: `«${lote.concursoTitulo}» · fora do raio (${reach})`,
+          outsideRadius: true,
+        },
+      ];
+    }
+
+    function placeTarget(id: string): ContextTargetView[] {
+      const label = placeLabelIn(places, id);
+
+      if (label === undefined) return [];
+
+      return radius.admitsPlace(id)
+        ? [{ id, name: label, label, outsideRadius: false }]
+        : [{ id, name: label, label: `${label} · fora do raio`, outsideRadius: true }];
+    }
+
     function targetsOf(item: ContextItem): ContextTargetView[] {
       const named =
         item.targets.kind === "lotes"
-          ? item.targets.ids.flatMap((id): ContextTargetView[] => {
-              const lote = lotes.get(id);
-
-              return lote === undefined || !lote.insideRadius
-                ? []
-                : [
-                    {
-                      id,
-                      name: lote.concursoTitulo,
-                      label: `Lote ${lote.numero} de «${lote.concursoTitulo}»`,
-                    },
-                  ];
-            })
-          : item.targets.ids.flatMap((id): ContextTargetView[] => {
-              const label = placeLabelIn(places, id);
-
-              return label === undefined || !radius.admitsPlace(id)
-                ? []
-                : [{ id, name: label, label }];
-            });
+          ? item.targets.ids.flatMap(loteTarget)
+          : item.targets.ids.flatMap(placeTarget);
 
       return named.toSorted((one, other) => collator.compare(one.label, other.label));
     }
@@ -79,13 +105,17 @@ export class GetContextUseCase {
     return {
       items: views,
       marks: {
-        loteIds: [...new Set(views.filter((view) => view.targetKind === "lotes").flatMap(idsOf))],
-        placeIds: [...new Set(views.filter((view) => view.targetKind === "places").flatMap(idsOf))],
+        loteIds: [
+          ...new Set(views.filter((view) => view.targetKind === "lotes").flatMap(insideIdsOf)),
+        ],
+        placeIds: [
+          ...new Set(views.filter((view) => view.targetKind === "places").flatMap(insideIdsOf)),
+        ],
       },
     };
   }
 }
 
-function idsOf(view: ContextItemView) {
-  return view.targets.map((target) => target.id);
+function insideIdsOf(view: ContextItemView) {
+  return view.targets.filter((target) => !target.outsideRadius).map((target) => target.id);
 }

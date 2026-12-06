@@ -311,20 +311,56 @@ function bind(createStore: () => Promise<AssistantStore>) {
       expect(JSON.stringify(shown)).not.toContain("«Mercado Municipal de Pombal»");
     });
 
-    it("never shows a lote or a place that a smaller radius leaves outside", async () => {
+    it("keeps a lote that a smaller radius leaves outside, with only its concurso, distance and radius", async () => {
       const world = newWorld();
 
       await commented(world);
 
       const shown = await view(world, withRadius(world.company, 10));
       const loteItem = shown.items.find((item) => item.targetKind === "lotes");
+
+      expect(loteItem?.targets).toHaveLength(1);
+      expect(loteItem?.targets[0]).toMatchObject({
+        id: await loteIdOf(world, "pombal"),
+        name: MERCADO,
+        outsideRadius: true,
+      });
+      expect(loteItem?.targets[0]?.label).toMatch(
+        /^«Mercado Municipal de Pombal» · fora do raio \(\d+ km; raio de 10 km\)$/,
+      );
+      expect(JSON.stringify(loteItem?.targets)).not.toContain("Lote 1");
+    });
+
+    it("keeps a place that a smaller radius leaves outside, by its name", async () => {
+      const world = newWorld();
+
+      await commented(world);
+
+      const shown = await view(world, withRadius(world.company, 10));
       const placeItem = shown.items.find((item) => item.targetKind === "places");
 
-      expect(loteItem?.targets).toEqual([]);
-      expect(placeItem?.targets.map((target) => target.id)).toEqual([placeIdOf(LEIRIA)]);
+      expect(placeItem?.targets.map(({ id, outsideRadius }) => ({ id, outsideRadius }))).toEqual(
+        expect.arrayContaining([
+          { id: placeIdOf(LEIRIA), outsideRadius: false },
+          { id: placeIdOf(POMBAL), outsideRadius: true },
+        ]),
+      );
+      expect(placeItem?.targets).toHaveLength(2);
+
+      const pombal = placeItem?.targets.find((target) => target.id === placeIdOf(POMBAL));
+
+      expect(pombal?.label).toBe(`${pombal?.name} · fora do raio`);
+    });
+
+    it("marks only the lotes and places that the radius admits", async () => {
+      const world = newWorld();
+
+      await commented(world);
+
+      const shown = await view(world, withRadius(world.company, 10));
+
       expect(shown.marks.loteIds).toEqual([]);
       expect(shown.marks.placeIds).toEqual([placeIdOf(LEIRIA)]);
-      expect(JSON.stringify(shown)).not.toContain("Pombal");
     });
   });
 }

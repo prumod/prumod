@@ -31,6 +31,18 @@ export function namesOf(targets: ContextItemView["targets"]) {
   return [...new Set(targets.map((target) => target.name))].join(", ");
 }
 
+/** «2 lotes (1 fora do raio)»: the targets, and how many of them the radius leaves outside. */
+function countOf(item: ContextItemView) {
+  const total =
+    item.targetKind === "lotes"
+      ? plural(item.targets.length, "lote", "lotes")
+      : plural(item.targets.length, "local", "locais");
+
+  const outside = item.targets.filter((target) => target.outsideRadius).length;
+
+  return outside === 0 ? total : `${total} (${outside} fora do raio)`;
+}
+
 function itemOf(item: ContextItemView): ContextItemViewModel {
   const lotes = item.targetKind === "lotes";
   const hasText = item.text.trim() !== "";
@@ -38,9 +50,7 @@ function itemOf(item: ContextItemView): ContextItemViewModel {
   return {
     id: item.id,
     heading: `Comentário · ${lotes ? "lotes" : "locais"}`,
-    count: lotes
-      ? plural(item.targets.length, "lote", "lotes")
-      : plural(item.targets.length, "local", "locais"),
+    count: countOf(item),
     targets: item.targets.map(({ id, label }) => ({ id, label })),
     text: item.text,
     hasText,

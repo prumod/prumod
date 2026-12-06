@@ -15,7 +15,14 @@ const item = (overrides: Partial<ContextItemView> = {}): ContextItemView => ({
   author: "person",
   text: "",
   targetKind: "lotes",
-  targets: [{ id: "lote-1", name: "Escola Básica", label: "Lote 1 de «Escola Básica»" }],
+  targets: [
+    {
+      id: "lote-1",
+      name: "Escola Básica",
+      label: "Lote 1 de «Escola Básica»",
+      outsideRadius: false,
+    },
+  ],
   createdAt: "2026-12-02T10:00:00.000Z",
   updatedAt: "2026-12-02T10:00:00.000Z",
   ...overrides,
@@ -46,12 +53,16 @@ function show(operations: ContextOperations) {
   );
 }
 
-async function deleteTheComment() {
+async function openMenuAndChoose(choice: "Editar" | "Apagar") {
   const trigger = await screen.findByRole("button", { name: "Opções do comentário" });
 
   fireEvent.pointerDown(trigger, { button: 0, pointerType: "mouse" });
   fireEvent.click(trigger);
-  fireEvent.click(await screen.findByText("Apagar"));
+  fireEvent.click(await screen.findByText(choice));
+}
+
+async function deleteTheComment() {
+  await openMenuAndChoose("Apagar");
 }
 
 // jsdom has no top layer and no animations, which the menu's popup uses.
@@ -127,6 +138,63 @@ describe("the list of unsent comments", () => {
     await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
   });
 
+  it("clears the message of a failed delete once a later edit is saved", async () => {
+    show(
+      operationsOf({
+        load: async () => viewOf(item({ text: "Vale a pena ver" })),
+        remove: async () => Promise.reject(new Error("offline")),
+      }),
+    );
+
+    await openMenuAndChoose("Apagar");
+    fireEvent.click(await screen.findByRole("button", { name: "Apagar", hidden: true }));
+    await screen.findByRole("alert");
+
+    await openMenuAndChoose("Editar");
+    fireEvent.click(await screen.findByRole("button", { name: "Guardar", hidden: true }));
+
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+  });
+
+  describe("a comment on a lote that the radius leaves outside", () => {
+    const outside = {
+      id: "lote-2",
+      name: "Mercado Municipal de Pombal",
+      label: "«Mercado Municipal de Pombal» · fora do raio (27 km; raio de 10 km)",
+      outsideRadius: true,
+    };
+
+    const load = async () => viewOf(item({ text: "Do mercado", targets: [outside] }));
+
+    it("lists it with its count, its label and its aria-label", async () => {
+      show(operationsOf({ load }));
+
+      expect(await screen.findByText("1 lote (1 fora do raio)")).toBeTruthy();
+      expect(screen.getByText(outside.label)).toBeTruthy();
+      expect(screen.getByLabelText(`Comentário · lotes: ${outside.label}`)).toBeTruthy();
+    });
+
+    it("names it in the edit dialog", async () => {
+      show(operationsOf({ load }));
+
+      await openMenuAndChoose("Editar");
+
+      expect((await screen.findByRole("dialog", { hidden: true })).textContent).toContain(
+        `Sobre ${outside.label}`,
+      );
+    });
+
+    it("names it in the confirmation before deleting", async () => {
+      show(operationsOf({ load }));
+
+      await openMenuAndChoose("Apagar");
+
+      expect((await screen.findByRole("alertdialog", { hidden: true })).textContent).toContain(
+        "Vai apagar o comentário sobre Mercado Municipal de Pombal. Nada disto foi enviado.",
+      );
+    });
+  });
+
   it("renders two lotes that read the same without a duplicate key", async () => {
     const warned = vi.spyOn(console, "error").mockImplementation(() => {});
 
@@ -137,8 +205,18 @@ describe("the list of unsent comments", () => {
             viewOf(
               item({
                 targets: [
-                  { id: "lote-1", name: "Escola", label: "Lote 1 de «Escola»" },
-                  { id: "lote-2", name: "Escola", label: "Lote 1 de «Escola»" },
+                  {
+                    id: "lote-1",
+                    name: "Escola",
+                    label: "Lote 1 de «Escola»",
+                    outsideRadius: false,
+                  },
+                  {
+                    id: "lote-2",
+                    name: "Escola",
+                    label: "Lote 1 de «Escola»",
+                    outsideRadius: false,
+                  },
                 ],
               }),
             ),

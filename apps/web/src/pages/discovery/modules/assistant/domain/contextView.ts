@@ -5,8 +5,15 @@ export type ContextTargetView = {
   readonly id: string;
   /** «Escola Básica de Marrazes» for a lote, «concelho de Leiria» for a place. */
   readonly name: string;
-  /** «Lote 1 de «Escola Básica de Marrazes»» for a lote; the name for a place. */
+  /**
+   * «Lote 1 de «Escola Básica de Marrazes»» for a lote; the name for a place. A target that the
+   * company's radius leaves outside shows no more than the design allows: for a lote, «Mercado» ·
+   * fora do raio (27 km; raio de 10 km) (concurso title, distance and radius); for a place, its
+   * name and «fora do raio».
+   */
   readonly label: string;
+  /** Whether the company's radius leaves the target outside: it stays, but it makes no mark. */
+  readonly outsideRadius: boolean;
 };
 
 /** One prepared comment as the page lists it. */

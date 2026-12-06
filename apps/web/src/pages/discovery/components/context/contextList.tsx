@@ -180,6 +180,7 @@ export function ContextList({ operations }: { operations: ContextOperations }) {
               operations.edit(asking.item.id, text),
               "Não foi possível guardar o comentário.",
             );
+            setProblem(null);
             setAsking(null);
           }}
           onCancel={() => setAsking(null)}
