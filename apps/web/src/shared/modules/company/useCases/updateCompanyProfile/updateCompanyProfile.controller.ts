@@ -1,12 +1,16 @@
 import { createServerFn } from "@tanstack/react-start";
 import type { AlvaraEntry, Company } from "../../company.js";
-import { accessRefusalResponse } from "../../../access/access.server.js";
+import { accessRefusalResponse, approvedContext } from "../../../access/access.server.js";
 import type { RefusalReason, StepOutcome } from "../../../../actions/actions.js";
 import {
   updateCompanyProfileInputSchema,
   type UpdateCompanyProfileInputDto,
 } from "./updateCompanyProfile.schema.js";
-import { createServices, requestApprovedContext } from "../../../../../compositionRoot.server.js";
+import {
+  createAccessContextRepositories,
+  createServices,
+} from "../../../../../compositionRoot.server.js";
+import { getRuntime } from "../../../../../runtime.server.js";
 import { ENV } from "../../../../../env.server.js";
 
 /** Editable and fixed fields shown on the company profile page. */
@@ -41,7 +45,8 @@ function refused(status: number, error: string) {
 
 export const getCompanyProfile = createServerFn({ method: "GET" }).handler(
   async (): Promise<CompanyProfileViewModel> => {
-    const context = await requestApprovedContext();
+    const runtime = getRuntime();
+    const context = await approvedContext(runtime, createAccessContextRepositories(runtime.db));
 
     if (!context.isOk) throw accessRefusalResponse(context.error);
 
@@ -52,7 +57,11 @@ export const getCompanyProfile = createServerFn({ method: "GET" }).handler(
 export const updateCompanyProfile = createServerFn({ method: "POST" })
   .validator((raw: UpdateCompanyProfileInputDto) => raw)
   .handler(async ({ data }): Promise<UpdateCompanyProfileOutputDto> => {
-    const context = await requestApprovedContext({ write: true });
+    const runtime = getRuntime();
+
+    const context = await approvedContext(runtime, createAccessContextRepositories(runtime.db), {
+      write: true,
+    });
 
     if (!context.isOk) throw accessRefusalResponse(context.error);
 

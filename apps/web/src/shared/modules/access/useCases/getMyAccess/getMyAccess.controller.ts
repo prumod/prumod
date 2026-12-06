@@ -1,7 +1,8 @@
 import { createServerFn } from "@tanstack/react-start";
 import type { AccessStatus } from "../../access.js";
-import { accessRefusalResponse } from "../../access.server.js";
-import { requestSignedInContext } from "../../../../../compositionRoot.server.js";
+import { accessRefusalResponse, signedInContext } from "../../access.server.js";
+import { createAccessRepository } from "../../../../../compositionRoot.server.js";
+import { getRuntime } from "../../../../../runtime.server.js";
 import { GetMyAccessUseCase } from "./getMyAccess.useCase.js";
 
 export type MyAccessOutputDto = {
@@ -14,7 +15,11 @@ export type MyAccessOutputDto = {
 
 export const getMyAccess = createServerFn({ method: "POST" }).handler(
   async (): Promise<MyAccessOutputDto> => {
-    const context = await requestSignedInContext({ write: true });
+    const runtime = getRuntime();
+
+    const context = await signedInContext(runtime, createAccessRepository(runtime.db), {
+      write: true,
+    });
 
     if (!context.isOk) throw accessRefusalResponse(context.error);
 

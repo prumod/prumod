@@ -1,9 +1,13 @@
 import { createServerFn } from "@tanstack/react-start";
-import { accessRefusalResponse } from "../../../access/access.server.js";
+import { accessRefusalResponse, approvedContext } from "../../../access/access.server.js";
 import { discoverySearchSchema } from "./discoverySearch.schema.controller.js";
 import type { LoteList } from "../../domain/loteList.js";
 import type { SearchProfile } from "../../domain/searchProfile.js";
-import { createServices, requestApprovedContext } from "../../../../../compositionRoot.server.js";
+import {
+  createAccessContextRepositories,
+  createServices,
+} from "../../../../../compositionRoot.server.js";
+import { getRuntime } from "../../../../../runtime.server.js";
 import { ENV } from "../../../../../env.server.js";
 
 /** The lotes within the radius that the search keeps, and the profile of the company that the search used. */
@@ -12,7 +16,8 @@ export type ListLotesOutputDto = { profile: SearchProfile; list: LoteList };
 export const listLotes = createServerFn({ method: "GET" })
   .validator(discoverySearchSchema)
   .handler(async ({ data }): Promise<ListLotesOutputDto> => {
-    const context = await requestApprovedContext();
+    const runtime = getRuntime();
+    const context = await approvedContext(runtime, createAccessContextRepositories(runtime.db));
 
     if (!context.isOk) throw accessRefusalResponse(context.error);
 

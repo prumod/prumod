@@ -6,7 +6,9 @@ import { AdministratorRequired } from "../../../domain/exceptions/administratorR
 import type { SignedInPerson } from "../../../domain/SignedInPerson.js";
 import type { AccessRepository } from "../../../repos/access/access.repository.js";
 import type { Database } from "@prumod/db";
-import { getRuntime } from "../../../../../../runtime.server.js";
+import type { getRuntime } from "../../../../../../runtime.server.js";
+
+export type RequestRuntime = ReturnType<typeof getRuntime>;
 
 export class OriginNotAllowed extends Exception("OriginNotAllowed")<{ message: string }> {
   constructor() {
@@ -67,12 +69,12 @@ export function accessRefusalResponse(refusal: ApprovedRefusal): Response {
 // the caller may be pending or revoked. Used by the server function that finds or creates the
 // caller's row.
 export async function signedInContext(
+  runtime: RequestRuntime,
   repository: AccessRepository,
   options: { write?: boolean } = {},
 ): Promise<Result<SignedInContext, SignedInRefusal>> {
   setResponseHeader("Cache-Control", "no-store");
 
-  const runtime = getRuntime();
   const request = getRequest();
 
   if (options.write && request.headers.get("origin") !== runtime.config.origin)
@@ -93,12 +95,12 @@ export async function signedInContext(
 // Checks in order: the origin of a write (403), the session (401), then approval (403). It only
 // reads the access row, then the person's company; GetMyAccess is the one place that creates rows.
 export async function approvedContext(
+  runtime: RequestRuntime,
   repositories: { readonly access: AccessRepository; readonly company: CompanyRepository },
   options: { write?: boolean; administrator?: boolean } = {},
 ): Promise<Result<ApprovedContext, ApprovedRefusal>> {
   setResponseHeader("Cache-Control", "no-store");
 
-  const runtime = getRuntime();
   const request = getRequest();
 
   if (options.write && request.headers.get("origin") !== runtime.config.origin)

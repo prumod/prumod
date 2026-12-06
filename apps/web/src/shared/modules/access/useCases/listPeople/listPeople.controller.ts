@@ -1,7 +1,8 @@
 import { createServerFn } from "@tanstack/react-start";
 import type { AccessStatus } from "../../access.js";
-import { accessRefusalResponse } from "../../access.server.js";
-import { requestApprovedContext } from "../../../../../compositionRoot.server.js";
+import { accessRefusalResponse, approvedContext } from "../../access.server.js";
+import { createAccessContextRepositories } from "../../../../../compositionRoot.server.js";
+import { getRuntime } from "../../../../../runtime.server.js";
 import { ListPeopleUseCase } from "./listPeople.useCase.js";
 
 export type PersonOutputDto = {
@@ -14,7 +15,11 @@ export type PersonOutputDto = {
 
 export const listPeople = createServerFn({ method: "GET" }).handler(
   async (): Promise<PersonOutputDto[]> => {
-    const context = await requestApprovedContext({ administrator: true });
+    const runtime = getRuntime();
+
+    const context = await approvedContext(runtime, createAccessContextRepositories(runtime.db), {
+      administrator: true,
+    });
 
     if (!context.isOk) throw accessRefusalResponse(context.error);
 

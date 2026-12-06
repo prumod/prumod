@@ -26,12 +26,8 @@ import {
   DrizzleLoteRepository,
   DrizzleRecolhaRepository,
 } from "./shared/modules/discovery/discovery.server.js";
-import { getRuntime } from "./runtime.server.js";
-import {
-  approvedContext,
-  DrizzleAccessRepository,
-  signedInContext,
-} from "./shared/modules/access/access.server.js";
+import { DrizzleAccessRepository } from "./shared/modules/access/access.server.js";
+import type { AccessRepository } from "./shared/modules/access/access.js";
 import { ActionCatalogue, type ActionContext } from "./shared/actions/actions.js";
 import type { Company, CompanyRepository } from "./shared/modules/company/company.js";
 import { DrizzleCompanyRepository } from "./shared/modules/company/company.server.js";
@@ -244,22 +240,15 @@ export function createCompanyRepository(database: Database): CompanyRepository {
   return new DrizzleCompanyRepository(database);
 }
 
-export function requestSignedInContext(options: { write?: boolean } = {}) {
-  const runtime = getRuntime();
-
-  return signedInContext(new DrizzleAccessRepository(runtime.db), options);
+export function createAccessRepository(database: Database): AccessRepository {
+  return new DrizzleAccessRepository(database);
 }
 
-export function requestApprovedContext(options: { write?: boolean; administrator?: boolean } = {}) {
-  const runtime = getRuntime();
-
-  return approvedContext(
-    {
-      access: new DrizzleAccessRepository(runtime.db),
-      company: new DrizzleCompanyRepository(runtime.db),
-    },
-    options,
-  );
+export function createAccessContextRepositories(database: Database) {
+  return {
+    access: new DrizzleAccessRepository(database),
+    company: new DrizzleCompanyRepository(database),
+  };
 }
 
 export function createServices(database: Database, env: AssistantEnvironment) {

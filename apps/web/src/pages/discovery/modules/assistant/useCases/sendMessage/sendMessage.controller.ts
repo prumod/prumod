@@ -2,10 +2,14 @@ import { createServerFn } from "@tanstack/react-start";
 import { getRequest } from "@tanstack/react-start/server";
 import { ENV } from "../../../../../../env.server.js";
 import {
+  createAccessContextRepositories,
   createServices,
-  requestApprovedContext,
 } from "../../../../../../compositionRoot.server.js";
-import { accessRefusalResponse } from "../../../../../../shared/modules/access/access.server.js";
+import { getRuntime } from "../../../../../../runtime.server.js";
+import {
+  accessRefusalResponse,
+  approvedContext,
+} from "../../../../../../shared/modules/access/access.server.js";
 import type { ConversationMessageView } from "../../domain/conversation.js";
 import { sendMessageInputSchema, type SendMessageInputDto } from "./sendMessage.schema.js";
 import type { SendMessageException } from "./sendMessage.useCase.js";
@@ -48,7 +52,11 @@ const mapFailure: Record<SendMessageException["_tag"], (message: string) => Send
 export const sendMessage = createServerFn({ method: "POST" })
   .validator((raw: SendMessageInputDto) => raw)
   .handler(async ({ data }): Promise<SendMessageOutputDto> => {
-    const context = await requestApprovedContext({ write: true });
+    const runtime = getRuntime();
+
+    const context = await approvedContext(runtime, createAccessContextRepositories(runtime.db), {
+      write: true,
+    });
 
     if (!context.isOk) throw accessRefusalResponse(context.error);
 
