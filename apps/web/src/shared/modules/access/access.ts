@@ -2,11 +2,13 @@
 // repository interface and its in-memory adapter.
 export {
   Access,
-  AccessRefusal,
   accessStatuses,
-  type AccessRefusalReason,
+  CannotChangeOwnAccess,
+  type AccessChangeRefusal,
   type AccessStatus,
 } from "./domain/Access.entity.js";
+
+export { AdministratorRequired } from "./domain/exceptions/administratorRequired.exception.js";
 
 export type { SignedInPerson } from "./domain/SignedInPerson.js";
 

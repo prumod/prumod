@@ -191,12 +191,19 @@ try {
     "PASS: use-case helper role, same-module type-only use-case import, and cross-module root import.",
   );
   const domainRule = `${shared}/domain/rule.ts`;
+  const domainException = `${shared}/domain/exceptions/refused.exception.ts`;
+  write(domainException, "export const value = 1;\n");
+  write(domainRule, importing(domainRule, domainException));
+  write(useCase, importing(useCase, domainException));
+  cruise();
   write(domainRule, "export const value = 1;\n");
   write(useCase, importing(useCase, domainRule));
   cruise();
   write(useCase, "export const value = 1;\n");
   prove(domainRule, useCase, "module-domain-is-independent");
   prove(domainRule, adapter, "module-domain-is-independent");
+  prove(domainException, useCase, "module-domain-is-independent");
+  prove(domainException, adapter, "module-domain-is-independent");
 
   for (const target of ["packages/db/src/index.ts", `${shared}/entry.ts`, page]) {
     prove(useCase, target, "feature-usecase-is-independent");

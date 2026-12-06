@@ -2,7 +2,10 @@ import { createServerFn } from "@tanstack/react-start";
 import { getRequest } from "@tanstack/react-start/server";
 import { ENV } from "../../../../../../env.server.js";
 import { createServices } from "../../../../../../compositionRoot.server.js";
-import { approvedContext } from "../../../../../../shared/modules/access/access.server.js";
+import {
+  accessRefusalResponse,
+  approvedContext,
+} from "../../../../../../shared/modules/access/access.server.js";
 import type { ConversationMessageView } from "../../domain/conversation.types.js";
 import { sendMessageInputSchema, type SendMessageInputDto } from "./sendMessage.schema.js";
 
@@ -31,6 +34,9 @@ export const sendMessage = createServerFn({ method: "POST" })
   .validator((raw: SendMessageInputDto) => raw)
   .handler(async ({ data }): Promise<SendMessageOutputDto> => {
     const context = await approvedContext({ write: true });
+
+    if (!context.isOk) throw accessRefusalResponse(context.error);
+
     const parsed = sendMessageInputSchema.safeParse(data);
 
     if (!parsed.success) {
@@ -38,12 +44,12 @@ export const sendMessage = createServerFn({ method: "POST" })
     }
 
     const request = getRequest();
-    const services = createServices(context.database, ENV);
+    const services = createServices(context.value.database, ENV);
 
     const result = await services.sendMessage.execute(
       {
-        company: context.company,
-        actor: { kind: "person", userId: context.user.id },
+        company: context.value.company,
+        actor: { kind: "person", userId: context.value.user.id },
         now: new Date(),
       },
       parsed.data,

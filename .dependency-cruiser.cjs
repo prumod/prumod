@@ -42,7 +42,7 @@ const clientUi = "^apps/web/src/(?:pages/[^/]+/(?!modules/)|.*\\.tsx$)";
 
 const pureUseCase = `^(${webModules}/[^/]+)/useCases/([^/]+)/[^/]+\\.ts$`;
 const pureUseCaseHelper = `^(${webModules}/[^/]+)/useCases/[^/]+\\.ts$`;
-const pureDomain = `^(${webModules}/[^/]+)/domain/[^/]+\\.ts$`;
+const pureDomain = `^(${webModules}/[^/]+)/domain/(?:exceptions/)?[^/]+\\.ts$`;
 const pureRepo = `^(${webModules}/[^/]+)/repos/[^/]+/[^/]+\\.ts$`;
 const sharedActionsRoot = "^apps/web/src/shared/actions/actions\\.ts$";
 const zod = "^(?:zod(?:/|$)|.*node_modules/zod/)";
@@ -53,7 +53,7 @@ const notAdapter = "(?!.*\\.(?:server|controller)\\.ts$)";
 const ownAbstraction =
   "^$1/(?:repos|infra/outgoing)/[^/]+/[a-z][A-Za-z0-9]*\\.(?:repository|runtime|source)\\.ts$";
 
-const ownDomain = `^$1/domain/${notAdapter}[^/]+\\.ts$`;
+const ownDomain = `^$1/domain/(?:exceptions/)?${notAdapter}[^/]+\\.ts$`;
 const ownRepos = `^$1/repos/[^/]+/${notAdapter}[^/]+\\.ts$`;
 
 // What a use case or its helpers may use besides its own folder.

@@ -1,14 +1,20 @@
+import { err, Exception, ok, type Result } from "@prumod/shared/model";
+import { AdministratorRequired } from "./exceptions/administratorRequired.exception.js";
+
 export const accessStatuses = ["pending", "approved", "revoked"] as const;
 
 export type AccessStatus = (typeof accessStatuses)[number];
 
-export type AccessRefusalReason = "selfChange" | "administratorRequired";
-
-export class AccessRefusal extends Error {
-  constructor(readonly reason: AccessRefusalReason) {
-    super("Access change refused: " + reason);
+/** Refused when an administrator tries to approve or revoke their own access. */
+export class CannotChangeOwnAccess extends Exception("CannotChangeOwnAccess")<{
+  message: string;
+}> {
+  constructor() {
+    super({ message: "Não pode alterar o seu acesso." });
   }
 }
+
+export type AccessChangeRefusal = CannotChangeOwnAccess | AdministratorRequired;
 
 // One person's access to the application. The id is the person's user id.
 export class Access {
@@ -28,19 +34,19 @@ export class Access {
     return this.status === "approved";
   }
 
-  approve(by: Access) {
+  approve(by: Access): Result<Access, AccessChangeRefusal> {
     return this.changeStatus("approved", by);
   }
 
-  revoke(by: Access) {
+  revoke(by: Access): Result<Access, AccessChangeRefusal> {
     return this.changeStatus("revoked", by);
   }
 
-  private changeStatus(status: AccessStatus, by: Access) {
-    if (by.equals(this)) throw new AccessRefusal("selfChange");
+  private changeStatus(status: AccessStatus, by: Access): Result<Access, AccessChangeRefusal> {
+    if (by.equals(this)) return err(new CannotChangeOwnAccess());
 
-    if (!by.administrator || !by.approved) throw new AccessRefusal("administratorRequired");
+    if (!by.administrator || !by.approved) return err(new AdministratorRequired());
 
-    return new Access(this.userId, this.administrator, status, this.companyId);
+    return ok(new Access(this.userId, this.administrator, status, this.companyId));
   }
 }

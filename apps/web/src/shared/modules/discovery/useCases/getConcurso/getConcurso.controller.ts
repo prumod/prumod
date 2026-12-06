@@ -1,6 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { approvedContext } from "../../../access/access.server.js";
+import { accessRefusalResponse, approvedContext } from "../../../access/access.server.js";
 import type { ConcursoOutcome } from "../../domain/concurso.js";
 import { createServices } from "../../../../../compositionRoot.server.js";
 import { ENV } from "../../../../../env.server.js";
@@ -13,8 +13,10 @@ export const getConcurso = createServerFn({ method: "GET" })
   .handler(async ({ data }): Promise<ConcursoOutcome> => {
     const context = await approvedContext();
 
-    return createServices(context.database, ENV).getConcurso.execute(
-      { company: context.company, now: new Date() },
+    if (!context.isOk) throw accessRefusalResponse(context.error);
+
+    return createServices(context.value.database, ENV).getConcurso.execute(
+      { company: context.value.company, now: new Date() },
       data.concursoId,
     );
   });

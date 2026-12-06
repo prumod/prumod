@@ -1,13 +1,18 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { AccessRefusal } from "../../access.js";
-import { approvedContext } from "../../access.server.js";
-import { ChangeAccessUseCase, PersonNotFound } from "./changeAccess.useCase.js";
+import { accessRefusalResponse, approvedContext } from "../../access.server.js";
+import { ChangeAccessUseCase, type ChangeAccessRefusal } from "./changeAccess.useCase.js";
 
 const ChangeAccessInput = z.object({
   userId: z.string().min(1).max(255),
   action: z.enum(["approve", "revoke"]),
 });
+
+const statusByRefusal: Record<ChangeAccessRefusal["_tag"], 403 | 404> = {
+  PersonNotFound: 404,
+  CannotChangeOwnAccess: 403,
+  AdministratorRequired: 403,
+};
 
 function refused(status: number, error: string) {
   return Response.json({ error }, { status, headers: { "Cache-Control": "no-store" } });
@@ -18,24 +23,16 @@ export const changeAccess = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     const context = await approvedContext({ write: true, administrator: true });
 
-    try {
-      const changed = await new ChangeAccessUseCase({
-        repository: context.repository,
-        actor: context.access,
-      }).execute(data);
+    if (!context.isOk) throw accessRefusalResponse(context.error);
 
-      return { userId: changed.userId, status: changed.status };
-    } catch (error) {
-      if (error instanceof PersonNotFound) throw refused(404, "Pessoa não encontrada.");
+    const changed = await new ChangeAccessUseCase({
+      repository: context.value.repository,
+      actor: context.value.access,
+    }).execute(data);
 
-      if (error instanceof AccessRefusal)
-        throw refused(
-          403,
-          error.reason === "selfChange"
-            ? "Não pode alterar o seu acesso."
-            : "Requer administrador.",
-        );
-
-      throw error;
+    if (!changed.isOk) {
+      throw refused(statusByRefusal[changed.error._tag], changed.error.message);
     }
+
+    return { userId: changed.value.userId, status: changed.value.status };
   });

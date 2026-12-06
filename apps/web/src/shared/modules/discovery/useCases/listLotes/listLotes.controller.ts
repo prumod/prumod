@@ -1,5 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
-import { approvedContext } from "../../../access/access.server.js";
+import { accessRefusalResponse, approvedContext } from "../../../access/access.server.js";
 import { discoverySearchSchema } from "./discoverySearch.schema.controller.js";
 import type { LoteList } from "../../domain/loteList.js";
 import type { SearchProfile } from "../../domain/searchProfile.js";
@@ -14,10 +14,12 @@ export const listLotes = createServerFn({ method: "GET" })
   .handler(async ({ data }): Promise<ListLotesOutputDto> => {
     const context = await approvedContext();
 
-    const list = await createServices(context.database, ENV).listLotes.execute(
-      { company: context.company, now: new Date() },
+    if (!context.isOk) throw accessRefusalResponse(context.error);
+
+    const list = await createServices(context.value.database, ENV).listLotes.execute(
+      { company: context.value.company, now: new Date() },
       data,
     );
 
-    return { profile: context.company.profile(), list };
+    return { profile: context.value.company.profile(), list };
   });

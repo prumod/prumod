@@ -1,6 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import type { AccessStatus } from "../../access.js";
-import { signedInContext } from "../../access.server.js";
+import { accessRefusalResponse, signedInContext } from "../../access.server.js";
 import { GetMyAccessUseCase } from "./getMyAccess.useCase.js";
 
 export type MyAccessView = {
@@ -15,17 +15,19 @@ export const getMyAccess = createServerFn({ method: "POST" }).handler(
   async (): Promise<MyAccessView> => {
     const context = await signedInContext({ write: true });
 
+    if (!context.isOk) throw accessRefusalResponse(context.error);
+
     const access = await new GetMyAccessUseCase({
-      repository: context.repository,
-      bootstrapEmail: context.bootstrapEmail,
-    }).execute(context.user);
+      repository: context.value.repository,
+      bootstrapEmail: context.value.bootstrapEmail,
+    }).execute(context.value.user);
 
     return {
-      userId: context.user.id,
+      userId: context.value.user.id,
       status: access.status,
       administrator: access.administrator,
-      name: context.user.name,
-      email: context.user.email,
+      name: context.value.user.name,
+      email: context.value.user.email,
     };
   },
 );

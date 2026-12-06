@@ -1,6 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import type { AlvaraEntry, Company } from "../../company.js";
-import { approvedContext } from "../../../access/access.server.js";
+import { accessRefusalResponse, approvedContext } from "../../../access/access.server.js";
 import type { RefusalReason, StepOutcome } from "../../../../actions/actions.js";
 import {
   updateCompanyProfileInputSchema,
@@ -43,7 +43,9 @@ export const getCompanyProfile = createServerFn({ method: "GET" }).handler(
   async (): Promise<CompanyProfileViewModel> => {
     const context = await approvedContext();
 
-    return toViewModel(context.company);
+    if (!context.isOk) throw accessRefusalResponse(context.error);
+
+    return toViewModel(context.value.company);
   },
 );
 
@@ -51,14 +53,17 @@ export const updateCompanyProfile = createServerFn({ method: "POST" })
   .validator((raw: UpdateCompanyProfileInputDto) => raw)
   .handler(async ({ data }): Promise<UpdateCompanyProfileOutputDto> => {
     const context = await approvedContext({ write: true });
+
+    if (!context.isOk) throw accessRefusalResponse(context.error);
+
     const parsed = updateCompanyProfileInputSchema.safeParse(data);
 
     if (!parsed.success) throw refused(400, "Os dados do perfil da empresa são inválidos.");
 
-    const result = await createServices(context.database, ENV).updateCompanyProfile.execute(
+    const result = await createServices(context.value.database, ENV).updateCompanyProfile.execute(
       {
-        company: context.company,
-        actor: { kind: "person", userId: context.user.id },
+        company: context.value.company,
+        actor: { kind: "person", userId: context.value.user.id },
         now: new Date(),
       },
       parsed.data,

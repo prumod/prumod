@@ -70,7 +70,9 @@ function contract(name: string, createHarness: () => Promise<Harness>) {
       const current = await harness.repository.findAccess(ana.userId);
 
       await harness.repository.save(
-        current!.approve(new Access(helena.userId, true, "approved", harness.companyId)),
+        current!
+          .approve(new Access(helena.userId, true, "approved", harness.companyId))
+          .getOrThrow(),
       );
 
       expect((await harness.repository.findAccess(ana.userId))?.status).toBe("approved");
