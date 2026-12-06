@@ -1,5 +1,8 @@
 import { Spy } from "@prumod/shared/model";
-import type { CandidateLoteReadModel } from "../../domain/candidateLote.readModel.js";
+import type {
+  CandidateLoteReadModel,
+  ComparisonLoteReadModel,
+} from "../../domain/candidateLote.readModel.js";
 import type {
   ConcursoReadModel,
   ConcursoWithLotesReadModel,
@@ -23,12 +26,17 @@ export class InMemoryLoteRepositorySpy extends Spy<LoteRepository> implements Lo
     return [...this.lotes];
   }
 
-  async findLotes(ids: readonly string[]): Promise<CandidateLoteReadModel[]> {
+  async findLotes(ids: readonly string[]): Promise<ComparisonLoteReadModel[]> {
     this.record("findLotes", ids);
 
     const wanted = new Set(ids);
 
-    return this.lotes.filter((lote) => wanted.has(lote.id));
+    return this.lotes
+      .filter((lote) => wanted.has(lote.id))
+      .map((lote) => ({
+        ...lote,
+        plataforma: this.concursos.find((each) => each.id === lote.concurso.id)?.plataforma ?? null,
+      }));
   }
 
   async findEntidades(ids: readonly string[]): Promise<EntidadeReadModel[]> {

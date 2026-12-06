@@ -37,8 +37,6 @@ export type CandidateLoteReadModel = {
     readonly titulo: string;
     readonly entidadeId: string;
     readonly entidadeDesignacao: string;
-    /** Null when the anúncio names no plataforma. */
-    readonly plataforma: string | null;
     /** The Lisbon date of its first anúncio, YYYY-MM-DD. */
     readonly publicationDate: string;
     /** Null is «Prazo de entrega não indicado no anúncio». */
@@ -46,4 +44,10 @@ export type CandidateLoteReadModel = {
     readonly intencaoCancelamento: boolean;
     readonly lotesAlterados: boolean;
   };
+};
+
+/** A lote as the comparison reads it: the listing's fields, and the plataforma of its concurso. */
+export type ComparisonLoteReadModel = CandidateLoteReadModel & {
+  /** Null when the anúncio names no plataforma. */
+  readonly plataforma: string | null;
 };

@@ -1,5 +1,8 @@
 import type { BoundingBox } from "../../domain/boundingBox.js";
-import type { CandidateLoteReadModel } from "../../domain/candidateLote.readModel.js";
+import type {
+  CandidateLoteReadModel,
+  ComparisonLoteReadModel,
+} from "../../domain/candidateLote.readModel.js";
 import type { ConcursoWithLotesReadModel } from "../../domain/concurso.readModel.js";
 import type { DateRange } from "../../domain/discoverySearch.js";
 import type { EntidadeReadModel } from "../../domain/entidade.readModel.js";
@@ -24,7 +27,7 @@ export interface LoteRepository {
   findCandidates(narrowing: Narrowing): Promise<CandidateLoteReadModel[]>;
 
   /** The lotes with these ids, in no particular order; ids matching no lote are omitted. */
-  findLotes(ids: readonly string[]): Promise<CandidateLoteReadModel[]>;
+  findLotes(ids: readonly string[]): Promise<ComparisonLoteReadModel[]>;
 
   /** The known entidades among these ids; ids matching no entidade are omitted. */
   findEntidades(ids: readonly string[]): Promise<EntidadeReadModel[]>;

@@ -28,7 +28,6 @@ describe("ListLotesUseCase over 10 000 lotes", () => {
         titulo: "Concurso " + Math.floor(index / 5),
         entidadeId: "entidade-" + (index % 20),
         entidadeDesignacao: "Município " + (index % 20),
-        plataforma: null,
         publicationDate: "2026-12-02",
         deadline: null,
         intencaoCancelamento: false,

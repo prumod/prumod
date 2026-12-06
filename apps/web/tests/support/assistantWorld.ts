@@ -145,7 +145,6 @@ export function toCandidateLotes(concursos: readonly ConcursoInput[]): Candidate
         titulo: item.titulo,
         entidadeId,
         entidadeDesignacao: "Município de teste",
-        plataforma: null,
         publicationDate: item.publicationDate,
         deadline: winterInstant(14, 12, 17, 0),
         intencaoCancelamento: false,

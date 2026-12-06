@@ -1,6 +1,6 @@
 import type { PlaceCatalogue } from "@prumod/shared/places";
 import type {
-  CandidateLoteReadModel,
+  ComparisonLoteReadModel,
   LotePlaceKind,
 } from "../../domain/candidateLote.readModel.js";
 import type { LoteComparison } from "../../domain/LoteComparison.value.js";
@@ -38,7 +38,7 @@ export type ComparisonOutcome =
     };
 
 function comparedLoteOf(
-  lote: CandidateLoteReadModel,
+  lote: ComparisonLoteReadModel,
   radius: RadiusFilter,
   places: PlaceCatalogue,
 ): ComparedLote {
@@ -48,7 +48,7 @@ function comparedLoteOf(
     prazoExecucaoDias: lote.prazoExecucaoDias,
     concurso: {
       titulo: lote.concurso.titulo,
-      plataforma: lote.concurso.plataforma,
+      plataforma: lote.plataforma,
       deadline: lote.concurso.deadline === null ? null : lote.concurso.deadline.toISOString(),
     },
   };

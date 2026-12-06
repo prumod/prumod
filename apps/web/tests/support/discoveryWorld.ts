@@ -540,7 +540,6 @@ export class DiscoveryWorld {
           titulo: concurso.titulo,
           entidadeId: this.entidadeIdOf(concurso.entidade),
           entidadeDesignacao: concurso.entidade,
-          plataforma: concurso.plataforma,
           publicationDate: concurso.publicationDate,
           deadline: concurso.deadline,
           intencaoCancelamento: concurso.intencaoCancelamento,

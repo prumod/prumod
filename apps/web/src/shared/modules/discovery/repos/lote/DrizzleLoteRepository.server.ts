@@ -10,6 +10,7 @@ import type { CategoriaId } from "@prumod/shared/categorias";
 import { lotePlaceKinds } from "../../domain/candidateLote.readModel.js";
 import type {
   CandidateLoteReadModel,
+  ComparisonLoteReadModel,
   LotePlaceKind,
 } from "../../domain/candidateLote.readModel.js";
 import { accentedLetters, plainLetters } from "../../domain/concursoName.js";
@@ -49,7 +50,6 @@ const candidateColumns = {
   titulo: concursoTable.titulo,
   entidadeId: concursoTable.entidadeId,
   entidadeDesignacao: entidadeAdjudicanteTable.designacao,
-  plataforma: concursoTable.plataforma,
   publicationDate: sql<string>`to_char(${concursoTable.publicationDate}, 'YYYY-MM-DD')`,
   deadline: concursoTable.deadline,
   intencaoCancelamento: concursoTable.intencaoCancelamento,
@@ -73,7 +73,6 @@ type CandidateRecord = {
   titulo: string;
   entidadeId: string;
   entidadeDesignacao: string;
-  plataforma: string | null;
   publicationDate: string;
   deadline: Date | null;
   intencaoCancelamento: boolean;
@@ -100,7 +99,6 @@ function candidateOf(row: CandidateRecord): CandidateLoteReadModel {
       titulo: row.titulo,
       entidadeId: row.entidadeId,
       entidadeDesignacao: row.entidadeDesignacao,
-      plataforma: row.plataforma,
       publicationDate: row.publicationDate,
       deadline: row.deadline,
       intencaoCancelamento: row.intencaoCancelamento,
@@ -176,11 +174,11 @@ export class DrizzleLoteRepository implements LoteRepository {
     return [...candidates];
   }
 
-  async findLotes(ids: readonly string[]): Promise<CandidateLoteReadModel[]> {
+  async findLotes(ids: readonly string[]): Promise<ComparisonLoteReadModel[]> {
     if (ids.length === 0) return [];
 
     const rows = await this.db
-      .select(candidateColumns)
+      .select({ ...candidateColumns, plataforma: concursoTable.plataforma })
       .from(loteTable)
       .innerJoin(concursoTable, eq(concursoTable.id, loteTable.concursoId))
       .innerJoin(
@@ -189,7 +187,7 @@ export class DrizzleLoteRepository implements LoteRepository {
       )
       .where(inArray(loteTable.id, [...ids]));
 
-    return rows.map(candidateOf);
+    return rows.map((row) => ({ ...candidateOf(row), plataforma: row.plataforma }));
   }
 
   async findByTitleWords(words: readonly string[]) {
