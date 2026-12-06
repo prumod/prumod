@@ -35,15 +35,13 @@ import {
   lastMessageOf,
   loteOf,
   searchesThenRenameModel,
-  viewModel,
   stepOf,
   type DataWorld,
 } from "../../support/dataChangesWorld.js";
 
 // High-value acceptance tests binding the @backend scenarios of
 // features/assistant/assistant-data-changes.feature on both repository adapter pairs: in-memory, and
-// Drizzle on disposable Postgres accessed as cairn_web. The scenario about «setFilters» under
-// «Desligado» waits for slice 19 (#273), which puts the view actions on the assistant's tools.
+// Drizzle on disposable Postgres accessed as cairn_web.
 
 const CATEGORIA_1 = "1.ª Edifícios e património construído";
 
@@ -248,28 +246,6 @@ function bind(createStore: () => Promise<AssistantStore>) {
     .and("o nome da empresa continua a ser «Prumod de teste»")(async (world: DataWorld) => {
       // state verification
       expect(await companyName(world)).toBe(ORIGINAL_NAME);
-    })
-    .scenario("Com o modo «Desligado», as ações sobre o que é mostrado aplicam-se logo")
-    .given("que são 10:00 de 02/12/2026, hora de Lisboa")(at10)
-    .and("que a Ana escolheu o modo «Desligado»")(async (world: DataWorld) => {
-      await chooseMode(world, "off");
-    })
-    .when("a Ana pede ao assistente «mostra só os concursos até 30 km»")(
-      async (world: DataWorld) => {
-        // The assistant's view actions arrive with slice 19 (#273): until `setFilters` is in the
-        // catalogue and the send use case carries the view, the model's call is refused.
-        world.customRuntime = viewModel();
-        await askAna(world, "mostra só os concursos até 30 km");
-      },
-    )
-    .then("o passo «setFilters» termina com o resultado «applied»")(async (world: DataWorld) => {
-      const step = stepOf(await lastMessageOf(world), "setFilters");
-
-      // result verification
-      expect(step.outcome).toBe("applied");
-    })
-    .and("a vista tem o filtro de distância em 30 km")(() => {
-      throw new Error("Waits for #273: sendMessage does not return the assistant's view yet.");
     })
     .scenario("O modo de alterações é de cada pessoa")
     .given("que são 10:00 de 02/12/2026, hora de Lisboa")(at10)

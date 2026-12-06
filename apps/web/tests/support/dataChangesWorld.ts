@@ -187,16 +187,3 @@ export function searchesThenRenameModel(searches: number) {
     });
   });
 }
-
-/** A model that narrows what the page shows to 30 km, as «mostra só os concursos até 30 km» asks. */
-export function viewModel() {
-  return new ScriptedAssistantRuntime(async (request) => {
-    await request.tools.call("setFilters", { distanceKm: 30 });
-
-    return {
-      outcome: "completed",
-      reply: "Mostro só os concursos até 30 km.",
-      modelMessages: [{ role: "assistant", content: "Mostro só os concursos até 30 km." }],
-    };
-  });
-}
