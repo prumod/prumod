@@ -13,6 +13,8 @@ export const privateTables = [
   "assistant_usage",
   "company",
   "company_alvara",
+  "context_item",
+  "context_item_target",
   "conversation",
   "conversation_message",
   "conversation_summary",
