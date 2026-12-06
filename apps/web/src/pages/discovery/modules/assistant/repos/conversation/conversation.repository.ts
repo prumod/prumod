@@ -2,10 +2,10 @@ import type { DiscoverySearch } from "../../../../../../shared/modules/discovery
 import type {
   AssistantModelMessage,
   AssistantRunOutcome,
-  LoadedConversation,
   StoredAssistantStep,
 } from "../../domain/conversation.types.js";
 import type { ConversationHistoryReadModel } from "../../domain/conversationHistory.readModel.js";
+import type { LoadedConversationReadModel } from "../../domain/loadedConversation.readModel.js";
 
 /** Complete turn payload committed atomically by ConversationRepository.saveTurn. */
 export type SaveTurnRecord = {
@@ -62,7 +62,11 @@ export interface ConversationRepository {
    * runs: nothing reads their model messages, so they are not fetched or parsed). One request to
    * the database, because subrequests are limited.
    */
-  load(companyId: string, ownerUserId: string, todayLisbon: string): Promise<LoadedConversation>;
+  load(
+    companyId: string,
+    ownerUserId: string,
+    todayLisbon: string,
+  ): Promise<LoadedConversationReadModel>;
   /**
    * What the panel draws, without the model messages, turn input, view at send and step inputs
    * that only `sendMessage` reads. One request to the database.

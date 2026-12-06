@@ -25,13 +25,14 @@ export {
   type ConversationStepView,
   type ConversationUsage,
   type ConversationView,
-  type LoadedConversation,
   type RecordedStep,
   type StoredAssistantRun,
   type StoredAssistantStep,
   type StoredConversationMessage,
   type StoredConversationSummary,
 } from "./domain/conversation.types.js";
+
+export type { LoadedConversationReadModel } from "./domain/loadedConversation.readModel.js";
 
 export { GuardedTools, type GuardedToolsOptions } from "./useCases/guardedTools.js";
 

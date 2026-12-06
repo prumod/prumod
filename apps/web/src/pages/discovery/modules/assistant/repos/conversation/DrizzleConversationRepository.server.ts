@@ -19,7 +19,6 @@ import {
   type AssistantModelMessage,
   type HistoryMessage,
   type HistoryRun,
-  type LoadedConversation,
   type StoredAssistantRun,
   type StoredAssistantStep,
   type StoredConversationMessage,
@@ -27,6 +26,7 @@ import {
   type StoredStepSummary,
 } from "../../domain/conversation.types.js";
 import type { ConversationHistoryReadModel } from "../../domain/conversationHistory.readModel.js";
+import type { LoadedConversationReadModel } from "../../domain/loadedConversation.readModel.js";
 import {
   assistantRunTable,
   assistantStepTable,
@@ -173,7 +173,7 @@ export class DrizzleConversationRepository implements ConversationRepository {
     companyId: string,
     ownerUserId: string,
     todayLisbon: string,
-  ): Promise<LoadedConversation> {
+  ): Promise<LoadedConversationReadModel> {
     const { conversations, summary, uncoveredMessages, uncoveredRuns } = this.ownedBy(
       companyId,
       ownerUserId,

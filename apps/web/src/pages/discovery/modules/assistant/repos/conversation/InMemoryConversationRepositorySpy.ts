@@ -6,10 +6,10 @@ import type {
 } from "./conversation.repository.js";
 import {
   ConversationPositionConflictError,
-  type LoadedConversation,
   type StoredConversationMessage,
 } from "../../domain/conversation.types.js";
 import type { ConversationHistoryReadModel } from "../../domain/conversationHistory.readModel.js";
+import type { LoadedConversationReadModel } from "../../domain/loadedConversation.readModel.js";
 
 type StoredConversation = {
   readonly id: string;
@@ -52,7 +52,7 @@ export class InMemoryConversationRepositorySpy
     companyId: string,
     ownerUserId: string,
     todayLisbon: string,
-  ): Promise<LoadedConversation> {
+  ): Promise<LoadedConversationReadModel> {
     this.record("load", companyId, ownerUserId, todayLisbon);
 
     const conversation = this.findByOwner(companyId, ownerUserId);

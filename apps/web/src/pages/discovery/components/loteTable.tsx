@@ -1,5 +1,8 @@
 import { Button } from "@ui-sdk/react/button";
-import type { LoteTableViewModel, RecolhaNotice } from "../viewModels/loteTable.viewModel.js";
+import type {
+  LoteTableViewModel,
+  RecolhaNoticeViewModel,
+} from "../viewModels/loteTable.viewModel.js";
 
 const columns = [
   "Lote",
@@ -13,7 +16,7 @@ const columns = [
 ] as const;
 
 // The recolha message, or one warning with a link for each failed date of the range.
-function RecolhaNoticeView({ notice }: { notice: RecolhaNotice }) {
+function RecolhaNoticeView({ notice }: { notice: RecolhaNoticeViewModel }) {
   if (notice.kind === "day")
     return (
       <section aria-label="Recolha" className="mb-3">
