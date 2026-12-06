@@ -1,3 +1,4 @@
+import { categorias, POR_CLASSIFICAR, type CategoriaOfCpv } from "@prumod/shared/categorias";
 import { DiscoveryView, filterEstados } from "../../src/shared/modules/discovery/discovery.js";
 import type { FiltersPatch, FilterEstado } from "../../src/shared/modules/discovery/discovery.js";
 import { fields, isoDate, kilometres } from "./tables.js";
@@ -22,6 +23,29 @@ export function estadosOf(text: string) {
 
     return estado;
   });
+}
+
+/** «1.ª Edifícios e património construído, Por classificar» → the filter categoria ids; «nenhuma» → []. */
+export function categoriasOf(text: string): CategoriaOfCpv[] {
+  if (text === "nenhuma") return [];
+
+  return text.split(", ").map((label) => {
+    if (label === "Por classificar") return POR_CLASSIFICAR;
+
+    const found = categorias.find(
+      (categoria) => categoria.name === label || `${categoria.id}.ª ${categoria.name}` === label,
+    );
+
+    if (found === undefined) throw new Error("Unknown categoria: " + label);
+
+    return found.id;
+  });
+}
+
+function eurosEnd(value: string | undefined) {
+  if (value === undefined || value === "sem limite") return undefined;
+
+  return Number(value.replace(/[^\d.-]/g, ""));
 }
 
 function range(table: ReturnType<typeof fields>, fromField: string, toField: string) {
@@ -56,6 +80,17 @@ export function patchOf(rows: readonly Readonly<Record<string, string>>[]): Filt
 
   if (estado !== undefined) patch.estado = estadosOf(estado);
 
+  if (table.find("valor mínimo") !== undefined || table.find("valor máximo") !== undefined) {
+    patch.valor = {
+      min: eurosEnd(table.find("valor mínimo")),
+      max: eurosEnd(table.find("valor máximo")),
+    };
+  }
+
+  const categoria = table.find("categoria");
+
+  if (categoria !== undefined) patch.categorias = categoriasOf(categoria);
+
   return patch;
 }
 
@@ -64,7 +99,15 @@ export function applyFilters(
   world: DiscoveryWorld,
   rows: readonly Readonly<Record<string, string>>[],
 ) {
-  world.view = DiscoveryView.withFilters(world.view, patchOf(rows), world.company.radius);
+  const patch = { ...patchOf(rows) };
+  const entidade = fields(rows).find("entidade adjudicante");
+
+  if (entidade !== undefined) {
+    patch.entidadeIds =
+      entidade === "nenhuma" ? [] : entidade.split(", ").map((name) => world.entidadeIdOf(name));
+  }
+
+  world.view = DiscoveryView.withFilters(world.view, patch, world.company.radius);
 }
 
 /** «14/12/2026 17:00» → that Lisbon winter instant; «não indicado» → null. */

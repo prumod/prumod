@@ -125,6 +125,8 @@ export function resolvePlace(row: { distrito: string; concelho: string; freguesi
 }
 
 export function toCandidateLotes(concursos: readonly ConcursoInput[]): CandidateLoteReadModel[] {
+  const entidadeId = randomUUID();
+
   return concursos.map((item) => {
     const concursoId = randomUUID();
     const resolved = resolvePlace(item);
@@ -140,6 +142,8 @@ export function toCandidateLotes(concursos: readonly ConcursoInput[]): Candidate
       concurso: {
         id: concursoId,
         titulo: item.titulo,
+        entidadeId,
+        entidadeDesignacao: "Município de teste",
         publicationDate: item.publicationDate,
         deadline: winterInstant(14, 12, 17, 0),
         intencaoCancelamento: false,
@@ -609,6 +613,12 @@ class CountingLotes implements LoteRepository {
     this.count();
 
     return this.inner.findCandidates(...args);
+  }
+
+  findEntidades(...args: Parameters<LoteRepository["findEntidades"]>) {
+    this.count();
+
+    return this.inner.findEntidades(...args);
   }
 
   findConcurso(...args: Parameters<LoteRepository["findConcurso"]>) {

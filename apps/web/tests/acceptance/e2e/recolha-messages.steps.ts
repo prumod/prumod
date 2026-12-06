@@ -75,6 +75,7 @@ Given(
   async ({}, table: DataTable) => {
     for (const row of table.hashes()) {
       await insertLote(row["concurso"]!, {
+        ...row,
         concurso: row["concurso"]!,
         lote: "1",
         distrito: "Leiria",
@@ -82,13 +83,12 @@ Given(
         freguesia: "União das freguesias de Marrazes e Barosa",
       });
 
-      const deadline = row["prazo de entrega"];
-
-      if (deadline !== undefined)
+      if (row["prazo de entrega"] !== undefined) {
         await database().query("UPDATE concurso SET deadline = $2 WHERE id = $1", [
-          await concursoId(row["concurso"]!),
-          instantOf(deadline),
+          await concursoId(row["concurso"]!, row["entidade adjudicante"]),
+          instantOf(row["prazo de entrega"]),
         ]);
+      }
     }
   },
 );

@@ -1,4 +1,4 @@
-import { POR_CLASSIFICAR, categorias } from "@prumod/shared/categorias";
+import { POR_CLASSIFICAR, categorias, type CategoriaOfCpv } from "@prumod/shared/categorias";
 import type { Estado } from "./estado.js";
 import { lisbonDateTime } from "./lisbon.js";
 import type { ListedLote, LoteWarning } from "./loteList.js";
@@ -42,6 +42,15 @@ export function categoriaName(categoria: string) {
   if (categoria === POR_CLASSIFICAR) return "Por classificar";
 
   return categorias.find((each) => each.id === categoria)?.name ?? "Por classificar";
+}
+
+/** «1.ª Edifícios e património construído», or «Por classificar»: the label the categoria filter shows. */
+export function categoriaFilterLabel(categoria: CategoriaOfCpv): string {
+  if (categoria === POR_CLASSIFICAR) return "Por classificar";
+
+  const found = categorias.find((each) => each.id === categoria);
+
+  return found === undefined ? "Por classificar" : `${found.id}.ª ${found.name}`;
 }
 
 /** «2026-12-02» → «02/12/2026». */

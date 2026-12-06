@@ -60,16 +60,33 @@ export type RecolhaDate = {
   readonly state: RecolhaState;
 };
 
+/** One entidade adjudicante offered by the filter, with its lotes under every other active filter. */
+export type EntidadeOption = {
+  readonly id: string;
+  readonly designacao: string;
+  readonly lotes: number;
+};
+
 /** The lotes within the company's radius, grouped by concurso, in the order that the search chose. */
 export type LoteList = {
   /** The filters as applied: the distance is the effective one, never past the radius. */
   readonly filters: {
     readonly distanceKm: number;
+    /** True when a valid valor range (not min > max) was applied to the listing. */
+    readonly valorApplied: boolean;
+    /** The entidade ids as applied: unknown ids drop out. */
+    readonly entidadeIds: readonly string[];
+    /** The categorias as applied: ids outside the company's alvará drop out. */
+    readonly categorias: readonly CategoriaOfCpv[];
     /** The place filter as applied: only the chosen places that are still inside the radius. */
     readonly placeIds: readonly string[];
   };
   /** «Todo o país», with every place inside the radius below it, counted under the current filters. */
   readonly placeTree: PlaceNode;
+  /** Entidades of the lotes passing every other filter, plus any chosen entidade with 0, alphabetical. */
+  readonly entidadeOptions: readonly EntidadeOption[];
+  /** Categorias of the company's alvará in annex I order, plus «Por classificar». */
+  readonly categoriaOptions: readonly CategoriaOfCpv[];
   readonly count: number;
   readonly groups: readonly ConcursoGroup[];
   /**

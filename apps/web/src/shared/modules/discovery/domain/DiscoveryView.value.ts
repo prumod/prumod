@@ -1,6 +1,19 @@
 import { ok, Value } from "@prumod/shared/model";
-import { defaultSearch, normalisePlaceIds, normaliseEstados } from "./discoverySearch.js";
-import type { DateRange, DiscoverySearch, FilterEstado, Sort } from "./discoverySearch.js";
+import {
+  defaultSearch,
+  normaliseCategorias,
+  normaliseEntidadeIds,
+  normaliseEstados,
+  normalisePlaceIds,
+} from "./discoverySearch.js";
+import type {
+  DateRange,
+  DiscoverySearch,
+  FilterCategoria,
+  FilterEstado,
+  Sort,
+  ValorRange,
+} from "./discoverySearch.js";
 import type { ConcursoOutcome } from "./concurso.js";
 
 /** What a change to the filters says: only the filters it names change. */
@@ -9,6 +22,9 @@ export type FiltersPatch = {
   readonly publicationDate?: DateRange;
   readonly deadline?: DateRange;
   readonly estado?: readonly FilterEstado[];
+  readonly valor?: ValorRange;
+  readonly entidadeIds?: readonly string[];
+  readonly categorias?: readonly FilterCategoria[];
 };
 
 /** How an assistant or page action updates a selection (design «Action catalogue»). */
@@ -52,6 +68,9 @@ const sameListingField: ListingFieldComparisons = {
   publicationDate: sameDates,
   deadline: sameDates,
   estado: sameIds,
+  valor: (one, other) => one.min === other.min && one.max === other.max,
+  entidadeIds: sameIds,
+  categorias: sameIds,
   placeIds: sameIds,
   sort: (one, other) => one === other,
 };
@@ -128,6 +147,9 @@ export const DiscoveryView = {
       sameListingField.publicationDate(one.publicationDate, two.publicationDate) &&
       sameListingField.deadline(one.deadline, two.deadline) &&
       sameListingField.estado(one.estado, two.estado) &&
+      sameListingField.valor(one.valor, two.valor) &&
+      sameListingField.entidadeIds(one.entidadeIds, two.entidadeIds) &&
+      sameListingField.categorias(one.categorias, two.categorias) &&
       sameListingField.placeIds(one.placeIds, two.placeIds) &&
       sameListingField.sort(one.sort, two.sort)
     );
@@ -142,6 +164,9 @@ export const DiscoveryView = {
       publicationDate: patch.publicationDate ?? others.publicationDate,
       deadline: patch.deadline ?? others.deadline,
       estado: normaliseEstados(patch.estado ?? others.estado),
+      valor: patch.valor ?? others.valor,
+      entidadeIds: normaliseEntidadeIds(patch.entidadeIds ?? others.entidadeIds),
+      categorias: normaliseCategorias(patch.categorias ?? others.categorias),
     };
 
     const asked = "distanceKm" in patch ? patch.distanceKm : current;

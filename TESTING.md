@@ -125,6 +125,11 @@ Slice 06 ([#260](https://github.com/prumod/prumod/issues/260)) adds the filter a
 - `apps/web/tests/acceptance/e2e/filter-and-sort-lotes.steps.ts` binds the other scenarios in the browser: the controls, the URL, Back and «Limpar filtros».
 - The estado scenario of `features/discovery/lotes-within-the-radius.feature` now asks for every estado, because the default estado filter («Aberto») would hide two of its examples.
 
+Slice 12 ([#266](https://github.com/prumod/prumod/issues/266)) adds the valor, entidade adjudicante and categoria filter tests:
+
+- `apps/web/tests/acceptance/integration/filter-by-valor-entidade-categoria.feature.test.ts` binds the `@backend` scenarios of `features/discovery/filter-by-valor-entidade-categoria.feature` on both `LoteRepository` adapters (in-memory, and Drizzle read as `cairn_web`), through `ListLotesUseCase`, `DiscoveryView`, `discoverySearchSchema` and the `searchLotes` action.
+- `apps/web/tests/acceptance/e2e/filter-by-valor-entidade-categoria.steps.ts` binds the browser scenarios (valor suggestions and inverted-range warning, dynamic entidade options with 0-lote retention, alvará categoria chips, and URL reload persistence).
+
 Slice 08 ([#262](https://github.com/prumod/prumod/issues/262)) adds the read-only assistant tests:
 
 - `apps/web/tests/acceptance/integration/ask-the-assistant.feature.test.ts` binds all `@backend` scenarios of `features/assistant/ask-the-assistant.feature` on both repository adapters (in-memory, and Drizzle on the disposable database as `cairn_web`), including `AiSdkAssistantRuntime` against a local controlled Anthropic Messages API server.
