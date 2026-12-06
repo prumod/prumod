@@ -203,6 +203,18 @@ Funcionalidade: O assistente muda o que é mostrado na tabela
     E a seleção de lotes da vista devolvida tem «Requalificação do Moinho» e «Requalificação da Escola Básica de Marrazes»
 
   @backend
+  Cenário: Os prazos mais urgentes ignoram os filtros que a pessoa tinha, para que a tabela liste os lotes selecionados
+    Dado que são 10:00 de 22/10/2026, hora de Lisboa
+    E que o Prumod tem os concursos:
+      | concurso                                    | distrito | concelho | freguesia                                 | prazo de entrega |
+      | Requalificação do Moinho                    | Leiria   | Pombal   | Todas                                     | 24/10/2026 12:00 |
+      | Requalificação da Escola Básica de Marrazes | Leiria   | Leiria   | União das freguesias de Marrazes e Barosa | 28/10/2026 17:00 |
+    E que a vista atual filtra por distância até 10 km
+    Quando a Ana pede ao assistente «os 2 prazos mais urgentes»
+    Então a vista devolvida não filtra por distância
+    E a seleção de lotes da vista devolvida tem «Requalificação do Moinho» e «Requalificação da Escola Básica de Marrazes»
+
+  @backend
   Cenário: O assistente abre o concurso que o nome identifica
     Dado que são 10:00 de 22/10/2026, hora de Lisboa
     E que o Prumod tem o concurso «Mercado Municipal de Pombal» com o lote 1 em Leiria, Pombal, Todas

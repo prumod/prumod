@@ -645,6 +645,40 @@ function bind(createStore: () => Promise<LoteStore>) {
         ]),
       );
     })
+    .scenario(
+      "Os prazos mais urgentes ignoram os filtros que a pessoa tinha, para que a tabela liste os lotes selecionados",
+    )
+    .given("que são 10:00 de 22/10/2026, hora de Lisboa")(at10On22October)
+    .and("que o Prumod tem os concursos:")(({ world }: Context, { table }: { table: Rows }) => {
+      for (const row of table) {
+        world.discovery.concurso(row["concurso"]!).deadline = lisbonDeadlineOf(
+          row["prazo de entrega"]!,
+        );
+      }
+
+      addConcursos(world, table);
+    })
+    .and("que a vista atual filtra por distância até 10 km")(({ world }: Context) => {
+      distanceFilterAt(world, 10);
+    })
+    .when("a Ana pede ao assistente «os 2 prazos mais urgentes»")(async ({ world }: Context) => {
+      await world.ask("os 2 prazos mais urgentes");
+    })
+    .then("a vista devolvida não filtra por distância")(({ world }: Context) => {
+      // state verification
+      expect(world.returnedView().search.distanceKm).toBeUndefined();
+    })
+    .and(
+      "a seleção de lotes da vista devolvida tem «Requalificação do Moinho» e «Requalificação da Escola Básica de Marrazes»",
+    )(({ world }: Context) => {
+      // state verification
+      expect(world.returnedView().selection.loteIds).toEqual(
+        loteIdsOf(world, [
+          "Requalificação do Moinho",
+          "Requalificação da Escola Básica de Marrazes",
+        ]),
+      );
+    })
     .scenario("O assistente abre o concurso que o nome identifica")
     .given("que são 10:00 de 22/10/2026, hora de Lisboa")(at10On22October)
     .and(

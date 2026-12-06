@@ -300,7 +300,9 @@ function urgentPlan(wanted: number): Plan {
           .flatMap((concurso) => concurso.lotes.map((lote) => lote.loteId))
       : [];
 
-    await run("setFilters", { estado: ["aberto"] });
+    // «Os prazos mais urgentes» is asked of the whole radius: the filters the person had would
+    // leave out lotes that the search above found, and selectLotes selects only listed lotes.
+    await run("clearFilters", {});
     await run("setSort", { sort: "deadline" });
 
     if (loteIds.length > 0) await run("selectLotes", { loteIds, mode: "replace" });
