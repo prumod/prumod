@@ -206,7 +206,7 @@ export class SendMessageUseCase {
     signal: AbortSignal | undefined,
   ): Promise<SendMessageOutcome> {
     const { text, position } = input;
-    const view = DiscoveryView.of(input.view.search, input.view.selection);
+    const sent = DiscoveryView.of(input.view.search, input.view.selection);
 
     const loaded = await this.dependencies.conversations.load(
       context.company.id,
@@ -224,7 +224,17 @@ export class SendMessageUseCase {
 
     const currentList = await this.dependencies.listLotes.execute(
       { company: context.company, now: context.now },
-      DiscoveryView.listing(view),
+      DiscoveryView.listing(sent),
+    );
+
+    // The wire is the browser's word: a lote the table does not list, or a place outside the
+    // radius, is no selection (PRD rule 2), so no view action ever works on one.
+    const view = DiscoveryView.prunePlaceSelection(
+      DiscoveryView.pruneSelection(
+        sent,
+        currentList.groups.flatMap((group) => group.lotes.map((lote) => lote.id)),
+      ),
+      currentList.placeTree,
     );
 
     const tools = new GuardedTools({

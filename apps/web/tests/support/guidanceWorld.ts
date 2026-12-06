@@ -71,6 +71,8 @@ export class GuidanceWorld {
   lastConcurso = "";
   step: RecordedStep | undefined;
   result: ActionInputPayload | undefined;
+  /** What every tool of the last `callTools` answered the model, in order. */
+  results: ActionInputPayload[] = [];
   message: ConversationMessageView | undefined;
   /** What the last request answered: the message, and the view and screen it ends with. */
   reply: SendMessageReply | undefined;
@@ -110,6 +112,11 @@ export class GuidanceWorld {
 
   /** The assistant calls one tool, through the guard that every request uses. */
   async callTool(name: string, input: ActionInputPayload) {
+    await this.callTools([{ name, input }]);
+  }
+
+  /** The assistant calls tools one after the other through one guard, which keeps the view between them. */
+  async callTools(calls: readonly { readonly name: string; readonly input: ActionInputPayload }[]) {
     const { catalogue, context } = await this.composed();
 
     const tools = new GuardedTools({
@@ -119,10 +126,16 @@ export class GuidanceWorld {
       allowedKinds: ["read", "view"],
     });
 
-    const called = await tools.call(name, input);
+    this.results = [];
 
-    this.step = called.step;
-    this.result = called.result;
+    for (const { name, input } of calls) {
+      const called = await tools.call(name, input);
+
+      this.step = called.step;
+      this.result = called.result;
+      this.results.push(called.result);
+    }
+
     this.toolView = tools.view();
   }
 

@@ -477,6 +477,96 @@ function bind(createStore: () => Promise<LoteStore>) {
       // state verification
       expect(viewOf(world).search.entidadeIds).toEqual([]);
     })
+    .scenario("O que a pessoa selecionou não chega ao modelo nos resultados das ações")
+    .given("que são 10:00 de 22/10/2026, hora de Lisboa")(at10On22October)
+    .and(
+      "que o Prumod tem os concursos, cada um com o lote 1 em Leiria, Leiria, Marrazes e Barosa:",
+    )(({ world }: Context, { table }: { table: Rows }) => {
+      addConcursosAt(world, table, marrazes);
+    })
+    .and("que a seleção de lotes atual tem «Escola Básica de Marrazes»")(({ world }: Context) => {
+      selectLotes(world, ["Escola Básica de Marrazes"]);
+    })
+    .and("que a seleção de locais atual tem «concelho de Pombal»")(({ world }: Context) => {
+      world.discovery.view = DiscoveryView.withPlaceSelection(
+        world.discovery.view,
+        [placeIdOf("concelho de Pombal")],
+        "replace",
+      );
+    })
+    .when(
+      "o assistente ordena a tabela por prazo de entrega, limpa a seleção de locais e acrescenta o lote 1 de «Pavilhão Desportivo» à seleção",
+    )(async ({ world }: Context) => {
+      await world.callTools([
+        { name: "setSort", input: { sort: "deadline" } },
+        { name: "clearSelection", input: { target: "places" } },
+        {
+          name: "selectLotes",
+          input: { loteIds: loteIdsOf(world, ["Pavilhão Desportivo"]), mode: "add" },
+        },
+      ]);
+    })
+    .then(
+      "nenhum resultado dessas ações devolve o lote 1 de «Escola Básica de Marrazes» nem o local «concelho de Pombal»",
+    )(({ world }: Context) => {
+      // result verification
+      const read = JSON.stringify(world.results);
+
+      expect(world.results).toHaveLength(3);
+      expect(read).not.toContain(world.discovery.loteIdOf("Escola Básica de Marrazes", 1));
+      expect(read).not.toContain(placeIdOf("concelho de Pombal"));
+    })
+    .and(
+      "a seleção de lotes da vista devolvida tem «Escola Básica de Marrazes» e «Pavilhão Desportivo»",
+    )(({ world }: Context) => {
+      // state verification
+      expect(viewOf(world).selection.loteIds).toEqual(
+        loteIdsOf(world, ["Escola Básica de Marrazes", "Pavilhão Desportivo"]),
+      );
+    })
+    .and("a seleção de locais da vista devolvida fica vazia")(({ world }: Context) => {
+      // state verification
+      expect(viewOf(world).selection.placeIds).toEqual([]);
+    })
+    .scenario("O assistente retira da seleção o que a vista não lista antes de a mudar")
+    .given("que são 10:00 de 22/10/2026, hora de Lisboa")(at10On22October)
+    .and(
+      "que o Prumod tem o concurso «Escola Básica de Marrazes» com o lote 1 em Leiria, Leiria, Marrazes e Barosa",
+    )(({ world }: Context) => {
+      addConcursoAt(world, "Escola Básica de Marrazes", marrazes);
+    })
+    .and(
+      "que o Prumod tem o concurso «Biblioteca Municipal de Coimbra» com o lote 1 a 62 km da empresa",
+    )(({ world }: Context) => {
+      world.discovery.addLote({
+        concurso: "Biblioteca Municipal de Coimbra",
+        numero: 1,
+        place: { kmFromCompany: 62 },
+      });
+    })
+    .and("que a seleção de lotes atual tem «Biblioteca Municipal de Coimbra»")(
+      ({ world }: Context) => {
+        selectLotes(world, ["Biblioteca Municipal de Coimbra"]);
+      },
+    )
+    .and("que a seleção de locais atual tem «concelho de Coimbra»")(({ world }: Context) => {
+      world.discovery.view = DiscoveryView.withPlaceSelection(
+        world.discovery.view,
+        [placeIdOf("concelho de Coimbra")],
+        "replace",
+      );
+    })
+    .when("a Ana pede ao assistente «mostra o perfil da empresa»")(async ({ world }: Context) => {
+      await world.ask("mostra o perfil da empresa");
+    })
+    .then("a seleção de lotes da vista devolvida fica vazia")(({ world }: Context) => {
+      // state verification
+      expect(world.returnedView().selection.loteIds).toEqual([]);
+    })
+    .and("a seleção de locais da vista devolvida fica vazia")(({ world }: Context) => {
+      // state verification
+      expect(world.returnedView().selection.placeIds).toEqual([]);
+    })
     .scenario("O assistente ordena a tabela pelo prazo de entrega")
     .given("que são 10:00 de 22/10/2026, hora de Lisboa")(at10On22October)
     .and(

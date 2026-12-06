@@ -15,6 +15,8 @@ import type {
   ValorRange,
 } from "./discoverySearch.js";
 import type { ConcursoOutcome } from "./concurso.js";
+import type { PlaceNode } from "./loteList.js";
+import { prunePlaces } from "./placeSelection.js";
 
 /** What a change to the filters says: only the filters it names change. */
 export type FiltersPatch = {
@@ -312,6 +314,18 @@ export const DiscoveryView = {
     return buildView({
       search: view.search,
       selection: { ...view.selection, loteIds: remaining },
+    });
+  },
+
+  /** Keeps only the selected places that the place tree still has, such as those inside the radius (PRD rule 2). */
+  prunePlaceSelection(view: DiscoveryView, placeTree: PlaceNode): DiscoveryView {
+    const remaining = prunePlaces(placeTree, view.selection.placeIds);
+
+    if (remaining.length === view.selection.placeIds.length) return view;
+
+    return buildView({
+      search: view.search,
+      selection: { ...view.selection, placeIds: remaining },
     });
   },
 

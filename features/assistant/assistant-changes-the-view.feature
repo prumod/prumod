@@ -136,6 +136,31 @@ Funcionalidade: O assistente muda o que é mostrado na tabela
     E a vista devolvida não filtra por nenhuma entidade adjudicante
 
   @backend
+  Cenário: O que a pessoa selecionou não chega ao modelo nos resultados das ações
+    Dado que são 10:00 de 22/10/2026, hora de Lisboa
+    E que o Prumod tem os concursos, cada um com o lote 1 em Leiria, Leiria, Marrazes e Barosa:
+      | concurso                  |
+      | Escola Básica de Marrazes |
+      | Pavilhão Desportivo       |
+    E que a seleção de lotes atual tem «Escola Básica de Marrazes»
+    E que a seleção de locais atual tem «concelho de Pombal»
+    Quando o assistente ordena a tabela por prazo de entrega, limpa a seleção de locais e acrescenta o lote 1 de «Pavilhão Desportivo» à seleção
+    Então nenhum resultado dessas ações devolve o lote 1 de «Escola Básica de Marrazes» nem o local «concelho de Pombal»
+    E a seleção de lotes da vista devolvida tem «Escola Básica de Marrazes» e «Pavilhão Desportivo»
+    E a seleção de locais da vista devolvida fica vazia
+
+  @backend
+  Cenário: O assistente retira da seleção o que a vista não lista antes de a mudar
+    Dado que são 10:00 de 22/10/2026, hora de Lisboa
+    E que o Prumod tem o concurso «Escola Básica de Marrazes» com o lote 1 em Leiria, Leiria, Marrazes e Barosa
+    E que o Prumod tem o concurso «Biblioteca Municipal de Coimbra» com o lote 1 a 62 km da empresa
+    E que a seleção de lotes atual tem «Biblioteca Municipal de Coimbra»
+    E que a seleção de locais atual tem «concelho de Coimbra»
+    Quando a Ana pede ao assistente «mostra o perfil da empresa»
+    Então a seleção de lotes da vista devolvida fica vazia
+    E a seleção de locais da vista devolvida fica vazia
+
+  @backend
   Cenário: O assistente ordena a tabela pelo prazo de entrega
     Dado que são 10:00 de 22/10/2026, hora de Lisboa
     E que o Prumod tem os concursos, cada um com o lote 1 em Leiria, Leiria, Marrazes e Barosa:

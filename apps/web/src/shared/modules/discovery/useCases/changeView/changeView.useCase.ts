@@ -115,12 +115,7 @@ export class ChangeViewUseCase {
         return {
           view,
           step: { action: action.name, input: action.input, outcome: "applied", effect },
-          result: {
-            outcome: "applied",
-            effect,
-            selectedLoteIds: [...view.selection.loteIds],
-            selectedPlaceIds: [...view.selection.placeIds],
-          },
+          result: { outcome: "applied", effect },
         };
       }
 
@@ -134,7 +129,7 @@ export class ChangeViewUseCase {
         return {
           view,
           step: { action: action.name, input: action.input, outcome: "applied", effect },
-          result: { outcome: "applied", effect, selectedLoteIds: [...view.selection.loteIds] },
+          result: { outcome: "applied", effect },
         };
       }
 
@@ -148,7 +143,7 @@ export class ChangeViewUseCase {
         return {
           view,
           step: { action: action.name, input: action.input, outcome: "applied", effect },
-          result: { outcome: "applied", effect, selectedLoteIds: [...view.selection.loteIds] },
+          result: { outcome: "applied", effect },
         };
       }
 
@@ -369,7 +364,7 @@ export class ChangeViewUseCase {
     return {
       view,
       step: { action: "selectLotes", input, outcome: "applied", effect },
-      result: { outcome: "applied", effect, selectedLoteIds: [...view.selection.loteIds] },
+      result: { outcome: "applied", effect },
     };
   }
 
@@ -439,7 +434,6 @@ export class ChangeViewUseCase {
         effect,
         totalConcursos: list.groups.length,
         totalLotes: list.count,
-        selectedLoteIds: [...view.selection.loteIds],
       },
     };
   }
