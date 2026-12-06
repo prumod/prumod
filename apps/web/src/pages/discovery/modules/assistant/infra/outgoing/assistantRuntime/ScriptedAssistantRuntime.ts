@@ -52,7 +52,7 @@ const candidatesResultSchema = z.object({
 
 /** What the scripted runtime says it can do in this slice: its reply to a request it cannot serve. */
 const WHAT_I_CAN_DO =
-  "pesquisar lotes, encontrar concursos pelo nome e consultar concursos dentro do raio";
+  "pesquisar lotes, encontrar concursos pelo nome, consultar concursos dentro do raio e alterar o perfil da empresa e a categoria de um lote";
 
 const UNKNOWN_REQUEST_REPLY = `Não sei fazer isso. Sei ${WHAT_I_CAN_DO}.`;
 
@@ -238,10 +238,121 @@ function planFor(question: string, today: string | undefined): Plan | null {
   };
 }
 
+/** «muda o nome da empresa para X», and optionally «e mostra …» for after the confirmation. */
+const renameIntent = /^muda o nome da empresa para (.+?)(?: e (mostra .+))?$/i;
+
+/** What Prumod writes before the person's answers to the pending data changes (ModelInput.resume). */
+const ANSWERS_START = "--- Respostas da pessoa às alterações pedidas";
+const ANSWERS_END = "--- Fim das respostas ---";
+const ANSWERS_CLOSING = "Continue o pedido da pessoa com estas respostas.";
+
+/** The request's own question: the last user message that holds a turn's request marker. */
+function originalQuestion(messages: readonly AssistantModelMessage[]): string {
+  const turn = messages
+    .filter((message) => message.role === "user")
+    .reverse()
+    .find((message) => message.content.includes(REQUEST_MARKER));
+
+  return extractUserQuestion(turn?.content ?? "");
+}
+
+const REQUEST_MARKER = "\n\nPedido do utilizador:\n";
+
+/** A data change asked for in the request: one call, which then waits for the person or is refused. */
+async function renameRun(request: AssistantRunRequest, name: string): Promise<AssistantRunOutput> {
+  const toolCallId = "call_scripted_rename";
+  const input = { name };
+  const { result } = await request.tools.call("updateCompanyProfile", input);
+
+  const toolMessages: AssistantModelMessage[] = [
+    {
+      role: "assistant",
+      content: "",
+      toolCalls: [{ toolCallId, toolName: "updateCompanyProfile", input }],
+    },
+    { role: "tool", toolCallId, toolName: "updateCompanyProfile", result },
+  ];
+
+  if (request.tools.hasPendingConfirmation()) {
+    return { outcome: "awaitingConfirmation", reply: "", modelMessages: toolMessages };
+  }
+
+  const reply = String(result.effect);
+
+  return {
+    outcome: "completed",
+    reply,
+    modelMessages: [...toolMessages, { role: "assistant", content: reply }],
+  };
+}
+
+/** After the person's answers: the rest of the request when it asked for a search, then what happened. */
+async function resumedRun(
+  request: AssistantRunRequest,
+  answers: string,
+): Promise<AssistantRunOutput> {
+  const rest = originalQuestion(request.messages).match(renameIntent)?.[2];
+  const modelMessages: AssistantModelMessage[] = [];
+
+  // Each answer reads «ação: o que a pessoa decidiu. O que aconteceu.»; the reply keeps what happened.
+  const lines = answers.split("\n").map((line) => {
+    const at = line.indexOf(". ");
+
+    return at === -1 ? line : line.slice(at + 2);
+  });
+
+  if (rest !== undefined) {
+    const plan = planFor(rest, undefined);
+
+    if (plan !== null) {
+      const toolCallId = "call_scripted_resumed";
+      const { result } = await request.tools.call(plan.tool, plan.input);
+
+      modelMessages.push(
+        {
+          role: "assistant",
+          content: "",
+          toolCalls: [{ toolCallId, toolName: plan.tool, input: plan.input }],
+        },
+        { role: "tool", toolCallId, toolName: plan.tool, result },
+      );
+      lines.push(plan.reply(result));
+    }
+  }
+
+  const reply = lines.join("\n");
+
+  return {
+    outcome: "completed",
+    reply,
+    modelMessages: [...modelMessages, { role: "assistant", content: reply }],
+  };
+}
+
+/** The person's answers, as Prumod wrote them for the model, or null when the request is not a resume. */
+function answersOf(content: string): string | null {
+  const start = content.indexOf(ANSWERS_START);
+  const end = content.indexOf(ANSWERS_END);
+
+  // Only the message that ends with the answers continues a request: a block earlier in a merged
+  // message is an account of past changes, and the new request follows it.
+  if (start === -1 || end === -1 || !content.trimEnd().endsWith(ANSWERS_CLOSING)) return null;
+
+  return content.slice(content.indexOf("\n", start) + 1, end).trim();
+}
+
 async function defaultScriptedHandler(request: AssistantRunRequest): Promise<AssistantRunOutput> {
   const lastUser = [...request.messages].reverse().find((message) => message.role === "user");
   const content = lastUser?.content ?? "";
+  const answers = answersOf(content);
+
+  if (answers !== null) return resumedRun(request, answers);
+
   const question = extractUserQuestion(content);
+  const rename = question.match(renameIntent)?.[1];
+
+  if (rename !== undefined) return renameRun(request, rename);
+
   const plan = planFor(question, extractToday(content));
 
   if (plan === null) {

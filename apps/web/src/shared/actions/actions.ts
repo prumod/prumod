@@ -32,12 +32,23 @@ export type ActionContext<TCompany = unknown> = {
   readonly now: Date;
 };
 
+/** A value of a data change as the person reads it, with where it comes from when that matters. */
+export type DataChangeText = {
+  readonly text: string;
+  /** Only a categoria has one: «manual» or «CPV». */
+  readonly origin?: string;
+};
+
 type DataChangeProps = {
   readonly entity: string;
   readonly entityId: string;
   readonly field: string;
   readonly oldValue: unknown;
   readonly newValue: unknown;
+  /** The field's name as the step shows it: «nome», «categoria». */
+  readonly label: string;
+  readonly from: DataChangeText;
+  readonly to: DataChangeText;
 };
 
 /** One field-level change produced by a data action (design growth guardrail 5). */
@@ -52,6 +63,9 @@ export const DataChange = {
       field: props.field,
       oldValue: props.oldValue,
       newValue: props.newValue,
+      label: props.label,
+      from: props.from,
+      to: props.to,
     }),
   ),
 };
@@ -80,6 +94,12 @@ export type ActionEntry<TContext = ActionContext, TInput = unknown, TView = neve
   readonly description: string;
   readonly inputSchema: z.ZodType<TInput>;
   execute(context: TContext, input: TInput): Promise<Step> | Step;
+  /**
+   * A data action only: what `execute` would do, with nothing written. Its step is
+   * `awaitingConfirmation` with the `DataChange`s that would be made, or the refusal `execute`
+   * would give. The assistant's «Confirmar» mode shows it before the person decides.
+   */
+  preview?(context: TContext, input: TInput): Promise<Step> | Step;
   call?(
     context: TContext,
     input: TInput,
@@ -170,11 +190,57 @@ export class ActionCatalogue<TContext = ActionContext, TView = never> {
 
     const step = await entry.execute(context, parsed.data);
 
-    const result: ActionInputPayload =
-      step.reason === undefined
-        ? { outcome: step.outcome, effect: step.effect }
-        : { outcome: step.outcome, reason: step.reason, effect: step.effect };
-
-    return { step, result };
+    return { step, result: resultOf(step) };
   }
+
+  /** Runs an entry's `preview` with the same input checks as `call`; an entry without one refuses. */
+  async preview(
+    name: string,
+    context: TContext,
+    rawInput: ActionInputPayload,
+  ): Promise<ActionCallOutput<TView>> {
+    const entry = this.entries.get(name);
+
+    if (!entry?.preview) {
+      const step: Step = {
+        action: name,
+        input: rawInput,
+        outcome: "refused",
+        reason: "notFound",
+        effect: `Ação desconhecida: ${name}.`,
+      };
+
+      return {
+        step,
+        result: { outcome: step.outcome, reason: "notFound", effect: step.effect },
+      };
+    }
+
+    const parsed = entry.inputSchema.safeParse(rawInput);
+
+    if (!parsed.success) {
+      const step: Step = {
+        action: name,
+        input: rawInput,
+        outcome: "refused",
+        reason: "invalidInput",
+        effect: "Os dados fornecidos para a ação são inválidos.",
+      };
+
+      return {
+        step,
+        result: { outcome: step.outcome, reason: "invalidInput", effect: step.effect },
+      };
+    }
+
+    const step = await entry.preview(context, parsed.data);
+
+    return { step, result: resultOf(step) };
+  }
+}
+
+function resultOf(step: Step): ActionInputPayload {
+  return step.reason === undefined
+    ? { outcome: step.outcome, effect: step.effect }
+    : { outcome: step.outcome, reason: step.reason, effect: step.effect };
 }

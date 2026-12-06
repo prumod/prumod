@@ -17,6 +17,11 @@ export interface ToolExecutor {
     rawInput: ActionInputPayload,
   ): Promise<{ readonly result: ActionInputPayload; readonly step: RecordedStep }>;
   /**
+   * True once a data change waits for the person's answer: the run ends there, and the
+   * confirmation continues the request (design «Assistant loop», «Confirmar?»).
+   */
+  hasPendingConfirmation(): boolean;
+  /**
    * Refuses, as a step, a call the runtime rejected before it could run (an unknown tool, or input
    * it could not read). It counts against the same limits as `call`.
    */
@@ -39,7 +44,7 @@ export type AssistantRunRequest = {
 export type AssistantUnavailableReason = "dailyLimit" | "spendLimit" | "error";
 
 export type AssistantRunOutput = {
-  readonly outcome: "completed" | "unavailable";
+  readonly outcome: "completed" | "awaitingConfirmation" | "unavailable";
   readonly reply: string;
   readonly modelMessages: readonly AssistantModelMessage[];
   readonly unavailableReason?: AssistantUnavailableReason;

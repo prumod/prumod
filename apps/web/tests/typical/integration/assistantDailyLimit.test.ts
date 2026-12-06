@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   DailyRequestLimitReached,
   InMemoryAlertClientSpy,
+  InMemoryAssistantPreferenceRepositorySpy,
   InMemoryConversationRepositorySpy,
   ScriptedAssistantRuntime,
   SendMessageUseCase,
@@ -39,6 +40,7 @@ async function askAfterTwentyOnSecondOfJuly(now: Date) {
 
   return new SendMessageUseCase({
     conversations,
+    preferences: new InMemoryAssistantPreferenceRepositorySpy(),
     alerts: new InMemoryAlertClientSpy(),
     listLotes,
     catalogue: createActionCatalogue(new InMemoryCompanyRepositorySpy([company]), {

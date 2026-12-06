@@ -12,6 +12,7 @@ const request = {
   messages: [],
   tools: {
     definitions: () => [],
+    hasPendingConfirmation: () => false,
     call: async () => Promise.reject(new Error("no tools")),
     reject: () => {
       throw new Error("no tools");

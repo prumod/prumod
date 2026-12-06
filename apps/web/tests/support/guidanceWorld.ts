@@ -1,5 +1,6 @@
 import { PlaceCatalogue } from "@prumod/shared/places";
 import {
+  InMemoryAssistantPreferenceRepositorySpy,
   GuardedTools,
   InMemoryConversationRepositorySpy,
   ScriptedAssistantRuntime,
@@ -116,6 +117,7 @@ export class GuidanceWorld {
 
     const sent = await new SendMessageUseCase({
       conversations: this.conversations,
+      preferences: new InMemoryAssistantPreferenceRepositorySpy(),
       alerts: new InMemoryAlertClientSpy(),
       listLotes,
       catalogue,
