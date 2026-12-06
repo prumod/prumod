@@ -6,7 +6,11 @@ import {
   createDisposableDatabase,
   type DisposableDatabase,
 } from "../../../../../../../tests/support/disposableDatabase.js";
-import { ContextItem, type ContextTargets } from "../../domain/ContextItem.entity.js";
+import {
+  ContextItem,
+  type ContextAuthor,
+  type ContextTargets,
+} from "../../domain/ContextItem.entity.js";
 import type { ContextItemRepository } from "./contextItem.repository.js";
 import { InMemoryContextItemRepositorySpy } from "./InMemoryContextItemRepositorySpy.js";
 import { DrizzleContextItemRepository } from "./DrizzleContextItemRepository.server.js";
@@ -171,12 +175,19 @@ const T1 = new Date("2026-12-02T10:15:00Z");
 function commentOf(
   fixture: ContextItemFixture,
   owner: { companyId: string; userId: string },
-  input: { text?: string; targets?: ContextTargets; now?: Date; id?: string } = {},
+  input: {
+    text?: string;
+    targets?: ContextTargets;
+    now?: Date;
+    id?: string;
+    author?: ContextAuthor;
+  } = {},
 ) {
   const made = ContextItem.comment({
     id: input.id ?? randomUUID(),
     companyId: owner.companyId,
     ownerUserId: owner.userId,
+    author: input.author ?? "person",
     text: input.text ?? "Vale a pena ver",
     targets: input.targets ?? { kind: "lotes", ids: [fixture.loteIds[0]!] },
     now: input.now ?? T0,
@@ -232,6 +243,22 @@ function describeContract(name: string, createFixture: () => Promise<ContextItem
 
       expect((await repo.find(fixture.companyA, fixture.userA, item.id))?.targets).toEqual(
         item.targets,
+      );
+    });
+
+    it("keeps who wrote the item: the person or the assistant", async () => {
+      const repo = fixture.repository();
+      const byPerson = commentOf(fixture, ana(), { author: "person" });
+      const byAssistant = commentOf(fixture, ana(), { author: "assistant" });
+
+      await repo.add(byPerson);
+      await repo.add(byAssistant);
+
+      expect((await repo.find(fixture.companyA, fixture.userA, byPerson.id))?.author).toBe(
+        "person",
+      );
+      expect((await repo.find(fixture.companyA, fixture.userA, byAssistant.id))?.author).toBe(
+        "assistant",
       );
     });
 
@@ -312,7 +339,16 @@ function describeContract(name: string, createFixture: () => Promise<ContextItem
       await repo.add(item);
 
       await repo.save(
-        new ContextItem(item.id, fixture.companyA, fixture.userB, "Do Bruno", item.targets, T0, T1),
+        new ContextItem(
+          item.id,
+          fixture.companyA,
+          fixture.userB,
+          item.author,
+          "Do Bruno",
+          item.targets,
+          T0,
+          T1,
+        ),
       );
 
       const found = await repo.find(fixture.companyA, fixture.userA, item.id);
@@ -333,6 +369,7 @@ function describeContract(name: string, createFixture: () => Promise<ContextItem
           item.id,
           fixture.companyB,
           fixture.userA,
+          item.author,
           "Da outra empresa",
           item.targets,
           T0,

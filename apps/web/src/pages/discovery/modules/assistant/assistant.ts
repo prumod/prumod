@@ -41,6 +41,7 @@ export {
   ContextItem,
   InvalidContextText,
   MAX_CONTEXT_TEXT_LENGTH,
+  type ContextAuthor,
   type ContextTargets,
 } from "./domain/ContextItem.entity.js";
 

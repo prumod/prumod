@@ -220,6 +220,31 @@ function bind(createStore: () => Promise<AssistantStore>) {
     });
   });
 
+  describe("the author of a comment", () => {
+    it("is the assistant when the assistant comments, and the person when the person does", async () => {
+      const world = newWorld();
+
+      await ensureSeeded(world);
+
+      const { comment, contexts } = services(world);
+      const input = { placeIds: [placeIdOf(LEIRIA)], text: "Vale a pena ver" };
+
+      const byAssistant = await comment.execute(
+        { ...contextFor(world), actor: { kind: "assistant", userId: ANA_ID } },
+        input,
+      );
+
+      const byPerson = await comment.execute(contextFor(world), input);
+
+      expect(byAssistant.isOk && byAssistant.value.author).toBe("assistant");
+      expect(byPerson.isOk && byPerson.value.author).toBe("person");
+
+      expect(
+        (await contexts.unsentOf(world.company.id, ANA_ID)).map((item) => item.author).sort(),
+      ).toEqual(["assistant", "person"]);
+    });
+  });
+
   describe("the context of a person", () => {
     async function commented(world: World) {
       await ensureSeeded(world);

@@ -1,6 +1,10 @@
 import { and, asc, eq } from "drizzle-orm";
 import type { Database } from "@prumod/db";
-import { ContextItem, type ContextTargets } from "../../domain/ContextItem.entity.js";
+import {
+  ContextItem,
+  type ContextAuthor,
+  type ContextTargets,
+} from "../../domain/ContextItem.entity.js";
 import {
   contextItemTable,
   contextItemTargetTable,
@@ -26,6 +30,8 @@ function toItem(
     row.companyId,
     // SAFETY: every read below filters by owner_user_id, so a row read here has an owner.
     row.ownerUserId!,
+    // SAFETY: the table's author_check allows only these two values.
+    row.author as ContextAuthor,
     row.text,
     targetsOf(targets),
     row.createdAt,

@@ -1,3 +1,5 @@
+import type { ContextAuthor } from "./ContextItem.entity.js";
+
 /** One lote or place a comment refers to, named as the person reads it. */
 export type ContextTargetView = {
   readonly id: string;
@@ -11,7 +13,7 @@ export type ContextTargetView = {
 export type ContextItemView = {
   readonly id: string;
   readonly kind: "comment";
-  readonly author: "person";
+  readonly author: ContextAuthor;
   readonly text: string;
   readonly targetKind: "lotes" | "places";
   readonly targets: readonly ContextTargetView[];

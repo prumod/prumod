@@ -81,6 +81,7 @@ export class CommentUseCase {
       id: this.dependencies.newId(),
       companyId: context.company.id,
       ownerUserId: context.actor.userId,
+      author: context.actor.kind,
       text: input.text,
       targets,
       now: context.now,

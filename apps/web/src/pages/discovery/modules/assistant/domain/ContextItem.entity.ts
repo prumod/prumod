@@ -10,6 +10,9 @@ export class InvalidContextText extends Exception("InvalidContextText")<{ messag
   }
 }
 
+/** Who wrote a comment: the person, or the assistant on the person's behalf. */
+export type ContextAuthor = "person" | "assistant";
+
 /** The lotes or the places a comment refers to, by id; never a copy of their data. */
 export type ContextTargets =
   | { readonly kind: "lotes"; readonly ids: readonly string[] }
@@ -26,12 +29,12 @@ function checkText(text: string): Result<string, InvalidContextText> {
  */
 export class ContextItem extends Entity {
   readonly kind = "comment";
-  readonly author = "person";
 
   constructor(
     id: string,
     readonly companyId: string,
     readonly ownerUserId: string,
+    readonly author: ContextAuthor,
     readonly text: string,
     readonly targets: ContextTargets,
     readonly createdAt: Date,
@@ -44,6 +47,7 @@ export class ContextItem extends Entity {
     readonly id: string;
     readonly companyId: string;
     readonly ownerUserId: string;
+    readonly author: ContextAuthor;
     readonly text: string;
     readonly targets: ContextTargets;
     readonly now: Date;
@@ -57,6 +61,7 @@ export class ContextItem extends Entity {
         input.id,
         input.companyId,
         input.ownerUserId,
+        input.author,
         text.value,
         input.targets,
         input.now,
@@ -76,6 +81,7 @@ export class ContextItem extends Entity {
         this.id,
         this.companyId,
         this.ownerUserId,
+        this.author,
         checked.value,
         this.targets,
         this.createdAt,
