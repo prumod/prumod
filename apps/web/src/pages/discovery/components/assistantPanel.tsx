@@ -14,6 +14,7 @@ import {
   sendMessage,
   type SendMessageOutputDto,
 } from "../modules/assistant/useCases/sendMessage/sendMessage.controller.js";
+import { answersToSend, supersededPending } from "./assistantAnswers.js";
 import { SuggestedRequests } from "./suggestedRequests.js";
 
 const stepOutcomeTone = {
@@ -210,8 +211,10 @@ export function AssistantPanel({ view }: { readonly view: DiscoverySearch }) {
       if (response.kind === "replied") {
         setDraft("");
         setNotice(null);
+        // The earlier changes that waited are now «Não confirmada», and answers given to them are void.
+        setAnswers(new Map());
         queryClient.setQueryData<ConversationView>(["assistantConversation"], (previous) => ({
-          messages: [...(previous?.messages ?? []), response.message],
+          messages: [...supersededPending(previous?.messages ?? []), response.message],
           nextPosition: response.nextPosition,
           summarizedThrough: response.summarizedThrough,
           mode: previous?.mode ?? "confirm",
@@ -246,13 +249,23 @@ export function AssistantPanel({ view }: { readonly view: DiscoverySearch }) {
     }) =>
       confirmChanges({
         data: {
-          answers: [...payload.answers].map(([stepId, confirmed]) => ({ stepId, confirmed })),
+          answers: answersToSend(payload.message, payload.answers),
           position: payload.message.nextRunPosition,
         },
       }),
     onSuccess: (response) => {
       setAnswers(new Map());
       setNotice(null);
+
+      // A confirmed change alters what the page shows: the company's profile and radius (in the
+      // listing), a lote's categoria, and any consulta or comparison open.
+      if (
+        response.message.steps.some((step) => step.kind === "data" && step.outcome === "applied")
+      ) {
+        for (const key of ["listLotes", "getConcurso", "getComparison", "companyProfile"])
+          void queryClient.invalidateQueries({ queryKey: [key] });
+      }
+
       queryClient.setQueryData<ConversationView>(["assistantConversation"], (previous) => ({
         messages: (previous?.messages ?? []).map((each) =>
           each.id === response.message.id ? response.message : each,

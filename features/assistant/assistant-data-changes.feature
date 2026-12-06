@@ -184,3 +184,20 @@ Funcionalidade: Alterações de dados pelo assistente, com confirmação ou desl
     Quando o Bruno envia ao servidor, diretamente, a confirmação da alteração pendente da Ana
     Então o servidor recusa o pedido com o código 409
     E a alteração do nome da Ana continua à espera de resposta
+
+  Cenário: Um novo pedido deixa a alteração pendente «Não confirmada» no painel, sem os botões
+    Dado que a Ana tem o e-mail verificado "ana@exemplo.test" e o acesso aprovado
+    E a Ana tem sessão iniciada
+    E a Ana abriu a descoberta
+    E a Ana enviou ao assistente o pedido «muda o nome da empresa para Prumod Leiria»
+    Quando a Ana pergunta ao assistente «o que há hoje até 30 km?»
+    Então a Ana vê no painel do assistente a alteração de «Prumod de teste» para «Prumod Leiria» como «Não confirmada»
+    E a Ana não vê os botões «Confirmar» e «Cancelar» no painel do assistente
+
+  Cenário: Depois de confirmar no painel, o cabeçalho da descoberta mostra o novo nome sem recarregar a página
+    Dado que a Ana tem o e-mail verificado "ana@exemplo.test" e o acesso aprovado
+    E a Ana tem sessão iniciada
+    E a Ana abriu a descoberta
+    E a Ana enviou ao assistente o pedido «muda o nome da empresa para Prumod Leiria»
+    Quando a Ana clica em «Confirmar» no painel do assistente
+    Então a Ana vê no cabeçalho da descoberta o nome «Prumod Leiria»

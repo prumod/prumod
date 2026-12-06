@@ -265,3 +265,41 @@ Then(
     expect(company.rows[0]?.name).toBe("Prumod de teste");
   },
 );
+
+Then(
+  /^(?:a|o) (\p{L}+) vê no painel do assistente a alteração de «([^»]+)» para «([^»]+)» como «Não confirmada»$/u,
+  async ({ browser }, name, before, after) => {
+    const { page } = await actorFor(browser, name);
+
+    const step = panelOf(page)
+      .getByRole("listitem")
+      .filter({ hasText: `de ${before} para ${after}` })
+      // The step, not the line of its changes inside it.
+      .first();
+
+    await expect(step).toContainText("(Não confirmada)", SHOW);
+  },
+);
+
+Then(
+  /^(?:a|o) (\p{L}+) não vê os botões «Confirmar» e «Cancelar» no painel do assistente$/u,
+  async ({ browser }, name) => {
+    const { page } = await actorFor(browser, name);
+    const panel = panelOf(page);
+
+    await expect(panel.getByRole("button", { name: "Confirmar", exact: true })).toHaveCount(0);
+    await expect(panel.getByRole("button", { name: "Cancelar", exact: true })).toHaveCount(0);
+  },
+);
+
+Then(
+  /^(?:a|o) (\p{L}+) vê no cabeçalho da descoberta o nome «([^»]+)»$/u,
+  async ({ browser }, name, company) => {
+    const { page } = await actorFor(browser, name);
+    const profile = page.locator('dl[aria-label="Perfil da empresa"]');
+
+    await expect(
+      profile.locator('xpath=.//dt[normalize-space()="Nome"]/following-sibling::dd'),
+    ).toHaveText(company, SHOW);
+  },
+);
