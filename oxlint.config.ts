@@ -16,6 +16,7 @@ export default defineConfig({
     ".roo/**",
     ".windsurf/**",
     "tools/oxlint/anti-slop/**",
+    "tools/oxlint/pattern-naming/fixtures/**",
   ],
   jsPlugins: [
     "vitest-cucumber-context-mapper/oxlint",
@@ -23,6 +24,10 @@ export default defineConfig({
     {
       name: "anti-slop-effect",
       specifier: "./tools/oxlint/anti-slop/effect/index.ts",
+    },
+    {
+      name: "pattern-naming",
+      specifier: "./tools/oxlint/pattern-naming/index.ts",
     },
   ],
   rules: {
@@ -52,5 +57,6 @@ export default defineConfig({
     "anti-slop-effect/no-manual-tagged-construction": "error",
     "anti-slop-effect/no-service-constructor-imports": "error",
     "anti-slop-effect/prefer-effect-match": "error",
+    "pattern-naming/dto-view-model-data-only": "error",
   },
 });
