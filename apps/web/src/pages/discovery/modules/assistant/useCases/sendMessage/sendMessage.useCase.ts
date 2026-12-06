@@ -7,7 +7,11 @@ import {
   type DiscoveryView,
   type ListLotesUseCase,
 } from "../../../../../../shared/modules/discovery/discovery.js";
-import type { AssistantRuntime } from "../../infra/outgoing/assistantRuntime/assistant.runtime.js";
+import type {
+  AssistantRuntime,
+  AssistantUnavailableReason,
+} from "../../infra/outgoing/assistantRuntime/assistant.runtime.js";
+import type { AlertClient, AssistantAlert } from "../../domain/assistantAlert.js";
 import { AssistantLoop } from "../assistantLoop.js";
 import type { ConversationRepository } from "../../repos/conversation/conversation.repository.js";
 import type { ConversationMessageView, StoredAssistantStep } from "../../domain/conversation.js";
@@ -73,8 +77,16 @@ export type SendMessageException =
   | AssistantUnavailable
   | RequestAborted;
 
+/** The alert each reason raises (design «Production monitoring»); the daily allocation raises none. */
+const ALERT_FOR: Readonly<Record<AssistantUnavailableReason, AssistantAlert | null>> = {
+  error: "assistant_model_failed",
+  spendLimit: "assistant_spend_limit_reached",
+  dailyLimit: null,
+};
+
 export type SendMessageDependencies = {
   readonly conversations: ConversationRepository;
+  readonly alerts: AlertClient;
   readonly listLotes: ListLotesUseCase;
   readonly catalogue: ActionCatalogue<DiscoveryActionContext<Company>, DiscoveryView>;
   readonly runtime: AssistantRuntime;
@@ -100,7 +112,8 @@ export type SendMessageOutcome = Result<SendMessageReply, SendMessageException>;
  * enforces the per-person daily limit and the position guard, runs AssistantLoop with read-only
  * GuardedTools, and commits the turn, with the summary a compaction wrote, in one atomic write
  * that also ends the claim. Every other
- * outcome releases the claim; a claim left by a crash expires after REQUEST_CLAIM_MS.
+ * outcome releases the claim; a claim left by a crash expires after REQUEST_CLAIM_MS. A model
+ * that did not answer raises its alert.
  */
 export class SendMessageUseCase {
   private readonly loop: AssistantLoop;
@@ -222,6 +235,11 @@ export class SendMessageUseCase {
     if (loopResult.outcome === "tooLarge") {
       return err(new ConversationTooLarge(loopResult.reply));
     }
+
+    const alert =
+      loopResult.unavailableReason === undefined ? null : ALERT_FOR[loopResult.unavailableReason];
+
+    if (alert !== null) await this.dependencies.alerts.send(alert);
 
     if (loopResult.outcome === "unavailable" && loopResult.steps.length === 0) {
       return err(new AssistantUnavailable(loopResult.reply));

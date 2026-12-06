@@ -6,6 +6,7 @@ import { PlaceCatalogue } from "@prumod/shared/places";
 import { expect } from "vitest";
 import { z } from "zod";
 import {
+  InMemoryAlertClientSpy,
   InMemoryConversationRepositorySpy,
   ModelInput,
   ScriptedAssistantRuntime,
@@ -512,6 +513,8 @@ export type World = {
   overloadedAt?: number;
   /** Answers every request to the controlled model server in place of its default answers. */
   controlledResponder?: ScriptedResponder;
+  /** The alerts the requests sent; made by the first request that needs it. */
+  alerts?: InMemoryAlertClientSpy;
 };
 
 /** The sign-in before the use case runs (session, access, company): at most 4 (design «Limits»). */
@@ -657,6 +660,7 @@ export function makeSendUseCase(
   const catalogue = createActionCatalogue(world.store.companies(), listLotes);
 
   return new SendMessageUseCase({
+    alerts: (world.alerts ??= new InMemoryAlertClientSpy()),
     conversations: new CountingConversationRepository(world.store.conversations(), () => {
       world.externalRequests += 1;
     }),

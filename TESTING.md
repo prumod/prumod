@@ -166,6 +166,14 @@ Slice 21 ([#275](https://github.com/prumod/prumod/issues/275)) adds the lote sel
 - `apps/web/tests/acceptance/integration/select-lotes.feature.test.ts` binds the `@backend` scenarios of `features/discovery/select-lotes.feature` on both `LoteRepository` adapters: `selectLotes` and `clearSelection` through `ActionCatalogue` and `GuardedTools`, and the pruning of the selection through `ChangeViewUseCase`'s `setFilters` case, which slice 19 ([#273](https://github.com/prumod/prumod/issues/273)) registers in the catalogue.
 - `apps/web/tests/acceptance/e2e/select-lotes.steps.ts` binds the browser scenarios: the gestures and keys of `SelectionGestures`, collapsed groups, the selection bar, pruning by a filter, reload and typing in the assistant's field. A step that both sets up and checks a selection («os lotes selecionados são…») reads the Gherkin keyword from `$bddContext`: after «Dado» it selects with clicks, after «Então» it checks.
 
+Slice 14 ([#268](https://github.com/prumod/prumod/issues/268)) adds the assistant's limits and production runtime:
+
+- `apps/web/tests/acceptance/integration/assistant-limits.feature.test.ts` binds the `@backend` scenarios of `features/assistant/assistant-limits.feature` on both repository adapter pairs. The provider's answers (an unrecognised error, an overload on every call, a model that asks for 11 searches) come from the controlled Anthropic server through `AiSdkAssistantRuntime`; `apps/web/tests/support/controlledModelResponses.ts` holds them. The daily-limit scenarios use `ScriptedAssistantRuntime`.
+- `apps/web/tests/acceptance/e2e/assistant-limits.steps.ts` binds the browser scenarios. To make the model unavailable, a step sets the cookie `prumod-test-model-unavailable`; only the local test stage (`APP_ENV=test`) reads it, and only for the scripted model, which then answers as unavailable with the runtime's own wording.
+- The spend-limit and «até amanhã» examples are commented out in the feature as `# OPEN:` until a real provider response is recorded (decisions.md #268-2). `RECORDED_UNAVAILABLE_RESPONSES` in `providerUnavailability.ts` is the place for them, with the same body in `controlledModelResponses.ts`.
+- Typical tests kept by the design's safeguards: `PostHogAlertClient.server.test.ts` (an alert sends only its allowed keys) and `apps/web/tests/typical/integration/assistantProduction.test.ts` (the composition's Anthropic runtime asks for effort `low`, puts the cache breakpoints on the instructions and the last message, logs one `assistant_model_call` line per call; each unavailable reason raises its alert and stores nothing).
+- Not built: the CPU test of a 10-call loop. Measured on Node, the loop exceeds the design's 10 ms budget (see #268).
+
 Lint rejects module mocking (`vi.mock`); tests inject fake dependencies through the public interface instead.
 
 ## How local tests run

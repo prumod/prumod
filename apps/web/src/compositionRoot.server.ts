@@ -17,6 +17,7 @@ import {
   AiSdkAssistantRuntime,
   type AiSdkModelSettings,
   DrizzleConversationRepository,
+  PostHogAlertClient,
 } from "./pages/discovery/modules/assistant/assistant.server.js";
 import { companyActions, UpdateCompanyProfileUseCase } from "./shared/modules/company/company.js";
 import {
@@ -71,6 +72,7 @@ const assistantEnvSchema = z.object({
   ANTHROPIC_BASE_URL: z.string().trim().min(1).optional(),
   ANTHROPIC_MODEL: z.string().trim().min(1).optional(),
   WORKERS_AI_MODEL: z.string().trim().min(1).optional(),
+  POSTHOG_PROJECT_TOKEN: z.string().trim().optional(),
   AI: z.custom<WorkersAiBinding>((value) => value !== null && value !== undefined).optional(),
 });
 
@@ -273,6 +275,19 @@ export function createAssistantRuntime(
 }
 
 /**
+ * The client of the assistant's alerts: it posts to PostHog only in production, where the project
+ * token is set and the alerts e-mail the owner (design «Production monitoring»); elsewhere it logs.
+ */
+export function createAlertClient(env: AssistantEnvironment) {
+  const parsed = assistantEnvSchema.parse(env);
+  const token = parsed.POSTHOG_PROJECT_TOKEN;
+
+  return new PostHogAlertClient(
+    parsed.DEPLOYMENT_STAGE === "production" && token ? token : undefined,
+  );
+}
+
+/**
  * Builds the web app's ActionCatalogue from its feature action registrations
  * (design «Action catalogue», «Module map»).
  */
@@ -345,6 +360,7 @@ export function createServices(database: Database, env: AssistantEnvironment, re
 
       return new SendMessageUseCase({
         conversations,
+        alerts: createAlertClient(env),
         listLotes,
         catalogue: createActionCatalogue(companies, listLotes, { getConcurso, findConcurso }),
         runtime,

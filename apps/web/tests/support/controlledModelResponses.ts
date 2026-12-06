@@ -22,7 +22,21 @@ function providerError(status: number, type: string, text: string) {
   });
 }
 
-function message(content: readonly ContentBlock[], stopReason: "end_turn" | "tool_use") {
+/** The tokens a call reports, as the Anthropic Messages API names them. */
+export type ModelUsage = {
+  readonly input_tokens: number;
+  readonly output_tokens: number;
+  readonly cache_creation_input_tokens?: number;
+  readonly cache_read_input_tokens?: number;
+};
+
+const DEFAULT_USAGE: ModelUsage = { input_tokens: 200, output_tokens: 20 };
+
+function message(
+  content: readonly ContentBlock[],
+  stopReason: "end_turn" | "tool_use",
+  usage: ModelUsage,
+) {
   return new Response(
     JSON.stringify({
       id: "msg_controlled_limits",
@@ -32,7 +46,7 @@ function message(content: readonly ContentBlock[], stopReason: "end_turn" | "too
       content,
       stop_reason: stopReason,
       stop_sequence: null,
-      usage: { input_tokens: 200, output_tokens: 20 },
+      usage,
     }),
     { status: 200, headers: jsonHeaders },
   );
@@ -89,10 +103,14 @@ function toolResults(request: RecordedAnthropicRequest) {
 
 /**
  * A model that asks for one search per step until it has asked `searches` times, then writes what
- * it read: how many searches ran and the first one Prumod refused.
+ * it read: how many searches ran and the first one Prumod refused. `usageOf` gives the tokens each
+ * call reports, counting calls from 1.
  */
-export function answersEverySearchThenCountsThem(searches: number): ScriptedResponder {
-  return (request) => {
+export function answersEverySearchThenCountsThem(
+  searches: number,
+  usageOf: (call: number) => ModelUsage = () => DEFAULT_USAGE,
+): ScriptedResponder {
+  return (request, call) => {
     const results = toolResults(request);
 
     if (results.length < searches) {
@@ -106,6 +124,7 @@ export function answersEverySearchThenCountsThem(searches: number): ScriptedResp
           },
         ],
         "tool_use",
+        usageOf(call),
       );
     }
 
@@ -117,6 +136,10 @@ export function answersEverySearchThenCountsThem(searches: number): ScriptedResp
         ? ""
         : ` A ${firstRefused + 1}.ª pesquisa ficou por fazer: atingi o limite de ações deste pedido.`;
 
-    return message([{ type: "text", text: `Fiz ${ran} pesquisas.${left}` }], "end_turn");
+    return message(
+      [{ type: "text", text: `Fiz ${ran} pesquisas.${left}` }],
+      "end_turn",
+      usageOf(call),
+    );
   };
 }

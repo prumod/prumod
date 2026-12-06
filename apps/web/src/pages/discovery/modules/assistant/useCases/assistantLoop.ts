@@ -1,6 +1,7 @@
 import type { ActionInputPayload } from "../../../../../shared/actions/actions.js";
 import type {
   AssistantRuntime,
+  AssistantUnavailableReason,
   ToolExecutor,
 } from "../infra/outgoing/assistantRuntime/assistant.runtime.js";
 import type { AssistantModelMessage, RecordedStep } from "../domain/conversation.js";
@@ -32,6 +33,8 @@ export type AssistantLoopOutput =
       readonly modelMessages: readonly AssistantModelMessage[];
       /** The summary this request wrote, to store with the turn; absent when no compaction ran. */
       readonly compaction?: CompactionSummary;
+      /** Why the model did not answer; set only when the outcome is unavailable. */
+      readonly unavailableReason?: AssistantUnavailableReason;
     };
 
 /** The summarising call and its one retry, counted for GuardedTools' subrequest budget. */
@@ -91,6 +94,7 @@ export class AssistantLoop {
     if (compacted.kind === "unavailable") {
       return {
         outcome: "unavailable",
+        unavailableReason: compacted.reason,
         reply: compacted.reply,
         steps: [],
         turnInput: plain.turnInput,
@@ -117,6 +121,7 @@ export class AssistantLoop {
     if (result.outcome === "unavailable") {
       return {
         outcome: "unavailable",
+        unavailableReason: result.unavailableReason ?? "error",
         reply: result.reply,
         steps: input.tools.steps(),
         turnInput: built.turnInput,
@@ -159,11 +164,13 @@ export class AssistantLoop {
    * Summarises the older conversation when the input would pass the threshold. When the call
    * fails or writes no text, the request stops before the model answers it and stores nothing.
    */
-  private async compact(
-    input: AssistantLoopInput,
-  ): Promise<
+  private async compact(input: AssistantLoopInput): Promise<
     | { readonly kind: "done"; readonly compaction?: CompactionSummary }
-    | { readonly kind: "unavailable"; readonly reply: string }
+    | {
+        readonly kind: "unavailable";
+        readonly reply: string;
+        readonly reason: AssistantUnavailableReason;
+      }
   > {
     const plan = this.modelInput.planCompaction(input.conversation, input.turn);
 
@@ -174,12 +181,18 @@ export class AssistantLoop {
     const summarized = await this.runtime.summarize({ ...plan.request, signal: input.signal });
 
     if (summarized.outcome === "unavailable") {
-      return { kind: "unavailable", reply: summarized.reply };
+      return {
+        kind: "unavailable",
+        reply: summarized.reply,
+        reason: summarized.unavailableReason,
+      };
     }
 
     const text = summarized.text.trim();
 
-    if (text.length === 0) return { kind: "unavailable", reply: SUMMARY_UNAVAILABLE_REPLY };
+    if (text.length === 0) {
+      return { kind: "unavailable", reply: SUMMARY_UNAVAILABLE_REPLY, reason: "error" };
+    }
 
     return {
       kind: "done",

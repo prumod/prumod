@@ -4,6 +4,11 @@ export {
   type AiSdkModelSettings,
 } from "./infra/outgoing/assistantRuntime/AiSdkAssistantRuntime.server.js";
 
+export {
+  alertEventBody,
+  PostHogAlertClient,
+} from "./infra/outgoing/alerts/PostHogAlertClient.server.js";
+
 export { DrizzleConversationRepository } from "./repos/conversation/DrizzleConversationRepository.server.js";
 
 export {

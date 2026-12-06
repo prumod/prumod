@@ -3,6 +3,7 @@ import {
   GuardedTools,
   InMemoryConversationRepositorySpy,
   ScriptedAssistantRuntime,
+  InMemoryAlertClientSpy,
   SendMessageUseCase,
   type ConversationMessageView,
   type RecordedStep,
@@ -114,6 +115,7 @@ export class GuidanceWorld {
 
     const sent = await new SendMessageUseCase({
       conversations: this.conversations,
+      alerts: new InMemoryAlertClientSpy(),
       listLotes,
       catalogue,
       runtime: this.runtime,
