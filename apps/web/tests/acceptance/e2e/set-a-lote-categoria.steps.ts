@@ -4,7 +4,7 @@ import type { Locator, Page } from "@playwright/test";
 import { createBdd } from "playwright-bdd";
 import { actorFor } from "./support/actors.js";
 import { database } from "./support/database.js";
-import { concursoId, insertLote } from "./discovery.steps.js";
+import { concursoId } from "./discovery.steps.js";
 
 const SHOW = { timeout: 30_000 };
 
@@ -12,11 +12,21 @@ const { Given, When, Then } = createBdd();
 
 const RESET = "Repor categoria do CPV";
 
-// The freguesia that the scenarios write in short form, as the CAOP prints it.
-const freguesias = new Map([["Marrazes e Barosa", "União das freguesias de Marrazes e Barosa"]]);
+/**
+ * The concurso whose lote «o lote 1» names: the one that the Given steps created last, by the
+ * step that #275's browser steps share («que o Prumod tem o concurso … com o lote 1 em …»).
+ */
+async function currentConcurso(): Promise<string> {
+  const { rows } = await database().query<{ titulo: string }>(
+    "SELECT titulo FROM concurso ORDER BY created_at DESC, titulo LIMIT 1",
+  );
 
-/** The concurso whose lotes the Given steps last described: «o lote 1» belongs to it. */
-let current = "";
+  const [row] = rows;
+
+  if (row === undefined) throw new Error("The scenario has no concurso yet.");
+
+  return row.titulo;
+}
 
 /** «1.ª Edifícios e património construído» → its annex I id; «Por classificar» → null. */
 function categoriaIdOf(label: string): string | null {
@@ -79,24 +89,11 @@ async function expectCategoria(
 
 // Preconditions
 
-Given(
-  /^que o Prumod tem o concurso «([^»]+)» com o lote (\d+) em ([^,»]+), ([^,»]+), ([^,»]+)$/,
-  async ({}, titulo, lote, distrito, concelho, freguesia) => {
-    current = titulo;
-    await insertLote(titulo, {
-      lote,
-      distrito,
-      concelho,
-      freguesia: freguesias.get(freguesia) ?? freguesia,
-    });
-  },
-);
-
 Given(/^que a categoria do CPV do lote (\d+) é «([^»]+)»$/, async ({}, numero, label) => {
   await database().query(
     `UPDATE lote SET categoria_cpv = $3
       WHERE numero = $2 AND concurso_id = (SELECT id FROM concurso WHERE titulo = $1)`,
-    [current, Number(numero), categoriaIdOf(label)],
+    [await currentConcurso(), Number(numero), categoriaIdOf(label)],
   );
 });
 
@@ -107,7 +104,7 @@ Given(
       `INSERT INTO lote_categoria_manual (company_id, lote_id, categoria, set_by_actor)
      VALUES ((SELECT id FROM company LIMIT 1),
              (SELECT id FROM lote WHERE numero = $2 AND concurso_id = $1), $3, 'person')`,
-      [await concursoId(current), Number(numero), categoriaIdOf(label)],
+      [await concursoId(await currentConcurso()), Number(numero), categoriaIdOf(label)],
     );
 
     // The page was opened before the company's choice existed: it shows the choice after a reload.
