@@ -3,7 +3,7 @@ import { createDb } from "@prumod/db";
 import { afterAll, beforeAll, describe, expect } from "vitest";
 import { feature } from "../../../../../features/company/update-the-company-profile.feature";
 import { UpdateCompanyProfileUseCase } from "../../../src/shared/modules/company/company.js";
-import type { UpdateCompanyProfileInput } from "../../../src/shared/modules/company/company.js";
+import type { UpdateCompanyProfileInputDto } from "../../../src/shared/modules/company/company.js";
 import { createActionCatalogue } from "../../../src/compositionRoot.server.js";
 import {
   Alvara,
@@ -291,7 +291,7 @@ function bind(createStore: () => Promise<CompanyStore>) {
       async (world: World, { rawExample }) => {
         const useCase = new UpdateCompanyProfileUseCase(world.store.repository());
 
-        const input: UpdateCompanyProfileInput =
+        const input: UpdateCompanyProfileInputDto =
           rawExample["campo"] === "nome" ? { name: "   " } : { morada: "   " };
 
         const result = await useCase.execute(contextFor(world.company), input);

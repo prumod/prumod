@@ -2,7 +2,7 @@ import type { ActionContext, ActionEntry } from "../../../../actions/actions.js"
 import type { Company } from "../../domain/Company.entity.js";
 import {
   updateCompanyProfileInputSchema,
-  type UpdateCompanyProfileInput,
+  type UpdateCompanyProfileInputDto,
 } from "./updateCompanyProfile.schema.js";
 import type { UpdateCompanyProfileUseCase } from "./updateCompanyProfile.useCase.js";
 
@@ -10,7 +10,7 @@ import type { UpdateCompanyProfileUseCase } from "./updateCompanyProfile.useCase
 export function companyActions(
   updateCompanyProfile: UpdateCompanyProfileUseCase,
 ): readonly ActionEntry<ActionContext<Company>, unknown>[] {
-  const entry: ActionEntry<ActionContext<Company>, UpdateCompanyProfileInput> = {
+  const entry: ActionEntry<ActionContext<Company>, UpdateCompanyProfileInputDto> = {
     name: "updateCompanyProfile",
     kind: "data",
     description:

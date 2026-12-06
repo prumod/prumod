@@ -27,7 +27,7 @@ export { presentUpdateCompanyProfileStep } from "./useCases/updateCompanyProfile
 
 export {
   updateCompanyProfileInputSchema,
-  type UpdateCompanyProfileInput,
+  type UpdateCompanyProfileInputDto,
 } from "./useCases/updateCompanyProfile/updateCompanyProfile.schema.js";
 
 export {

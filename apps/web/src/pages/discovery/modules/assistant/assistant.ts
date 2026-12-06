@@ -48,7 +48,7 @@ export { GetConversationUseCase } from "./useCases/getConversation/getConversati
 export {
   MAX_MESSAGE_LENGTH,
   sendMessageInputSchema,
-  type SendMessageInput,
+  type SendMessageInputDto,
 } from "./useCases/sendMessage/sendMessage.schema.js";
 
 export {

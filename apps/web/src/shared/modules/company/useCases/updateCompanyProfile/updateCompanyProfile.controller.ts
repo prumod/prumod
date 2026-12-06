@@ -4,13 +4,13 @@ import { approvedContext } from "../../../access/access.server.js";
 import type { RefusalReason, StepOutcome } from "../../../../actions/actions.js";
 import {
   updateCompanyProfileInputSchema,
-  type UpdateCompanyProfileInput,
+  type UpdateCompanyProfileInputDto,
 } from "./updateCompanyProfile.schema.js";
 import { createServices } from "../../../../../compositionRoot.server.js";
 import { ENV } from "../../../../../env.server.js";
 
 /** Editable and fixed fields shown on the company profile page. */
-export type CompanyProfileFormData = {
+export type CompanyProfileViewModel = {
   readonly name: string;
   readonly morada: string;
   readonly locationLabel: string;
@@ -18,14 +18,14 @@ export type CompanyProfileFormData = {
   readonly alvara: readonly AlvaraEntry[];
 };
 
-export type UpdateCompanyProfileResponse = {
-  readonly profile: CompanyProfileFormData;
+export type UpdateCompanyProfileOutputDto = {
+  readonly profile: CompanyProfileViewModel;
   readonly outcome: StepOutcome;
   readonly reason?: RefusalReason;
   readonly message: string;
 };
 
-function toFormData(company: Company): CompanyProfileFormData {
+function toFormData(company: Company): CompanyProfileViewModel {
   return {
     name: company.name,
     morada: company.morada,
@@ -40,7 +40,7 @@ function refused(status: number, error: string) {
 }
 
 export const getCompanyProfile = createServerFn({ method: "GET" }).handler(
-  async (): Promise<CompanyProfileFormData> => {
+  async (): Promise<CompanyProfileViewModel> => {
     const context = await approvedContext();
 
     return toFormData(context.company);
@@ -48,8 +48,8 @@ export const getCompanyProfile = createServerFn({ method: "GET" }).handler(
 );
 
 export const updateCompanyProfile = createServerFn({ method: "POST" })
-  .validator((raw: UpdateCompanyProfileInput) => raw)
-  .handler(async ({ data }): Promise<UpdateCompanyProfileResponse> => {
+  .validator((raw: UpdateCompanyProfileInputDto) => raw)
+  .handler(async ({ data }): Promise<UpdateCompanyProfileOutputDto> => {
     const context = await approvedContext({ write: true });
     const parsed = updateCompanyProfileInputSchema.safeParse(data);
 

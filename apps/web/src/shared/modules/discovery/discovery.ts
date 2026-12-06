@@ -14,7 +14,7 @@ import {
 import {
   searchLotesInputSchema,
   toDiscoverySearch,
-  type SearchLotesInput,
+  type SearchLotesInputDto,
 } from "./useCases/searchLotes/searchLotes.schema.js";
 
 export type { BoundingBox } from "./domain/boundingBox.js";
@@ -107,7 +107,7 @@ export { presentSearchProfile } from "./domain/searchProfile.js";
 
 export { presentListingSummary, presentSearchLotesStep, searchLotesInputSchema };
 
-export type { SearchLotesInput };
+export type { SearchLotesInputDto };
 
 type PlaceRefusal = { reason: "invalidInput" | "outsideRadius" | "ambiguous"; effect: string };
 
@@ -164,7 +164,7 @@ export function discoveryActions<TCompany extends SearchArea = SearchArea>(
   listLotes: ListLotesUseCase,
   places: PlaceCatalogue,
 ): readonly ActionEntry<ActionContext<TCompany>, unknown>[] {
-  const entry: ActionEntry<ActionContext<TCompany>, SearchLotesInput> = {
+  const entry: ActionEntry<ActionContext<TCompany>, SearchLotesInputDto> = {
     name: "searchLotes",
     kind: "read",
     description:

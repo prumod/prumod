@@ -8,7 +8,7 @@ import type { ActionContext, Step } from "../../../../actions/actions.js";
 import { presentUpdateCompanyProfileStep } from "./updateCompanyProfile.mapper.js";
 import {
   updateCompanyProfileInputSchema,
-  type UpdateCompanyProfileInput,
+  type UpdateCompanyProfileInputDto,
 } from "./updateCompanyProfile.schema.js";
 
 export type UpdateCompanyProfileResult = {
@@ -25,7 +25,7 @@ export class UpdateCompanyProfileUseCase {
 
   async execute(
     context: ActionContext<Company>,
-    input: UpdateCompanyProfileInput,
+    input: UpdateCompanyProfileInputDto,
   ): Promise<UpdateCompanyProfileResult> {
     const parsed = updateCompanyProfileInputSchema.safeParse(input);
 

@@ -14,7 +14,7 @@ import {
 } from "../../domain/conversation.types.js";
 import { GuardedTools, SUBREQUEST_LIMIT } from "../guardedTools.js";
 import { ModelInput } from "../modelInput.js";
-import { sendMessageInputSchema, type SendMessageInput } from "./sendMessage.schema.js";
+import { sendMessageInputSchema, type SendMessageInputDto } from "./sendMessage.schema.js";
 
 const DEFAULT_DAILY_LIMIT = 20;
 const DEFAULT_MAX_ACTIONS = 10;
@@ -96,7 +96,7 @@ export class SendMessageUseCase {
 
   async execute(
     context: ActionContext<Company>,
-    input: SendMessageInput,
+    input: SendMessageInputDto,
     signal?: AbortSignal,
   ): Promise<SendMessageResult> {
     const parsed = sendMessageInputSchema.safeParse(input);
@@ -139,7 +139,7 @@ export class SendMessageUseCase {
 
   private async answer(
     context: ActionContext<Company>,
-    input: SendMessageInput,
+    input: SendMessageInputDto,
     today: string,
     signal: AbortSignal | undefined,
   ): Promise<SendMessageResult> {

@@ -19,4 +19,4 @@ export const sendMessageInputSchema = z
   })
   .strict();
 
-export type SendMessageInput = z.infer<typeof sendMessageInputSchema>;
+export type SendMessageInputDto = z.infer<typeof sendMessageInputSchema>;

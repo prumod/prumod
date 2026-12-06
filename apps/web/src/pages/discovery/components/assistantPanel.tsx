@@ -10,7 +10,7 @@ import type {
 import { getConversation } from "../modules/assistant/useCases/getConversation/getConversation.controller.js";
 import {
   sendMessage,
-  type SendMessageResponse,
+  type SendMessageOutputDto,
 } from "../modules/assistant/useCases/sendMessage/sendMessage.controller.js";
 
 const stepOutcomeTone = {
@@ -101,7 +101,7 @@ export function AssistantPanel({ view }: { readonly view: DiscoverySearch }) {
           position: payload.position,
         },
       }),
-    onSuccess: (response: SendMessageResponse, variables) => {
+    onSuccess: (response: SendMessageOutputDto, variables) => {
       setPendingText(null);
 
       if (response.kind === "replied") {

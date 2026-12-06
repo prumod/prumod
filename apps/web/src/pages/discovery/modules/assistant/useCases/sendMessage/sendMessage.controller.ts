@@ -4,9 +4,9 @@ import { ENV } from "../../../../../../env.server.js";
 import { createServices } from "../../../../../../compositionRoot.server.js";
 import { approvedContext } from "../../../../../../shared/modules/access/access.server.js";
 import type { ConversationMessageView } from "../../domain/conversation.types.js";
-import { sendMessageInputSchema, type SendMessageInput } from "./sendMessage.schema.js";
+import { sendMessageInputSchema, type SendMessageInputDto } from "./sendMessage.schema.js";
 
-export type SendMessageResponse =
+export type SendMessageOutputDto =
   | {
       readonly kind: "replied";
       readonly message: ConversationMessageView;
@@ -28,8 +28,8 @@ function httpError(status: 400 | 409, error: string) {
 }
 
 export const sendMessage = createServerFn({ method: "POST" })
-  .validator((raw: SendMessageInput) => raw)
-  .handler(async ({ data }): Promise<SendMessageResponse> => {
+  .validator((raw: SendMessageInputDto) => raw)
+  .handler(async ({ data }): Promise<SendMessageOutputDto> => {
     const context = await approvedContext({ write: true });
     const parsed = sendMessageInputSchema.safeParse(data);
 

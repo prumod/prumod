@@ -69,14 +69,14 @@ export const searchLotesInputSchema = z
   })
   .strict();
 
-export type SearchLotesInput = z.infer<typeof searchLotesInputSchema>;
+export type SearchLotesInputDto = z.infer<typeof searchLotesInputSchema>;
 
 /**
  * Converts a read-tool search input into a complete DiscoverySearch with page defaults, with the
  * place ids its `places` resolved to.
  */
 export function toDiscoverySearch(
-  input: SearchLotesInput,
+  input: SearchLotesInputDto,
   placeIds: readonly string[],
 ): DiscoverySearch {
   const base: DiscoverySearch = {

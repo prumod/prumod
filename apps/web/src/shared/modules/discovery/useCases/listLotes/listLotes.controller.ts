@@ -7,11 +7,11 @@ import { createServices } from "../../../../../compositionRoot.server.js";
 import { ENV } from "../../../../../env.server.js";
 
 /** The lotes within the radius that the search keeps, and the profile of the company that the search used. */
-export type ListLotesResponse = { profile: SearchProfile; list: LoteList };
+export type ListLotesOutputDto = { profile: SearchProfile; list: LoteList };
 
 export const listLotes = createServerFn({ method: "GET" })
   .validator(discoverySearchSchema)
-  .handler(async ({ data }): Promise<ListLotesResponse> => {
+  .handler(async ({ data }): Promise<ListLotesOutputDto> => {
     const context = await approvedContext();
 
     const list = await createServices(context.database, ENV).listLotes.execute(

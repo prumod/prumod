@@ -10,7 +10,7 @@ import {
   prazoText,
   warningLabels,
 } from "../../domain/loteFormat.js";
-import type { SearchLotesInput } from "./searchLotes.schema.js";
+import type { SearchLotesInputDto } from "./searchLotes.schema.js";
 
 const MAX_SUMMARY_CONCURSOS = 10;
 
@@ -55,7 +55,7 @@ export type PresentedSearchStep = {
  * (PRD story 36, design «Action catalogue»).
  */
 export function presentSearchLotesStep(
-  input: SearchLotesInput,
+  input: SearchLotesInputDto,
   list: LoteList,
   companyRadiusKm: number,
 ): PresentedSearchStep {

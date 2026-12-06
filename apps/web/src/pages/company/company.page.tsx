@@ -7,7 +7,7 @@ import { AlvaraEditor } from "./components/alvaraEditor.js";
 import {
   getCompanyProfile,
   updateCompanyProfile,
-  type CompanyProfileFormData,
+  type CompanyProfileViewModel,
 } from "../../shared/modules/company/useCases/updateCompanyProfile/updateCompanyProfile.controller.js";
 
 const primaryButton =
@@ -82,8 +82,8 @@ function CompanyProfileForm({
   initial,
   onSaved,
 }: {
-  readonly initial: CompanyProfileFormData;
-  readonly onSaved: (updated: CompanyProfileFormData) => void;
+  readonly initial: CompanyProfileViewModel;
+  readonly onSaved: (updated: CompanyProfileViewModel) => void;
 }) {
   const [name, setName] = useState(initial.name);
   const [morada, setMorada] = useState(initial.morada);
