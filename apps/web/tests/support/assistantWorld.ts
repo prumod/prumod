@@ -13,7 +13,7 @@ import {
   type AssistantRuntime,
   type ConversationRepository,
   type ConversationView,
-  type SendMessageResult,
+  type SendMessageOutcome,
 } from "../../src/pages/discovery/modules/assistant/assistant.js";
 import {
   assistantUsageTable,
@@ -486,13 +486,13 @@ export type World = {
   customRuntime?: AssistantRuntime;
   dailyLimit: number;
   dailyUsageSeed?: number;
-  lastResult?: SendMessageResult;
+  lastResult?: SendMessageOutcome;
   readActionKind?: string;
   readActionStep?: Step;
   brunoConversation?: ConversationView;
   modelInputA?: { instructions: string; definitionsJson: string; turnBlock: string };
   modelInputB?: { instructions: string; definitionsJson: string; turnBlock: string };
-  concurrentResults?: SendMessageResult[];
+  concurrentResults?: SendMessageOutcome[];
   injectionToolResults: ActionInputPayload[];
   maxTokensSeen?: (number | undefined)[];
   modelInput?: ModelInput;

@@ -57,6 +57,11 @@ export default defineConfig({
     "anti-slop-effect/no-manual-tagged-construction": "error",
     "anti-slop-effect/no-service-constructor-imports": "error",
     "anti-slop-effect/prefer-effect-match": "error",
+    "pattern-naming/controller-server-fn": "error",
     "pattern-naming/dto-view-model-data-only": "error",
+    "pattern-naming/no-event-file": "error",
+    "pattern-naming/no-presenter": "error",
+    "pattern-naming/no-row-or-result-type-suffix": "error",
+    "pattern-naming/no-unused-pattern-type-suffix": "error",
   },
 });

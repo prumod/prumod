@@ -1,7 +1,7 @@
 import { annexICategorias, annexISubcategorias } from "./internal/annexI";
 import { cpvPrefixRows } from "./internal/cpvPrefixRows";
 import { POR_CLASSIFICAR } from "./internal/types";
-import type { Categoria, CategoriaOfCpv, CpvPrefixRow, Subcategoria } from "./internal/types";
+import type { Categoria, CategoriaOfCpv, CpvPrefixEntry, Subcategoria } from "./internal/types";
 
 export { POR_CLASSIFICAR } from "./internal/types";
 
@@ -9,7 +9,7 @@ export type {
   Categoria,
   CategoriaId,
   CategoriaOfCpv,
-  CpvPrefixRow,
+  CpvPrefixEntry,
   Subcategoria,
   SubcategoriaId,
 } from "./internal/types";
@@ -24,7 +24,7 @@ export const subcategorias: readonly Subcategoria[] = annexISubcategorias;
  * The fixed CPV prefix table that gives a lote its categoria (provisional, approved in
  * https://github.com/prumod/prumod/issues/170). The collector hashes it to know when to recompute.
  */
-export const cpvPrefixTable: readonly CpvPrefixRow[] = cpvPrefixRows;
+export const cpvPrefixTable: readonly CpvPrefixEntry[] = cpvPrefixRows;
 
 const subcategoriaById = new Map<string, Subcategoria>(
   subcategorias.map((subcategoria) => [subcategoria.id, subcategoria]),

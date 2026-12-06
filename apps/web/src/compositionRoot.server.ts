@@ -8,9 +8,9 @@ import {
   ModelInput,
   ScriptedAssistantRuntime,
   SendMessageUseCase,
-  type AssistantRunResult,
+  type AssistantRunOutput,
   type AssistantRuntime,
-  type AssistantSummarizeResult,
+  type AssistantSummarizeOutput,
 } from "./pages/discovery/modules/assistant/assistant.js";
 import {
   AiSdkAssistantRuntime,
@@ -69,7 +69,7 @@ type ResolvedRuntimeChoice = {
 
 /** The runtime of a hosted stage that has no model provider: every request is answered as unavailable. */
 class UnconfiguredAssistantRuntime implements AssistantRuntime {
-  async run(): Promise<AssistantRunResult> {
+  async run(): Promise<AssistantRunOutput> {
     return {
       outcome: "unavailable",
       reply: "O assistente não está disponível agora.",
@@ -78,7 +78,7 @@ class UnconfiguredAssistantRuntime implements AssistantRuntime {
     };
   }
 
-  async summarize(): Promise<AssistantSummarizeResult> {
+  async summarize(): Promise<AssistantSummarizeOutput> {
     return {
       outcome: "unavailable",
       reply: "O assistente não está disponível agora.",

@@ -7,7 +7,7 @@ import * as Exit from "effect/Exit";
 import type * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import type { ProviderId, SemanticEvaluation, SemanticProvider, SemanticResult } from "../types";
+import type { ProviderId, SemanticEvaluation, SemanticProvider, SemanticVerdict } from "../types";
 import {
   cancelledError,
   providerErrorFromAi,
@@ -52,7 +52,7 @@ export const resultFromProbability = (
   probability: number,
   provider: ProviderId,
   model: string,
-): SemanticResult => {
+): SemanticVerdict => {
   const violated = probability >= 0.5;
 
   return {
@@ -105,7 +105,7 @@ const decide = Effect.fnUntraced(
 const runDecision = async (
   options: DecisionProviderOptions,
   input: SemanticEvaluation,
-): Promise<SemanticResult> => {
+): Promise<SemanticVerdict> => {
   const exit = await Effect.runPromiseExit(decide(options, input), { signal: input.signal });
 
   if (Exit.isSuccess(exit)) return exit.value;

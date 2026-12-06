@@ -51,7 +51,7 @@ const candidateColumns = {
   lotesAlterados: concursoTable.lotesAlterados,
 };
 
-type CandidateRow = {
+type CandidateRecord = {
   id: string;
   numero: number;
   obra: string;
@@ -72,7 +72,7 @@ type CandidateRow = {
   lotesAlterados: boolean;
 };
 
-function candidateOf(row: CandidateRow): CandidateLoteReadModel {
+function candidateOf(row: CandidateRecord): CandidateLoteReadModel {
   return {
     id: row.id,
     numero: row.numero,

@@ -2,10 +2,10 @@
 // seams and in-memory adapters. Server-only Drizzle and AI SDK adapters live in assistant.server.ts.
 export type {
   AssistantRunRequest,
-  AssistantRunResult,
+  AssistantRunOutput,
   AssistantRuntime,
   AssistantSummarizeRequest,
-  AssistantSummarizeResult,
+  AssistantSummarizeOutput,
   AssistantUnavailableReason,
   ToolDefinition,
   ToolExecutor,
@@ -62,7 +62,7 @@ export {
   type SendMessageDependencies,
   type SendMessageException,
   type SendMessageReply,
-  type SendMessageResult,
+  type SendMessageOutcome,
 } from "./useCases/sendMessage/sendMessage.useCase.js";
 
 export { InMemoryConversationRepositorySpy } from "./repos/conversation/InMemoryConversationRepositorySpy.js";

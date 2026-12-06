@@ -19,7 +19,7 @@ export type AssistantLoopInput = {
   readonly signal?: AbortSignal;
 };
 
-export type AssistantLoopResult =
+export type AssistantLoopOutput =
   | {
       readonly outcome: "tooLarge";
       readonly reply: string;
@@ -76,7 +76,7 @@ export class AssistantLoop {
     private readonly modelInput: ModelInput = new ModelInput(),
   ) {}
 
-  async run(input: AssistantLoopInput): Promise<AssistantLoopResult> {
+  async run(input: AssistantLoopInput): Promise<AssistantLoopOutput> {
     const plain = this.modelInput.build(input.conversation, input.turn);
 
     if (plain.turnTokens > ModelInput.MAX_TURN_TOKENS) {

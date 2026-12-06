@@ -129,13 +129,13 @@ async function migrateTo(url: string, dir: string) {
   }
 }
 
-type RunResult = { code: number | null; stdout: string; stderr: string };
+type CommandOutput = { code: number | null; stdout: string; stderr: string };
 
 function run(
   command: string,
   args: string[],
   env: Record<string, string> = {},
-): Promise<RunResult> {
+): Promise<CommandOutput> {
   return new Promise((resolve, reject) => {
     const child = spawn(command, args, { env: { ...process.env, ...env } });
     const stdout: string[] = [];

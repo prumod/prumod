@@ -35,6 +35,31 @@ const ruleFixtures: readonly RuleFixture[] = [
     decision: "Decision 1",
     fixtureDir: "dto-view-model-data-only",
   },
+  {
+    rule: "pattern-naming/no-presenter",
+    decision: "Decision 2",
+    fixtureDir: "no-presenter",
+  },
+  {
+    rule: "pattern-naming/controller-server-fn",
+    decision: "Decision 3",
+    fixtureDir: "controller-server-fn",
+  },
+  {
+    rule: "pattern-naming/no-event-file",
+    decision: "Decision 11",
+    fixtureDir: "no-event-file",
+  },
+  {
+    rule: "pattern-naming/no-row-or-result-type-suffix",
+    decision: "Decision 1, 7",
+    fixtureDir: "no-row-or-result-type-suffix",
+  },
+  {
+    rule: "pattern-naming/no-unused-pattern-type-suffix",
+    decision: "#339",
+    fixtureDir: "no-unused-pattern-type-suffix",
+  },
 ];
 
 describe("pattern-naming oxlint rules", () => {

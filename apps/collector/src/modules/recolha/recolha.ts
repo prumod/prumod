@@ -51,7 +51,7 @@ export { InMemoryRecolhaRepositorySpy } from "./repos/recolha/InMemoryRecolhaRep
 
 export { InMemoryWriteBatchesSpy } from "./infra/outgoing/writeBatch/InMemoryWriteBatchesSpy";
 
-export type { CollectionResult } from "./domain/collectionRun";
+export type { CollectionOutcome } from "./domain/collectionRun";
 
 export { CollectAnunciosUseCase } from "./useCases/collectAnuncios/collectAnuncios.useCase";
 

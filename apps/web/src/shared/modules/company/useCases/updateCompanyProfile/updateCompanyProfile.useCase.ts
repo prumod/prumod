@@ -11,7 +11,7 @@ import {
   type UpdateCompanyProfileInputDto,
 } from "./updateCompanyProfile.schema.js";
 
-export type UpdateCompanyProfileResult = {
+export type UpdateCompanyProfileOutput = {
   readonly company: Company;
   readonly step: Step;
 };
@@ -26,7 +26,7 @@ export class UpdateCompanyProfileUseCase {
   async execute(
     context: ActionContext<Company>,
     input: UpdateCompanyProfileInputDto,
-  ): Promise<UpdateCompanyProfileResult> {
+  ): Promise<UpdateCompanyProfileOutput> {
     const parsed = updateCompanyProfileInputSchema.safeParse(input);
 
     if (!parsed.success) {
