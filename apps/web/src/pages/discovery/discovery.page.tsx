@@ -262,7 +262,7 @@ export function DiscoveryPage() {
         : { placeIds: [...ticked], text };
 
     await comment({ data: input }).catch(async (refusal: Error | Response) => {
-      throw await refusalMessage(refusal);
+      throw await refusalMessage(refusal, "Não foi possível guardar o comentário.");
     });
 
     // A comment is an action on the selection: afterwards the selection is empty (story 26).

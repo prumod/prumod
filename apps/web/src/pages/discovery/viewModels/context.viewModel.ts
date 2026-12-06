@@ -5,7 +5,7 @@ export type ContextItemViewModel = {
   readonly heading: string;
   readonly count: string;
   /** The lotes or places as the list reads them: «Lote 1 de «Escola Básica de Marrazes»». */
-  readonly labels: readonly string[];
+  readonly targets: readonly { readonly id: string; readonly label: string }[];
   readonly text: string;
   readonly hasText: boolean;
   /** The confirmation before deleting a comment that has text. */
@@ -41,10 +41,10 @@ function itemOf(item: ContextItemView): ContextItemViewModel {
     count: lotes
       ? plural(item.targets.length, "lote", "lotes")
       : plural(item.targets.length, "local", "locais"),
-    labels: item.targets.map((target) => target.label),
+    targets: item.targets.map(({ id, label }) => ({ id, label })),
     text: item.text,
     hasText,
-    deleteMessage: `Vai apagar o comentário sobre ${namesOf(item.targets)}. Nada disto foi enviado.`,
+    deleteMessage: `Vai apagar o comentário${item.targets.length === 0 ? "" : ` sobre ${namesOf(item.targets)}`}. Nada disto foi enviado.`,
   };
 }
 

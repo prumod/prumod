@@ -1,0 +1,155 @@
+// @vitest-environment jsdom
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import type { ContextItemView, ContextView } from "../../modules/assistant/assistant.js";
+import { ContextList, type ContextOperations } from "./contextList.js";
+
+// Typical test (risk decision; CODING_STANDARDS «Make failure behavior explicit»): the list of the
+// person's unsent comments says when the server refused or failed a load, a delete or «Limpar
+// tudo». The browser scenarios cover the happy path only.
+
+const item = (overrides: Partial<ContextItemView> = {}): ContextItemView => ({
+  id: "11111111-1111-4111-8111-111111111111",
+  kind: "comment",
+  author: "person",
+  text: "",
+  targetKind: "lotes",
+  targets: [{ id: "lote-1", name: "Escola Básica", label: "Lote 1 de «Escola Básica»" }],
+  createdAt: "2026-12-02T10:00:00.000Z",
+  updatedAt: "2026-12-02T10:00:00.000Z",
+  ...overrides,
+});
+
+const viewOf = (...items: ContextItemView[]): ContextView => ({
+  items,
+  marks: { loteIds: [], placeIds: [] },
+});
+
+function operationsOf(overrides: Partial<ContextOperations>): ContextOperations {
+  return {
+    load: async () => viewOf(item()),
+    remove: async () => undefined,
+    clear: async () => undefined,
+    edit: async () => undefined,
+    ...overrides,
+  };
+}
+
+function show(operations: ContextOperations) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+
+  return render(
+    <QueryClientProvider client={client}>
+      <ContextList operations={operations} />
+    </QueryClientProvider>,
+  );
+}
+
+async function deleteTheComment() {
+  const trigger = await screen.findByRole("button", { name: "Opções do comentário" });
+
+  fireEvent.pointerDown(trigger, { button: 0, pointerType: "mouse" });
+  fireEvent.click(trigger);
+  fireEvent.click(await screen.findByText("Apagar"));
+}
+
+// jsdom has no top layer and no animations, which the menu's popup uses.
+beforeAll(() => {
+  HTMLElement.prototype.showPopover = () => {};
+
+  HTMLElement.prototype.hidePopover = () => {};
+
+  HTMLElement.prototype.getAnimations = () => [];
+});
+
+afterEach(cleanup);
+
+describe("the list of unsent comments", () => {
+  it("says so when the context cannot be loaded", async () => {
+    show(operationsOf({ load: async () => Promise.reject(new Error("offline")) }));
+
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "Não foi possível carregar o contexto.",
+    );
+  });
+
+  it("says so when «Limpar tudo» fails", async () => {
+    show(operationsOf({ clear: async () => Promise.reject(new Error("offline")) }));
+
+    fireEvent.click(await screen.findByRole("button", { name: "Limpar tudo" }));
+
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "Não foi possível limpar o contexto.",
+    );
+  });
+
+  it("gives the reason that the server answered when «Limpar tudo» is refused", async () => {
+    show(
+      operationsOf({
+        clear: async () =>
+          Promise.reject(Response.json({ error: "Sessão terminada." }, { status: 401 })),
+      }),
+    );
+
+    fireEvent.click(await screen.findByRole("button", { name: "Limpar tudo" }));
+
+    expect((await screen.findByRole("alert")).textContent).toBe("Sessão terminada.");
+  });
+
+  it("says so when a comment cannot be deleted", async () => {
+    show(operationsOf({ remove: async () => Promise.reject(new Error("offline")) }));
+
+    await deleteTheComment();
+
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "Não foi possível apagar o comentário.",
+    );
+  });
+
+  it("shows no message once a later action works", async () => {
+    let fails = true;
+
+    show(
+      operationsOf({
+        clear: async () => {
+          if (fails) throw new Error("offline");
+        },
+      }),
+    );
+
+    fireEvent.click(await screen.findByRole("button", { name: "Limpar tudo" }));
+    await screen.findByRole("alert");
+
+    fails = false;
+    fireEvent.click(await screen.findByRole("button", { name: "Limpar tudo" }));
+
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+  });
+
+  it("renders two lotes that read the same without a duplicate key", async () => {
+    const warned = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    try {
+      show(
+        operationsOf({
+          load: async () =>
+            viewOf(
+              item({
+                targets: [
+                  { id: "lote-1", name: "Escola", label: "Lote 1 de «Escola»" },
+                  { id: "lote-2", name: "Escola", label: "Lote 1 de «Escola»" },
+                ],
+              }),
+            ),
+        }),
+      );
+
+      await screen.findByText("Comentário · lotes");
+
+      expect(warned.mock.calls.flat().join(" ")).not.toContain("same key");
+    } finally {
+      warned.mockRestore();
+    }
+  });
+});

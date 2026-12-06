@@ -2,10 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@ui-sdk/react/button";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@ui-sdk/react/menu";
 import { useState } from "react";
-import { clearUnsentContext } from "../../modules/assistant/useCases/clearUnsentContext/clearUnsentContext.controller.js";
-import { deleteContextItem } from "../../modules/assistant/useCases/deleteContextItem/deleteContextItem.controller.js";
-import { editContextItem } from "../../modules/assistant/useCases/editContextItem/editContextItem.controller.js";
-import { getContext } from "../../modules/assistant/useCases/getContext/getContext.controller.js";
+import type { ContextView } from "../../modules/assistant/assistant.js";
 import { ContextViewModel, type ContextItemViewModel } from "../../viewModels/context.viewModel.js";
 import { CommentBox } from "./commentBox.js";
 import { ConfirmDelete } from "./confirmDelete.js";
@@ -20,6 +17,14 @@ const menuItemClass =
   "cursor-pointer rounded px-2 py-1 data-highlighted:bg-accent-soft data-highlighted:text-fg";
 
 export const contextQueryKey = ["context"] as const;
+
+/** What the list asks the server to do; a refused call rejects with the `Response` or the `Error`. */
+export type ContextOperations = {
+  load(): Promise<ContextView>;
+  remove(id: string): Promise<void>;
+  clear(): Promise<void>;
+  edit(id: string, text: string): Promise<void>;
+};
 
 type Asking =
   | { readonly kind: "edit"; readonly item: ContextItemViewModel }
@@ -38,7 +43,7 @@ function ContextItemRow({
   return (
     <li
       data-context-item-id={item.id}
-      aria-label={`${item.heading}: ${item.labels.join(", ")}`}
+      aria-label={`${item.heading}: ${item.targets.map((target) => target.label).join(", ")}`}
       className="rounded-md border border-line bg-panel2 px-2.5 py-2 text-xs"
     >
       <div className="flex items-baseline justify-between gap-2">
@@ -66,8 +71,8 @@ function ContextItemRow({
         </span>
       </div>
       <ul className="m-0 mt-1 list-none p-0 text-muted">
-        {item.labels.map((label) => (
-          <li key={label}>{label}</li>
+        {item.targets.map((target) => (
+          <li key={target.id}>{target.label}</li>
         ))}
       </ul>
       {item.hasText ? (
@@ -84,20 +89,27 @@ function ContextItemRow({
  * comments, each with a «…» menu to edit or delete it, and «Limpar tudo». Only comments with text
  * ask for confirmation before they are lost (PRD rule 8). Nothing here reaches the assistant.
  */
-export function ContextList() {
+export function ContextList({ operations }: { operations: ContextOperations }) {
   const queryClient = useQueryClient();
   const [asking, setAsking] = useState<Asking | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
 
-  const context = useQuery({ queryKey: contextQueryKey, queryFn: () => getContext() });
+  const context = useQuery({ queryKey: contextQueryKey, queryFn: () => operations.load() });
 
-  if (context.data === undefined) return null;
+  if (context.data === undefined) {
+    return context.isError ? (
+      <p role="alert" className="m-0 border-b border-line bg-panel px-3 py-2.5 text-xs">
+        Não foi possível carregar o contexto.
+      </p>
+    ) : null;
+  }
 
   const view = ContextViewModel.fromDomain(context.data);
 
-  async function changed(work: Promise<unknown>) {
+  async function changed(work: Promise<void>, fallback: string) {
     try {
       await work.catch(async (refusal: Error | Response) => {
-        throw await refusalMessage(refusal);
+        throw await refusalMessage(refusal, fallback);
       });
     } finally {
       await queryClient.invalidateQueries({ queryKey: contextQueryKey });
@@ -106,12 +118,18 @@ export function ContextList() {
 
   function remove(item: ContextItemViewModel) {
     setAsking(null);
-    void changed(deleteContextItem({ data: { id: item.id } })).catch(() => {});
+    setProblem(null);
+    void changed(operations.remove(item.id), "Não foi possível apagar o comentário.").catch(
+      (refusal: Error) => setProblem(refusal.message),
+    );
   }
 
   function clearAll() {
     setAsking(null);
-    void changed(clearUnsentContext()).catch(() => {});
+    setProblem(null);
+    void changed(operations.clear(), "Não foi possível limpar o contexto.").catch(
+      (refusal: Error) => setProblem(refusal.message),
+    );
   }
 
   function ask(next: Asking) {
@@ -147,13 +165,21 @@ export function ContextList() {
           </ul>
         </>
       )}
+      {problem === null ? null : (
+        <p role="alert" className="m-0 mt-1.5 text-xs">
+          {problem}
+        </p>
+      )}
       {asking?.kind === "edit" ? (
         <CommentBox
           title="Editar comentário"
-          about={asking.item.labels}
+          about={asking.item.targets.map((target) => target.label)}
           initialText={asking.item.text}
           onSave={async (text) => {
-            await changed(editContextItem({ data: { id: asking.item.id, text } }));
+            await changed(
+              operations.edit(asking.item.id, text),
+              "Não foi possível guardar o comentário.",
+            );
             setAsking(null);
           }}
           onCancel={() => setAsking(null)}
