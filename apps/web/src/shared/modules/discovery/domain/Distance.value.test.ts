@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Distance } from "./Distance.value.js";
+import { Distance, InvalidDistance } from "./Distance.value.js";
 
 const leiria = { latitude: 39.7436, longitude: -8.8071 };
 
@@ -9,8 +9,8 @@ describe("Distance", () => {
     const lisboa = { latitude: 38.7223, longitude: -9.1393 };
     const porto = { latitude: 41.1579, longitude: -8.6291 };
 
-    expect(Math.abs(Distance.between(lisboa, porto).km - 274.3)).toBeLessThan(1);
-    expect(Distance.between(leiria, leiria).km).toBe(0);
+    expect(Math.abs(Distance.between(lisboa, porto) - 274.3)).toBeLessThan(1);
+    expect(Distance.between(leiria, leiria)).toBe(0);
   });
 
   it.each([
@@ -27,15 +27,30 @@ describe("Distance", () => {
       longitude: leiria.longitude,
     };
 
-    expect(Distance.between(leiria, north).rounded()).toBe(expected);
+    expect(Distance.rounded(Distance.between(leiria, north))).toBe(expected);
   });
 
   it("is the same value when it is the same distance", () => {
     // result verification
     expect(
-      Distance.between(leiria, { latitude: 40, longitude: -8 }).equals(
+      Distance.between(leiria, { latitude: 40, longitude: -8 }) ===
         Distance.between(leiria, { latitude: 40, longitude: -8 }),
-      ),
     ).toBe(true);
   });
+
+  it.each([-1, Number.NaN, Number.POSITIVE_INFINITY])(
+    "refuses a distance that is not a finite non-negative number: %s",
+    (km) => {
+      // result verification
+      const result = Distance.make.result(km);
+
+      expect(result.isOk).toBe(false);
+
+      if (!result.isOk) {
+        expect(result.error).toBeInstanceOf(InvalidDistance);
+        expect(result.error._tag).toBe("InvalidDistance");
+        expect(result.error.km).toBe(km);
+      }
+    },
+  );
 });

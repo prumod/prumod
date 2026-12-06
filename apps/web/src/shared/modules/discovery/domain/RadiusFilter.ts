@@ -72,14 +72,16 @@ export class RadiusFilter implements LoteFilter {
   distanceKmOf(lote: CandidateLoteReadModel) {
     if (lote.latitude === null || lote.longitude === null) return null;
 
-    return Distance.between(this.area.location, {
-      latitude: lote.latitude,
-      longitude: lote.longitude,
-    }).rounded();
+    return Distance.rounded(
+      Distance.between(this.area.location, {
+        latitude: lote.latitude,
+        longitude: lote.longitude,
+      }),
+    );
   }
 
   private isInside(point: { latitude: number; longitude: number }) {
-    return Distance.between(this.area.location, point).rounded() <= this.area.radius;
+    return Distance.rounded(Distance.between(this.area.location, point)) <= this.area.radius;
   }
 
   private distritoIsInside(distritoCode: string) {

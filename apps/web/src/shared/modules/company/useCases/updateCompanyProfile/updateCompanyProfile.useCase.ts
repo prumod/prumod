@@ -105,7 +105,7 @@ export class UpdateCompanyProfileUseCase {
     await this.companies.save(update.value);
 
     const dataChanges = changes.map((change) =>
-      DataChange.of({
+      DataChange.make({
         entity: "company",
         entityId: company.id,
         field: change.field,

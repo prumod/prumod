@@ -103,7 +103,7 @@ export function FilterControls(props: {
         <button
           type="button"
           className="mt-0 cursor-pointer rounded-[7px] border border-line bg-panel2 px-[7px] py-0.5 text-xs text-fg hover:border-accent"
-          onClick={() => onChange((latest) => latest.clearFilters())}
+          onClick={() => onChange((latest) => DiscoveryView.clearFilters(latest))}
         >
           Limpar filtros
         </button>
@@ -126,7 +126,7 @@ export function FilterControls(props: {
             const next = Number(event.target.value);
 
             setKm(next);
-            onChange((latest) => latest.withFilters({ distanceKm: next }, radius));
+            onChange((latest) => DiscoveryView.withFilters(latest, { distanceKm: next }, radius));
           }}
         />
         <div className="flex justify-between text-xs text-muted" aria-hidden="true">
@@ -140,7 +140,8 @@ export function FilterControls(props: {
         value={search.publicationDate.from}
         onChange={(text) =>
           onChange((latest) =>
-            latest.withFilters(
+            DiscoveryView.withFilters(
+              latest,
               { publicationDate: withEnd(latest.search.publicationDate, "from", text) },
               radius,
             ),
@@ -153,7 +154,8 @@ export function FilterControls(props: {
         value={search.publicationDate.to}
         onChange={(text) =>
           onChange((latest) =>
-            latest.withFilters(
+            DiscoveryView.withFilters(
+              latest,
               { publicationDate: withEnd(latest.search.publicationDate, "to", text) },
               radius,
             ),
@@ -166,7 +168,11 @@ export function FilterControls(props: {
         value={search.deadline.from}
         onChange={(text) =>
           onChange((latest) =>
-            latest.withFilters({ deadline: withEnd(latest.search.deadline, "from", text) }, radius),
+            DiscoveryView.withFilters(
+              latest,
+              { deadline: withEnd(latest.search.deadline, "from", text) },
+              radius,
+            ),
           )
         }
       />
@@ -176,7 +182,11 @@ export function FilterControls(props: {
         value={search.deadline.to}
         onChange={(text) =>
           onChange((latest) =>
-            latest.withFilters({ deadline: withEnd(latest.search.deadline, "to", text) }, radius),
+            DiscoveryView.withFilters(
+              latest,
+              { deadline: withEnd(latest.search.deadline, "to", text) },
+              radius,
+            ),
           )
         }
       />
@@ -197,7 +207,11 @@ export function FilterControls(props: {
 
                   setEstados(toggled(estados));
                   onChange((latest) =>
-                    latest.withFilters({ estado: toggled(latest.search.estado) }, radius),
+                    DiscoveryView.withFilters(
+                      latest,
+                      { estado: toggled(latest.search.estado) },
+                      radius,
+                    ),
                   );
                 }}
               />
@@ -220,7 +234,7 @@ export function FilterControls(props: {
             if (next === undefined) return;
 
             setSort(next);
-            onChange((latest) => latest.withSort(next));
+            onChange((latest) => DiscoveryView.withSort(latest, next));
           }}
         >
           {sorts.map((each) => (

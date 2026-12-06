@@ -315,20 +315,20 @@ function bind(createStore: () => Promise<LoteStore>) {
     )
     .given(concursosHeader)(addConcursosTable)
     .when("a Ana ordena a descoberta por prazo de entrega")(async ({ world }: World) => {
-      world.view = world.view.withSort("deadline");
+      world.view = DiscoveryView.withSort(world.view, "deadline");
 
       return { list: await world.list() };
     })
     .then("a tabela lista os concursos por esta ordem:")(expectOrder)
     .scenario("Limpar os filtros repõe os valores por omissão e mantém a ordem")
     .given("que a Ana ordenou a descoberta por prazo de entrega")(({ world }: World) => {
-      world.view = world.view.withSort("deadline");
+      world.view = DiscoveryView.withSort(world.view, "deadline");
     })
     .and("que a Ana filtrou os lotes por:")(({ world }: World, { table }) => {
       applyFilters(world, table);
     })
     .when("a Ana limpa os filtros")(({ world }: World) => {
-      world.view = world.view.clearFilters();
+      world.view = DiscoveryView.clearFilters(world.view);
     })
     .then("a descoberta fica sem distância, sem datas e só com o estado «Aberto»")(
       ({ world }: World) => {
@@ -361,7 +361,7 @@ function bind(createStore: () => Promise<LoteStore>) {
       if (key === undefined) throw new Error("Unknown campo: " + rawExample["campo"]);
 
       // The router hands the schema what the URL says: JSON when it parses, else the text.
-      world.view = DiscoveryView.of(
+      world.view = DiscoveryView.make(
         discoverySearchSchema.parse({ [key]: urlValue(rawExample["valor"]!), sort: "deadline" }),
       );
     })

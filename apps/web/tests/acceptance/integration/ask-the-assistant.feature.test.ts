@@ -533,9 +533,14 @@ function bind(createStore: () => Promise<AssistantStore>) {
 
         const viewA = DiscoveryView.initial().search;
 
-        const viewB = DiscoveryView.initial()
-          .withFilters({ distanceKm: 20 }, world.company.radius)
-          .withSort("deadline").search;
+        const viewB = DiscoveryView.withSort(
+          DiscoveryView.withFilters(
+            DiscoveryView.initial(),
+            { distanceKm: 20 },
+            world.company.radius,
+          ),
+          "deadline",
+        ).search;
 
         const listA = await listLotes.execute({ company: world.company, now: world.now }, viewA);
         const listB = await listLotes.execute({ company: world.company, now: world.now }, viewB);

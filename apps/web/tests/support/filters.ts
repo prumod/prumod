@@ -1,4 +1,4 @@
-import { filterEstados } from "../../src/shared/modules/discovery/discovery.js";
+import { DiscoveryView, filterEstados } from "../../src/shared/modules/discovery/discovery.js";
 import type { FiltersPatch, FilterEstado } from "../../src/shared/modules/discovery/discovery.js";
 import { fields, isoDate, kilometres } from "./tables.js";
 import { winterInstant } from "./discoveryWorld.js";
@@ -64,7 +64,7 @@ export function applyFilters(
   world: DiscoveryWorld,
   rows: readonly Readonly<Record<string, string>>[],
 ) {
-  world.view = world.view.withFilters(patchOf(rows), world.company.radius);
+  world.view = DiscoveryView.withFilters(world.view, patchOf(rows), world.company.radius);
 }
 
 /** «14/12/2026 17:00» → that Lisbon winter instant; «não indicado» → null. */

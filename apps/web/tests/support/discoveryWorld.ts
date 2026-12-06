@@ -527,7 +527,7 @@ export class DiscoveryWorld {
       lotes,
       recolhas: this.store.recolhaRepository(),
       places,
-    }).execute({ company: this.company, now: this.now }, this.view.listing);
+    }).execute({ company: this.company, now: this.now }, DiscoveryView.listing(this.view));
   }
 
   /** The consulta of a concurso, as the server answers it. */
@@ -545,11 +545,11 @@ export class DiscoveryWorld {
    * from the view, as the page does.
    */
   async open(titulo: string): Promise<ConcursoOutcome> {
-    this.view = this.view.openConcurso(this.idOf(titulo));
+    this.view = DiscoveryView.openConcurso(this.view, this.idOf(titulo));
 
     const outcome = await this.consulta(titulo);
 
-    this.view = this.view.withConsultaOutcome(outcome);
+    this.view = DiscoveryView.withConsultaOutcome(this.view, outcome);
 
     return outcome;
   }

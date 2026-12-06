@@ -3,6 +3,7 @@ import { feature } from "../../../../../features/discovery/filter-by-places.feat
 import { PlaceCatalogue } from "@prumod/shared/places";
 import { z } from "zod";
 import {
+  DiscoveryView,
   discoveryActions,
   InMemoryRecolhaRepositorySpy,
   ListLotesUseCase,
@@ -61,7 +62,10 @@ function applyFilterRows(world: DiscoveryWorld, rows: Rows) {
   const locais = rows.find((row) => row["filtro"] === "locais");
 
   if (locais !== undefined) {
-    world.view = world.view.filterByPlaces(locais["valor"]!.split(", ").map(placeIdOf));
+    world.view = DiscoveryView.filterByPlaces(
+      world.view,
+      locais["valor"]!.split(", ").map(placeIdOf),
+    );
   }
 
   const others = rows.filter((row) => row["filtro"] !== "locais");
@@ -222,7 +226,7 @@ function bind(createStore: () => Promise<LoteStore>) {
       applyFilterRows(world, table);
     })
     .when("a Ana limpa os filtros")(async ({ world }: World) => {
-      world.view = world.view.clearFilters();
+      world.view = DiscoveryView.clearFilters(world.view);
 
       return { list: await world.list() };
     })
