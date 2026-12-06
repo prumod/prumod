@@ -54,6 +54,17 @@ describe("DiscoveryView.historyStepsTo", () => {
     ]);
   });
 
+  it("replaces the entry once when only the sort changes while a comparison is open, as the comparison stays open", () => {
+    const compared = DiscoveryView.withComparison(initial, [consulta, outra]);
+    const next = DiscoveryView.withSort(compared, "deadline");
+
+    // result verification
+    expect(next.search.comparisonLoteIds).toEqual([consulta, outra]);
+    expect(DiscoveryView.historyStepsTo(next, compared)).toEqual([
+      { search: next.search, replace: true },
+    ]);
+  });
+
   it("closes an open comparison with the filters that change, before it pushes a new screen", () => {
     const compared = DiscoveryView.withComparison(initial, [consulta, outra]);
     const next = DiscoveryView.openConcurso(DiscoveryView.withSort(initial, "deadline"), consulta);

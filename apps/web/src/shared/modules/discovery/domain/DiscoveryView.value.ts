@@ -350,7 +350,7 @@ export const DiscoveryView = {
    * person's own changes: a change of the filters or the sort replaces the entry, and opening or
    * closing the consulta or the comparison pushes one. A view that changes both makes two steps,
    * the filters first (keeping the consulta that was open; the comparison closes with them, PRD
-   * rule 7) and the consulta or comparison after, so Back closes it and keeps the filters. A view
+   * rule 7, unless only the sort changed) and the consulta or comparison after, so Back closes it and keeps the filters. A view
    * that differs only in its selection makes none.
    */
   historyStepsTo(view: DiscoveryView, previous: DiscoveryView): readonly HistoryStep[] {
@@ -359,8 +359,18 @@ export const DiscoveryView = {
 
       const kept = previous.search.consultaId;
 
-      const filtered: DiscoverySearch =
+      // A change of the sort alone keeps the comparison that is open; the filters close it.
+      const comparison = previous.search.comparisonLoteIds;
+
+      const comparisonKept =
+        comparison !== undefined && sameIds(comparison, view.search.comparisonLoteIds ?? []);
+
+      const withConsulta: DiscoverySearch =
         kept === undefined ? listing : { ...listing, consultaId: kept };
+
+      const filtered: DiscoverySearch = comparisonKept
+        ? { ...withConsulta, comparisonLoteIds: comparison }
+        : withConsulta;
 
       const first: HistoryStep = { search: filtered, replace: true };
 
