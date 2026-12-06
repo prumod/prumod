@@ -17,7 +17,6 @@ import type {
 import {
   ConversationPositionConflictError,
   type AssistantModelMessage,
-  type ConversationHistory,
   type HistoryMessage,
   type HistoryRun,
   type LoadedConversation,
@@ -27,6 +26,7 @@ import {
   type StoredConversationSummary,
   type StoredStepSummary,
 } from "../../domain/conversation.types.js";
+import type { ConversationHistoryReadModel } from "../../domain/conversationHistory.readModel.js";
 import {
   assistantRunTable,
   assistantStepTable,
@@ -283,7 +283,7 @@ export class DrizzleConversationRepository implements ConversationRepository {
    * What the panel shows, in one request and without the columns it never reads: the model
    * messages, the turn input, the view at send and each step's input.
    */
-  async history(companyId: string, ownerUserId: string): Promise<ConversationHistory> {
+  async history(companyId: string, ownerUserId: string): Promise<ConversationHistoryReadModel> {
     const { conversations, summary, messages, runs } = this.ownedBy(companyId, ownerUserId);
 
     const [messageRows, summaryRows, runRows, stepRows] = await this.db.batch([

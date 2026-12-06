@@ -7,10 +7,17 @@ import {
   loteTable,
 } from "@prumod/db/schema/concursos";
 import type { CategoriaId } from "@prumod/shared/categorias";
-import { lotePlaceKinds } from "../../domain/candidateLote.js";
-import type { CandidateLote, LotePlaceKind } from "../../domain/candidateLote.js";
-import type { AnuncioRecord, ConcursoRecord } from "../../domain/concurso.js";
-import type { ConcursoFind, LoteRepository, Narrowing } from "./lote.repository.js";
+import { lotePlaceKinds } from "../../domain/candidateLote.readModel.js";
+import type {
+  CandidateLoteReadModel,
+  LotePlaceKind,
+} from "../../domain/candidateLote.readModel.js";
+import type { AnuncioRecord } from "../../domain/concurso.js";
+import type {
+  ConcursoReadModel,
+  ConcursoWithLotesReadModel,
+} from "../../domain/concurso.readModel.js";
+import type { LoteRepository, Narrowing } from "./lote.repository.js";
 
 function placeKindOf(value: string): LotePlaceKind {
   const kind = lotePlaceKinds.find((each) => each === value);
@@ -65,7 +72,7 @@ type CandidateRow = {
   lotesAlterados: boolean;
 };
 
-function candidateOf(row: CandidateRow): CandidateLote {
+function candidateOf(row: CandidateRow): CandidateLoteReadModel {
   return {
     id: row.id,
     numero: row.numero,
@@ -128,7 +135,7 @@ export class DrizzleLoteRepository implements LoteRepository {
     return rows.map(candidateOf);
   }
 
-  async findConcurso(concursoId: string): Promise<ConcursoFind | null> {
+  async findConcurso(concursoId: string): Promise<ConcursoWithLotesReadModel | null> {
     const [header] = await this.db
       .select({
         id: concursoTable.id,
@@ -163,7 +170,7 @@ export class DrizzleLoteRepository implements LoteRepository {
       .where(eq(anuncioTable.concursoId, concursoId))
       .orderBy(asc(anuncioTable.publicationDate), asc(anuncioTable.identificacao));
 
-    const concurso: ConcursoRecord = {
+    const concurso: ConcursoReadModel = {
       ...header,
       anuncios: anuncios.map((row): AnuncioRecord => ({
         numero: row.numero,

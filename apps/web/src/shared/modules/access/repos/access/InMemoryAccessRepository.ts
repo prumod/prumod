@@ -1,5 +1,6 @@
 import { Access } from "../../domain/Access.entity.js";
-import type { AccessRepository, PersonAccess } from "./access.repository.js";
+import type { PersonAccessReadModel } from "../../domain/personAccess.readModel.js";
+import type { AccessRepository } from "./access.repository.js";
 
 type FakePerson = { userId: string; name: string; email: string };
 
@@ -35,7 +36,7 @@ export class InMemoryAccessRepository implements AccessRepository {
   }
 
   // Same order as DrizzleAccessRepository.listPeople: pending first, then by name.
-  async listPeople(): Promise<PersonAccess[]> {
+  async listPeople(): Promise<PersonAccessReadModel[]> {
     return [...this.people.values()]
       .flatMap((person) => {
         const access = this.accesses.get(person.userId);

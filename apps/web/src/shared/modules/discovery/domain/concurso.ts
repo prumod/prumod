@@ -14,24 +14,6 @@ export type AnuncioRecord = {
   readonly descricaoAlteracoes: string | null;
 };
 
-/** A concurso as the repository reads it for the consulta: its own fields, not its lotes. */
-export type ConcursoRecord = {
-  readonly id: string;
-  readonly titulo: string;
-  readonly entidade: string;
-  /** Null is «a plataforma não indicada». */
-  readonly plataforma: string | null;
-  /** YYYY-MM-DD, Lisbon: the first anúncio's date. */
-  readonly publicationDate: string;
-  /** Null is «Prazo de entrega não indicado no anúncio». */
-  readonly deadline: Date | null;
-  readonly alterado: boolean;
-  readonly intencaoCancelamento: boolean;
-  readonly lotesAlterados: boolean;
-  /** Oldest first. */
-  readonly anuncios: readonly AnuncioRecord[];
-};
-
 /** A lote in the consulta: the listed fields and the prazo de execução, in days. */
 export type ConcursoLote = ListedLote & { readonly prazoExecucaoDias: number | null };
 

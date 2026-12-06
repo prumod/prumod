@@ -1,10 +1,10 @@
-import type { AccessRepository, PersonAccess } from "../../access.js";
+import type { AccessRepository, PersonAccessReadModel } from "../../access.js";
 
 // Pending people first, then by name. The repository applies the order.
 export class ListPeopleUseCase {
   constructor(private readonly dependencies: { repository: AccessRepository }) {}
 
-  execute(): Promise<PersonAccess[]> {
+  execute(): Promise<PersonAccessReadModel[]> {
     return this.dependencies.repository.listPeople();
   }
 }

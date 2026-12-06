@@ -5,10 +5,10 @@ import type {
 } from "./conversation.repository.js";
 import {
   ConversationPositionConflictError,
-  type ConversationHistory,
   type LoadedConversation,
   type StoredConversationMessage,
 } from "../../domain/conversation.types.js";
+import type { ConversationHistoryReadModel } from "../../domain/conversationHistory.readModel.js";
 
 type StoredConversation = {
   readonly id: string;
@@ -94,7 +94,7 @@ export class InMemoryConversationRepository implements ConversationRepository {
     };
   }
 
-  async history(companyId: string, ownerUserId: string): Promise<ConversationHistory> {
+  async history(companyId: string, ownerUserId: string): Promise<ConversationHistoryReadModel> {
     const conversation = this.findByOwner(companyId, ownerUserId);
     const sorted = [...(conversation?.messages ?? [])].sort((a, b) => a.position - b.position);
     const last = sorted[sorted.length - 1];

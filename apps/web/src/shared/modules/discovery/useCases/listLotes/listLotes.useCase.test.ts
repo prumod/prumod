@@ -1,6 +1,6 @@
 import { PlaceCatalogue } from "@prumod/shared/places";
 import { describe, expect, it } from "vitest";
-import type { CandidateLote } from "../../domain/candidateLote.js";
+import type { CandidateLoteReadModel } from "../../domain/candidateLote.readModel.js";
 import { defaultSearch } from "../../domain/discoverySearch.js";
 import { InMemoryLoteRepository } from "../../repos/lote/InMemoryLoteRepository.js";
 import { InMemoryRecolhaRepository } from "../../repos/recolha/InMemoryRecolhaRepository.js";
@@ -10,7 +10,7 @@ import { ListLotesUseCase } from "./listLotes.useCase.js";
 // that a quadratic pass could not meet. The bound is generous, because CI hosts vary.
 describe("ListLotesUseCase over 10 000 lotes", () => {
   it("decides the radius, the groups and the order in well under a second", async () => {
-    const lotes: CandidateLote[] = Array.from({ length: 10_000 }, (_, index) => ({
+    const lotes: CandidateLoteReadModel[] = Array.from({ length: 10_000 }, (_, index) => ({
       id: String(index),
       numero: (index % 5) + 1,
       obra: "Obra " + index,

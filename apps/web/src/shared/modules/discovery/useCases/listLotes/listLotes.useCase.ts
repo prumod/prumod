@@ -1,7 +1,7 @@
 import type { PlaceCatalogue } from "@prumod/shared/places";
 import { recolhaState } from "@prumod/shared/recolha";
 import { boundingBoxOf } from "../../domain/boundingBox.js";
-import type { CandidateLote } from "../../domain/candidateLote.js";
+import type { CandidateLoteReadModel } from "../../domain/candidateLote.readModel.js";
 import { DeadlineFilter } from "../../domain/DeadlineFilter.js";
 import { DistanceFilter } from "../../domain/DistanceFilter.js";
 import type { DiscoverySearch } from "../../domain/discoverySearch.js";
@@ -65,7 +65,7 @@ function narrowingOf(area: SearchArea, search: DiscoverySearch, now: Date): Narr
   };
 }
 
-type Group = { concurso: CandidateLote["concurso"]; listed: ListedLote[] };
+type Group = { concurso: CandidateLoteReadModel["concurso"]; listed: ListedLote[] };
 
 /** The soonest prazo first and the concursos without one last, or the newest publication first. */
 function byOrder(sort: DiscoverySearch["sort"]) {

@@ -19,7 +19,7 @@ import {
 
 export type { BoundingBox } from "./domain/boundingBox.js";
 
-export type { CandidateLote, LotePlaceKind } from "./domain/candidateLote.js";
+export type { CandidateLoteReadModel, LotePlaceKind } from "./domain/candidateLote.readModel.js";
 
 export { Distance } from "./domain/Distance.value.js";
 
@@ -83,21 +83,24 @@ export { InMemoryLoteRepository } from "./repos/lote/InMemoryLoteRepository.js";
 
 export { InMemoryRecolhaRepository } from "./repos/recolha/InMemoryRecolhaRepository.js";
 
-export type { RecolhaRepository, RecolhaRow } from "./repos/recolha/recolha.repository.js";
+export type { RecolhaReadModel } from "./domain/recolha.readModel.js";
+
+export type { RecolhaRepository } from "./repos/recolha/recolha.repository.js";
 
 export type { ListLotesContext } from "./useCases/listLotes/listLotes.useCase.js";
 
 export { ListLotesUseCase } from "./useCases/listLotes/listLotes.useCase.js";
 
-export type { ConcursoFind, LoteRepository, Narrowing } from "./repos/lote/lote.repository.js";
+export type { LoteRepository, Narrowing } from "./repos/lote/lote.repository.js";
 
 export type {
   AnuncioRecord,
   ConcursoDetail,
   ConcursoLote,
   ConcursoOutcome,
-  ConcursoRecord,
 } from "./domain/concurso.js";
+
+export type { ConcursoReadModel, ConcursoWithLotesReadModel } from "./domain/concurso.readModel.js";
 
 export { GetConcursoUseCase } from "./useCases/getConcurso/getConcurso.useCase.js";
 

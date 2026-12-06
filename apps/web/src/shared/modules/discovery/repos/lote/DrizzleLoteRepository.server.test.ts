@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { DrizzleLoteRepository } from "./DrizzleLoteRepository.server.js";
 
 // Typical test (design «Lote listing»: listing columns only, no anúncio text, no provenance): the
-// query selects exactly the columns of CandidateLote, so a concurso's texto, which repeats on
+// query selects exactly the columns of CandidateLoteReadModel, so a concurso's texto, which repeats on
 // every one of its lotes, and a lote's local_anuncio never leave the database.
 
 type Selected = Record<string, Column | SQL>;

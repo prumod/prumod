@@ -85,14 +85,6 @@ export type HistoryMessage = Omit<
   readonly runs: readonly HistoryRun[];
 };
 
-/** What `getConversation` reads: the messages the panel draws, in position order. */
-export type ConversationHistory = {
-  readonly messages: readonly HistoryMessage[];
-  /** Position of the last message the conversation's summary covers, or null without a summary. */
-  readonly summarizedThrough: number | null;
-  readonly nextPosition: number;
-};
-
 export type ConversationUsage = {
   /** YYYY-MM-DD in Europe/Lisbon. */
   readonly day: string;

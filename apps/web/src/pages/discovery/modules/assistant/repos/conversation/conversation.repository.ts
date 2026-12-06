@@ -2,10 +2,10 @@ import type { DiscoverySearch } from "../../../../../../shared/modules/discovery
 import type {
   AssistantModelMessage,
   AssistantRunOutcome,
-  ConversationHistory,
   LoadedConversation,
   StoredAssistantStep,
 } from "../../domain/conversation.types.js";
+import type { ConversationHistoryReadModel } from "../../domain/conversationHistory.readModel.js";
 
 /** Complete turn payload committed atomically by ConversationRepository.saveTurn. */
 export type SaveTurnRecord = {
@@ -67,7 +67,7 @@ export interface ConversationRepository {
    * What the panel draws, without the model messages, turn input, view at send and step inputs
    * that only `sendMessage` reads. One request to the database.
    */
-  history(companyId: string, ownerUserId: string): Promise<ConversationHistory>;
+  history(companyId: string, ownerUserId: string): Promise<ConversationHistoryReadModel>;
   /**
    * Claims the person's conversation for one request before any model call. Returns false while
    * another unexpired claim holds it. saveTurn and releaseRequest end the claim.

@@ -10,6 +10,8 @@ export {
 
 export type { SignedInPerson } from "./domain/SignedInPerson.js";
 
-export type { AccessRepository, PersonAccess } from "./repos/access/access.repository.js";
+export type { PersonAccessReadModel } from "./domain/personAccess.readModel.js";
+
+export type { AccessRepository } from "./repos/access/access.repository.js";
 
 export { InMemoryAccessRepository } from "./repos/access/InMemoryAccessRepository.js";

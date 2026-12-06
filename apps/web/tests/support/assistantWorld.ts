@@ -24,7 +24,7 @@ import {
   InMemoryRecolhaRepository,
   ListLotesUseCase,
   defaultSearch,
-  type CandidateLote,
+  type CandidateLoteReadModel,
   type LoteRepository,
   type RecolhaRepository,
 } from "../../src/shared/modules/discovery/discovery.js";
@@ -124,7 +124,7 @@ export function resolvePlace(row: { distrito: string; concelho: string; freguesi
   };
 }
 
-export function toCandidateLotes(concursos: readonly ConcursoInput[]): CandidateLote[] {
+export function toCandidateLotes(concursos: readonly ConcursoInput[]): CandidateLoteReadModel[] {
   return concursos.map((item) => {
     const concursoId = randomUUID();
     const resolved = resolvePlace(item);

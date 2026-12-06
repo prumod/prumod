@@ -13,7 +13,7 @@ export const lotePlaceKinds = [
 export type LotePlaceKind = (typeof lotePlaceKinds)[number];
 
 /** A lote as the repository reads it for the listing, with the fields of its concurso. */
-export type CandidateLote = {
+export type CandidateLoteReadModel = {
   readonly id: string;
   readonly numero: number;
   readonly obra: string;
