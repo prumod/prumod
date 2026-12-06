@@ -2,7 +2,7 @@ import type { ActionContext, ActionInputPayload, Step } from "../../../../action
 import { DiscoveryView } from "../../domain/DiscoveryView.value.js";
 import { LoteComparison } from "../../domain/LoteComparison.value.js";
 import type { LoteList } from "../../domain/loteList.js";
-import type { SearchArea } from "../../domain/searchArea.js";
+import type { CompanyArea } from "../../domain/searchArea.js";
 import type { GetComparisonUseCase } from "../getComparison/getComparison.useCase.js";
 import type { ListLotesUseCase } from "../listLotes/listLotes.useCase.js";
 import {
@@ -19,7 +19,7 @@ import {
 import type { CompareLotesInputDto, SelectLotesInputDto, ViewAction } from "./changeView.schema.js";
 
 /** Context for a discovery view action: the shared action context plus the current DiscoveryView. */
-export type ViewActionContext<TCompany extends SearchArea = SearchArea> =
+export type ViewActionContext<TCompany extends CompanyArea = CompanyArea> =
   ActionContext<TCompany> & {
     readonly view: DiscoveryView;
   };
@@ -48,7 +48,7 @@ function listedLoteIdsOf(list: LoteList): readonly string[] {
 export class ChangeViewUseCase {
   constructor(private readonly dependencies: ChangeViewDependencies) {}
 
-  async execute<TCompany extends SearchArea>(
+  async execute<TCompany extends CompanyArea>(
     context: ViewActionContext<TCompany>,
     action: ViewAction,
   ): Promise<ChangeViewOutput> {
@@ -59,7 +59,7 @@ export class ChangeViewUseCase {
     return this.listAndPrune(context, changed);
   }
 
-  private async apply<TCompany extends SearchArea>(
+  private async apply<TCompany extends CompanyArea>(
     context: ViewActionContext<TCompany>,
     action: ViewAction,
   ): Promise<ChangeViewOutput> {
@@ -111,7 +111,7 @@ export class ChangeViewUseCase {
   }
 
   /** Only listed lotes can be selected (PRD rule 2): one unlisted id refuses the whole call. */
-  private async selectLotes<TCompany extends SearchArea>(
+  private async selectLotes<TCompany extends CompanyArea>(
     context: ViewActionContext<TCompany>,
     input: SelectLotesInputDto,
   ): Promise<ChangeViewOutput> {
@@ -148,7 +148,7 @@ export class ChangeViewUseCase {
    * any read; a lote outside the radius, or one that no longer exists, refuses the whole call. The
    * current filters do not limit it (PRD rule 5), and the person's selection stays (rule 4).
    */
-  private async compareLotes<TCompany extends SearchArea>(
+  private async compareLotes<TCompany extends CompanyArea>(
     context: ViewActionContext<TCompany>,
     input: CompareLotesInputDto,
   ): Promise<ChangeViewOutput> {
@@ -196,7 +196,7 @@ export class ChangeViewUseCase {
     };
   }
 
-  private async listAndPrune<TCompany extends SearchArea>(
+  private async listAndPrune<TCompany extends CompanyArea>(
     context: ViewActionContext<TCompany>,
     changed: ChangeViewOutput,
   ): Promise<ChangeViewOutput> {

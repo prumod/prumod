@@ -2,6 +2,8 @@ import { Button } from "@ui-sdk/react/button";
 import { useEffect, useRef } from "react";
 import type { KeyboardEvent, MouseEvent } from "react";
 import { CommentedMark } from "./context/commentedMark.js";
+import { LoteCategoriaCell } from "./loteCategoria.js";
+import type { SetCategoria } from "./loteCategoria.js";
 import type { Modifiers } from "./selection/SelectionGestures.js";
 import type {
   LoteTableViewModel,
@@ -73,11 +75,13 @@ const rowTone = {
 export function LoteTableView({
   table,
   onOpen,
+  onSetCategoria,
   selection,
   commentedLoteIds,
 }: {
   table: LoteTableViewModel;
   onOpen: (concursoId: string) => void;
+  onSetCategoria: SetCategoria;
   selection: TableSelection;
   /** The lotes that one of the person's comments refers to. */
   commentedLoteIds: ReadonlySet<string>;
@@ -197,7 +201,7 @@ export function LoteTableView({
                               {lote.numero}
                               {commentedLoteIds.has(lote.id) ? <CommentedMark /> : null}
                             </td>
-                            <td>
+                            <td className="min-w-[14rem]">
                               {lote.obra}
                               {lote.avisos.map((aviso) => (
                                 <span key={aviso} className="block text-xs text-amber">
@@ -205,7 +209,12 @@ export function LoteTableView({
                                 </span>
                               ))}
                             </td>
-                            <td>{lote.categoria}</td>
+                            <td>
+                              <LoteCategoriaCell
+                                categoria={lote.categoria}
+                                onSet={onSetCategoria}
+                              />
+                            </td>
                             <td className="whitespace-nowrap tabular-nums">{lote.valor}</td>
                             <td className="whitespace-nowrap">{lote.distrito}</td>
                             <td className="whitespace-nowrap">{lote.concelho}</td>

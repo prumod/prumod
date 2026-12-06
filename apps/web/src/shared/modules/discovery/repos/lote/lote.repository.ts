@@ -2,6 +2,7 @@ import type { BoundingBox } from "../../domain/boundingBox.js";
 import type {
   CandidateLoteReadModel,
   ComparisonLoteReadModel,
+  PublicLoteReadModel,
 } from "../../domain/candidateLote.readModel.js";
 import type { ConcursoWithLotesReadModel } from "../../domain/concurso.readModel.js";
 import type { DateRange } from "../../domain/discoverySearch.js";
@@ -22,12 +23,16 @@ export type Narrowing = {
 export interface LoteRepository {
   /**
    * The lotes that may be inside the radius: every lote with a point inside the box, and every
-   * lote without a point. It may return more, never fewer; the listing decides.
+   * lote without a point. It may return more, never fewer; the listing decides. Each lote
+   * carries the manual categoria of this company, never another company's.
    */
-  findCandidates(narrowing: Narrowing): Promise<CandidateLoteReadModel[]>;
+  findCandidates(companyId: string, narrowing: Narrowing): Promise<CandidateLoteReadModel[]>;
 
-  /** The lotes with these ids, in no particular order; ids matching no lote are omitted. */
-  findLotes(ids: readonly string[]): Promise<ComparisonLoteReadModel[]>;
+  /**
+   * The lotes with these ids, in no particular order; ids matching no lote are omitted. Each lote
+   * carries the manual categoria of this company, never another company's.
+   */
+  findLotes(companyId: string, ids: readonly string[]): Promise<ComparisonLoteReadModel[]>;
 
   /** The known entidades among these ids; ids matching no entidade are omitted. */
   findEntidades(ids: readonly string[]): Promise<EntidadeReadModel[]>;
@@ -35,10 +40,20 @@ export interface LoteRepository {
   /**
    * Every lote of every concurso whose title holds all of these words, in any order and ignoring
    * case and accents (`nameWords` makes them). No words find nothing. The radius does not narrow
-   * it: the caller tells a concurso inside the radius from one outside.
+   * it: the caller tells a concurso inside the radius from one outside. The lotes are public: they
+   * carry no company's categoria, so a lote outside the radius never has company data.
    */
-  findByTitleWords(words: readonly string[]): Promise<CandidateLoteReadModel[]>;
+  findByTitleWords(words: readonly string[]): Promise<PublicLoteReadModel[]>;
 
-  /** The concurso and every one of its lotes, or null when no concurso has this id. */
-  findConcurso(concursoId: string): Promise<ConcursoWithLotesReadModel | null>;
+  /**
+   * The concurso and every one of its lotes, with this company's manual categorias, or null when
+   * no concurso has this id.
+   */
+  findConcurso(companyId: string, concursoId: string): Promise<ConcursoWithLotesReadModel | null>;
+
+  /**
+   * The public lote with this id, or null when none has it. It carries no company's categoria, so
+   * a caller can decide the radius before it reads any company data.
+   */
+  findLote(loteId: string): Promise<PublicLoteReadModel | null>;
 }

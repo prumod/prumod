@@ -13,6 +13,7 @@ const KNOWN_SUFFIXES = new Set([
   "unitOfWork",
   "filter",
   "source",
+  "client",
   "runtime",
   "schema",
   "page",
@@ -51,7 +52,7 @@ export const knownFileSuffixRule = defineRule({
     },
     messages: {
       unknownSuffix:
-        'Decision 10: File suffix ".{{suffix}}" is not a known pattern suffix. Remove the suffix for plain functions/types or use a documented pattern suffix (entity, value, exception, repository, useCase, controller, mapper, viewModel, readModel, unitOfWork, filter, source, runtime, schema, page, server, test).',
+        'Decision 10: File suffix ".{{suffix}}" is not a known pattern suffix. Remove the suffix for plain functions/types or use a documented pattern suffix (entity, value, exception, repository, useCase, controller, mapper, viewModel, readModel, unitOfWork, filter, source, client, runtime, schema, page, server, test).',
     },
   },
   createOnce(context) {

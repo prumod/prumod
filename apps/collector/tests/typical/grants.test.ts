@@ -32,6 +32,7 @@ const web = [
   "context_item_target",
   "conversation",
   "conversation_message",
+  "lote_categoria_manual",
   "session",
   "user",
   "user_access",

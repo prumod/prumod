@@ -51,7 +51,7 @@ const notAdapter = "(?!.*\\.(?:server|controller)\\.ts$)";
 // An abstraction sits next to its adapters, in repos/<name>/ or infra/outgoing/<name>/. Its file
 // name starts in lower case and names its pattern: lote.repository.ts, assistant.runtime.ts.
 const ownAbstraction =
-  "^$1/(?:repos|infra/outgoing)/[^/]+/[a-z][A-Za-z0-9]*\\.(?:repository|runtime|source)\\.ts$";
+  "^$1/(?:repos|infra/outgoing)/[^/]+/[a-z][A-Za-z0-9]*\\.(?:repository|runtime|source|client)\\.ts$";
 
 // domain/exceptions/ holds only exceptions that several domain files share: <name>.exception.ts.
 const ownDomain = `^$1/domain/(?:exceptions/${notAdapter}[^/]+\\.exception|${notAdapter}[^/]+)\\.ts$`;
@@ -74,12 +74,12 @@ const collectorUseCase = "^apps/collector/src/modules/([^/]+)/useCases/([^/]+)/[
 const collectorDomain = "^apps/collector/src/modules/([^/]+)/domain/[^/]+\\.ts$";
 
 // An abstraction sits next to its adapters, in repos/<name>/ or infra/outgoing/<name>/. Its file
-// name starts in lower case and names its pattern: concurso.repository.ts, anuncio.source.ts.
+// name starts in lower case and names its pattern: concurso.repository.ts, anuncio.source.ts, alert.client.ts.
 const collectorAbstraction =
-  "^apps/collector/src/modules/([^/]+)/(?:repos|infra/outgoing)/[^/]+/[a-z][A-Za-z0-9]*\\.(?:repository|source)\\.ts$";
+  "^apps/collector/src/modules/([^/]+)/(?:repos|infra/outgoing)/[^/]+/[a-z][A-Za-z0-9]*\\.(?:repository|source|client)\\.ts$";
 
 const collectorAbstractionTarget =
-  "^apps/collector/src/modules/$1/(?:repos|infra/outgoing)/[^/]+/[a-z][A-Za-z0-9]*\\.(?:repository|source)\\.ts$";
+  "^apps/collector/src/modules/$1/(?:repos|infra/outgoing)/[^/]+/[a-z][A-Za-z0-9]*\\.(?:repository|source|client)\\.ts$";
 
 module.exports = {
   forbidden: [

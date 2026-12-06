@@ -6,7 +6,10 @@ export type SearchArea = {
   readonly radius: number;
 };
 
-/** What the listing needs of the company: its search area and its alvará. */
-export type ListingCompany = SearchArea & {
+/** What the company-scoped reads and writes need of the company: its id and its search area. */
+export type CompanyArea = SearchArea & { readonly id: string };
+
+/** What the listing needs of the company: its id, its search area and its alvará. */
+export type ListingCompany = CompanyArea & {
   readonly alvara?: Alvara;
 };

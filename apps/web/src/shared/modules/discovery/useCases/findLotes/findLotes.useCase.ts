@@ -27,7 +27,7 @@ export class FindLotesUseCase {
   async execute(context: ListLotesContext, ids: readonly string[]): Promise<LotesFound> {
     const { lotes, places } = this.dependencies;
     const radius = new RadiusFilter(context.company, places);
-    const read = await lotes.findLotes(ids);
+    const read = await lotes.findLotes(context.company.id, ids);
 
     const found = read.map((lote): FoundLote => ({
       id: lote.id,

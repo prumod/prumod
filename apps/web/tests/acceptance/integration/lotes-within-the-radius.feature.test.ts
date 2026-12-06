@@ -316,7 +316,7 @@ function bind(createStore: () => Promise<LoteStore>) {
 
         expect({
           obra: lote.obra,
-          categoria: lote.categoria,
+          categoria: lote.categoria.nome,
           "valor anunciado": lote.valor,
           distrito: lote.distrito,
           concelho: lote.concelho,
@@ -342,7 +342,7 @@ function bind(createStore: () => Promise<LoteStore>) {
     .then("a linha do lote 1 do concurso «Obra de teste» mostra a categoria «Por classificar»")(
       (opened: Opened) => {
         // result verification
-        expect(rowOf(opened, "Obra de teste", 1).lote.categoria).toBe("Por classificar");
+        expect(rowOf(opened, "Obra de teste", 1).lote.categoria.nome).toBe("Por classificar");
       },
     )
     .scenario(
