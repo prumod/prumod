@@ -22,7 +22,7 @@ export function httpsLinkOf(link: string | null) {
   }
 }
 
-export type ConcursoFact = { readonly label: string; readonly value: string };
+export type ConcursoFactViewModel = { readonly label: string; readonly value: string };
 
 export type ConcursoAnuncioRowViewModel = {
   readonly tipo: "Anúncio" | "Alteração";
@@ -53,7 +53,7 @@ export type ConcursoPanelViewModel = {
   readonly titulo: string;
   readonly alterado: boolean;
   /** Entidade adjudicante, publicação, prazo de entrega, plataforma and estado, in that order. */
-  readonly facts: readonly ConcursoFact[];
+  readonly facts: readonly ConcursoFactViewModel[];
   readonly anuncios: readonly ConcursoAnuncioRowViewModel[];
   readonly lotes: readonly ConcursoLoteRowViewModel[];
 };

@@ -5,9 +5,9 @@ import type {
   SaveTurnRecord,
 } from "./conversation.repository.js";
 import type { StoredConversationMessage } from "../../domain/conversation.js";
-import type { LoadedConversationReadModel } from "../../domain/loadedConversation.readModel.js";
 import { ConversationPositionConflict } from "../../domain/exceptions/conversationPositionConflict.exception.js";
 import type { ConversationHistoryReadModel } from "../../domain/conversationHistory.readModel.js";
+import type { LoadedConversationReadModel } from "../../domain/loadedConversation.readModel.js";
 
 type StoredConversation = {
   readonly id: string;
