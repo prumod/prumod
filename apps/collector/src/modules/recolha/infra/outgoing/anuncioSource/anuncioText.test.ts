@@ -1,7 +1,21 @@
+import type { Result } from "@prumod/shared/model";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import type { AnuncioRead, ParsedAnuncio } from "../../../domain/anuncio";
-import { parseAnuncioText } from "./anuncioText";
+import type { ParsedAnuncio } from "../../../domain/anuncio";
+import {
+  InvalidDate,
+  InvalidLoteNumero,
+  InvalidPrazo,
+  InvalidPrice,
+  MissingIdentity,
+  NoContractType,
+  NoLotes,
+  NulCharacter,
+  parseAnuncioText,
+  unreadableReason,
+  type ParsedAnuncioText,
+  type Unreadable,
+} from "./anuncioText";
 
 // Typical tests: the Diário da República's text, as unpdf extracts it from real public anúncios
 // (apps/collector/tests/fixtures/diarioDaRepublica/README.md), read into a parsed anúncio.
@@ -29,7 +43,7 @@ function edited(identificacao: string, ...changes: readonly [string, string][]):
   return text;
 }
 
-function readText(text: string, identificacao: string): AnuncioRead {
+function readText(text: string, identificacao: string): Result<ParsedAnuncioText, Unreadable> {
   return parseAnuncioText(text, {
     identificacao,
     link: `https://files.diariodarepublica.pt/cp_hora/2026/12/233/${identificacao}.pdf`,
@@ -37,14 +51,30 @@ function readText(text: string, identificacao: string): AnuncioRead {
   });
 }
 
-function read(identificacao: string): AnuncioRead {
+function read(identificacao: string): Result<ParsedAnuncioText, Unreadable> {
   return readText(fixture(identificacao), identificacao);
 }
 
-function empreitadaOf(result: AnuncioRead): ParsedAnuncio {
-  if (result.kind !== "empreitada") throw new Error(`Expected an empreitada, got ${result.kind}`);
+function empreitadaOf(result: Result<ParsedAnuncioText, Unreadable>): ParsedAnuncio {
+  if (!result.isOk) throw new Error(`Expected an empreitada, got ${result.error._tag}`);
 
-  return result.anuncio;
+  if (result.value.kind !== "empreitada")
+    throw new Error(`Expected an empreitada, got ${result.value.kind}`);
+
+  return result.value.anuncio;
+}
+
+function expectUnreadable(
+  result: Result<ParsedAnuncioText, Unreadable>,
+  expectedClass: new (...args: never[]) => Unreadable,
+  expectedReason: string,
+) {
+  expect(result.isOk).toBe(false);
+
+  if (!result.isOk) {
+    expect(result.error).toBeInstanceOf(expectedClass);
+    expect(unreadableReason[result.error._tag]).toBe(expectedReason);
+  }
 }
 
 function empreitada(identificacao: string): ParsedAnuncio {
@@ -178,18 +208,31 @@ describe("parseAnuncioText", () => {
   it.each(["419978781", "419978871"])(
     "reads %s, an Aquisição de Serviços, as another contract",
     (id) => {
-      expect(read(id)).toEqual({ kind: "outroContrato" });
+      expect(read(id).getOrThrow()).toEqual({ kind: "outroContrato" });
     },
   );
 
   it("cannot read a text without a contract type", () => {
-    expect(
+    expectUnreadable(
       parseAnuncioText("PARTE L | CONTRATOS PÚBLICOS\nAviso", {
         identificacao: "1",
         link: "https://files.diariodarepublica.pt/cp_hora/2026/12/233/1.pdf",
         publicationDate: "2026-12-02",
       }),
-    ).toEqual({ kind: "unreadable", reason: "noContractType" });
+      NoContractType,
+      "noContractType",
+    );
+  });
+
+  it("cannot read an empreitada without identity", () => {
+    expectUnreadable(
+      readText(
+        "6 - OBJETO DO CONTRATO\nTipo de Contrato Principal: Empreitada de Obras Públicas\n",
+        "1",
+      ),
+      MissingIdentity,
+      "missingIdentity",
+    );
   });
 
   describe("refuses, as unreadable, a text the database could not store as printed", () => {
@@ -197,26 +240,45 @@ describe("parseAnuncioText", () => {
       [
         "a NUL character",
         ["Designação do contrato: Empreitada:", "Designação do contrato: Emp\u0000reitada:"],
+        NulCharacter,
         "nulCharacter",
       ],
-      ["an impossible deadline date", ["14-12-2026 17:00", "31-02-2027 17:00"], "invalidDate"],
-      ["an impossible deadline time", ["14-12-2026 17:00", "14-12-2026 24:30"], "invalidDate"],
+      [
+        "an impossible deadline date",
+        ["14-12-2026 17:00", "31-02-2027 17:00"],
+        InvalidDate,
+        "invalidDate",
+      ],
+      [
+        "an impossible deadline time",
+        ["14-12-2026 17:00", "14-12-2026 24:30"],
+        InvalidDate,
+        "invalidDate",
+      ],
       [
         "a price without digits",
         ["Preço base s/IVA: 220.000,00 EUR", "Preço base s/IVA: ...,00 EUR"],
+        InvalidPrice,
         "invalidPrice",
       ],
       [
         "a price beyond a safe integer of cents",
         ["Preço base s/IVA: 220.000,00 EUR", "Preço base s/IVA: 999.999.999.999.999.999,00 EUR"],
+        InvalidPrice,
         "invalidPrice",
       ],
-      ["a prazo beyond the database's integer", ["180 DIAS", "9999999999 DIAS"], "invalidPrazo"],
-    ] as const)("%s", (_, change, reason) => {
-      expect(readText(edited("419978880", [change[0], change[1]]), "419978880")).toEqual({
-        kind: "unreadable",
+      [
+        "a prazo beyond the database's integer",
+        ["180 DIAS", "9999999999 DIAS"],
+        InvalidPrazo,
+        "invalidPrazo",
+      ],
+    ] as const)("%s", (_, change, exceptionClass, reason) => {
+      expectUnreadable(
+        readText(edited("419978880", [change[0], change[1]]), "419978880"),
+        exceptionClass,
         reason,
-      });
+      );
     });
 
     it.each([
@@ -224,26 +286,29 @@ describe("parseAnuncioText", () => {
       ["lote number 0", [lotesStart, "Nº: LOT-0000"]],
       ["a lote number beyond the database's smallint", [secondLote, "Nº: LOT-99999"]],
     ] as const)("%s", (_, change) => {
-      expect(readText(edited("419966402", [change[0], change[1]]), "419966402")).toEqual({
-        kind: "unreadable",
-        reason: "invalidLoteNumero",
-      });
+      expectUnreadable(
+        readText(edited("419966402", [change[0], change[1]]), "419966402"),
+        InvalidLoteNumero,
+        "invalidLoteNumero",
+      );
     });
 
     it("an alteração that names an impossible date", () => {
-      expect(
+      expectUnreadable(
         readText(
           edited("419966402", ["de 2026-06-17, com o ID", "de 2026-02-30, com o ID"]),
           "419966402",
         ),
-      ).toEqual({ kind: "unreadable", reason: "invalidDate" });
+        InvalidDate,
+        "invalidDate",
+      );
     });
   });
 
   it("refuses, as unreadable, an anúncio with lotes whose lotes it cannot find", () => {
     const text = edited("419966402", [lotesStart, "N.º: LOT-0001"], [secondLote, "N.º: LOT-0002"]);
 
-    expect(readText(text, "419966402")).toEqual({ kind: "unreadable", reason: "noLotes" });
+    expectUnreadable(readText(text, "419966402"), NoLotes, "noLotes");
   });
 
   it("gives a lote without a prazo of its own the procedure's prazo, never another lote's", () => {
