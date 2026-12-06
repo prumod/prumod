@@ -332,14 +332,39 @@ export function readRequestBody(request: IncomingMessage): Promise<string> {
   });
 }
 
-export async function startControlledAnthropicServer(overloadedAt?: number) {
+export type RecordedAnthropicRequest = {
+  path: string;
+  body: { model?: string; output_config?: unknown };
+};
+
+export type ScriptedResponder = (request: RecordedAnthropicRequest, count: number) => Response;
+
+async function sendScriptedResponse(res: ServerResponse, response: Response) {
+  res.statusCode = response.status;
+  response.headers.forEach((value, name) => res.setHeader(name, value));
+  res.end(await response.text());
+}
+
+export async function startControlledAnthropicServer(
+  overloadedAt?: number,
+  respond?: ScriptedResponder,
+) {
   const seenToolNames: string[][] = [];
   const seenMaxTokens: (number | undefined)[] = [];
+  const requests: RecordedAnthropicRequest[] = [];
   let requestCount = 0;
 
   const server: Server = createServer(async (req: IncomingMessage, res: ServerResponse) => {
     const raw = await readRequestBody(req);
-    const parsed = anthropicRequestSchema.parse(JSON.parse(raw));
+    const recorded: RecordedAnthropicRequest = { path: req.url ?? "", body: JSON.parse(raw) };
+    requests.push(recorded);
+
+    // A caller that scripts its own answers (the AI SDK learning tests) receives every request first.
+    if (respond) {
+      return sendScriptedResponse(res, respond(recorded, requests.length));
+    }
+
+    const parsed = anthropicRequestSchema.parse(recorded.body);
 
     requestCount += 1;
     seenToolNames.push((parsed.tools ?? []).map((each) => each.name));
@@ -442,6 +467,7 @@ export async function startControlledAnthropicServer(overloadedAt?: number) {
     baseURL: `http://127.0.0.1:${address.data.port}/v1`,
     seenToolNames,
     seenMaxTokens,
+    requests,
     requestCount: () => requestCount,
     close: () =>
       new Promise<void>((resolve, reject) =>
