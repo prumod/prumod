@@ -174,6 +174,7 @@ Run commands from the repository root with Bun 1.3.14:
 - `bun run test` runs a fresh build, fast tests, and browser tests.
 - `bun run typecheck` first regenerates environment types, then checks workspace packages and root test/config types. Its last step checks the `*.feature.test.ts` bindings with `tsconfig.acceptance.json` and a pinned TypeScript 7.1 dev build (alias `typescript-mappers`) that maps `.feature` imports to types; a scenario title that differs from the contract fails to compile. While no binding exists, that step checks only `apps/web/tests/support/testSupport.ts`, because `tsc` rejects a configuration with no input. Other packages stay on the catalog TypeScript.
 - `bun run check` runs formatting, lint, boundary checks/proofs, typecheck, build, dependency audit, and the fast and browser test suites. The required `Agent checks` CI workflow runs the same full check; the local commit and push gates do not run tests.
+- `bun run test:learning` runs the learning tests in `apps/web/tests/learning/` against real systems: the AI SDK (with a local stand-in and the controlled Anthropic server), a throwaway PostgreSQL 18.6 container, and the OpenCode CLI. It runs on demand only, and a test skips when its tool or container is missing; `check`, `test` and the Git hooks never run it.
 
 ## Observability test boundary
 
