@@ -12,6 +12,8 @@ import {
   sendMessage,
   type SendMessageOutputDto,
 } from "../modules/assistant/useCases/sendMessage/sendMessage.controller.js";
+import { contextOperations } from "./context/contextOperations.js";
+import { ContextList } from "./context/contextList.js";
 import { SuggestedRequests } from "./suggestedRequests.js";
 
 const stepOutcomeTone = {
@@ -186,6 +188,8 @@ export function AssistantPanel({ view }: { readonly view: DiscoverySearch }) {
       {showSuggestions ? (
         <SuggestedRequests disabled={cannotSend} onChoose={chooseSuggestion} />
       ) : null}
+
+      <ContextList operations={contextOperations} />
 
       <div
         role="log"

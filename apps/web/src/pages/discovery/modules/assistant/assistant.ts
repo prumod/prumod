@@ -37,6 +37,57 @@ export type { LoadedConversationReadModel } from "./domain/loadedConversation.re
 
 export { ConversationPositionConflict } from "./domain/exceptions/conversationPositionConflict.exception.js";
 
+export {
+  ContextItem,
+  InvalidContextText,
+  MAX_CONTEXT_TEXT_LENGTH,
+  type ContextAuthor,
+  type ContextTargets,
+} from "./domain/ContextItem.entity.js";
+
+export { ContextItemNotFound } from "./domain/exceptions/contextItemNotFound.exception.js";
+
+export type { ContextItemView, ContextTargetView, ContextView } from "./domain/contextView.js";
+
+export type { ContextItemRepository } from "./repos/contextItem/contextItem.repository.js";
+
+export { InMemoryContextItemRepositorySpy } from "./repos/contextItem/InMemoryContextItemRepositorySpy.js";
+
+export { contextItemRefusalResponse } from "./useCases/contextItemResponse.js";
+
+export {
+  commentInputSchema,
+  MAX_COMMENT_TARGETS,
+  type CommentInputDto,
+} from "./useCases/comment/comment.schema.js";
+
+export {
+  CommentTargetNotFound,
+  CommentTargetOutsideRadius,
+  CommentUseCase,
+  type CommentException,
+} from "./useCases/comment/comment.useCase.js";
+
+export { contextActions } from "./useCases/comment/contextActions.js";
+
+export { GetContextUseCase } from "./useCases/getContext/getContext.useCase.js";
+
+export {
+  editContextItemInputSchema,
+  type EditContextItemInputDto,
+} from "./useCases/editContextItem/editContextItem.schema.js";
+
+export { EditContextItemUseCase } from "./useCases/editContextItem/editContextItem.useCase.js";
+
+export {
+  deleteContextItemInputSchema,
+  type DeleteContextItemInputDto,
+} from "./useCases/deleteContextItem/deleteContextItem.schema.js";
+
+export { DeleteContextItemUseCase } from "./useCases/deleteContextItem/deleteContextItem.useCase.js";
+
+export { ClearUnsentContextUseCase } from "./useCases/clearUnsentContext/clearUnsentContext.useCase.js";
+
 export { GuardedTools, type GuardedToolsOptions } from "./useCases/guardedTools.js";
 
 export {

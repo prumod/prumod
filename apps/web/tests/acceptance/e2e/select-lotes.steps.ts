@@ -423,16 +423,13 @@ Then(
   },
 );
 
-Then(
-  /^(?:a|o) (\p{L}+) não vê «Comentar» na barra de seleção nesta fatia$/u,
-  async ({ browser }, name) => {
-    const { page } = await actorFor(browser, name);
-    const bar = selectionBar(page);
+Then(/^(?:a|o) (\p{L}+) vê «Comentar» ativo na barra de seleção$/u, async ({ browser }, name) => {
+  const { page } = await actorFor(browser, name);
 
-    await expect(bar).toBeVisible(SHOW);
-    await expect(bar.getByRole("button", { name: "Comentar" })).toHaveCount(0);
-  },
-);
+  await expect(
+    selectionBar(page).getByRole("button", { name: "Comentar", exact: true }),
+  ).toBeEnabled(SHOW);
+});
 
 Then(/^o concelho de Leiria continua selecionado na seleção de locais$/, async ({ browser }) => {
   const { page } = await actorFor(browser, "Ana");
