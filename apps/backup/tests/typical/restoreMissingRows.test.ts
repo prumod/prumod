@@ -18,7 +18,8 @@ import { queryRows } from "../support/tables";
 
 // The production restore, as docs/how-to/restaurar-a-copia-de-seguranca.md runs it: the dump is restored
 // into a scratch database, its tables are exported to CSV, and the CSV files are inserted into production
-// as one transaction. This test runs the two SQL files of apps/backup/sql, the same files the runbook names.
+// by insert-missing-rows.sql, which opens its own transaction. This test runs the two SQL files of
+// apps/backup/sql, the same files the runbook names, and runs them as the runbook does: without psql -1.
 const sqlFolder = fileURLToPath(new URL("../../sql/", import.meta.url));
 
 /** Runs a psql script as the connection's role, from the folder that holds the CSV files. */
@@ -27,7 +28,7 @@ function runPsql(url: string, script: string, folder: string) {
 
   return runTool(
     "psql",
-    ["-X", "-1", "-v", "ON_ERROR_STOP=1", "--dbname", database, "-f", join(sqlFolder, script)],
+    ["-X", "-v", "ON_ERROR_STOP=1", "--dbname", database, "-f", join(sqlFolder, script)],
     { environment, cwd: folder },
   );
 }
@@ -141,5 +142,26 @@ describe("#270 the production restore adds the rows production lacks and keeps t
       { id: "00000000-0000-4000-8000-000000000004" },
       { id: "00000000-0000-4000-8000-0000000000a1" },
     ]);
+  });
+
+  test("when it stops, commits none of the rows it had inserted into earlier tables, even without psql -1", async () => {
+    const conflicting = await createTestDatabase();
+
+    databases.push(conflicting);
+    await seedCollection(conflicting.ownerUrl);
+    // entidade_designacao comes before lote in the script, and no table references it, so the
+    // restore inserts its missing row before lote's clash stops the script.
+    await queryRows(
+      conflicting.ownerUrl,
+      `DELETE FROM entidade_designacao;
+       DELETE FROM lote WHERE numero = 2;
+       INSERT INTO lote (id, concurso_id, numero, obra, place_kind, place_id, local_anuncio, point_approximate, valor_cents)
+         VALUES ('00000000-0000-4000-8000-0000000000a1', '00000000-0000-4000-8000-000000000002', 2, 'Outro lote', 'localizacaoDesconhecida', NULL, '[]', false, NULL);`,
+    );
+
+    await expect(
+      runPsql(conflicting.ownerUrl, "insert-missing-rows.sql", csvFolder),
+    ).rejects.toThrow(/Nothing was inserted/);
+    expect(await count(conflicting.ownerUrl, "entidade_designacao")).toBe(0);
   });
 });

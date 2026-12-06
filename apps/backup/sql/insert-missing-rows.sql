@@ -1,9 +1,12 @@
 -- The production restore: adds to production the rows of the backup that production lacks.
 -- It never updates, deletes or truncates. ON CONFLICT DO NOTHING keeps every row production has, and
 -- nothing is deleted, so the RESTRICT references of lote_categoria_manual stay valid.
--- Run it as one transaction, from the folder with the CSV files written by export-collection.sql:
---   psql -X -1 -v ON_ERROR_STOP=1 -f insert-missing-rows.sql
+-- The script opens and commits its own transaction, so a stop rolls back every insert. Run it without
+-- psql -1, from the folder with the CSV files written by export-collection.sql:
+--   psql -X -v ON_ERROR_STOP=1 -f insert-missing-rows.sql
 -- The runbook is docs/how-to/restaurar-a-copia-de-seguranca.md.
+
+BEGIN;
 
 -- Staging copies, without constraints, so that each table loads as one COPY.
 CREATE TEMP TABLE staging_entidade_adjudicante (LIKE public.entidade_adjudicante);
@@ -62,3 +65,5 @@ BEGIN
     RAISE EXCEPTION 'The restore stops: % dumped rows have no row with their key in production. Nothing was inserted.', missing;
   END IF;
 END $$;
+
+COMMIT;
