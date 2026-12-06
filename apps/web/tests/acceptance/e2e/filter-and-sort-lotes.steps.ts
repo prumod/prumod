@@ -28,13 +28,18 @@ async function discoveryIsShown(page: Page) {
 
 // Preconditions
 
+// A table without «data de publicação» keeps each concurso's default publication date.
 Given(/^que o Prumod tem os concursos:$/, async ({}, table: DataTable) => {
   for (const row of table.hashes()) {
     await insertLote(row["concurso"]!, { ...row, lote: "1" });
-    await database().query("UPDATE concurso SET publication_date = $2 WHERE id = $1", [
-      await concursoId(row["concurso"]!),
-      isoDate(row["data de publicação"]!),
-    ]);
+
+    const published = row["data de publicação"];
+
+    if (published !== undefined)
+      await database().query("UPDATE concurso SET publication_date = $2 WHERE id = $1", [
+        await concursoId(row["concurso"]!),
+        isoDate(published),
+      ]);
   }
 });
 

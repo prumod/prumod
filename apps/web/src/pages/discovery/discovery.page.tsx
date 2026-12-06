@@ -8,6 +8,9 @@ import type { ViewChange } from "./components/filterControls.js";
 import { PlacesFilter } from "./components/placesFilter.js";
 import { SearchProfileHeader } from "./components/searchProfile.js";
 import { LoteTableView } from "./components/loteTable.js";
+import type { TableSelection } from "./components/loteTable.js";
+import { SelectionBar } from "./components/selection/selectionBar.js";
+import { SelectionGestures } from "./components/selection/SelectionGestures.js";
 import { prunePlaces, togglePlace } from "../../shared/modules/discovery/discovery.js";
 import { DiscoveryView } from "../../shared/modules/discovery/discovery.js";
 import {
@@ -42,6 +45,11 @@ export function DiscoveryPage() {
   // The places ticked in the location filter. They are in memory, so a reload empties them.
   const [selection, setSelection] = useState<readonly string[]>([]);
 
+  // The lote selection and the collapsed groups are in memory too, apart from the places (PRD
+  // rule 3). Only the lotes the table shows can stay selected (PRD rule 2).
+  const [rawLoteSelection, setLoteSelection] = useState(SelectionGestures.empty);
+  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
+
   const listing = DiscoveryView.listing(view);
 
   const result = useQuery({
@@ -58,6 +66,22 @@ export function DiscoveryPage() {
 
   const [refusal, setRefusal] = useState<string | null>(null);
   const outcome = consulta.data;
+
+  const groups = result.data?.list.groups ?? [];
+
+  const gestures = new SelectionGestures(
+    groups
+      .filter((group) => !collapsed.has(group.concursoId))
+      .flatMap((group) => group.lotes.map((lote) => lote.id)),
+  );
+
+  const loteSelection =
+    result.data === undefined ? rawLoteSelection : gestures.prune(rawLoteSelection);
+
+  // A lote that a filter or a collapsed group hides leaves the selection for good.
+  useEffect(() => {
+    if (loteSelection !== rawLoteSelection) setLoteSelection(loteSelection);
+  }, [loteSelection, rawLoteSelection]);
 
   // A concurso that does not open shows why, and the URL drops it (design «Stale ids»). The
   // message stays after the field is gone; a concurso that opens clears it. While the concurso is
@@ -104,6 +128,51 @@ export function DiscoveryPage() {
     setRefusal(null);
     change((latest) => DiscoveryView.openConcurso(latest, concursoId));
   }
+
+  // «Abrir» and Enter act on one selected lote; after an action the selection is empty.
+  function openSelected() {
+    const [only, ...others] = loteSelection.loteIds;
+    const group = groups.find((each) => each.lotes.some((lote) => lote.id === only));
+
+    if (group === undefined || others.length > 0) return;
+
+    setLoteSelection(SelectionGestures.clear(loteSelection));
+    openConcurso(group.concursoId);
+  }
+
+  const tableSelection: TableSelection = {
+    selected: new Set(loteSelection.loteIds),
+    focus: loteSelection.focus,
+    collapsed,
+    onClick: (loteId, modifiers) =>
+      setLoteSelection(gestures.click(loteSelection, loteId, modifiers)),
+    onFocus: (loteId) => setLoteSelection(gestures.focus(loteSelection, loteId)),
+    onKey: (key, modifiers) => {
+      if (key === "Enter") {
+        openSelected();
+
+        return true;
+      }
+
+      const next = gestures.key(loteSelection, key, modifiers);
+
+      if (next === null) return false;
+
+      setLoteSelection(next);
+
+      return true;
+    },
+    onDoubleClick: (concursoId) => {
+      setLoteSelection(SelectionGestures.clear(loteSelection));
+      openConcurso(concursoId);
+    },
+    onToggleGroup: (concursoId) =>
+      setCollapsed((current) =>
+        current.has(concursoId)
+          ? new Set([...current].filter((id) => id !== concursoId))
+          : new Set([...current, concursoId]),
+      ),
+  };
 
   return (
     <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_24rem] lg:items-start">
@@ -152,7 +221,14 @@ export function DiscoveryPage() {
         <p role="status" className="mb-2 text-muted">
           {table.count}
         </p>
-        <LoteTableView table={table} onOpen={openConcurso} />
+        {loteSelection.loteIds.length === 0 ? null : (
+          <SelectionBar
+            count={loteSelection.loteIds.length}
+            onOpen={openSelected}
+            onClear={() => setLoteSelection(SelectionGestures.clear(loteSelection))}
+          />
+        )}
+        <LoteTableView table={table} onOpen={openConcurso} selection={tableSelection} />
       </section>
       <AssistantPanel view={view.search} />
     </div>

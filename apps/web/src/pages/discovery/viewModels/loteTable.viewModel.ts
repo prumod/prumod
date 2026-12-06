@@ -13,6 +13,7 @@ import {
 } from "../../../shared/modules/discovery/discovery.js";
 
 export type LoteRowViewModel = {
+  id: string;
   numero: number;
   obra: string;
   categoria: string;
@@ -118,6 +119,7 @@ export const LoteTableViewModel = {
         estado: estadoLabels[group.estado],
         prazo: prazoText(group.deadline),
         lotes: group.lotes.map((lote) => ({
+          id: lote.id,
           numero: lote.numero,
           obra: lote.obra,
           categoria: categoriaName(lote.categoria),

@@ -69,6 +69,7 @@ Given(
   },
 );
 
+// A table without «prazo de entrega» keeps each concurso's default deadline.
 Given(
   /^que o Prumod tem os concursos, cada um com o lote 1 em Leiria, Leiria, Marrazes e Barosa:$/,
   async ({}, table: DataTable) => {
@@ -80,10 +81,14 @@ Given(
         concelho: "Leiria",
         freguesia: "União das freguesias de Marrazes e Barosa",
       });
-      await database().query("UPDATE concurso SET deadline = $2 WHERE id = $1", [
-        await concursoId(row["concurso"]!),
-        instantOf(row["prazo de entrega"]!),
-      ]);
+
+      const deadline = row["prazo de entrega"];
+
+      if (deadline !== undefined)
+        await database().query("UPDATE concurso SET deadline = $2 WHERE id = $1", [
+          await concursoId(row["concurso"]!),
+          instantOf(deadline),
+        ]);
     }
   },
 );
