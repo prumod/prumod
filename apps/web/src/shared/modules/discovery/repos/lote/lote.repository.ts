@@ -29,6 +29,13 @@ export interface LoteRepository {
   /** The known entidades among these ids; ids matching no entidade are omitted. */
   findEntidades(ids: readonly string[]): Promise<EntidadeReadModel[]>;
 
+  /**
+   * Every lote of every concurso whose title holds all of these words, in any order and ignoring
+   * case and accents (`nameWords` makes them). No words find nothing. The radius does not narrow
+   * it: the caller tells a concurso inside the radius from one outside.
+   */
+  findByTitleWords(words: readonly string[]): Promise<CandidateLoteReadModel[]>;
+
   /** The concurso and every one of its lotes, or null when no concurso has this id. */
   findConcurso(concursoId: string): Promise<ConcursoWithLotesReadModel | null>;
 }

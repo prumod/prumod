@@ -1,0 +1,27 @@
+/** A concurso that matches a name and has a lote inside the radius. */
+export type InsideCandidate = {
+  readonly concursoId: string;
+  readonly titulo: string;
+  /** Whole km to its nearest lote with a point; null when none of its lotes inside has one. */
+  readonly distanceKm: number | null;
+  /** The distance is to the concelho's point («≈»). */
+  readonly pointApproximate: boolean;
+  /** The default listing shows one of its lotes. */
+  readonly listed: boolean;
+};
+
+/**
+ * A concurso that matches a name and has no lote inside the radius. It carries only what explains
+ * the refusal: the title and the distance. Its id, entidade and valor never leave the module.
+ */
+export type OutsideCandidate = {
+  readonly titulo: string;
+  readonly distanceKm: number;
+};
+
+/** The concursos that a name finds, split by the company's radius. */
+export type ConcursoCandidates = {
+  readonly radiusKm: number;
+  readonly inside: readonly InsideCandidate[];
+  readonly outside: readonly OutsideCandidate[];
+};

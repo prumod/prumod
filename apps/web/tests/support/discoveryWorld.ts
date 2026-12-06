@@ -477,7 +477,7 @@ export class DiscoveryWorld {
       this.addLote({ concurso, numero: 1, place });
   }
 
-  private idOf(titulo: string) {
+  idOf(titulo: string) {
     const found = this.ids.get(titulo) ?? randomUUID();
 
     this.ids.set(titulo, found);
@@ -556,6 +556,11 @@ export class DiscoveryWorld {
     );
 
     return this.store.repository();
+  }
+
+  /** Saves what the Given steps describe and returns the repositories that read it. */
+  async repositories() {
+    return { lotes: await this.persist(), recolhas: this.store.recolhaRepository() };
   }
 
   async listLotesUseCase(): Promise<ListLotesUseCase> {
