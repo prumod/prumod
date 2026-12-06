@@ -5,15 +5,18 @@
 #
 # Secrets, set by hand in prumod/cairn-backups (Settings → Secrets and variables → Actions):
 #   BACKUP_DATABASE_URL    cairn_backup's connection string on production's direct Neon endpoint,
-#                          not the pooled one. The role needs a login first (see the runbook).
+#                          not the pooled one. The role needs a login first (runbook, section 0).
 #   HEALTHCHECKS_PING_URL  optional; pinged after each verified upload, /fail after a failed run.
-#                          Set its grace period to 26 h, so a missing backup alerts.
+#                          Healthchecks.io: period 24 h, grace 2 h, so a missing backup alerts 26 h after
+#                          the last ping.
+#
+# Trust model: the backup job runs prumod's code, with the backup secret, and reads only this repository.
+# It runs the commit that prumod's /healthz names for production, and only after that commit is verified
+# to be on prumod's main branch. The publish job holds the write token, and runs no code from prumod: it
+# uploads the two files the backup job staged.
 #
 # Not built yet: pruning. The design keeps the last 30 dailies and the first of each month, and
 # prunes only after a successful upload. Until that exists, every release stays.
-#
-# The commit is the one that prumod's /healthz names for production. That is the commit production
-# runs, which is what collect-environment.yml in prumod also uses.
 
 name: Daily backup
 
@@ -23,7 +26,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: daily-backup
@@ -31,9 +34,14 @@ concurrency:
 
 jobs:
   backup:
-    name: Back up production
+    name: Dump, restore-check and stage
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    permissions:
+      contents: read
+    outputs:
+      day: ${{ steps.today.outputs.day }}
+      exists: ${{ steps.today.outputs.exists }}
     services:
       # The restore check's scratch server. Trust authentication: nothing here is a credential.
       restore:
@@ -48,8 +56,28 @@ jobs:
           --health-timeout 5s
           --health-retries 30
     steps:
-      - name: Find the commit deployed to production
+      - name: Stop when today's backup already exists
+        id: today
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          day=$(date -u +%F)
+          echo "day=$day" >> "$GITHUB_OUTPUT"
+          # A draft or an incomplete release is not a backup. The publish job replaces it.
+          if release=$(gh release view "backup-$day" --repo "$GITHUB_REPOSITORY" --json isDraft,assets 2> /dev/null) \
+            && jq -e '.isDraft == false and ([.assets[].name] | contains(["collection.dump", "manifest.json"]))' <<< "$release" > /dev/null; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+            echo "backup-$day is published and complete; one release per day."
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Check out the commit deployed to production
         id: deployed
+        if: steps.today.outputs.exists == 'false'
+        env:
+          # prumod/prumod is public: a plain clone, which sends no token.
+          PRUMOD_REPOSITORY_URL: https://github.com/prumod/prumod.git
         run: |
           body=$(curl --silent --show-error --fail --max-time 10 --retry 3 "https://cairn.prumod.eu/healthz")
           sha=$(jq -r 'if type == "object" and .status == "ready" and (.revision | type) == "string"
@@ -58,30 +86,16 @@ jobs:
             echo "::error::Production's /healthz names no ready revision."
             exit 1
           fi
+          # The full history, so that the commit's place on main is known. A commit that only a fork,
+          # a branch or a pull request holds is not an ancestor of main, and stops here, before its code runs.
+          git clone --quiet "$PRUMOD_REPOSITORY_URL" prumod
+          if ! git -C prumod merge-base --is-ancestor "$sha" origin/main; then
+            echo "::error::The revision deployed to production ($sha) is not a commit of prumod/prumod's main branch."
+            exit 1
+          fi
+          git -C prumod checkout --quiet --detach "$sha"
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
           echo "Backing up the commit deployed to production: $sha"
-
-      - name: Stop when today's backup already exists
-        id: today
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          day=$(date -u +%F)
-          echo "day=$day" >> "$GITHUB_OUTPUT"
-          if gh release view "backup-$day" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
-            echo "exists=true" >> "$GITHUB_OUTPUT"
-            echo "backup-$day already exists; one release per day."
-          else
-            echo "exists=false" >> "$GITHUB_OUTPUT"
-          fi
-
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        if: steps.today.outputs.exists == 'false'
-        with:
-          repository: prumod/prumod
-          ref: ${{ steps.deployed.outputs.sha }}
-          path: prumod
-          persist-credentials: false
 
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         if: steps.today.outputs.exists == 'false'
@@ -91,15 +105,25 @@ jobs:
       - name: Install the PostgreSQL 18 client
         # pg_dump refuses a server of a newer major version, and pg_dump 18 reads older servers too.
         # The server is the production Neon project, whose version this repository does not pin.
+        # ubuntu-24.04 preinstalls PostgreSQL 16, and its pg_wrapper picks that version, so the 18
+        # binaries go first on the PATH of the later steps.
         if: steps.today.outputs.exists == 'false'
         run: |
+          sudo apt-get install -y postgresql-common
           sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
           sudo apt-get install -y postgresql-client-18
-          if [[ "$(pg_dump --version)" != *" 18."* ]]; then
-            echo "::error::pg_dump is not version 18: $(pg_dump --version)"
-            exit 1
-          fi
-          pg_restore --version
+          echo "/usr/lib/postgresql/18/bin" >> "$GITHUB_PATH"
+
+      - name: Check that pg_dump and pg_restore are version 18
+        if: steps.today.outputs.exists == 'false'
+        run: |
+          for tool in pg_dump pg_restore; do
+            version=$("$tool" --version)
+            if [[ "$version" != *" 18."* ]]; then
+              echo "::error::$tool is not version 18: $version"
+              exit 1
+            fi
+          done
 
       - name: Install locked dependencies
         if: steps.today.outputs.exists == 'false'
@@ -115,11 +139,12 @@ jobs:
         run: bun apps/backup/src/dump.ts --out "$RUNNER_TEMP/backup" --date "$DAY"
 
       - name: Fetch the previous backup's manifest
+        id: previous
         if: steps.today.outputs.exists == 'false'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          previous=$(gh release list --repo "$GITHUB_REPOSITORY" --limit 1 --json tagName --jq '.[0].tagName // ""')
+          previous=$(gh release list --repo "$GITHUB_REPOSITORY" --exclude-drafts --exclude-pre-releases --limit 100 --json tagName --jq '[.[] | select(.tagName | test("^backup-[0-9]{4}-[0-9]{2}-[0-9]{2}$"))] | sort_by(.tagName) | last | .tagName // ""')
           if [[ -z "$previous" ]]; then
             echo "No earlier backup; the counts are not compared."
             exit 0
@@ -140,23 +165,90 @@ jobs:
           fi
           bun apps/backup/src/restoreCheck.ts --dump "$RUNNER_TEMP/backup" "${previous[@]}"
 
-      - name: Publish the backup as one release for the day
+      - name: Stage the backup for the publish job
         if: steps.today.outputs.exists == 'false'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: backup
+          path: ${{ runner.temp }}/backup
+          if-no-files-found: error
+          retention-days: 1
+
+      - name: Report the failure to Healthchecks.io
+        if: failure()
         env:
-          GH_TOKEN: ${{ github.token }}
-          DAY: ${{ steps.today.outputs.day }}
+          PING_URL: ${{ secrets.HEALTHCHECKS_PING_URL }}
+        run: if [[ -n "$PING_URL" ]]; then curl -fsS -m 10 --retry 3 "${PING_URL%/}/fail" > /dev/null; fi
+
+  publish:
+    name: Publish the backup as one release for the day
+    needs: backup
+    if: needs.backup.result == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    # The only job with the write token. It runs no code from prumod: the files come from the artifact.
+    permissions:
+      contents: write
+    env:
+      DAY: ${{ needs.backup.outputs.day }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Download the staged backup
+        if: needs.backup.outputs.exists == 'false'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: backup
+          path: ${{ runner.temp }}/backup
+
+      - name: Delete an unfinished draft of the day
+        # The backup job saw no complete release for the day. A draft is left by an earlier run that
+        # stopped while uploading, so it is deleted. A published release here contradicts that check.
+        if: needs.backup.outputs.exists == 'false'
         run: |
-          gh release create "backup-$DAY" \
-            "$RUNNER_TEMP/backup/collection.dump" "$RUNNER_TEMP/backup/manifest.json" \
-            --repo "$GITHUB_REPOSITORY" \
+          state=$(gh release view "backup-$DAY" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft 2> /dev/null) || state=""
+          if [[ "$state" == true ]]; then
+            gh release delete "backup-$DAY" --repo "$GITHUB_REPOSITORY" --yes
+          elif [[ -n "$state" ]]; then
+            echo "::error::backup-$DAY is published, but the backup job found no complete release. Check it by hand."
+            exit 1
+          fi
+
+      - name: Create the release as a draft, with both files
+        if: needs.backup.outputs.exists == 'false'
+        run: |
+          gh release create "backup-$DAY" --repo "$GITHUB_REPOSITORY" --draft \
             --title "Backup $DAY" \
-            --notes "The restore check passed before this upload. The runbook is docs/how-to/restaurar-a-copia-de-seguranca.md in prumod."
+            --notes "The restore check passed before this upload. The runbook is docs/how-to/restaurar-a-copia-de-seguranca.md in prumod." \
+            "$RUNNER_TEMP/backup/collection.dump" "$RUNNER_TEMP/backup/manifest.json"
+
+      - name: Check that both files are on the draft
+        if: needs.backup.outputs.exists == 'false'
+        run: |
+          names=$(gh release view "backup-$DAY" --repo "$GITHUB_REPOSITORY" --json assets --jq '[.assets[].name]')
+          for file in collection.dump manifest.json; do
+            if ! jq -e --arg file "$file" 'any(.[]; . == $file)' <<< "$names" > /dev/null; then
+              echo "::error::$file is not on backup-$DAY."
+              exit 1
+            fi
+          done
+
+      - name: Publish the release
+        if: needs.backup.outputs.exists == 'false'
+        run: gh release edit "backup-$DAY" --repo "$GITHUB_REPOSITORY" --draft=false
 
       - name: Ping Healthchecks.io
         if: success()
         env:
           PING_URL: ${{ secrets.HEALTHCHECKS_PING_URL }}
         run: if [[ -n "$PING_URL" ]]; then curl -fsS -m 10 --retry 3 "$PING_URL" > /dev/null; fi
+
+      - name: Remove the draft when the publish failed
+        if: failure()
+        run: |
+          state=$(gh release view "backup-$DAY" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft 2> /dev/null) || state=""
+          if [[ "$state" == true ]]; then
+            gh release delete "backup-$DAY" --repo "$GITHUB_REPOSITORY" --yes
+          fi
 
       - name: Report the failure to Healthchecks.io
         if: failure()
