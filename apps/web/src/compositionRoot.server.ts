@@ -21,8 +21,10 @@ import {
   discoveryActions,
   GetConcursoUseCase,
   ListLotesUseCase,
+  SetLoteCategoriaUseCase,
 } from "./shared/modules/discovery/discovery.js";
 import {
+  DrizzleLoteCategoriaRepository,
   DrizzleLoteRepository,
   DrizzleRecolhaRepository,
 } from "./shared/modules/discovery/discovery.server.js";
@@ -263,6 +265,11 @@ export function createServices(database: Database, env: AssistantEnvironment) {
     updateCompanyProfile: new UpdateCompanyProfileUseCase(companies),
     listLotes,
     getConcurso: new GetConcursoUseCase({ lotes, places }),
+    setLoteCategoria: new SetLoteCategoriaUseCase({
+      lotes,
+      categorias: new DrizzleLoteCategoriaRepository(database),
+      places,
+    }),
     getConversation: new GetConversationUseCase(conversations),
     get sendMessage() {
       const { runtime, dailyLimit, historyTokenLimit } = createAssistantRuntime(env);

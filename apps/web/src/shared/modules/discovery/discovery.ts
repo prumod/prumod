@@ -24,7 +24,15 @@ import {
 
 export type { BoundingBox } from "./domain/boundingBox.js";
 
-export type { CandidateLoteReadModel, LotePlaceKind } from "./domain/candidateLote.readModel.js";
+export type {
+  CandidateLoteReadModel,
+  LotePlaceKind,
+  PublicLoteReadModel,
+} from "./domain/candidateLote.readModel.js";
+
+export { categoriaOfLote, cpvCategoriaOf } from "./domain/loteCategoria.js";
+
+export type { CategoriaOrigin, LoteCategoria } from "./domain/loteCategoria.js";
 
 export type { EntidadeReadModel } from "./domain/entidade.readModel.js";
 
@@ -99,9 +107,26 @@ export {
 
 export { RadiusFilter } from "./domain/RadiusFilter.js";
 
-export type { ListingCompany, SearchArea } from "./domain/searchArea.js";
+export type { CompanyArea, ListingCompany, SearchArea } from "./domain/searchArea.js";
 
 export { InMemoryLoteRepositorySpy } from "./repos/lote/InMemoryLoteRepositorySpy.js";
+
+export { InMemoryLoteCategoriaRepositorySpy } from "./repos/loteCategoria/InMemoryLoteCategoriaRepositorySpy.js";
+
+export type {
+  LoteCategoriaChoice,
+  LoteCategoriaRepository,
+} from "./repos/loteCategoria/loteCategoria.repository.js";
+
+export {
+  setLoteCategoriaInputSchema,
+  type SetLoteCategoriaInputDto,
+} from "./useCases/setLoteCategoria/setLoteCategoria.schema.js";
+
+export {
+  SetLoteCategoriaUseCase,
+  type SetLoteCategoriaOutput,
+} from "./useCases/setLoteCategoria/setLoteCategoria.useCase.js";
 
 export { InMemoryRecolhaRepositorySpy } from "./repos/recolha/InMemoryRecolhaRepositorySpy.js";
 

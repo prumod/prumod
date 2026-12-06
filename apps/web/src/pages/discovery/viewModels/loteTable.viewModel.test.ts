@@ -41,6 +41,7 @@ describe("the text of the table", () => {
                 numero: 1,
                 obra: "Obra",
                 categoria: "1",
+                categoriaOrigem: "cpv",
                 valorCents: 1,
                 place: {
                   distrito: "Leiria",

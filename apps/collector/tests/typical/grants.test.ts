@@ -30,6 +30,7 @@ const web = [
   "company_alvara",
   "conversation",
   "conversation_message",
+  "lote_categoria_manual",
   "session",
   "user",
   "user_access",

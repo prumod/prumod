@@ -163,6 +163,7 @@ export class ListLotesUseCase {
     ];
 
     const candidates = await lotes.findCandidates(
+      context.company.id,
       narrowingOf(context.company, search, context.now),
     );
 

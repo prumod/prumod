@@ -1,5 +1,8 @@
 import type { BoundingBox } from "../../domain/boundingBox.js";
-import type { CandidateLoteReadModel } from "../../domain/candidateLote.readModel.js";
+import type {
+  CandidateLoteReadModel,
+  PublicLoteReadModel,
+} from "../../domain/candidateLote.readModel.js";
 import type { ConcursoWithLotesReadModel } from "../../domain/concurso.readModel.js";
 import type { DateRange } from "../../domain/discoverySearch.js";
 import type { EntidadeReadModel } from "../../domain/entidade.readModel.js";
@@ -19,13 +22,23 @@ export type Narrowing = {
 export interface LoteRepository {
   /**
    * The lotes that may be inside the radius: every lote with a point inside the box, and every
-   * lote without a point. It may return more, never fewer; the listing decides.
+   * lote without a point. It may return more, never fewer; the listing decides. Each lote
+   * carries the manual categoria of this company, never another company's.
    */
-  findCandidates(narrowing: Narrowing): Promise<CandidateLoteReadModel[]>;
+  findCandidates(companyId: string, narrowing: Narrowing): Promise<CandidateLoteReadModel[]>;
 
   /** The known entidades among these ids; ids matching no entidade are omitted. */
   findEntidades(ids: readonly string[]): Promise<EntidadeReadModel[]>;
 
-  /** The concurso and every one of its lotes, or null when no concurso has this id. */
-  findConcurso(concursoId: string): Promise<ConcursoWithLotesReadModel | null>;
+  /**
+   * The concurso and every one of its lotes, with this company's manual categorias, or null when
+   * no concurso has this id.
+   */
+  findConcurso(companyId: string, concursoId: string): Promise<ConcursoWithLotesReadModel | null>;
+
+  /**
+   * The public lote with this id, or null when none has it. It carries no company's categoria, so
+   * a caller can decide the radius before it reads any company data.
+   */
+  findLote(loteId: string): Promise<PublicLoteReadModel | null>;
 }

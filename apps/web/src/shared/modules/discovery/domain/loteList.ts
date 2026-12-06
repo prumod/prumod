@@ -2,6 +2,7 @@ import type { CategoriaOfCpv } from "@prumod/shared/categorias";
 import type { RecolhaState } from "@prumod/shared/recolha";
 import type { PlaceKind } from "@prumod/shared/places";
 import type { Estado } from "./estado.js";
+import type { CategoriaOrigin } from "./loteCategoria.js";
 
 /**
  * A place of the radius's tree, with the lotes of the current filters on it: a leaf counts its own
@@ -27,7 +28,9 @@ export type ListedLote = {
   readonly id: string;
   readonly numero: number;
   readonly obra: string;
+  /** The categoria the company sees: its manual choice, else the CPV one. */
   readonly categoria: CategoriaOfCpv;
+  readonly categoriaOrigem: CategoriaOrigin;
   readonly valorCents: number | null;
   /** The name of each level of the lote's place, down to its leaf; null for the levels below it. */
   readonly place: {

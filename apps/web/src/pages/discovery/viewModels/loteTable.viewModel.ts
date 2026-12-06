@@ -1,6 +1,5 @@
 import {
   EMPTY,
-  categoriaName,
   distanceText,
   estadoLabels,
   formatCount,
@@ -11,11 +10,12 @@ import {
   type LoteList,
   type RecolhaDate,
 } from "../../../shared/modules/discovery/discovery.js";
+import { LoteCategoriaViewModel } from "./loteCategoria.viewModel.js";
 
 export type LoteRowViewModel = {
   numero: number;
   obra: string;
-  categoria: string;
+  categoria: LoteCategoriaViewModel;
   valor: string;
   distrito: string;
   concelho: string;
@@ -120,7 +120,7 @@ export const LoteTableViewModel = {
         lotes: group.lotes.map((lote) => ({
           numero: lote.numero,
           obra: lote.obra,
-          categoria: categoriaName(lote.categoria),
+          categoria: LoteCategoriaViewModel.fromDomain(lote),
           valor: lote.valorCents === null ? EMPTY : formatEuros(lote.valorCents),
           distrito: lote.place.distrito ?? EMPTY,
           concelho: lote.place.concelho ?? EMPTY,

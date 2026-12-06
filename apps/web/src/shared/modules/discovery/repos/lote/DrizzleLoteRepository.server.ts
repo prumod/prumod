@@ -11,6 +11,7 @@ import { lotePlaceKinds } from "../../domain/candidateLote.readModel.js";
 import type {
   CandidateLoteReadModel,
   LotePlaceKind,
+  PublicLoteReadModel,
 } from "../../domain/candidateLote.readModel.js";
 import type { AnuncioRecord } from "../../domain/concurso.js";
 import type {
@@ -18,6 +19,7 @@ import type {
   ConcursoWithLotesReadModel,
 } from "../../domain/concurso.readModel.js";
 import type { EntidadeReadModel } from "../../domain/entidade.readModel.js";
+import { loteCategoriaManualTable } from "../../infra/outgoing/drizzle/loteCategoriaManualTable.server.js";
 import type { LoteRepository, Narrowing } from "./lote.repository.js";
 
 function placeKindOf(value: string): LotePlaceKind {
@@ -31,7 +33,7 @@ function placeKindOf(value: string): LotePlaceKind {
 // The lote and concurso columns both listings read, with the concurso's publication date as text
 // in a fixed format, so the Worker and Node both give «2026-12-02»: the driver returns a date
 // column as a string in Node and not in the Worker.
-const candidateColumns = {
+const publicColumns = {
   id: loteTable.id,
   numero: loteTable.numero,
   obra: loteTable.obra,
@@ -54,7 +56,10 @@ const candidateColumns = {
   lotesAlterados: concursoTable.lotesAlterados,
 };
 
-type CandidateRecord = {
+// The same columns with the viewing company's manual categoria, null when it chose none.
+const candidateColumns = { ...publicColumns, categoriaManual: loteCategoriaManualTable.categoria };
+
+type PublicRecord = {
   id: string;
   numero: number;
   obra: string;
@@ -77,7 +82,9 @@ type CandidateRecord = {
   lotesAlterados: boolean;
 };
 
-function candidateOf(row: CandidateRecord): CandidateLoteReadModel {
+type CandidateRecord = PublicRecord & { categoriaManual: string | null };
+
+function publicLoteOf(row: PublicRecord): PublicLoteReadModel {
   return {
     id: row.id,
     numero: row.numero,
@@ -105,8 +112,17 @@ function candidateOf(row: CandidateRecord): CandidateLoteReadModel {
   };
 }
 
-function narrowingKey({ box, publicationDate, deadlineNotBefore }: Narrowing): string {
+function candidateOf(row: CandidateRecord): CandidateLoteReadModel {
+  return {
+    ...publicLoteOf(row),
+    // SAFETY: the lote_categoria_manual_categoria_check constraint allows only the five categoria ids.
+    categoriaManual: row.categoriaManual as CategoriaId | null,
+  };
+}
+
+function narrowingKey(companyId: string, { box, publicationDate, deadlineNotBefore }: Narrowing) {
   return JSON.stringify({
+    companyId,
     box,
     publicationDate,
     deadlineNotBefore: deadlineNotBefore === null ? null : deadlineNotBefore.toISOString(),
@@ -119,8 +135,8 @@ export class DrizzleLoteRepository implements LoteRepository {
 
   constructor(private readonly db: Database) {}
 
-  async findCandidates(narrowing: Narrowing) {
-    const key = narrowingKey(narrowing);
+  async findCandidates(companyId: string, narrowing: Narrowing) {
+    const key = narrowingKey(companyId, narrowing);
     const cached = this.cache.get(key);
 
     if (cached !== undefined) return [...cached];
@@ -134,6 +150,13 @@ export class DrizzleLoteRepository implements LoteRepository {
       .innerJoin(
         entidadeAdjudicanteTable,
         eq(entidadeAdjudicanteTable.id, concursoTable.entidadeId),
+      )
+      .leftJoin(
+        loteCategoriaManualTable,
+        and(
+          eq(loteCategoriaManualTable.loteId, loteTable.id),
+          eq(loteCategoriaManualTable.companyId, companyId),
+        ),
       )
       .where(
         and(
@@ -179,7 +202,10 @@ export class DrizzleLoteRepository implements LoteRepository {
       .where(inArray(entidadeAdjudicanteTable.id, [...ids]));
   }
 
-  async findConcurso(concursoId: string): Promise<ConcursoWithLotesReadModel | null> {
+  async findConcurso(
+    companyId: string,
+    concursoId: string,
+  ): Promise<ConcursoWithLotesReadModel | null> {
     const [header] = await this.db
       .select({
         id: concursoTable.id,
@@ -234,8 +260,29 @@ export class DrizzleLoteRepository implements LoteRepository {
         entidadeAdjudicanteTable,
         eq(entidadeAdjudicanteTable.id, concursoTable.entidadeId),
       )
+      .leftJoin(
+        loteCategoriaManualTable,
+        and(
+          eq(loteCategoriaManualTable.loteId, loteTable.id),
+          eq(loteCategoriaManualTable.companyId, companyId),
+        ),
+      )
       .where(eq(loteTable.concursoId, concursoId));
 
     return { concurso, lotes: lotes.map(candidateOf) };
+  }
+
+  async findLote(loteId: string): Promise<PublicLoteReadModel | null> {
+    const [row] = await this.db
+      .select(publicColumns)
+      .from(loteTable)
+      .innerJoin(concursoTable, eq(concursoTable.id, loteTable.concursoId))
+      .innerJoin(
+        entidadeAdjudicanteTable,
+        eq(entidadeAdjudicanteTable.id, concursoTable.entidadeId),
+      )
+      .where(eq(loteTable.id, loteId));
+
+    return row === undefined ? null : publicLoteOf(row);
   }
 }

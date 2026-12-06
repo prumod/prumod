@@ -3,6 +3,8 @@ import type {
   LoteTableViewModel,
   RecolhaNoticeViewModel,
 } from "../viewModels/loteTable.viewModel.js";
+import { LoteCategoriaCell } from "./loteCategoria.js";
+import type { SetCategoria } from "./loteCategoria.js";
 
 const columns = [
   "Lote",
@@ -45,9 +47,11 @@ function RecolhaNoticeView({ notice }: { notice: RecolhaNoticeViewModel }) {
 export function LoteTableView({
   table,
   onOpen,
+  onSetCategoria,
 }: {
   table: LoteTableViewModel;
   onOpen: (concursoId: string) => void;
+  onSetCategoria: SetCategoria;
 }) {
   return (
     <>
@@ -99,7 +103,9 @@ export function LoteTableView({
                         </span>
                       ))}
                     </td>
-                    <td>{lote.categoria}</td>
+                    <td>
+                      <LoteCategoriaCell categoria={lote.categoria} onSet={onSetCategoria} />
+                    </td>
                     <td className="whitespace-nowrap tabular-nums">{lote.valor}</td>
                     <td className="whitespace-nowrap">{lote.distrito}</td>
                     <td className="whitespace-nowrap">{lote.concelho}</td>

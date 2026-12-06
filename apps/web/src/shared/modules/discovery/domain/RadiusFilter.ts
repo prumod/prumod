@@ -1,5 +1,5 @@
 import type { PlaceCatalogue } from "@prumod/shared/places";
-import type { CandidateLoteReadModel } from "./candidateLote.readModel.js";
+import type { PublicLoteReadModel } from "./candidateLote.readModel.js";
 import { Distance } from "./Distance.value.js";
 import type { LoteFilter } from "./lote.filter.js";
 import type { SearchArea } from "./searchArea.js";
@@ -18,7 +18,7 @@ export class RadiusFilter implements LoteFilter {
     private readonly places: PlaceCatalogue,
   ) {}
 
-  admits(lote: CandidateLoteReadModel) {
+  admits(lote: PublicLoteReadModel) {
     switch (lote.placeKind) {
       case "todoPais":
       case "variosLocais":
@@ -69,7 +69,7 @@ export class RadiusFilter implements LoteFilter {
   }
 
   /** The distance from the company, in whole km, of a lote with a point. */
-  distanceKmOf(lote: CandidateLoteReadModel) {
+  distanceKmOf(lote: PublicLoteReadModel) {
     if (lote.latitude === null || lote.longitude === null) return null;
 
     return Distance.rounded(

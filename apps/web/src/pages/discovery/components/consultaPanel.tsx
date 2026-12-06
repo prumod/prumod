@@ -1,5 +1,7 @@
 import { Button } from "@ui-sdk/react/button";
 import type { ConcursoPanelViewModel } from "../viewModels/concursoPanel.viewModel.js";
+import { LoteCategoriaCell } from "./loteCategoria.js";
+import type { SetCategoria } from "./loteCategoria.js";
 
 const anuncioColumns = ["Tipo", "Número", "Publicação", "Motivo", "Ligação"] as const;
 
@@ -22,9 +24,11 @@ const loteColumns = [
 export function ConcursoConsultaView({
   panel,
   onClose,
+  onSetCategoria,
 }: {
   panel: ConcursoPanelViewModel;
   onClose: () => void;
+  onSetCategoria: SetCategoria;
 }) {
   return (
     <section
@@ -113,7 +117,9 @@ export function ConcursoConsultaView({
                     </span>
                   ))}
                 </td>
-                <td>{lote.categoria}</td>
+                <td>
+                  <LoteCategoriaCell categoria={lote.categoria} onSet={onSetCategoria} />
+                </td>
                 <td className="whitespace-nowrap tabular-nums">{lote.valor}</td>
                 <td className="whitespace-nowrap tabular-nums">{lote.prazoExecucao}</td>
                 <td className="whitespace-nowrap">{lote.distrito}</td>

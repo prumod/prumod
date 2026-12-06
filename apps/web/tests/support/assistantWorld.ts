@@ -24,7 +24,7 @@ import {
   InMemoryRecolhaRepositorySpy,
   ListLotesUseCase,
   defaultSearch,
-  type CandidateLoteReadModel,
+  type PublicLoteReadModel,
   type LoteRepository,
   type RecolhaRepository,
 } from "../../src/shared/modules/discovery/discovery.js";
@@ -124,7 +124,7 @@ export function resolvePlace(row: { distrito: string; concelho: string; freguesi
   };
 }
 
-export function toCandidateLotes(concursos: readonly ConcursoInput[]): CandidateLoteReadModel[] {
+export function toCandidateLotes(concursos: readonly ConcursoInput[]): PublicLoteReadModel[] {
   const entidadeId = randomUUID();
 
   return concursos.map((item) => {
@@ -625,6 +625,12 @@ class CountingLoteRepository implements LoteRepository {
     this.count();
 
     return this.inner.findConcurso(...args);
+  }
+
+  findLote(...args: Parameters<LoteRepository["findLote"]>) {
+    this.count();
+
+    return this.inner.findLote(...args);
   }
 }
 

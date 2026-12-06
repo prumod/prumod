@@ -94,13 +94,13 @@ let listLotesRequest: { url: string; headers: Record<string, string> } | undefin
 Before(async () => {
   resetRefusalStatus();
   await database().query(
-    "DELETE FROM lote; DELETE FROM anuncio; DELETE FROM concurso; DELETE FROM entidade_adjudicante",
+    "DELETE FROM lote_categoria_manual; DELETE FROM lote; DELETE FROM anuncio; DELETE FROM concurso; DELETE FROM entidade_adjudicante",
   );
 });
 
 After(async () => {
   await database().query(
-    "DELETE FROM lote; DELETE FROM anuncio; DELETE FROM concurso; DELETE FROM entidade_adjudicante",
+    "DELETE FROM lote_categoria_manual; DELETE FROM lote; DELETE FROM anuncio; DELETE FROM concurso; DELETE FROM entidade_adjudicante",
   );
 });
 
