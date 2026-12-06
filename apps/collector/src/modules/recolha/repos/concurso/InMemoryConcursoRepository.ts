@@ -1,8 +1,8 @@
 import type { Concurso } from "../../domain/Concurso.entity";
 import type { ConcursoRepository } from "./concurso.repository";
 import type { EntidadeAdjudicante, EntidadeKey } from "../../domain/entidadeAdjudicante";
-import { WriteConflict, WriteRejected } from "../../domain/writeBatch";
-import type { WriteBatch } from "../../domain/writeBatch";
+import { WriteConflict, WriteRejected } from "../../domain/writeBatch.unitOfWork";
+import type { WriteBatch } from "../../domain/writeBatch.unitOfWork";
 import { inMemoryBatch } from "../../infra/outgoing/writeBatch/InMemoryWriteBatches";
 import type { Restorable } from "../../infra/outgoing/writeBatch/InMemoryWriteBatches";
 

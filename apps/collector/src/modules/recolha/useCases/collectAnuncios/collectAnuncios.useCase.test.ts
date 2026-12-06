@@ -12,7 +12,7 @@ import {
   InMemoryRecolhaRepository,
   InMemoryWriteBatches,
 } from "../../recolha";
-import { WriteConflict } from "../../domain/writeBatch";
+import { WriteConflict } from "../../domain/writeBatch.unitOfWork";
 
 // Typical tests: an anúncio whose concurso is stored but whose feed item has no record goes
 // through Concurso.applyAnuncio, twice over two runs, and is never stored again; and two runs that

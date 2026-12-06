@@ -2,7 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { approvedContext } from "../../../access/access.server.js";
 import type { ConcursoOutcome } from "../../domain/concurso.js";
-import { createServices } from "../../../../../composition.server.js";
+import { createServices } from "../../../../../compositionRoot.server.js";
 import { ENV } from "../../../../../env.server.js";
 
 export const getConcursoInputSchema = z.object({ concursoId: z.uuid() });

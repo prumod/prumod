@@ -1,4 +1,4 @@
-import type { WriteBatch } from "../../domain/writeBatch";
+import type { WriteBatch } from "../../domain/writeBatch.unitOfWork";
 
 /** The latest run for one publication date. */
 export type Recolha = {

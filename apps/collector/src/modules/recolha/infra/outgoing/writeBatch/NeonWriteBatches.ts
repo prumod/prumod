@@ -1,8 +1,8 @@
 import type { Database } from "@prumod/db";
 import type { BatchItem } from "drizzle-orm/batch";
-import { sqlStateOf } from "../../../domain/collectionFailed.event";
-import { WriteConflict, WriteRejected } from "../../../domain/writeBatch";
-import type { WriteBatch, WriteBatches } from "../../../domain/writeBatch";
+import { sqlStateOf } from "../../../domain/collectionFailed";
+import { WriteConflict, WriteRejected } from "../../../domain/writeBatch.unitOfWork";
+import type { WriteBatch, WriteBatches } from "../../../domain/writeBatch.unitOfWork";
 
 /**
  * The SQLSTATEs that only the stored values cause, whatever the schema and the other rows: an

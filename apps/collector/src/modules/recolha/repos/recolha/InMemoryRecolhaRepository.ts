@@ -4,7 +4,7 @@ import type {
   RecolhaItemStatus,
   RecolhaRepository,
 } from "./recolha.repository";
-import type { WriteBatch } from "../../domain/writeBatch";
+import type { WriteBatch } from "../../domain/writeBatch.unitOfWork";
 import { inMemoryBatch } from "../../infra/outgoing/writeBatch/InMemoryWriteBatches";
 import type { Restorable } from "../../infra/outgoing/writeBatch/InMemoryWriteBatches";
 

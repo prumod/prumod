@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { getRequest } from "@tanstack/react-start/server";
 import { ENV } from "../../../../../../env.server.js";
-import { createServices } from "../../../../../../composition.server.js";
+import { createServices } from "../../../../../../compositionRoot.server.js";
 import { approvedContext } from "../../../../../../shared/modules/access/access.server.js";
 import type { ConversationMessageView } from "../../domain/conversation.types.js";
 import { sendMessageInputSchema, type SendMessageInput } from "./sendMessage.schema.js";

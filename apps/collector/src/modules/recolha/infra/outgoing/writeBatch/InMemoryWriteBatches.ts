@@ -1,4 +1,4 @@
-import type { WriteBatch, WriteBatches } from "../../../domain/writeBatch";
+import type { WriteBatch, WriteBatches } from "../../../domain/writeBatch.unitOfWork";
 
 /** An in-memory store a batch can put back as it was when one of the batch's writes fails. */
 export interface Restorable {

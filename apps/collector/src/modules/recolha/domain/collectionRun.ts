@@ -1,4 +1,4 @@
-import type { CollectionFailureReason } from "./collectionFailed.event";
+import type { CollectionFailureReason } from "./collectionFailed";
 import { notMergedYetReasons } from "./Concurso.entity";
 
 export type CollectionResult =

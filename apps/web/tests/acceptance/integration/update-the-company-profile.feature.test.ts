@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect } from "vitest";
 import { feature } from "../../../../../features/company/update-the-company-profile.feature";
 import { UpdateCompanyProfileUseCase } from "../../../src/shared/modules/company/company.js";
 import type { UpdateCompanyProfileInput } from "../../../src/shared/modules/company/company.js";
-import { createActionCatalogue } from "../../../src/composition.server.js";
+import { createActionCatalogue } from "../../../src/compositionRoot.server.js";
 import {
   Alvara,
   Company,

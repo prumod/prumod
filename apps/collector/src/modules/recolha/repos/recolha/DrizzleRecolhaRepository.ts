@@ -8,7 +8,7 @@ import type {
   RecolhaRepository,
 } from "./recolha.repository";
 import { recolhaItemStatuses } from "./recolha.repository";
-import type { WriteBatch } from "../../domain/writeBatch";
+import type { WriteBatch } from "../../domain/writeBatch.unitOfWork";
 import { neonBatch } from "../../infra/outgoing/writeBatch/NeonWriteBatches";
 
 function toRecolha(row: typeof recolhaTable.$inferSelect): Recolha {

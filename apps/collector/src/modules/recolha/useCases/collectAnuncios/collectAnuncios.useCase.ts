@@ -14,8 +14,8 @@ import type {
   RecolhaItemStatus,
   RecolhaRepository,
 } from "../../repos/recolha/recolha.repository";
-import { WriteConflict, WriteRejected } from "../../domain/writeBatch";
-import type { WriteBatches } from "../../domain/writeBatch";
+import { WriteConflict, WriteRejected } from "../../domain/writeBatch.unitOfWork";
+import type { WriteBatches } from "../../domain/writeBatch.unitOfWork";
 
 /**
  * Reads today's anúncios and stores the empreitadas (PRD #104 story 5, rule 11). Each item is one

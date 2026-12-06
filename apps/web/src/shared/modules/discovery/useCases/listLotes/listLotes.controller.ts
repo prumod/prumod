@@ -3,7 +3,7 @@ import { approvedContext } from "../../../access/access.server.js";
 import { discoverySearchSchema } from "./discoverySearch.schema.controller.js";
 import type { LoteList } from "../../domain/loteList.js";
 import type { SearchProfile } from "../../domain/searchProfile.js";
-import { createServices } from "../../../../../composition.server.js";
+import { createServices } from "../../../../../compositionRoot.server.js";
 import { ENV } from "../../../../../env.server.js";
 
 /** The lotes within the radius that the search keeps, and the profile of the company that the search used. */

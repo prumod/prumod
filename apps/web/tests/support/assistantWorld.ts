@@ -32,7 +32,7 @@ import {
   DrizzleLoteRepository,
   DrizzleRecolhaRepository,
 } from "../../src/shared/modules/discovery/discovery.server.js";
-import { createActionCatalogue, createAssistantRuntime } from "../../src/composition.server.js";
+import { createActionCatalogue, createAssistantRuntime } from "../../src/compositionRoot.server.js";
 import {
   Alvara,
   Company,

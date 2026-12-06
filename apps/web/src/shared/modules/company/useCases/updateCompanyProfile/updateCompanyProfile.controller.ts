@@ -6,7 +6,7 @@ import {
   updateCompanyProfileInputSchema,
   type UpdateCompanyProfileInput,
 } from "./updateCompanyProfile.schema.js";
-import { createServices } from "../../../../../composition.server.js";
+import { createServices } from "../../../../../compositionRoot.server.js";
 import { ENV } from "../../../../../env.server.js";
 
 /** Editable and fixed fields shown on the company profile page. */

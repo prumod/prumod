@@ -7,7 +7,7 @@ import {
   ScriptedAssistantRuntime,
 } from "../../../src/pages/discovery/modules/assistant/assistant.js";
 import { DiscoveryView, defaultSearch } from "../../../src/shared/modules/discovery/discovery.js";
-import { createActionCatalogue } from "../../../src/composition.server.js";
+import { createActionCatalogue } from "../../../src/compositionRoot.server.js";
 import { winterInstant } from "../../support/discoveryWorld.js";
 import { isoDate } from "../../support/tables.js";
 import {

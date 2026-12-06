@@ -214,10 +214,10 @@ try {
     "packages/infra/alchemy.run.ts",
     "cross-application-shared-is-independent",
   );
-  write("apps/collector/src/composition.ts", "export const value = 1;\n");
+  write("apps/collector/src/compositionRoot.ts", "export const value = 1;\n");
   prove(
     "packages/shared/src/one/pure.ts",
-    "apps/collector/src/composition.ts",
+    "apps/collector/src/compositionRoot.ts",
     "cross-application-shared-is-independent",
   );
   prove("apps/web/src/routes/index.tsx", adapter, "client-cannot-import-server");
@@ -246,7 +246,7 @@ try {
   }
 
   // The composition file (src/*.server.ts) wires module roots, shared or page-owned; never page UI.
-  const composition = "apps/web/src/composition.server.ts";
+  const composition = "apps/web/src/compositionRoot.server.ts";
   write(`${shared}/one.ts`, "export const value = 1;\n");
   write(`${pageModule}/one.ts`, "export const value = 1;\n");
   write(composition, importing(composition, `${shared}/one.ts`));

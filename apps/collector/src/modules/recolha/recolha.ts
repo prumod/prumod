@@ -23,7 +23,7 @@ export type { RecolhaState } from "@prumod/shared/recolha";
 
 export { recolhaState } from "@prumod/shared/recolha";
 
-export type { WriteBatches } from "./domain/writeBatch";
+export type { WriteBatches } from "./domain/writeBatch.unitOfWork";
 
 export { FixtureAnuncioSource } from "./infra/outgoing/anuncioSource/FixtureAnuncioSource";
 
@@ -51,6 +51,6 @@ export { CollectAnunciosUseCase } from "./useCases/collectAnuncios/collectAnunci
 
 export { runRecolha } from "./useCases/collectAnuncios/runRecolha";
 
-export type { CollectionFailureReason } from "./domain/collectionFailed.event";
+export type { CollectionFailureReason } from "./domain/collectionFailed";
 
-export { collectionFailedEvent, collectionFailureReasons } from "./domain/collectionFailed.event";
+export { collectionFailedEvent, collectionFailureReasons } from "./domain/collectionFailed";

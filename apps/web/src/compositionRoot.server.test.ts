@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ScriptedAssistantRuntime } from "./pages/discovery/modules/assistant/assistant.js";
 import { AiSdkAssistantRuntime } from "./pages/discovery/modules/assistant/assistant.server.js";
-import { createAssistantRuntime } from "./composition.server.js";
+import { createAssistantRuntime } from "./compositionRoot.server.js";
 
 const request = {
   instructions: "",

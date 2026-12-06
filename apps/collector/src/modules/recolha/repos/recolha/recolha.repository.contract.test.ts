@@ -2,7 +2,7 @@ import { createDb } from "@prumod/db";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createDisposableDatabase } from "../../../../../tests/support/disposableDatabase";
 import type { RecolhaItem, RecolhaRepository } from "./recolha.repository";
-import type { WriteBatch, WriteBatches } from "../../domain/writeBatch";
+import type { WriteBatch, WriteBatches } from "../../domain/writeBatch.unitOfWork";
 import { InMemoryRecolhaRepository } from "./InMemoryRecolhaRepository";
 import { DrizzleRecolhaRepository } from "./DrizzleRecolhaRepository";
 import { InMemoryWriteBatches } from "../../infra/outgoing/writeBatch/InMemoryWriteBatches";
