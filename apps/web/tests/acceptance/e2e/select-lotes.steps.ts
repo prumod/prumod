@@ -113,23 +113,26 @@ async function insertConcursoAtMarrazes(titulo: string, publicationDate?: string
 
 // Preconditions
 
+// playwright-bdd reads the fixtures from a destructured first argument, so the steps that need
+// none name the auto-injected «$testInfo» instead of destructuring an empty object.
+
 Given(
   /^que o Prumod tem o concurso «([^»]+)» com o lote 1 em Leiria, Leiria, Marrazes e Barosa$/,
-  async ({}, titulo) => {
+  async ({ $testInfo: _testInfo }, titulo) => {
     await insertConcursoAtMarrazes(titulo);
   },
 );
 
 Given(
   /^que o Prumod tem os concursos, cada um com o lote 1 em Leiria, Leiria, Marrazes e Barosa, publicados em (\d{2}\/\d{2}\/\d{4}):$/,
-  async ({}, date, table: DataTable) => {
+  async ({ $testInfo: _testInfo }, date, table: DataTable) => {
     await insertConcursosAtMarrazes(table, date);
   },
 );
 
 Given(
   /^que o Prumod tem (\d+) concursos, cada um com o lote 1 em Leiria, Leiria, Marrazes e Barosa$/,
-  async ({}, count) => {
+  async ({ $testInfo: _testInfo }, count) => {
     for (let numero = 1; numero <= Number(count); numero += 1)
       await insertConcursoAtMarrazes(`Concurso ${numero}`);
   },
@@ -137,7 +140,7 @@ Given(
 
 Given(
   /^que o Prumod tem os lotes, publicados em (\d{2}\/\d{2}\/\d{4}):$/,
-  async ({}, date, table: DataTable) => {
+  async ({ $testInfo: _testInfo }, date, table: DataTable) => {
     for (const row of table.hashes()) {
       await insertLote(row["concurso"]!, row);
       await database().query("UPDATE concurso SET publication_date = $2 WHERE id = $1", [
@@ -214,39 +217,28 @@ Given(
   },
 );
 
-// The selection a scenario starts from is made with clicks; the same words after «Então» check it.
 Given(
-  /^os lotes selecionados são o lote (\d+) de «([^»]+)» e o lote (\d+) de «([^»]+)»$/,
-  async ({ browser, $bddContext }, numero, titulo, otherNumero, otherTitulo) => {
-    const { page } = await actorFor(browser, "Ana");
+  /^(?:a|o) (\p{L}+) selecionou o lote (\d+) de «([^»]+)» e o lote (\d+) de «([^»]+)»$/u,
+  async ({ browser }, name, numero, titulo, otherNumero, otherTitulo) => {
+    const { page } = await actorFor(browser, name);
 
-    const lotes = [
+    await selectLotes(page, [
       [numero, titulo],
       [otherNumero, otherTitulo],
-    ] as const;
-
-    if (isPrecondition($bddContext)) await selectLotes(page, lotes);
-
+    ]);
     await expectSelected(
       page,
-      await inTableOrder(
-        page,
-        lotes.map(([each, eachTitulo]) => loteName(each, eachTitulo)),
-      ),
+      await inTableOrder(page, [loteName(numero, titulo), loteName(otherNumero, otherTitulo)]),
     );
   },
 );
 
-Given(
-  /^os lotes selecionados são (?:apenas )?os de (.+)$/,
-  async ({ browser, $bddContext }, text) => {
-    const { page } = await actorFor(browser, "Ana");
+Given(/^(?:a|o) (\p{L}+) selecionou os lotes de (.+)$/u, async ({ browser }, name, text) => {
+  const { page } = await actorFor(browser, name);
 
-    if (isPrecondition($bddContext)) await selectLotes(page, lotePairs(text));
-
-    await expectSelected(page, await inTableOrder(page, lote1Of(text)));
-  },
-);
+  await selectLotes(page, lotePairs(text));
+  await expectSelected(page, await inTableOrder(page, lote1Of(text)));
+});
 
 // Actions
 
@@ -323,6 +315,24 @@ When(
 );
 
 // Observations
+
+Then(
+  /^os lotes selecionados são o lote (\d+) de «([^»]+)» e o lote (\d+) de «([^»]+)»$/,
+  async ({ browser }, numero, titulo, otherNumero, otherTitulo) => {
+    const { page } = await actorFor(browser, "Ana");
+
+    await expectSelected(
+      page,
+      await inTableOrder(page, [loteName(numero, titulo), loteName(otherNumero, otherTitulo)]),
+    );
+  },
+);
+
+Then(/^os lotes selecionados são (?:apenas )?os de (.+)$/, async ({ browser }, text) => {
+  const { page } = await actorFor(browser, "Ana");
+
+  await expectSelected(page, await inTableOrder(page, lote1Of(text)));
+});
 
 Then(
   /^só o lote (\d+) de «([^»]+)» (?:está|continua) selecionado$/,
@@ -458,12 +468,4 @@ async function inTableOrder(page: Page, names: readonly string[]) {
     .evaluateAll((rows) => rows.map((row) => row.getAttribute("aria-label")));
 
   return listed.flatMap((name) => (name !== null && names.includes(name) ? [name] : []));
-}
-
-/** Whether the running step is a precondition («Dado» and the «E» that follow it). */
-function isPrecondition($bddContext: {
-  readonly stepIndex: number;
-  readonly bddTestData: { readonly steps: readonly { readonly keywordType?: string }[] };
-}) {
-  return $bddContext.bddTestData.steps[$bddContext.stepIndex]?.keywordType === "Context";
 }

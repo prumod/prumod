@@ -207,7 +207,7 @@ Funcionalidade: Selecionar lotes e agir pela barra de seleção
     E que a Ana tem o e-mail verificado "ana@exemplo.test" e o acesso aprovado
     E a Ana tem sessão iniciada
     E a Ana abriu a descoberta
-    E os lotes selecionados são o lote 1 de «Requalificação do Moinho» e o lote 1 de «Escola Básica de Marrazes»
+    E a Ana selecionou o lote 1 de «Requalificação do Moinho» e o lote 1 de «Escola Básica de Marrazes»
     Quando a Ana recolhe o grupo «Requalificação do Moinho»
     Então só o lote 1 de «Escola Básica de Marrazes» continua selecionado
 
@@ -291,7 +291,7 @@ Funcionalidade: Selecionar lotes e agir pela barra de seleção
     E que a Ana tem o e-mail verificado "ana@exemplo.test" e o acesso aprovado
     E a Ana tem sessão iniciada
     E a Ana abriu a descoberta
-    E os lotes selecionados são os de «Escola Básica de Marrazes» e «Requalificação do Moinho»
+    E a Ana selecionou os lotes de «Escola Básica de Marrazes» e «Requalificação do Moinho»
     Quando a Ana filtra os lotes por:
       | filtro    | valor |
       | distância | 5 km  |
