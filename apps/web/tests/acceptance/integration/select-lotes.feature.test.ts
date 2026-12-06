@@ -74,7 +74,11 @@ async function runAssistantTool(
   input: Record<string, string | readonly string[]>,
 ): Promise<Step> {
   const listLotes = await world.listLotesUseCase();
-  const changeView = new ChangeViewUseCase({ listLotes });
+
+  const changeView = new ChangeViewUseCase({
+    listLotes,
+    getComparison: await world.getComparisonUseCase(),
+  });
 
   const catalogue = new ActionCatalogue<DiscoveryActionContext<Company>, DiscoveryView>(
     discoveryActions<Company>(listLotes, places, changeView),
@@ -269,7 +273,11 @@ function bind(createStore: () => Promise<LoteStore>) {
     })
     .when("o assistente aplica o filtro de distância até 5 km")(async ({ world }: World) => {
       const listLotes = await world.listLotesUseCase();
-      const changeView = new ChangeViewUseCase({ listLotes });
+
+      const changeView = new ChangeViewUseCase({
+        listLotes,
+        getComparison: await world.getComparisonUseCase(),
+      });
 
       const changed = await changeView.execute(
         {

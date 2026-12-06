@@ -48,6 +48,7 @@ const candidateColumns = {
   titulo: concursoTable.titulo,
   entidadeId: concursoTable.entidadeId,
   entidadeDesignacao: entidadeAdjudicanteTable.designacao,
+  plataforma: concursoTable.plataforma,
   publicationDate: sql<string>`to_char(${concursoTable.publicationDate}, 'YYYY-MM-DD')`,
   deadline: concursoTable.deadline,
   intencaoCancelamento: concursoTable.intencaoCancelamento,
@@ -71,6 +72,7 @@ type CandidateRecord = {
   titulo: string;
   entidadeId: string;
   entidadeDesignacao: string;
+  plataforma: string | null;
   publicationDate: string;
   deadline: Date | null;
   intencaoCancelamento: boolean;
@@ -97,6 +99,7 @@ function candidateOf(row: CandidateRecord): CandidateLoteReadModel {
       titulo: row.titulo,
       entidadeId: row.entidadeId,
       entidadeDesignacao: row.entidadeDesignacao,
+      plataforma: row.plataforma,
       publicationDate: row.publicationDate,
       deadline: row.deadline,
       intencaoCancelamento: row.intencaoCancelamento,
@@ -165,6 +168,22 @@ export class DrizzleLoteRepository implements LoteRepository {
     this.cache.set(key, candidates);
 
     return [...candidates];
+  }
+
+  async findLotes(ids: readonly string[]): Promise<CandidateLoteReadModel[]> {
+    if (ids.length === 0) return [];
+
+    const rows = await this.db
+      .select(candidateColumns)
+      .from(loteTable)
+      .innerJoin(concursoTable, eq(concursoTable.id, loteTable.concursoId))
+      .innerJoin(
+        entidadeAdjudicanteTable,
+        eq(entidadeAdjudicanteTable.id, concursoTable.entidadeId),
+      )
+      .where(inArray(loteTable.id, [...ids]));
+
+    return rows.map(candidateOf);
   }
 
   async findEntidades(ids: readonly string[]): Promise<EntidadeReadModel[]> {

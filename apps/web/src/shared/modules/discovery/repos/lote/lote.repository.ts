@@ -23,6 +23,9 @@ export interface LoteRepository {
    */
   findCandidates(narrowing: Narrowing): Promise<CandidateLoteReadModel[]>;
 
+  /** The lotes with these ids, in no particular order; ids matching no lote are omitted. */
+  findLotes(ids: readonly string[]): Promise<CandidateLoteReadModel[]>;
+
   /** The known entidades among these ids; ids matching no entidade are omitted. */
   findEntidades(ids: readonly string[]): Promise<EntidadeReadModel[]>;
 

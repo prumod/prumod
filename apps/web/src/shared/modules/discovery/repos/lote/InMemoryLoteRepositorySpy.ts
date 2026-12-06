@@ -22,6 +22,14 @@ export class InMemoryLoteRepositorySpy extends Spy<LoteRepository> implements Lo
     return [...this.lotes];
   }
 
+  async findLotes(ids: readonly string[]): Promise<CandidateLoteReadModel[]> {
+    this.record("findLotes", ids);
+
+    const wanted = new Set(ids);
+
+    return this.lotes.filter((lote) => wanted.has(lote.id));
+  }
+
   async findEntidades(ids: readonly string[]): Promise<EntidadeReadModel[]> {
     this.record("findEntidades", ids);
 

@@ -32,6 +32,7 @@ function loteAt(
       titulo: "Obra",
       entidadeId: "entidade",
       entidadeDesignacao: "Município de teste",
+      plataforma: null,
       publicationDate: "2026-12-02",
       deadline: null,
       intencaoCancelamento: false,

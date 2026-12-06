@@ -9,6 +9,31 @@ function plural(count: number, singular: string, pluralWord: string): string {
   return `${count} ${count === 1 ? singular : pluralWord}`;
 }
 
+/** The Portuguese effect of an applied `compareLotes` view action. */
+export function presentCompareLotesEffect(count: number): string {
+  return `Comparar ${plural(count, "lote", "lotes")}.`;
+}
+
+/** The Portuguese refusal of a comparison whose size is not 2 to 4 (design «Comparison size»). */
+export function presentComparisonSizeEffect(count: number): string {
+  return `Comparar aceita 2 a 4 lotes; foram pedidos ${count}.`;
+}
+
+/** The Portuguese refusal of a comparison with a lote outside the radius, or one that is gone (PRD rule 14). */
+export function presentComparisonRefusalEffect(
+  reason: "outsideRadius" | "notFound",
+  radiusKm: number,
+): string {
+  if (reason === "notFound") return "Um lote da comparação já não existe.";
+
+  return `Um lote da comparação está fora do raio de pesquisa de ${radiusKm} km.`;
+}
+
+/** The Portuguese effect of `closeComparison`. */
+export function presentCloseComparisonEffect(): string {
+  return "Fechar a comparação.";
+}
+
 /** The Portuguese effect of an applied `selectLotes` view action. */
 export function presentSelectLotesEffect(input: SelectLotesInputDto): string {
   const count = plural(input.loteIds.length, "lote", "lotes");

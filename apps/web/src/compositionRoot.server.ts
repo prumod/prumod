@@ -20,6 +20,7 @@ import { companyActions, UpdateCompanyProfileUseCase } from "./shared/modules/co
 import {
   ChangeViewUseCase,
   discoveryActions,
+  GetComparisonUseCase,
   GetConcursoUseCase,
   ListLotesUseCase,
   type DiscoveryActionContext,
@@ -218,14 +219,17 @@ export function createAssistantRuntime(env: AssistantEnvironment): ComposedAssis
  * Builds the web app's ActionCatalogue from its feature action registrations
  * (design «Action catalogue», «Module map»).
  */
-export function createActionCatalogue(companies: CompanyRepository, listLotes?: ListLotesUseCase) {
+export function createActionCatalogue(
+  companies: CompanyRepository,
+  reads?: { readonly listLotes: ListLotesUseCase; readonly getComparison: GetComparisonUseCase },
+) {
   const updateCompanyProfile = new UpdateCompanyProfileUseCase(companies);
 
-  const discovery = listLotes
+  const discovery = reads
     ? discoveryActions<Company>(
-        listLotes,
+        reads.listLotes,
         PlaceCatalogue.caop2025(),
-        new ChangeViewUseCase({ listLotes }),
+        new ChangeViewUseCase(reads),
       )
     : [];
 
@@ -265,11 +269,13 @@ export function createServices(database: Database, env: AssistantEnvironment) {
   const recolhas = new DrizzleRecolhaRepository(database);
   const conversations = new DrizzleConversationRepository(database);
   const listLotes = new ListLotesUseCase({ lotes, recolhas, places });
+  const getComparison = new GetComparisonUseCase({ lotes, places });
 
   return {
     updateCompanyProfile: new UpdateCompanyProfileUseCase(companies),
     listLotes,
     getConcurso: new GetConcursoUseCase({ lotes, places }),
+    getComparison,
     getConversation: new GetConversationUseCase(conversations),
     get sendMessage() {
       const { runtime, dailyLimit, historyTokenLimit } = createAssistantRuntime(env);
@@ -277,7 +283,7 @@ export function createServices(database: Database, env: AssistantEnvironment) {
       return new SendMessageUseCase({
         conversations,
         listLotes,
-        catalogue: createActionCatalogue(companies, listLotes),
+        catalogue: createActionCatalogue(companies, { listLotes, getComparison }),
         runtime,
         modelInput: new ModelInput(historyTokenLimit),
         dailyLimit,
