@@ -6,7 +6,11 @@ import { createAssistantRuntime } from "./compositionRoot.server.js";
 const request = {
   instructions: "",
   messages: [],
-  tools: { definitions: () => [], call: async () => Promise.reject(new Error("no tools")) },
+  tools: {
+    definitions: () => [],
+    hasPendingConfirmation: () => false,
+    call: async () => Promise.reject(new Error("no tools")),
+  },
   maxSteps: 1,
 };
 

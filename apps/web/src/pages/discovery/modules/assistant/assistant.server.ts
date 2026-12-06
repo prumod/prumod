@@ -1,6 +1,10 @@
 // Server-only assistant adapters and Drizzle tables.
 export { AiSdkAssistantRuntime } from "./infra/outgoing/assistantRuntime/AiSdkAssistantRuntime.server.js";
 
+export { DrizzleAssistantPreferenceRepository } from "./repos/assistantPreference/DrizzleAssistantPreferenceRepository.server.js";
+
+export { assistantPreferenceTable } from "./infra/outgoing/drizzle/assistantPreferenceTable.server.js";
+
 export { DrizzleConversationRepository } from "./repos/conversation/DrizzleConversationRepository.server.js";
 
 export {

@@ -1,10 +1,12 @@
 import type {
   ActionInputPayload,
   ActionKind,
+  DataChangeText,
   RefusalReason,
   Step,
   StepOutcome,
 } from "../../../../../shared/actions/actions.js";
+import type { AssistantMode } from "./assistantMode.js";
 import type { DiscoverySearch } from "../../../../../shared/modules/discovery/discovery.js";
 
 /** One tool invocation recorded in Prumod's own model-history format (never AI SDK types). */
@@ -29,10 +31,38 @@ export type AssistantModelMessage =
       readonly result: ActionInputPayload;
     };
 
+/**
+ * Where a data change stands: waiting for the person's answer, answered, or left without an answer
+ * when the person made a new request («Não confirmada»).
+ */
+export type StepConfirmation = "pending" | "confirmed" | "cancelled" | "naoConfirmada";
+
+/** A `DataChange` as it is stored with its step, and as the panel shows it (design «Action catalogue»). */
+export type StoredDataChange = {
+  readonly entity: string;
+  readonly entityId: string;
+  readonly field: string;
+  readonly oldValue: unknown;
+  readonly newValue: unknown;
+  readonly label: string;
+  readonly from: DataChangeText;
+  readonly to: DataChangeText;
+};
+
 /** One action step recorded by GuardedTools, carrying its action kind and JSON input for storage. */
-export type RecordedStep = Omit<Step, "input"> & {
+export type RecordedStep = Omit<Step, "input" | "dataChanges"> & {
   readonly kind: ActionKind;
   readonly input: ActionInputPayload;
+  /** Set on a data change that waits for the person: `pending`. */
+  readonly confirmation?: StepConfirmation;
+  readonly dataChanges?: readonly StoredDataChange[];
+};
+
+/** What the panel draws of a data change: the field, and its old and new value. */
+export type DataChangeView = {
+  readonly label: string;
+  readonly from: DataChangeText;
+  readonly to: DataChangeText;
 };
 
 export type AssistantRunOutcome = "completed" | "awaitingConfirmation" | "unavailable";
@@ -46,6 +76,8 @@ export type StoredAssistantStep = {
   readonly outcome: StepOutcome;
   readonly reason?: RefusalReason;
   readonly effect: string;
+  readonly confirmation?: StepConfirmation;
+  readonly dataChanges?: readonly StoredDataChange[];
 };
 
 /** A step as the panel shows it: everything but the input the model sent. */
@@ -109,6 +141,9 @@ export type ConversationStepView = {
   readonly outcome: StepOutcome;
   readonly reason?: RefusalReason;
   readonly effect: string;
+  /** Only a data change has one. */
+  readonly confirmation?: StepConfirmation;
+  readonly dataChanges: readonly DataChangeView[];
 };
 
 /** Client-facing summary of one message and its latest assistant reply. */
@@ -120,7 +155,10 @@ export type ConversationMessageView = {
   readonly createdAt: string;
   readonly reply: string;
   readonly outcome: AssistantRunOutcome;
+  /** The steps of every run of the message, in order: a confirmation adds a run. */
   readonly steps: readonly ConversationStepView[];
+  /** The position a confirmation of this message writes its run at. */
+  readonly nextRunPosition: number;
 };
 
 /** Client-facing conversation payload returned by getConversation. */
@@ -129,4 +167,6 @@ export type ConversationView = {
   readonly nextPosition: number;
   /** Position of the last message the conversation's summary covers; the panel shows «Conversa resumida» after it. */
   readonly summarizedThrough: number | null;
+  /** The person's mode for the assistant's data changes. */
+  readonly mode: AssistantMode;
 };

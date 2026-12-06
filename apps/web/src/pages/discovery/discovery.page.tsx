@@ -1,6 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getRouteApi } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
+import { AssistantOptions } from "./components/assistantOptions.js";
 import { AssistantPanel } from "./components/assistantPanel.js";
 import { ComparisonPanel } from "./components/comparisonPanel.js";
 import { ConcursoConsultaView } from "./components/consultaPanel.js";
@@ -278,9 +279,12 @@ export function DiscoveryPage() {
   return (
     <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_24rem] lg:items-start">
       <section aria-labelledby="discovery-title" className="min-w-0">
-        <h1 id="discovery-title" className="mb-3 text-xl font-semibold">
-          Concursos dentro do raio
-        </h1>
+        <div className="mb-3 flex items-center justify-between gap-3">
+          <h1 id="discovery-title" className="m-0 text-xl font-semibold">
+            Concursos dentro do raio
+          </h1>
+          <AssistantOptions />
+        </div>
         <SearchProfileHeader profile={result.data.profile} />
         {refusal === null ? null : (
           <p role="alert" className="mb-4 text-amber">

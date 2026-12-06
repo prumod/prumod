@@ -2,14 +2,19 @@ import { randomUUID } from "node:crypto";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { createDb } from "@prumod/db";
 import { concursoTable, entidadeAdjudicanteTable, loteTable } from "@prumod/db/schema/concursos";
+import type { CategoriaId } from "@prumod/shared/categorias";
 import { PlaceCatalogue } from "@prumod/shared/places";
 import { expect } from "vitest";
 import { z } from "zod";
 import {
+  ConfirmChangesUseCase,
+  type ConfirmChangesOutcome,
+  InMemoryAssistantPreferenceRepositorySpy,
   InMemoryConversationRepositorySpy,
   ModelInput,
   ScriptedAssistantRuntime,
   SendMessageUseCase,
+  type AssistantPreferenceRepository,
   type AssistantRuntime,
   type ConversationRepository,
   type ConversationView,
@@ -17,19 +22,24 @@ import {
 } from "../../src/pages/discovery/modules/assistant/assistant.js";
 import {
   assistantUsageTable,
+  DrizzleAssistantPreferenceRepository,
   DrizzleConversationRepository,
 } from "../../src/pages/discovery/modules/assistant/assistant.server.js";
 import {
   GetComparisonUseCase,
+  InMemoryLoteCategoriaRepositorySpy,
   InMemoryLoteRepositorySpy,
   InMemoryRecolhaRepositorySpy,
   ListLotesUseCase,
+  SetLoteCategoriaUseCase,
   defaultSearch,
+  type LoteCategoriaRepository,
   type PublicLoteReadModel,
   type LoteRepository,
   type RecolhaRepository,
 } from "../../src/shared/modules/discovery/discovery.js";
 import {
+  DrizzleLoteCategoriaRepository,
   DrizzleLoteRepository,
   DrizzleRecolhaRepository,
 } from "../../src/shared/modules/discovery/discovery.server.js";
@@ -68,6 +78,8 @@ export type ConcursoInput = {
   readonly distrito: string;
   readonly concelho: string;
   readonly freguesia: string;
+  /** The CPV categoria of the concurso's lote; «Por classificar» is null, and a missing one is «1». */
+  readonly categoriaCpv?: CategoriaId | null;
 };
 
 export interface AssistantStore {
@@ -77,6 +89,8 @@ export interface AssistantStore {
   recolhas(): RecolhaRepository;
   companies(): CompanyRepository;
   conversations(): ConversationRepository;
+  preferences(): AssistantPreferenceRepository;
+  categorias(): LoteCategoriaRepository;
   close(): Promise<void>;
 }
 
@@ -139,7 +153,7 @@ export function toCandidateLotes(concursos: readonly ConcursoInput[]): PublicLot
       ...resolved,
       valorCents: 22_000_000,
       prazoExecucaoDias: null,
-      categoriaCpv: "1",
+      categoriaCpv: item.categoriaCpv === undefined ? "1" : item.categoriaCpv,
       concurso: {
         id: concursoId,
         titulo: item.titulo,
@@ -155,14 +169,22 @@ export function toCandidateLotes(concursos: readonly ConcursoInput[]): PublicLot
 }
 
 export class MemoryAssistantStore implements AssistantStore {
+  private categoriaRepo = new InMemoryLoteCategoriaRepositorySpy();
   private loteRepo = new InMemoryLoteRepositorySpy([]);
   private companyRepo = new InMemoryCompanyRepositorySpy();
   private conversationRepo = new InMemoryConversationRepositorySpy();
+  private preferenceRepo = new InMemoryAssistantPreferenceRepositorySpy();
 
   async reset(company: Company, concursos: readonly ConcursoInput[]) {
-    this.loteRepo = new InMemoryLoteRepositorySpy(toCandidateLotes(concursos));
+    this.categoriaRepo = new InMemoryLoteCategoriaRepositorySpy();
+    this.loteRepo = new InMemoryLoteRepositorySpy(
+      toCandidateLotes(concursos),
+      [],
+      this.categoriaRepo,
+    );
     this.companyRepo = new InMemoryCompanyRepositorySpy([company]);
     this.conversationRepo = new InMemoryConversationRepositorySpy();
+    this.preferenceRepo = new InMemoryAssistantPreferenceRepositorySpy();
   }
 
   async setDailyUsage(companyId: string, userId: string, day: string, requests: number) {
@@ -185,6 +207,14 @@ export class MemoryAssistantStore implements AssistantStore {
     return this.conversationRepo;
   }
 
+  preferences() {
+    return this.preferenceRepo;
+  }
+
+  categorias() {
+    return this.categoriaRepo;
+  }
+
   async close() {}
 }
 
@@ -203,7 +233,7 @@ export class DatabaseAssistantStore implements AssistantStore {
     const { admin, db } = this.database;
 
     await admin.query(
-      'TRUNCATE TABLE assistant_step, assistant_run, conversation_message, conversation, assistant_usage, lote, concurso, entidade_adjudicante, company_alvara, company, session, account, verification, user_access, "user" RESTART IDENTITY CASCADE',
+      'TRUNCATE TABLE assistant_step, assistant_run, conversation_message, conversation, assistant_usage, assistant_preference, lote_categoria_manual, lote, concurso, entidade_adjudicante, company_alvara, company, session, account, verification, user_access, "user" RESTART IDENTITY CASCADE',
     );
 
     await db.insert(companyTable).values({
@@ -304,6 +334,14 @@ export class DatabaseAssistantStore implements AssistantStore {
 
   conversations() {
     return new DrizzleConversationRepository(this.webDb);
+  }
+
+  preferences() {
+    return new DrizzleAssistantPreferenceRepository(this.webDb);
+  }
+
+  categorias() {
+    return new DrizzleLoteCategoriaRepository(this.webDb);
   }
 
   close() {
@@ -492,6 +530,8 @@ export type World = {
   dailyLimit: number;
   dailyUsageSeed?: number;
   lastResult?: SendMessageOutcome;
+  /** The outcome of the person's last answer to a pending data change. */
+  confirmed?: ConfirmChangesOutcome;
   readActionKind?: string;
   readActionStep?: Step;
   brunoConversation?: ConversationView;
@@ -606,6 +646,12 @@ class CountingConversationRepository implements ConversationRepository {
     return this.inner.saveTurn(...args);
   }
 
+  saveConfirmation(...args: Parameters<ConversationRepository["saveConfirmation"]>) {
+    this.count();
+
+    return this.inner.saveConfirmation(...args);
+  }
+
   discardFrom(...args: Parameters<ConversationRepository["discardFrom"]>) {
     this.count();
 
@@ -669,21 +715,64 @@ class CountingRecolhaRepository implements RecolhaRepository {
   }
 }
 
+/** The catalogue the assistant runs: the reads, and the two data actions under the person's mode. */
+function makeCatalogue(world: World, listLotes: ListLotesUseCase) {
+  return createActionCatalogue(world.store.companies(), {
+    listLotes,
+    getComparison: makeGetComparison(world),
+    setLoteCategoria: new SetLoteCategoriaUseCase({
+      lotes: world.store.lotes(),
+      categorias: world.store.categorias(),
+      places,
+    }),
+  });
+}
+
+function countedConversations(world: World) {
+  return new CountingConversationRepository(world.store.conversations(), () => {
+    world.externalRequests += 1;
+  });
+}
+
+/** Reads the person's mode through the store, counting the request as the Drizzle adapter makes it. */
+function countedPreferences(world: World): AssistantPreferenceRepository {
+  const preferences = world.store.preferences();
+
+  return {
+    modeOf: (...args) => {
+      world.externalRequests += 1;
+
+      return preferences.modeOf(...args);
+    },
+    setMode: (...args) => preferences.setMode(...args),
+  };
+}
+
+export function makeConfirmUseCase(
+  world: World,
+  runtime: AssistantRuntime = world.customRuntime ?? world.runtime,
+) {
+  return new ConfirmChangesUseCase({
+    conversations: countedConversations(world),
+    preferences: countedPreferences(world),
+    catalogue: makeCatalogue(world, makeListLotes(world)),
+    runtime,
+    modelInput: world.modelInput,
+    subrequestLimit: world.subrequestLimit,
+  });
+}
+
 export function makeSendUseCase(
   world: World,
   runtime: AssistantRuntime = world.customRuntime ?? world.runtime,
 ) {
   const listLotes = makeListLotes(world);
 
-  const catalogue = createActionCatalogue(world.store.companies(), {
-    listLotes,
-    getComparison: makeGetComparison(world),
-  });
+  const catalogue = makeCatalogue(world, listLotes);
 
   return new SendMessageUseCase({
-    conversations: new CountingConversationRepository(world.store.conversations(), () => {
-      world.externalRequests += 1;
-    }),
+    conversations: countedConversations(world),
+    preferences: countedPreferences(world),
     listLotes,
     catalogue,
     runtime,
@@ -767,4 +856,30 @@ export async function askThroughControlledAiSdk(world: World, text: string) {
   } finally {
     await controlled.close();
   }
+}
+
+/** The person asks at the next position, as the panel would send it. */
+export async function askAs(world: World, userId: string, text: string) {
+  await ensureSeeded(world);
+
+  const loaded = await world.store.conversations().load(world.company.id, userId, "2026-12-02");
+
+  world.lastResult = await makeSendUseCase(world).execute(contextFor(world, userId), {
+    text,
+    view: defaultSearch,
+    position: loaded.nextPosition,
+  });
+}
+
+/** The person answers the pending data changes of the last message, at the run position given. */
+export async function answer(
+  world: World,
+  stepIds: readonly string[],
+  confirmed: boolean,
+  position: number,
+) {
+  world.confirmed = await makeConfirmUseCase(world).execute(contextFor(world), {
+    answers: stepIds.map((stepId) => ({ stepId, confirmed })),
+    position,
+  });
 }

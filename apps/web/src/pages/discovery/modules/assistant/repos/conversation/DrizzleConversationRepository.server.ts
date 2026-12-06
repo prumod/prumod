@@ -13,6 +13,7 @@ import { discoverySearchSchema } from "../../../../../../shared/modules/discover
 import type {
   ConversationRepository,
   RequestClaim,
+  SaveConfirmationRecord,
   SaveTurnRecord,
 } from "./conversation.repository.js";
 import type {
@@ -22,7 +23,9 @@ import type {
   StoredAssistantRun,
   StoredAssistantStep,
   StoredConversationMessage,
+  StepConfirmation,
   StoredConversationSummary,
+  StoredDataChange,
   StoredStepSummary,
 } from "../../domain/conversation.js";
 import { ConversationPositionConflict } from "../../domain/exceptions/conversationPositionConflict.exception.js";
@@ -79,6 +82,22 @@ const actionKindSchema = z.enum(["read", "view", "context", "data"]);
 const stepOutcomeSchema = z.enum(["applied", "limited", "refused", "awaitingConfirmation"]);
 const runOutcomeSchema = z.enum(["completed", "awaitingConfirmation", "unavailable"]);
 const messageKindSchema = z.enum(["request", "comment"]);
+const confirmationSchema = z.enum(["pending", "confirmed", "cancelled", "naoConfirmada"]);
+
+const dataChangeTextSchema = z.object({ text: z.string(), origin: z.string().optional() });
+
+const storedDataChangesSchema: z.ZodType<readonly StoredDataChange[]> = z.array(
+  z.object({
+    entity: z.string(),
+    entityId: z.string(),
+    field: z.string(),
+    oldValue: z.unknown(),
+    newValue: z.unknown(),
+    label: z.string(),
+    from: dataChangeTextSchema,
+    to: dataChangeTextSchema,
+  }),
+);
 
 const refusalReasonSchema = z.enum([
   "outsideRadius",
@@ -131,12 +150,17 @@ function stepSummaryOf(row: {
   outcome: string;
   reason: string | null;
   effect: string;
+  confirmation: string | null;
+  dataChanges: unknown;
 }): StoredStepSummary {
   const kind: ActionKind = actionKindSchema.parse(row.kind);
   const outcome: StepOutcome = stepOutcomeSchema.parse(row.outcome);
 
   const reason: RefusalReason | undefined =
     row.reason === null ? undefined : refusalReasonSchema.parse(row.reason);
+
+  const confirmation: StepConfirmation | undefined =
+    row.confirmation === null ? undefined : confirmationSchema.parse(row.confirmation);
 
   return {
     id: row.id,
@@ -146,6 +170,11 @@ function stepSummaryOf(row: {
     outcome,
     reason,
     effect: row.effect,
+    confirmation,
+    dataChanges:
+      row.dataChanges === null || row.dataChanges === undefined
+        ? undefined
+        : storedDataChangesSchema.parse(row.dataChanges),
   };
 }
 
@@ -322,6 +351,8 @@ export class DrizzleConversationRepository implements ConversationRepository {
           outcome: assistantStepTable.outcome,
           reason: assistantStepTable.reason,
           effect: assistantStepTable.effect,
+          confirmation: assistantStepTable.confirmation,
+          dataChanges: assistantStepTable.dataChanges,
         })
         .from(assistantStepTable)
         .where(inArray(assistantStepTable.runId, runs))
@@ -535,11 +566,27 @@ export class DrizzleConversationRepository implements ConversationRepository {
         },
       });
 
-    const statements: [BatchItem<"pg">, ...BatchItem<"pg">[]] = [
-      firstStatement,
-      insertMessage,
-      insertRun,
-    ];
+    const statements: [BatchItem<"pg">, ...BatchItem<"pg">[]] = [firstStatement];
+
+    // The new request leaves the earlier data changes without an answer «Não confirmada». This
+    // runs before the turn's own steps are inserted, so none of them is touched.
+    if (!turn.createConversation) {
+      const { runs } = this.ownedBy(turn.companyId, turn.ownerUserId);
+
+      statements.push(
+        this.db
+          .update(assistantStepTable)
+          .set({ confirmation: "naoConfirmada" })
+          .where(
+            and(
+              eq(assistantStepTable.confirmation, "pending"),
+              inArray(assistantStepTable.runId, runs),
+            ),
+          ),
+      );
+    }
+
+    statements.push(insertMessage, insertRun);
 
     if (turn.steps.length > 0) {
       statements.push(
@@ -554,6 +601,8 @@ export class DrizzleConversationRepository implements ConversationRepository {
             outcome: step.outcome,
             reason: step.reason ?? null,
             effect: step.effect,
+            confirmation: step.confirmation ?? null,
+            dataChanges: step.dataChanges ?? null,
             createdAt: turn.run.createdAt,
           })),
         ),
@@ -583,6 +632,83 @@ export class DrizzleConversationRepository implements ConversationRepository {
     }
 
     statements.push(upsertUsage);
+
+    try {
+      await this.db.batch(statements);
+
+      return ok(undefined);
+    } catch (error) {
+      if (error instanceof Error && isPositionConflictError(error)) {
+        return err(new ConversationPositionConflict());
+      }
+
+      throw error;
+    }
+  }
+
+  async saveConfirmation(
+    confirmation: SaveConfirmationRecord,
+  ): Promise<Result<void, ConversationPositionConflict>> {
+    const { run } = confirmation;
+
+    const answers = confirmation.answered.map((answer) =>
+      this.db
+        .update(assistantStepTable)
+        .set({
+          confirmation: answer.confirmation,
+          outcome: answer.outcome,
+          reason: answer.reason ?? null,
+          effect: answer.effect,
+          dataChanges: answer.dataChanges,
+        })
+        .where(eq(assistantStepTable.id, answer.stepId)),
+    );
+
+    const statements: [BatchItem<"pg">, ...BatchItem<"pg">[]] = [
+      this.db.insert(assistantRunTable).values({
+        id: run.id,
+        messageId: confirmation.messageId,
+        position: run.position,
+        modelMessages: run.modelMessages,
+        outcome: run.outcome,
+        reply: run.reply,
+        createdAt: run.createdAt,
+      }),
+      ...answers,
+    ];
+
+    if (confirmation.steps.length > 0) {
+      statements.push(
+        this.db.insert(assistantStepTable).values(
+          confirmation.steps.map((step) => ({
+            id: step.id,
+            runId: run.id,
+            position: step.position,
+            action: step.action,
+            kind: step.kind,
+            input: step.input,
+            outcome: step.outcome,
+            reason: step.reason ?? null,
+            effect: step.effect,
+            confirmation: step.confirmation ?? null,
+            dataChanges: step.dataChanges ?? null,
+            createdAt: run.createdAt,
+          })),
+        ),
+      );
+    }
+
+    statements.push(
+      this.db
+        .update(assistantUsageTable)
+        .set({ inFlightUntil: null })
+        .where(
+          and(
+            eq(assistantUsageTable.companyId, confirmation.companyId),
+            eq(assistantUsageTable.userId, confirmation.ownerUserId),
+          ),
+        ),
+    );
 
     try {
       await this.db.batch(statements);

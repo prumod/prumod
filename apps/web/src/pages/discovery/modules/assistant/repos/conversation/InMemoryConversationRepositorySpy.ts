@@ -2,6 +2,7 @@ import { err, ok, Spy, type Result } from "@prumod/shared/model";
 import type {
   ConversationRepository,
   RequestClaim,
+  SaveConfirmationRecord,
   SaveTurnRecord,
 } from "./conversation.repository.js";
 import type { StoredConversationMessage } from "../../domain/conversation.js";
@@ -211,7 +212,21 @@ export class InMemoryConversationRepositorySpy
       ],
     };
 
-    conversation.messages = [...conversation.messages, nextMessage];
+    // The new request leaves the earlier data changes without an answer «Não confirmada».
+    conversation.messages = [
+      ...conversation.messages.map((message) => ({
+        ...message,
+        runs: message.runs.map((run) => ({
+          ...run,
+          steps: run.steps.map((step) =>
+            step.confirmation === "pending"
+              ? { ...step, confirmation: "naoConfirmada" as const }
+              : step,
+          ),
+        })),
+      })),
+      nextMessage,
+    ];
 
     if (turn.summary !== undefined) conversation.summary = { ...turn.summary };
     this.conversations.set(conversation.id, conversation);
@@ -231,6 +246,69 @@ export class InMemoryConversationRepositorySpy
       requests: nextRequests,
       inFlightUntil: null,
     });
+
+    return ok(undefined);
+  }
+
+  async saveConfirmation(
+    confirmation: SaveConfirmationRecord,
+  ): Promise<Result<void, ConversationPositionConflict>> {
+    this.record("saveConfirmation", confirmation);
+
+    const conversation = this.findByOwner(confirmation.companyId, confirmation.ownerUserId);
+    const message = conversation?.messages.find((each) => each.id === confirmation.messageId);
+
+    if (
+      conversation === undefined ||
+      message === undefined ||
+      message.runs.some((run) => run.position === confirmation.run.position)
+    ) {
+      return err(new ConversationPositionConflict());
+    }
+
+    const answers = new Map(confirmation.answered.map((answer) => [answer.stepId, answer]));
+
+    const answeredRuns = message.runs.map((run) => ({
+      ...run,
+      steps: run.steps.map((step) => {
+        const answer = answers.get(step.id);
+
+        return answer === undefined
+          ? step
+          : {
+              ...step,
+              confirmation: answer.confirmation,
+              outcome: answer.outcome,
+              reason: answer.reason,
+              effect: answer.effect,
+              dataChanges: answer.dataChanges,
+            };
+      }),
+    }));
+
+    const next = {
+      ...message,
+      runs: [
+        ...answeredRuns,
+        {
+          id: confirmation.run.id,
+          position: confirmation.run.position,
+          modelMessages: confirmation.run.modelMessages,
+          outcome: confirmation.run.outcome,
+          reply: confirmation.run.reply,
+          steps: confirmation.steps,
+          createdAt: confirmation.run.createdAt,
+        },
+      ],
+    };
+
+    conversation.messages = conversation.messages.map((each) =>
+      each.id === message.id ? next : each,
+    );
+
+    const usage = this.usage.get(confirmation.ownerUserId);
+
+    if (usage?.companyId === confirmation.companyId) usage.inFlightUntil = null;
 
     return ok(undefined);
   }

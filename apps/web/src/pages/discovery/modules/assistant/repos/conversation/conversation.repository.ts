@@ -3,7 +3,9 @@ import type { DiscoverySearch } from "../../../../../../shared/modules/discovery
 import type {
   AssistantModelMessage,
   AssistantRunOutcome,
+  StepConfirmation,
   StoredAssistantStep,
+  StoredDataChange,
 } from "../../domain/conversation.js";
 import type { ConversationPositionConflict } from "../../domain/exceptions/conversationPositionConflict.exception.js";
 import type { ConversationHistoryReadModel } from "../../domain/conversationHistory.readModel.js";
@@ -40,6 +42,27 @@ export type SaveTurnRecord = {
   readonly summary?: { readonly messageId: string; readonly text: string };
   /** Europe/Lisbon calendar day (YYYY-MM-DD) for daily request usage counting. */
   readonly usageDay: string;
+};
+
+/**
+ * The person's answers to the pending data changes of a message, and the run that continues the
+ * request, committed in one write (design «Assistant loop», «Confirmar?»).
+ */
+export type SaveConfirmationRecord = {
+  readonly companyId: string;
+  readonly ownerUserId: string;
+  readonly answered: readonly {
+    readonly stepId: string;
+    readonly confirmation: Extract<StepConfirmation, "confirmed" | "cancelled">;
+    readonly outcome: StoredAssistantStep["outcome"];
+    readonly reason?: StoredAssistantStep["reason"];
+    readonly effect: string;
+    readonly dataChanges: readonly StoredDataChange[];
+  }[];
+  readonly messageId: string;
+  /** The run that continues the message, at the position after its last run. */
+  readonly run: SaveTurnRecord["run"];
+  readonly steps: readonly StoredAssistantStep[];
 };
 
 /** A request's claim on its person's conversation (design «One request at a time per conversation»). */
@@ -84,8 +107,19 @@ export interface ConversationRepository {
    * claim leaves a later request's claim in place.
    */
   releaseRequest(companyId: string, ownerUserId: string, until: Date): Promise<void>;
-  /** Commits the turn in one write, counts the request and ends the request's claim. */
+  /**
+   * Commits the turn in one write, counts the request and ends the request's claim. Every data
+   * change of the person's earlier messages that still waits for an answer becomes «Não confirmada».
+   */
   saveTurn(turn: SaveTurnRecord): Promise<Result<void, ConversationPositionConflict>>;
+  /**
+   * Commits the answers to a message's pending data changes and the run that continues it in one
+   * write, and ends the request's claim; it does not count a request. A run already stored at that
+   * position of the message is a conflict.
+   */
+  saveConfirmation(
+    confirmation: SaveConfirmationRecord,
+  ): Promise<Result<void, ConversationPositionConflict>>;
   /**
    * Deletes the person's messages from `fromPosition` on, with their runs, steps and the summary
    * stored with any of them. It is the persistence step of Reverter (the message and the ones

@@ -1,0 +1,35 @@
+import { createServerFn } from "@tanstack/react-start";
+import { ENV } from "../../../../../../env.server.js";
+import {
+  createAccessContextRepositories,
+  createServices,
+} from "../../../../../../compositionRoot.server.js";
+import { getRuntime } from "../../../../../../runtime.server.js";
+import {
+  accessRefusalResponse,
+  approvedContext,
+} from "../../../../../../shared/modules/access/access.server.js";
+import type { AssistantMode } from "../../domain/assistantMode.js";
+import { setAssistantModeInputSchema } from "./setAssistantMode.schema.js";
+
+/** What the person chose in «Opções» for the assistant's data changes. */
+export const setAssistantMode = createServerFn({ method: "POST" })
+  .validator(setAssistantModeInputSchema)
+  .handler(async ({ data }): Promise<AssistantMode> => {
+    const runtime = getRuntime();
+
+    const context = await approvedContext(runtime, createAccessContextRepositories(runtime.db), {
+      write: true,
+    });
+
+    if (!context.isOk) throw accessRefusalResponse(context.error);
+
+    return createServices(context.value.database, ENV).setAssistantMode.execute(
+      {
+        company: context.value.company,
+        actor: { kind: "person", userId: context.value.user.id },
+        now: new Date(),
+      },
+      data,
+    );
+  });

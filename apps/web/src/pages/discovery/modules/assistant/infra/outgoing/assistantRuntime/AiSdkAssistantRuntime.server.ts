@@ -221,7 +221,8 @@ export class AiSdkAssistantRuntime implements AssistantRuntime {
           system: request.instructions,
           messages: mappedMessages,
           tools: aiTools,
-          stopWhen: stepCountIs(request.maxSteps),
+          // A data change that waits for the person ends the run: the confirmation continues it.
+          stopWhen: [stepCountIs(request.maxSteps), () => request.tools.hasPendingConfirmation()],
           maxOutputTokens: MAX_OUTPUT_TOKENS,
           maxRetries: 0,
           abortSignal: request.signal,
@@ -273,7 +274,10 @@ export class AiSdkAssistantRuntime implements AssistantRuntime {
       };
     }
 
-    return { outcome: "completed", ...attempted.value };
+    return {
+      outcome: request.tools.hasPendingConfirmation() ? "awaitingConfirmation" : "completed",
+      ...attempted.value,
+    };
   }
 
   /** One call with no tools: the model gets the instructions and the messages and writes text. */

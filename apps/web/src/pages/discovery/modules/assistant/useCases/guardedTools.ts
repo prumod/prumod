@@ -8,13 +8,16 @@ import type {
   ActionContext,
   ActionInputPayload,
   ActionKind,
+  DataChange,
   RefusalReason,
+  Step,
 } from "../../../../../shared/actions/actions.js";
 import type {
   ToolDefinition,
   ToolExecutor,
 } from "../infra/outgoing/assistantRuntime/assistant.runtime.js";
-import type { RecordedStep } from "../domain/conversation.js";
+import type { AssistantMode } from "../domain/assistantMode.js";
+import type { RecordedStep, StoredDataChange } from "../domain/conversation.js";
 
 const DEFAULT_MAX_ACTIONS = 10;
 
@@ -24,6 +27,10 @@ export const MAX_TOOL_RESULT_CHARS = 12_000;
 const TRUNCATION_NOTE = "Resultado truncado: o resultado completo excede o tamanho máximo.";
 
 const DEFAULT_ALLOWED_KINDS: readonly ActionKind[] = ["read"];
+
+/** What a refused data change says, and where the person turns data changes on again (decision #280-2). */
+export const DATA_CHANGES_OFF_EFFECT =
+  "Alterações de dados estão desativadas. Pode ativá-las em «Opções».";
 
 /** Subrequests one invocation may make on Cloudflare Workers Free; every database query and model call is one. */
 export const SUBREQUEST_LIMIT = 50;
@@ -45,7 +52,11 @@ export type GuardedToolsOptions = {
   /** The current DiscoveryView for view actions; updated after each view action runs. */
   readonly view?: DiscoveryView;
   readonly allowedKinds?: readonly ActionKind[];
+  /** What the person chose for data changes; «Confirmar» when not given. */
+  readonly mode?: AssistantMode;
   readonly maxActions?: number;
+  /** The actions the request's message already ran before this run: a confirmation resumes within them. */
+  readonly actionsRun?: number;
   /** Subrequests the request has already made or reserved before the first tool call. */
   readonly subrequestsSpent?: number;
   /** The subrequests the whole request may make; the Worker's limit unless a test lowers it. */
@@ -70,6 +81,8 @@ export class GuardedTools implements ToolExecutor {
   private currentView: DiscoveryView | undefined;
   private readonly allowedKinds: ReadonlySet<ActionKind>;
   private readonly maxActions: number;
+  private readonly mode: AssistantMode;
+  private readonly actionsBefore: number;
   /** One slot per call, taken synchronously; a slot stays empty until its call finishes. */
   private readonly slots: (RecordedStep | undefined)[] = [];
   private readonly subrequestLimit: number;
@@ -86,6 +99,8 @@ export class GuardedTools implements ToolExecutor {
     this.currentView = options.view;
     this.allowedKinds = new Set(options.allowedKinds ?? DEFAULT_ALLOWED_KINDS);
     this.maxActions = options.maxActions ?? DEFAULT_MAX_ACTIONS;
+    this.mode = options.mode ?? "confirm";
+    this.actionsBefore = options.actionsRun ?? 0;
     this.subrequestLimit = options.subrequestLimit ?? SUBREQUEST_LIMIT;
     this.subrequestsSpent = options.subrequestsSpent ?? 0;
   }
@@ -119,7 +134,11 @@ export class GuardedTools implements ToolExecutor {
   remainingActions(): number {
     if (this.subrequestsExhausted) return 0;
 
-    return Math.max(0, this.maxActions - this.slots.length);
+    return Math.max(0, this.maxActions - this.actionsBefore - this.slots.length);
+  }
+
+  hasPendingConfirmation(): boolean {
+    return this.steps().some((step) => step.confirmation === "pending");
   }
 
   /** Subrequests counted so far, for the request's alert and for tests. */
@@ -139,7 +158,7 @@ export class GuardedTools implements ToolExecutor {
     const entry = this.catalogue.get(name);
     const kind: ActionKind = entry?.kind ?? "read";
 
-    if (this.slots.length >= this.maxActions) {
+    if (this.actionsBefore + this.slots.length >= this.maxActions) {
       return this.refuse(
         name,
         kind,
@@ -153,17 +172,11 @@ export class GuardedTools implements ToolExecutor {
       return this.refuse(name, "read", rawInput, "notFound", `Ação desconhecida: ${name}.`);
     }
 
-    if (!this.allowedKinds.has(entry.kind)) {
-      if (entry.kind === "data") {
-        return this.refuse(
-          name,
-          entry.kind,
-          rawInput,
-          "dataChangesOff",
-          "Alterações de dados estão desativadas.",
-        );
-      }
+    if (entry.kind === "data" && (this.mode === "off" || !this.allowedKinds.has("data"))) {
+      return this.refuse(name, entry.kind, rawInput, "dataChangesOff", DATA_CHANGES_OFF_EFFECT);
+    }
 
+    if (!this.allowedKinds.has(entry.kind)) {
       return this.refuse(
         name,
         entry.kind,
@@ -200,15 +213,70 @@ export class GuardedTools implements ToolExecutor {
     const callContext: DiscoveryActionContext<Company> =
       this.currentView === undefined ? this.context : { ...this.context, view: this.currentView };
 
-    const executed = await this.catalogue.call(name, callContext, rawInput);
+    // A data change in «Confirmar» is only previewed: nothing is written until the person answers.
+    const executed =
+      entry.kind === "data"
+        ? await this.catalogue.preview(name, callContext, rawInput)
+        : await this.catalogue.call(name, callContext, rawInput);
 
     if (executed.view !== undefined) this.currentView = executed.view;
 
-    const step: RecordedStep = { ...executed.step, input: rawInput, kind: entry.kind };
+    const step = recordedStep(executed.step, rawInput, entry.kind);
 
     this.slots[slot] = step;
 
     return { result: capResult(executed.result), step };
+  }
+
+  /**
+   * Applies a data change the person confirmed, with the input the run stored: the old value is
+   * read now, and «Desligado» by now refuses it. It takes no slot of its own, because the pending
+   * step already holds one.
+   */
+  async apply(
+    name: string,
+    rawInput: ActionInputPayload,
+  ): Promise<{ readonly result: ActionInputPayload; readonly step: RecordedStep }> {
+    const entry = this.catalogue.get(name);
+
+    if (entry === undefined || entry.kind !== "data") {
+      const step: RecordedStep = {
+        action: name,
+        kind: "data",
+        input: rawInput,
+        outcome: "refused",
+        reason: "notFound",
+        effect: `Ação desconhecida: ${name}.`,
+      };
+
+      return { step, result: { outcome: "refused", reason: "notFound", effect: step.effect } };
+    }
+
+    if (this.mode === "off") {
+      const step: RecordedStep = {
+        action: name,
+        kind: "data",
+        input: rawInput,
+        outcome: "refused",
+        reason: "dataChangesOff",
+        effect: DATA_CHANGES_OFF_EFFECT,
+      };
+
+      return {
+        step,
+        result: { outcome: "refused", reason: "dataChangesOff", effect: step.effect },
+      };
+    }
+
+    this.subrequestsSpent += 1 + QUERIES_PER_TOOL_CALL;
+
+    const callContext: DiscoveryActionContext<Company> = this.context;
+    const executed = await this.catalogue.call(name, callContext, rawInput);
+
+    return {
+      step: recordedStep(executed.step, rawInput, "data"),
+      result: capResult(executed.result),
+    };
   }
 
   private refuse(
@@ -236,6 +304,25 @@ export class GuardedTools implements ToolExecutor {
       result: { outcome: "refused", reason, effect } satisfies ActionInputPayload,
     };
   }
+}
+
+/** The step as the conversation stores it: the model's input, its kind, and what waits for the person. */
+function recordedStep(step: Step, input: ActionInputPayload, kind: ActionKind): RecordedStep {
+  const { dataChanges, ...rest } = step;
+  const recorded: RecordedStep = { ...rest, input, kind };
+
+  if (dataChanges === undefined) return withConfirmation(recorded);
+
+  return withConfirmation({ ...recorded, dataChanges: dataChanges.map(storedDataChange) });
+}
+
+/** A data change that waits for the person is recorded as pending. */
+function withConfirmation(step: RecordedStep): RecordedStep {
+  return step.outcome === "awaitingConfirmation" ? { ...step, confirmation: "pending" } : step;
+}
+
+function storedDataChange({ value: _value, ...change }: DataChange): StoredDataChange {
+  return change;
 }
 
 function capResult(result: ActionInputPayload): ActionInputPayload {

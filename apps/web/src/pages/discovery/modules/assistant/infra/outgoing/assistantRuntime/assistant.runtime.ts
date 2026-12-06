@@ -16,6 +16,11 @@ export interface ToolExecutor {
     name: string,
     rawInput: ActionInputPayload,
   ): Promise<{ readonly result: ActionInputPayload; readonly step: RecordedStep }>;
+  /**
+   * True once a data change waits for the person's answer: the run ends there, and the
+   * confirmation continues the request (design «Assistant loop», «Confirmar?»).
+   */
+  hasPendingConfirmation(): boolean;
 }
 
 export type AssistantRunRequest = {
@@ -29,7 +34,7 @@ export type AssistantRunRequest = {
 export type AssistantUnavailableReason = "dailyLimit" | "spendLimit" | "error";
 
 export type AssistantRunOutput = {
-  readonly outcome: "completed" | "unavailable";
+  readonly outcome: "completed" | "awaitingConfirmation" | "unavailable";
   readonly reply: string;
   readonly modelMessages: readonly AssistantModelMessage[];
   readonly unavailableReason?: AssistantUnavailableReason;
