@@ -15,7 +15,9 @@ import {
   ensureSeeded,
   type ConcursoInput,
 } from "../../support/assistantWorld.js";
+import { InMemoryCompanyRepositorySpy } from "../../../src/shared/modules/company/company.js";
 import {
+  chooseMode,
   companyName,
   confirmedMessage,
   conversationOf,
@@ -200,6 +202,84 @@ describe("a confirmed change applies against the data at that moment", () => {
       { from: { text: "Primeiro" }, to: { text: "Segundo" } },
     ]);
     expect((await conversationOf(world)).messages).toHaveLength(1);
+  });
+});
+
+describe("the company a confirmation reads", () => {
+  /** The reads of the company that `work` makes. */
+  async function companyReadsBy(world: DataWorld, work: () => Promise<void>) {
+    const companies = world.store.companies();
+
+    if (!(companies instanceof InMemoryCompanyRepositorySpy)) {
+      throw new Error("Expected the in-memory company repository.");
+    }
+
+    const before = companies.callsTo("get").length;
+
+    await work();
+
+    return companies.callsTo("get").length - before;
+  }
+
+  it("does not read the company when the person switched to «Desligado» before confirming", async () => {
+    const world = worldWith([], async (request) => {
+      if (isResumed(request)) return done();
+
+      await request.tools.call("updateCompanyProfile", { name: "Prumod Leiria" });
+
+      return waiting(request);
+    });
+
+    await askAna(world, "muda o nome da empresa para Prumod Leiria");
+    await chooseMode(world, "off");
+
+    const reads = await companyReadsBy(world, async () => {
+      await confirmAll(world);
+    });
+
+    // result verification: nothing applied, so nothing needs the company as it is now
+    expect(reads).toBe(0);
+    expect(await companyName(world)).toBe("Prumod de teste");
+  });
+
+  it("reads the company once for a confirmed change that does not edit it", async () => {
+    const world = worldWith([pombal], async (request) => {
+      if (isResumed(request)) return done();
+
+      const lote = await loteOf(world, "Escola de Pombal", 1);
+
+      await request.tools.call("setLoteCategoria", { loteId: lote.id, categoria: "1" });
+
+      return waiting(request);
+    });
+
+    await askAna(world, "muda a categoria do lote");
+
+    const reads = await companyReadsBy(world, async () => {
+      await confirmAll(world);
+    });
+
+    // result verification: before the change; the company is no different after it
+    expect(reads).toBe(1);
+  });
+
+  it("reads the company again after a confirmed edit of it, for the run that continues", async () => {
+    const world = worldWith([], async (request) => {
+      if (isResumed(request)) return done();
+
+      await request.tools.call("updateCompanyProfile", { name: "Prumod Leiria" });
+
+      return waiting(request);
+    });
+
+    await askAna(world, "muda o nome da empresa para Prumod Leiria");
+
+    const reads = await companyReadsBy(world, async () => {
+      await confirmAll(world);
+    });
+
+    // result verification: before the change, and after it
+    expect(reads).toBe(2);
   });
 });
 

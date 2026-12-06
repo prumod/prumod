@@ -124,7 +124,7 @@ export class GuardedTools implements ToolExecutor {
    */
   useCompany(company: Company): void {
     this.context = { ...this.context, company };
-    this.subrequestsSpent += 1;
+    this.pay(1);
   }
 
   /** The view after the view actions executed so far, or undefined when none was supplied. */
@@ -185,7 +185,19 @@ export class GuardedTools implements ToolExecutor {
 
   /** Counts subrequests the loop makes outside a tool call, such as the summarising call. */
   spend(count: number): void {
+    this.pay(count);
+  }
+
+  /**
+   * Counts subrequests that no call to `call` pays for. Once only the reserve is left, no more
+   * tool calls run, as when a refusal spends the budget: the next step is the final reply.
+   */
+  private pay(count: number): void {
     this.subrequestsSpent += count;
+
+    if (this.subrequestsSpent + SUBREQUEST_RESERVE >= this.subrequestLimit) {
+      this.subrequestsExhausted = true;
+    }
   }
 
   async call(name: string, rawInput: ActionInputPayload): Promise<GuardedCall> {
@@ -270,7 +282,7 @@ export class GuardedTools implements ToolExecutor {
       };
     }
 
-    this.subrequestsSpent += 1 + QUERIES_PER_TOOL_CALL;
+    this.pay(1 + QUERIES_PER_TOOL_CALL);
 
     const callContext: DiscoveryActionContext<Company> = this.context;
     const executed = await this.catalogue.call(name, callContext, rawInput);
@@ -358,13 +370,8 @@ export class GuardedTools implements ToolExecutor {
     };
 
     this.slots.push(step);
-    // The model call that reads this refusal.
-    this.subrequestsSpent += 1;
-
-    // Refusals spend too: once only the reserve is left, the next step is the final reply.
-    if (this.subrequestsSpent + SUBREQUEST_RESERVE >= this.subrequestLimit) {
-      this.subrequestsExhausted = true;
-    }
+    // The model call that reads this refusal; refusals spend too.
+    this.pay(1);
 
     return {
       step,

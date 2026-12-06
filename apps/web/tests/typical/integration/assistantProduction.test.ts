@@ -544,6 +544,61 @@ describe("the end of a request's tool calls", () => {
     expect(tools.limitRefused()).toBe(true);
   });
 
+  describe("the subrequests a confirmation spends outside a tool call", () => {
+    // The limit is 10 and 3 stay reserved: the budget is spent once 7 are.
+    function toolsSpending(spent: number) {
+      const lotes = new InMemoryLoteRepositorySpy([]);
+
+      const listLotes = new ListLotesUseCase({
+        lotes,
+        recolhas: new InMemoryRecolhaRepositorySpy([]),
+        places,
+      });
+
+      return new GuardedTools({
+        catalogue: createActionCatalogue(new InMemoryCompanyRepositorySpy([company]), {
+          listLotes,
+          getComparison: new GetComparisonUseCase({ lotes, places }),
+        }),
+        context,
+        subrequestLimit: 10,
+        subrequestsSpent: spent,
+      });
+    }
+
+    it.each([
+      ["reading the company again", (tools: GuardedTools) => tools.useCompany(company), 6],
+      ["counting a call of the loop", (tools: GuardedTools) => tools.spend(2), 5],
+      [
+        "applying a confirmed change",
+        (tools: GuardedTools) => tools.apply("updateCompanyProfile", { name: "Novo nome" }),
+        4,
+      ],
+    ] as const)("stops tool calls once %s reaches the reserve", async (_name, spend, before) => {
+      const tools = toolsSpending(before);
+
+      expect(tools.limitRefused()).toBe(false);
+
+      await spend(tools);
+
+      // result verification
+      expect(tools.limitRefused()).toBe(true);
+      expect(tools.remainingActions()).toBe(0);
+      expect(tools.exhaustedBy()).toBe("subrequestLimit");
+    });
+
+    it("keeps its tool calls while the spending leaves more than the reserve", async () => {
+      const tools = toolsSpending(0);
+
+      tools.useCompany(company);
+      tools.spend(2);
+      await tools.apply("updateCompanyProfile", { name: "Novo nome" });
+
+      // result verification: 1 + 2 + 3 = 6, and 6 + 3 < 10
+      expect(tools.limitRefused()).toBe(false);
+    });
+  });
+
   it("once the subrequest budget is spent, asks for one reply with the same tools and no tool calls", async () => {
     vi.spyOn(console, "log").mockImplementation(() => {});
 

@@ -15,6 +15,7 @@ import type {
   ConversationRepository,
   SaveConfirmationRecord,
 } from "../../repos/conversation/conversation.repository.js";
+import type { AssistantMode } from "../../domain/assistantMode.js";
 import type { RecordedStep, StoredAssistantStep } from "../../domain/conversation.js";
 import { ConversationPositionConflict } from "../../domain/exceptions/conversationPositionConflict.exception.js";
 import { AssistantLoop } from "../assistantLoop.js";
@@ -162,12 +163,19 @@ export class ConfirmChangesUseCase {
     const answered: Answered[] = [];
 
     for (const step of pending) {
-      answered.push(await this.answerStep(tools, step, confirmedByStep.get(step.id) === true));
+      answered.push(
+        await this.answerStep(tools, step, mode, confirmedByStep.get(step.id) === true),
+      );
     }
 
-    // The resumed run reads and limits by the company as the applied changes left it.
-    if (answered.some((each) => each.confirmation === "confirmed"))
-      await this.refreshCompany(tools);
+    // The resumed run reads and limits by the company as the applied changes left it: only an
+    // edit of the company changes it.
+    const editedCompany = pending.some(
+      (step, index) =>
+        step.action === "updateCompanyProfile" && answered[index]?.outcome === "applied",
+    );
+
+    if (editedCompany) await this.refreshCompany(tools);
 
     const answers = pending.map((step, index) =>
       describeAnswer({ action: step.action, ...answered[index]! }),
@@ -251,6 +259,7 @@ export class ConfirmChangesUseCase {
   private async answerStep(
     tools: GuardedTools,
     step: StoredAssistantStep,
+    mode: AssistantMode,
     confirmed: boolean,
   ): Promise<Answered> {
     if (!confirmed) {
@@ -264,7 +273,8 @@ export class ConfirmChangesUseCase {
       };
     }
 
-    await this.refreshCompany(tools);
+    // «Desligado» refuses the change without reading anything.
+    if (mode !== "off") await this.refreshCompany(tools);
 
     const { step: applied }: { step: RecordedStep } = await tools.apply(step.action, step.input);
 
