@@ -1,4 +1,4 @@
-import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
@@ -43,6 +43,48 @@ describe("#270 migration folders the restore check copies", () => {
       await expect(
         copyMigrationsUpTo(migrationsFolder, "20991231000000_missing", join(scratch, "upto")),
       ).rejects.toThrow("20991231000000_missing");
+    } finally {
+      await rm(scratch, { recursive: true, force: true });
+    }
+  });
+
+  test("orders by name and takes the newest folder, ignoring files and folders that are not migrations", async () => {
+    const scratch = await mkdtemp(join(tmpdir(), "backup-migrations-"));
+
+    try {
+      await mkdir(join(scratch, "20260101000000_first"));
+      await mkdir(join(scratch, "20261231235959_last"));
+      await mkdir(join(scratch, "meta"));
+      await mkdir(join(scratch, "20279999999999"));
+      await writeFile(join(scratch, "20279999999999_a_file.sql"), "");
+
+      expect(await migrationFolders(scratch)).toEqual([
+        "20260101000000_first",
+        "20261231235959_last",
+      ]);
+      expect(await lastMigration(scratch)).toBe("20261231235959_last");
+    } finally {
+      await rm(scratch, { recursive: true, force: true });
+    }
+  });
+
+  test("copies a synthetic history up to a named folder, and nothing newer", async () => {
+    const scratch = await mkdtemp(join(tmpdir(), "backup-migrations-"));
+
+    try {
+      await mkdir(join(scratch, "history", "20260101000000_a"), { recursive: true });
+      await mkdir(join(scratch, "history", "20260102000000_b"), { recursive: true });
+      await mkdir(join(scratch, "history", "20260103000000_c"), { recursive: true });
+      await writeFile(join(scratch, "history", "20260102000000_b", "migration.sql"), "SELECT 1;");
+
+      const copied = await copyMigrationsUpTo(
+        join(scratch, "history"),
+        "20260102000000_b",
+        join(scratch, "upto"),
+      );
+
+      expect(copied).toEqual(["20260101000000_a", "20260102000000_b"]);
+      expect((await readdir(join(scratch, "upto"))).sort()).toEqual(copied);
     } finally {
       await rm(scratch, { recursive: true, force: true });
     }

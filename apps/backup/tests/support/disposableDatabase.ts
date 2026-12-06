@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { readdir } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import pg from "pg";
 
@@ -6,8 +7,24 @@ export const migrationsFolder = fileURLToPath(
   new URL("../../../../packages/db/migrations", import.meta.url),
 );
 
-/** The newest folder of packages/db/migrations; the dump's manifest must name it. */
-export const newestMigration = "20261206063757_lote_categoria_manual";
+/**
+ * The newest folder of packages/db/migrations, read from the folder itself: a new migration needs no
+ * edit here. The test reads the folder directly, not through src/migrations.ts, so the expectation
+ * does not reuse the code it checks.
+ */
+export const newestMigration = await (async () => {
+  const entries = await readdir(migrationsFolder, { withFileTypes: true });
+
+  const newest = entries
+    .filter((entry) => entry.isDirectory() && /^\d{14}_.+$/.test(entry.name))
+    .map((entry) => entry.name)
+    .sort()
+    .at(-1);
+
+  if (newest === undefined) throw new Error("packages/db/migrations holds no migration folder.");
+
+  return newest;
+})();
 
 /** The password the test wrapper gives the program roles (createTestTemplate.ts). */
 const rolePassword = "local-test-only";
