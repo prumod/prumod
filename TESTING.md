@@ -166,6 +166,13 @@ Slice 21 ([#275](https://github.com/prumod/prumod/issues/275)) adds the lote sel
 - `apps/web/tests/acceptance/integration/select-lotes.feature.test.ts` binds the `@backend` scenarios of `features/discovery/select-lotes.feature` on both `LoteRepository` adapters: `selectLotes` and `clearSelection` through `ActionCatalogue` and `GuardedTools`, and the pruning of the selection through `ChangeViewUseCase`'s `setFilters` case, which slice 19 ([#273](https://github.com/prumod/prumod/issues/273)) registers in the catalogue.
 - `apps/web/tests/acceptance/e2e/select-lotes.steps.ts` binds the browser scenarios: the gestures and keys of `SelectionGestures`, collapsed groups, the selection bar, pruning by a filter, reload and typing in the assistant's field. A step that both sets up and checks a selection («os lotes selecionados são…») reads the Gherkin keyword from `$bddContext`: after «Dado» it selects with clicks, after «Então» it checks.
 
+Slice 23 ([#277](https://github.com/prumod/prumod/issues/277)) adds the comments on lotes and places:
+
+- `apps/web/tests/acceptance/integration/comment-on-lotes-and-places.feature.test.ts` binds the `@backend` scenarios of `features/assistant/comment-on-lotes-and-places.feature` on both `ContextItemRepository` adapters (in-memory, and Drizzle as `cairn_web`): the `comment` catalogue entry, `EditContextItemUseCase`, `GetContextUseCase`, the creation time, the references that hold no lote data, the 2 000-character limit and the 404 for another person's item (the status is the one `contextItemRefusalResponse` gives; no scenario enters through the Worker's transport, because the server functions' URLs are not public).
+- `apps/web/tests/acceptance/e2e/comment-on-lotes-and-places.steps.ts` binds the browser scenarios: the comment box, the marks on lotes and on the place tree, the unsent context list, edit and delete from the «…» menu, the confirmation before deleting a comment with text and before «Limpar tudo», and a reload. A step that needs an existing comment writes it in the database and reloads the page.
+- `features/discovery/select-lotes.feature` now expects «Comentar» (active) on the selection bar, and `select-lotes.steps.ts` binds it.
+- `apps/collector/tests/typical/grants.test.ts` lists `context_item` and `context_item_target`.
+
 Lint rejects module mocking (`vi.mock`); tests inject fake dependencies through the public interface instead.
 
 ## How local tests run

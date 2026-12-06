@@ -1,17 +1,25 @@
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getRouteApi } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { AssistantPanel } from "./components/assistantPanel.js";
 import { ConcursoConsultaView } from "./components/consultaPanel.js";
 import { FilterControls } from "./components/filterControls.js";
 import type { ViewChange } from "./components/filterControls.js";
+import { CommentBox } from "./components/context/commentBox.js";
+import { contextQueryKey } from "./components/context/contextList.js";
+import { refusalMessage } from "./components/context/refusalMessage.js";
 import { PlacesFilter } from "./components/placesFilter.js";
 import { SearchProfileHeader } from "./components/searchProfile.js";
 import { LoteTableView } from "./components/loteTable.js";
 import type { TableSelection } from "./components/loteTable.js";
 import { SelectionBar } from "./components/selection/selectionBar.js";
 import { SelectionGestures } from "./components/selection/SelectionGestures.js";
-import { prunePlaces, togglePlace } from "../../shared/modules/discovery/discovery.js";
+import {
+  pathTo,
+  placeLabelOf,
+  prunePlaces,
+  togglePlace,
+} from "../../shared/modules/discovery/discovery.js";
 import { DiscoveryView } from "../../shared/modules/discovery/discovery.js";
 import {
   ConcursoPanelViewModel,
@@ -20,6 +28,10 @@ import {
 import { LoteTableViewModel } from "./viewModels/loteTable.viewModel.js";
 import { getConcurso } from "../../shared/modules/discovery/useCases/getConcurso/getConcurso.controller.js";
 import { listLotes } from "../../shared/modules/discovery/useCases/listLotes/listLotes.controller.js";
+import { comment } from "./modules/assistant/useCases/comment/comment.controller.js";
+import { getContext } from "./modules/assistant/useCases/getContext/getContext.controller.js";
+
+type Commenting = "lotes" | "places";
 
 const route = getRouteApi("/");
 
@@ -76,6 +88,11 @@ export function DiscoveryPage() {
     queryFn: () => getConcurso({ data: { concursoId: consultaId ?? "" } }),
     enabled: consultaId !== undefined,
   });
+
+  // The marks come from the person's comments; the discovery components receive them as props.
+  const queryClient = useQueryClient();
+  const context = useQuery({ queryKey: contextQueryKey, queryFn: () => getContext() });
+  const [commenting, setCommenting] = useState<Commenting | null>(null);
 
   const [refusal, setRefusal] = useState<string | null>(null);
   const outcome = consulta.data;
@@ -153,6 +170,40 @@ export function DiscoveryPage() {
     openConcurso(group.concursoId);
   }
 
+  const commentedLoteIds = new Set(context.data?.marks.loteIds);
+  const commentedPlaceIds = new Set(context.data?.marks.placeIds);
+
+  const selectedLoteLabels = groups.flatMap((group) =>
+    group.lotes
+      .filter((lote) => loteSelection.loteIds.includes(lote.id))
+      .map((lote) => `Lote ${lote.numero} de «${group.titulo}»`),
+  );
+
+  const tickedPlaceLabels = ticked.map((id) => {
+    const path = pathTo(tree, id);
+    const place = path?.at(-1);
+
+    return place === undefined ? id : placeLabelOf(place, path?.at(-2));
+  });
+
+  async function saveComment(target: Commenting, text: string) {
+    const input =
+      target === "lotes"
+        ? { loteIds: [...loteSelection.loteIds], text }
+        : { placeIds: [...ticked], text };
+
+    await comment({ data: input }).catch(async (refusal: Error | Response) => {
+      throw await refusalMessage(refusal);
+    });
+
+    // A comment is an action on the selection: afterwards the selection is empty (story 26).
+    if (target === "lotes") setLoteSelection(SelectionGestures.clear(loteSelection));
+    else setSelection([]);
+
+    setCommenting(null);
+    await queryClient.invalidateQueries({ queryKey: contextQueryKey });
+  }
+
   const tableSelection: TableSelection = {
     selected: new Set(loteSelection.loteIds),
     focus: loteSelection.focus,
@@ -226,6 +277,8 @@ export function DiscoveryPage() {
           tree={tree}
           applied={result.data.list.filters.placeIds}
           selection={ticked}
+          commented={commentedPlaceIds}
+          onComment={() => setCommenting("places")}
           onToggle={(placeId) => setSelection(togglePlace(tree, ticked, placeId))}
           onApply={() => {
             change((latest) => DiscoveryView.filterByPlaces(latest, ticked));
@@ -240,10 +293,25 @@ export function DiscoveryPage() {
           <SelectionBar
             count={loteSelection.loteIds.length}
             onOpen={openSelected}
+            onComment={() => setCommenting("lotes")}
             onClear={() => setLoteSelection(SelectionGestures.clear(loteSelection))}
           />
         )}
-        <LoteTableView table={table} onOpen={openConcurso} selection={tableSelection} />
+        <LoteTableView
+          table={table}
+          onOpen={openConcurso}
+          selection={tableSelection}
+          commentedLoteIds={commentedLoteIds}
+        />
+        {commenting === null ? null : (
+          <CommentBox
+            title={commenting === "lotes" ? "Comentar lotes" : "Comentar locais"}
+            about={commenting === "lotes" ? selectedLoteLabels : tickedPlaceLabels}
+            initialText=""
+            onSave={(text) => saveComment(commenting, text)}
+            onCancel={() => setCommenting(null)}
+          />
+        )}
       </section>
       <AssistantPanel view={view.search} />
     </div>

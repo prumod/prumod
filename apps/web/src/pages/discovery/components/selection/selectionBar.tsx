@@ -8,14 +8,16 @@ function selectedCount(count: number) {
 }
 
 // The actions on the selected lotes, shown while there is a selection (PRD story 26). «Abrir» acts
-// on exactly one lote. «Comparar» and «Comentar» arrive with their slices (#276, #277).
+// on exactly one lote; «Comentar» on one or more. «Comparar» arrives with its slice (#276).
 export function SelectionBar({
   count,
   onOpen,
+  onComment,
   onClear,
 }: {
   count: number;
   onOpen: () => void;
+  onComment: () => void;
   onClear: () => void;
 }) {
   return (
@@ -29,6 +31,9 @@ export function SelectionBar({
       <span className="flex-1" />
       <ToolbarButton className={barButton} disabled={count !== 1} onClick={onOpen}>
         Abrir
+      </ToolbarButton>
+      <ToolbarButton className={barButton} onClick={onComment}>
+        Comentar
       </ToolbarButton>
       <ToolbarButton className={barButton} onClick={onClear}>
         Limpar seleção
