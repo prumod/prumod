@@ -510,6 +510,8 @@ export type World = {
   subrequestLimit?: number;
   /** The controlled model server's request that fails with an overload, counting from 1. */
   overloadedAt?: number;
+  /** Answers every request to the controlled model server in place of its default answers. */
+  controlledResponder?: ScriptedResponder;
 };
 
 /** The sign-in before the use case runs (session, access, company): at most 4 (design «Limits»). */
@@ -704,7 +706,10 @@ export async function askNext(world: World, text: string) {
 export async function askThroughControlledAiSdk(world: World, text: string) {
   await ensureSeeded(world);
 
-  const controlled = await startControlledAnthropicServer(world.overloadedAt);
+  const controlled = await startControlledAnthropicServer(
+    world.overloadedAt,
+    world.controlledResponder,
+  );
 
   try {
     // Also verify Workers AI is refused outside the testing and production environments.
@@ -733,7 +738,7 @@ export async function askThroughControlledAiSdk(world: World, text: string) {
     });
 
     world.controlledSeen = {
-      count: controlled.requestCount(),
+      count: controlled.requests.length,
       toolNames: [...controlled.seenToolNames],
       maxTokens: [...controlled.seenMaxTokens],
     };

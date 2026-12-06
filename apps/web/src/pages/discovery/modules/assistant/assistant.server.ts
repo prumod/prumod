@@ -1,5 +1,8 @@
 // Server-only assistant adapters and Drizzle tables.
-export { AiSdkAssistantRuntime } from "./infra/outgoing/assistantRuntime/AiSdkAssistantRuntime.server.js";
+export {
+  AiSdkAssistantRuntime,
+  type AiSdkModelSettings,
+} from "./infra/outgoing/assistantRuntime/AiSdkAssistantRuntime.server.js";
 
 export { DrizzleConversationRepository } from "./repos/conversation/DrizzleConversationRepository.server.js";
 
