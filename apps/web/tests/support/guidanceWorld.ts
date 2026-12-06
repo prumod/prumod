@@ -81,9 +81,6 @@ export class GuidanceWorld {
   reply: SendMessageReply | undefined;
   /** The view after the last tool call, which a view action changed. */
   toolView: DiscoveryView | undefined;
-  /** The person's mode for the assistant's data changes; the data actions come with the mode (#280). */
-  mode: "Confirmar" | "Desligado" = "Confirmar";
-
   constructor(company: Company, store: LoteStore) {
     this.discovery = new DiscoveryWorld(company, store);
   }
