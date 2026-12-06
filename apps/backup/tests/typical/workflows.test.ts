@@ -301,6 +301,26 @@ describe("#270 the deployed commit is taken only when it is a commit of main", (
   });
 });
 
+describe("#270 the PostgreSQL client install refreshes the package lists first", () => {
+  const checksSteps = loadWorkflow(checksFile).jobs.checks?.steps ?? [];
+
+  test.each([
+    ["the backup workflow", backupJob?.steps ?? []],
+    ["the checks workflow", checksSteps],
+  ])("%s runs apt-get update before it installs postgresql-common", (_, steps) => {
+    const install = steps.find((step) =>
+      (step.run ?? "").includes("apt-get install -y postgresql-common"),
+    );
+
+    const run = install?.run ?? "";
+
+    expect(run.indexOf("sudo apt-get update")).toBeGreaterThan(-1);
+    expect(run.indexOf("sudo apt-get update")).toBeLessThan(
+      run.indexOf("sudo apt-get install -y postgresql-common"),
+    );
+  });
+});
+
 describe("#270 every action is pinned to a full commit SHA", () => {
   test.each([
     ["the backup workflow", backupFile],
