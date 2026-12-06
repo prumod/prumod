@@ -290,7 +290,8 @@ async function resumedRun(
 ): Promise<AssistantRunOutput> {
   const rest = originalQuestion(request.messages).match(renameIntent)?.[2];
   const modelMessages: AssistantModelMessage[] = [];
-  const lines = [answers];
+  // Each answer reads «ação: o que a pessoa decidiu. O que aconteceu.»; the reply keeps what happened.
+  const lines = answers.split("\n").map((line) => line.slice(line.indexOf(". ") + 2));
 
   if (rest !== undefined) {
     const plan = planFor(rest, undefined);

@@ -175,6 +175,13 @@ Slice 21 ([#275](https://github.com/prumod/prumod/issues/275)) adds the lote sel
 - `apps/web/tests/acceptance/integration/select-lotes.feature.test.ts` binds the `@backend` scenarios of `features/discovery/select-lotes.feature` on both `LoteRepository` adapters: `selectLotes` and `clearSelection` through `ActionCatalogue` and `GuardedTools`, and the pruning of the selection through `ChangeViewUseCase`'s `setFilters` case, which slice 19 ([#273](https://github.com/prumod/prumod/issues/273)) registers in the catalogue.
 - `apps/web/tests/acceptance/e2e/select-lotes.steps.ts` binds the browser scenarios: the gestures and keys of `SelectionGestures`, collapsed groups, the selection bar, pruning by a filter, reload and typing in the assistant's field. A step that both sets up and checks a selection («os lotes selecionados são…») reads the Gherkin keyword from `$bddContext`: after «Dado» it selects with clicks, after «Então» it checks.
 
+Slice 26 ([#280](https://github.com/prumod/prumod/issues/280)) adds the assistant's data changes and its mode:
+
+- `apps/web/tests/acceptance/integration/assistant-data-changes.feature.test.ts` binds the `@backend` scenarios of `features/assistant/assistant-data-changes.feature` on both adapter pairs, through `SendMessageUseCase`, `ConfirmChangesUseCase`, `SetAssistantModeUseCase` and `GetConversationUseCase`; `apps/web/tests/support/dataChangesWorld.ts` holds its scripted models and steps. The scenario about «setFilters» under «Desligado» waits for slice 19 ([#273](https://github.com/prumod/prumod/issues/273)): the view actions are not offered to the model yet, so its binding fails with that reason until then.
+- `apps/web/tests/acceptance/e2e/assistant-data-changes.steps.ts` binds the two browser scenarios: the mode in «Opções», and the pending change in the panel with «Confirmar» and «Cancelar».
+- `apps/web/src/pages/discovery/modules/assistant/repos/assistantPreference/assistantPreference.repository.contract.test.ts` is the kept contract test of the preference pair.
+- The «Desligado» injection scenario of `features/assistant/ask-the-assistant.feature` now has the mode set to «Desligado» in its binding, because «Confirmar» is the default; the feature file is unchanged (decision #280-5, option A, to be approved).
+
 Lint rejects module mocking (`vi.mock`); tests inject fake dependencies through the public interface instead.
 
 ## How local tests run
