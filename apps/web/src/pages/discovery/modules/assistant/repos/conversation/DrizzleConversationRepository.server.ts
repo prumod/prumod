@@ -24,7 +24,7 @@ import type {
   StoredConversationMessage,
   StoredConversationSummary,
   StoredStepSummary,
-} from "../../domain/conversation.types.js";
+} from "../../domain/conversation.js";
 import { ConversationPositionConflict } from "../../domain/exceptions/conversationPositionConflict.exception.js";
 import type { ConversationHistoryReadModel } from "../../domain/conversationHistory.readModel.js";
 import type { LoadedConversationReadModel } from "../../domain/loadedConversation.readModel.js";

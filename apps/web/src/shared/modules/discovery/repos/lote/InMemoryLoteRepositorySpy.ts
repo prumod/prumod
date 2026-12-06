@@ -4,7 +4,8 @@ import type {
   ConcursoReadModel,
   ConcursoWithLotesReadModel,
 } from "../../domain/concurso.readModel.js";
-import type { EntidadeReadModel, LoteRepository, Narrowing } from "./lote.repository.js";
+import type { EntidadeReadModel } from "../../domain/entidade.readModel.js";
+import type { LoteRepository, Narrowing } from "./lote.repository.js";
 
 /** Holds the lotes and concursos in memory and narrows nothing: it returns every one, as the contract allows. */
 export class InMemoryLoteRepositorySpy extends Spy<LoteRepository> implements LoteRepository {

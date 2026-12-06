@@ -1,14 +1,14 @@
 import { err, Exception, ok, type Result } from "@prumod/shared/model";
 import { getRequest, setResponseHeader } from "@tanstack/react-start/server";
-import { DrizzleAccessRepository } from "../../../repos/access/DrizzleAccessRepository.server.js";
-import { DrizzleCompanyRepository } from "../../../../company/company.server.js";
-import type { Company } from "../../../../company/company.js";
+import type { Company, CompanyRepository } from "../../../../company/company.js";
 import type { Access } from "../../../domain/Access.entity.js";
 import { AdministratorRequired } from "../../../domain/exceptions/administratorRequired.exception.js";
 import type { SignedInPerson } from "../../../domain/SignedInPerson.js";
 import type { AccessRepository } from "../../../repos/access/access.repository.js";
 import type { Database } from "@prumod/db";
-import { getRuntime } from "../../../../../../runtime.server.js";
+import type { getRuntime } from "../../../../../../runtime.server.js";
+
+export type RequestRuntime = ReturnType<typeof getRuntime>;
 
 export class OriginNotAllowed extends Exception("OriginNotAllowed")<{ message: string }> {
   constructor() {
@@ -69,11 +69,12 @@ export function accessRefusalResponse(refusal: ApprovedRefusal): Response {
 // the caller may be pending or revoked. Used by the server function that finds or creates the
 // caller's row.
 export async function signedInContext(
+  runtime: RequestRuntime,
+  repository: AccessRepository,
   options: { write?: boolean } = {},
 ): Promise<Result<SignedInContext, SignedInRefusal>> {
   setResponseHeader("Cache-Control", "no-store");
 
-  const runtime = getRuntime();
   const request = getRequest();
 
   if (options.write && request.headers.get("origin") !== runtime.config.origin)
@@ -87,18 +88,19 @@ export async function signedInContext(
   return ok({
     user: session.user as SignedInPerson,
     bootstrapEmail: runtime.config.bootstrapAdministratorEmail,
-    repository: new DrizzleAccessRepository(runtime.db),
+    repository,
   });
 }
 
 // Checks in order: the origin of a write (403), the session (401), then approval (403). It only
 // reads the access row, then the person's company; GetMyAccess is the one place that creates rows.
 export async function approvedContext(
+  runtime: RequestRuntime,
+  repositories: { readonly access: AccessRepository; readonly company: CompanyRepository },
   options: { write?: boolean; administrator?: boolean } = {},
 ): Promise<Result<ApprovedContext, ApprovedRefusal>> {
   setResponseHeader("Cache-Control", "no-store");
 
-  const runtime = getRuntime();
   const request = getRequest();
 
   if (options.write && request.headers.get("origin") !== runtime.config.origin)
@@ -108,14 +110,13 @@ export async function approvedContext(
 
   if (!session) return err(new Unauthenticated());
 
-  const repository: AccessRepository = new DrizzleAccessRepository(runtime.db);
-  const access = await repository.findAccess(session.user.id);
+  const access = await repositories.access.findAccess(session.user.id);
 
   if (!access?.approved) return err(new AccessNotApproved());
 
   if (options.administrator && !access.administrator) return err(new AdministratorRequired());
 
-  const company = await new DrizzleCompanyRepository(runtime.db).get(access.companyId);
+  const company = await repositories.company.get(access.companyId);
 
   if (!company) throw new Error("The access row names a company that does not exist.");
 
@@ -123,7 +124,7 @@ export async function approvedContext(
   return ok({
     user: session.user as SignedInPerson,
     access,
-    repository,
+    repository: repositories.access,
     company,
     database: runtime.db,
   });

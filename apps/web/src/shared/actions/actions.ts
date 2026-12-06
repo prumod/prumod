@@ -66,8 +66,8 @@ export type Step = {
   readonly dataChanges?: readonly DataChange[];
 };
 
-/** Result returned by an action call: the recorded step, structured data for the model, and any updated view. */
-export type ActionCallResult<TView = never> = {
+/** What an action call returns: the recorded step, structured data for the model, and any updated view. */
+export type ActionCallOutput<TView = never> = {
   readonly step: Step;
   readonly result: ActionInputPayload;
   readonly view?: TView;
@@ -83,7 +83,7 @@ export type ActionEntry<TContext = ActionContext, TInput = unknown, TView = neve
   call?(
     context: TContext,
     input: TInput,
-  ): Promise<ActionCallResult<TView>> | ActionCallResult<TView>;
+  ): Promise<ActionCallOutput<TView>> | ActionCallOutput<TView>;
 };
 
 export type ActionInputValue =
@@ -131,7 +131,7 @@ export class ActionCatalogue<TContext = ActionContext, TView = never> {
     name: string,
     context: TContext,
     rawInput: ActionInputPayload,
-  ): Promise<ActionCallResult<TView>> {
+  ): Promise<ActionCallOutput<TView>> {
     const entry = this.entries.get(name);
 
     if (!entry) {

@@ -19,7 +19,7 @@ export type ViewActionContext<TCompany extends SearchArea = SearchArea> =
   };
 
 /** Output of one view action: the new view, the recorded step, and structured data for the model. */
-export type ChangeViewResult = {
+export type ChangeViewOutput = {
   readonly view: DiscoveryView;
   readonly step: Step;
   readonly result: ActionInputPayload;
@@ -44,7 +44,7 @@ export class ChangeViewUseCase {
   async execute<TCompany extends SearchArea>(
     context: ViewActionContext<TCompany>,
     action: ViewAction,
-  ): Promise<ChangeViewResult> {
+  ): Promise<ChangeViewOutput> {
     const changed = await this.apply(context, action);
 
     if (DiscoveryView.sameListing(changed.view, context.view)) return changed;
@@ -55,7 +55,7 @@ export class ChangeViewUseCase {
   private async apply<TCompany extends SearchArea>(
     context: ViewActionContext<TCompany>,
     action: ViewAction,
-  ): Promise<ChangeViewResult> {
+  ): Promise<ChangeViewOutput> {
     switch (action.name) {
       case "selectLotes":
         return this.selectLotes(context, action.input);
@@ -93,7 +93,7 @@ export class ChangeViewUseCase {
   private async selectLotes<TCompany extends SearchArea>(
     context: ViewActionContext<TCompany>,
     input: SelectLotesInputDto,
-  ): Promise<ChangeViewResult> {
+  ): Promise<ChangeViewOutput> {
     const list = await this.dependencies.listLotes.execute(
       { company: context.company, now: context.now },
       DiscoveryView.listing(context.view),
@@ -124,8 +124,8 @@ export class ChangeViewUseCase {
 
   private async listAndPrune<TCompany extends SearchArea>(
     context: ViewActionContext<TCompany>,
-    changed: ChangeViewResult,
-  ): Promise<ChangeViewResult> {
+    changed: ChangeViewOutput,
+  ): Promise<ChangeViewOutput> {
     const list = await this.dependencies.listLotes.execute(
       { company: context.company, now: context.now },
       DiscoveryView.listing(changed.view),

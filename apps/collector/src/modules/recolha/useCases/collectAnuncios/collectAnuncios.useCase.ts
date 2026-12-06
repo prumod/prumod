@@ -5,7 +5,7 @@ import type { AnuncioSource, FeedItem } from "../../infra/outgoing/anuncioSource
 import type { Clock } from "../../domain/clock";
 import { lisbonDate } from "../../domain/clock";
 import { CollectionRun } from "../../domain/collectionRun";
-import type { CollectionResult } from "../../domain/collectionRun";
+import type { CollectionOutcome } from "../../domain/collectionRun";
 import { Concurso } from "../../domain/Concurso.entity";
 import type { ConcursoRepository } from "../../repos/concurso/concurso.repository";
 import { entidadeKey } from "../../domain/entidadeAdjudicante";
@@ -40,7 +40,7 @@ export class CollectAnunciosUseCase {
     },
   ) {}
 
-  async execute(): Promise<CollectionResult> {
+  async execute(): Promise<CollectionOutcome> {
     const { source, recolhas, batches, clock } = this.dependencies;
     const startedAt = clock.now();
     const today = lisbonDate(startedAt);
@@ -119,7 +119,7 @@ export class CollectAnunciosUseCase {
   }
 
   /** Records the result of a finished run on its date. */
-  private async finish(run: CollectionRun, at: Date): Promise<CollectionResult> {
+  private async finish(run: CollectionRun, at: Date): Promise<CollectionOutcome> {
     if (run.phase !== "finished") throw new Error(`A ${run.phase} collection run has no result`);
 
     await this.recordRun(run.result.publicationDate, run.result.outcome, at);

@@ -21,6 +21,8 @@ export {
 
 export type { Anuncio, Concurso, Lote } from "./domain/Concurso.entity";
 
+export type { EntidadeAdjudicante } from "./domain/entidadeAdjudicante";
+
 export type { ConcursoRepository } from "./repos/concurso/concurso.repository";
 
 export type { Recolha, RecolhaItem, RecolhaRepository } from "./repos/recolha/recolha.repository";
@@ -51,7 +53,7 @@ export { InMemoryRecolhaRepositorySpy } from "./repos/recolha/InMemoryRecolhaRep
 
 export { InMemoryWriteBatchesSpy } from "./infra/outgoing/writeBatch/InMemoryWriteBatchesSpy";
 
-export type { CollectionResult } from "./domain/collectionRun";
+export type { CollectionOutcome } from "./domain/collectionRun";
 
 export { CollectAnunciosUseCase } from "./useCases/collectAnuncios/collectAnuncios.useCase";
 

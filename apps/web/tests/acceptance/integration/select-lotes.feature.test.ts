@@ -14,7 +14,7 @@ import { GuardedTools } from "../../../src/pages/discovery/modules/assistant/ass
 import {
   DatabaseLoteStore,
   DiscoveryWorld,
-  InMemoryLoteStore,
+  MemoryLoteStore,
   companyInLeiria,
 } from "../../support/discoveryWorld.js";
 import type { LoteStore } from "../../support/discoveryWorld.js";
@@ -293,7 +293,7 @@ function bind(createStore: () => Promise<LoteStore>) {
 }
 
 describe("The in-memory LoteRepository, selecting lotes", () => {
-  bind(async () => new InMemoryLoteStore());
+  bind(async () => new MemoryLoteStore());
 });
 
 describe("The Drizzle LoteRepository, selecting lotes", () => {

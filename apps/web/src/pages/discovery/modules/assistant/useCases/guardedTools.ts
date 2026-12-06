@@ -14,7 +14,7 @@ import type {
   ToolDefinition,
   ToolExecutor,
 } from "../infra/outgoing/assistantRuntime/assistant.runtime.js";
-import type { RecordedStep } from "../domain/conversation.types.js";
+import type { RecordedStep } from "../domain/conversation.js";
 
 const DEFAULT_MAX_ACTIONS = 10;
 

@@ -6,7 +6,7 @@ import * as Schedule from "effect/Schedule";
 import * as Semaphore from "effect/Semaphore";
 import { cancelledError, SemanticProviderError } from "../providers/errors";
 import type { ProviderResolver } from "../registry";
-import type { ProviderId, SemanticEvaluation, SemanticProvider, SemanticResult } from "../types";
+import type { ProviderId, SemanticEvaluation, SemanticProvider, SemanticVerdict } from "../types";
 
 export interface ResilienceSettings {
   /** Retries after the first attempt. Only retryable failures are retried. */
@@ -47,7 +47,7 @@ const evaluateInSlot = async (
   slots: Semaphore.Semaphore,
   settings: ResilienceSettings,
   input: SemanticEvaluation,
-): Promise<SemanticResult> => {
+): Promise<SemanticVerdict> => {
   const exit = await Effect.runPromiseExit(
     attemptWithRetries(inner, input, settings).pipe(Semaphore.withPermit(slots)),
     { signal: input.signal },

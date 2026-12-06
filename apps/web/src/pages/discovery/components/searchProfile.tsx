@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
-import { presentSearchProfile } from "../../../shared/modules/discovery/discovery.js";
 import type { SearchProfile } from "../../../shared/modules/discovery/discovery.js";
+import { SearchProfileViewModel } from "../viewModels/searchProfile.viewModel.js";
 
 const fields = [
   ["Nome", "nome"],
@@ -11,7 +11,7 @@ const fields = [
 
 // The profile the search uses: always present on the discovery screen (PRD story 2).
 export function SearchProfileHeader({ profile }: { profile: SearchProfile }) {
-  const view = presentSearchProfile(profile);
+  const view = SearchProfileViewModel.fromDomain(profile);
 
   return (
     <div className="mb-4 rounded-lg border border-line bg-panel px-4 py-3">

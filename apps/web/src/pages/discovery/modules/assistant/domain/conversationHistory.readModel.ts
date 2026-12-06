@@ -1,4 +1,4 @@
-import type { HistoryMessage } from "./conversation.types.js";
+import type { HistoryMessage } from "./conversation.js";
 
 /** What `getConversation` reads: the messages the panel draws, in position order. */
 export type ConversationHistoryReadModel = {

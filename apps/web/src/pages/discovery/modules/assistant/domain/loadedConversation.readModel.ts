@@ -2,8 +2,9 @@ import type {
   ConversationUsage,
   StoredConversationMessage,
   StoredConversationSummary,
-} from "./conversation.types.js";
+} from "./conversation.js";
 
+/** Everything `sendMessage` reads for one person's conversation in one query. */
 export type LoadedConversationReadModel = {
   readonly conversationId: string | null;
   /** Every message; those the summary covers have no runs. */

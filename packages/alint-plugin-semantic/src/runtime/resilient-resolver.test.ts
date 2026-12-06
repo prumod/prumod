@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { SemanticProviderError } from "../providers/errors";
-import type { SemanticEvaluation, SemanticProvider, SemanticResult } from "../types";
+import type { SemanticEvaluation, SemanticProvider, SemanticVerdict } from "../types";
 import { createResilientResolver, type ResilienceSettings } from "./resilient-resolver";
 
 const settings: ResilienceSettings = { retries: 2, retryDelayMs: 1, concurrency: 1 };
 
-const answer: SemanticResult = { status: "pass", provider: "openrouter", model: "model-a" };
+const answer: SemanticVerdict = { status: "pass", provider: "openrouter", model: "model-a" };
 
 const evaluation = (content = "content", signal?: AbortSignal): SemanticEvaluation => ({
   model: "model-a",

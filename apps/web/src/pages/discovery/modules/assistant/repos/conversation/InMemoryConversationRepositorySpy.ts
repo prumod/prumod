@@ -4,7 +4,7 @@ import type {
   RequestClaim,
   SaveTurnRecord,
 } from "./conversation.repository.js";
-import type { StoredConversationMessage } from "../../domain/conversation.types.js";
+import type { StoredConversationMessage } from "../../domain/conversation.js";
 import { ConversationPositionConflict } from "../../domain/exceptions/conversationPositionConflict.exception.js";
 import type { ConversationHistoryReadModel } from "../../domain/conversationHistory.readModel.js";
 import type { LoadedConversationReadModel } from "../../domain/loadedConversation.readModel.js";

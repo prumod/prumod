@@ -11,16 +11,13 @@ import { z } from "zod";
 import type { ActionInputPayload } from "../../../../../../../shared/actions/actions.js";
 import type {
   AssistantRunRequest,
-  AssistantRunResult,
+  AssistantRunOutput,
   AssistantRuntime,
   AssistantSummarizeRequest,
-  AssistantSummarizeResult,
+  AssistantSummarizeOutput,
   AssistantUnavailableReason,
 } from "./assistant.runtime.js";
-import type {
-  AssistantModelMessage,
-  AssistantToolCall,
-} from "../../../domain/conversation.types.js";
+import type { AssistantModelMessage, AssistantToolCall } from "../../../domain/conversation.js";
 
 const MONTHS_PT = [
   "janeiro",
@@ -190,7 +187,7 @@ export class AiSdkAssistantRuntime implements AssistantRuntime {
     private readonly now: () => Date = () => new Date(),
   ) {}
 
-  async run(request: AssistantRunRequest): Promise<AssistantRunResult> {
+  async run(request: AssistantRunRequest): Promise<AssistantRunOutput> {
     const aiTools: ToolSet = {};
     /** Tool calls that reached GuardedTools: from the first one on, a restart would run them again. */
     let toolCallsRun = 0;
@@ -280,7 +277,7 @@ export class AiSdkAssistantRuntime implements AssistantRuntime {
   }
 
   /** One call with no tools: the model gets the instructions and the messages and writes text. */
-  async summarize(request: AssistantSummarizeRequest): Promise<AssistantSummarizeResult> {
+  async summarize(request: AssistantSummarizeRequest): Promise<AssistantSummarizeOutput> {
     const mappedMessages = toModelMessages(request.messages);
 
     const attempted = await this.withOneRetry(

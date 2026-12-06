@@ -7,7 +7,7 @@ export interface Restorable {
 }
 
 /** Applies its queued writes in order on commit; when one throws, it undoes them all. */
-export class InMemoryWriteBatch implements WriteBatch {
+export class InMemoryWriteBatchSpy extends Spy<WriteBatch> implements WriteBatch {
   private readonly writes: { store: Restorable; write: () => void }[] = [];
   private committed = false;
 
@@ -18,6 +18,8 @@ export class InMemoryWriteBatch implements WriteBatch {
   }
 
   async commit() {
+    this.record("commit");
+
     if (this.committed) throw new Error("This batch is already committed.");
 
     this.committed = true;
@@ -38,12 +40,12 @@ export class InMemoryWriteBatchesSpy extends Spy<WriteBatches> implements WriteB
   open() {
     this.record("open");
 
-    return new InMemoryWriteBatch();
+    return new InMemoryWriteBatchSpy();
   }
 }
 
-export function inMemoryBatch(batch: WriteBatch): InMemoryWriteBatch {
-  if (!(batch instanceof InMemoryWriteBatch))
+export function inMemoryBatch(batch: WriteBatch): InMemoryWriteBatchSpy {
+  if (!(batch instanceof InMemoryWriteBatchSpy))
     throw new Error("An in-memory repository needs an in-memory write batch.");
 
   return batch;

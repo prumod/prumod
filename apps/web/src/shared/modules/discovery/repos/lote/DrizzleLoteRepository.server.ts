@@ -17,7 +17,8 @@ import type {
   ConcursoReadModel,
   ConcursoWithLotesReadModel,
 } from "../../domain/concurso.readModel.js";
-import type { EntidadeReadModel, LoteRepository, Narrowing } from "./lote.repository.js";
+import type { EntidadeReadModel } from "../../domain/entidade.readModel.js";
+import type { LoteRepository, Narrowing } from "./lote.repository.js";
 
 function placeKindOf(value: string): LotePlaceKind {
   const kind = lotePlaceKinds.find((each) => each === value);
@@ -53,7 +54,7 @@ const candidateColumns = {
   lotesAlterados: concursoTable.lotesAlterados,
 };
 
-type CandidateRow = {
+type CandidateRecord = {
   id: string;
   numero: number;
   obra: string;
@@ -76,7 +77,7 @@ type CandidateRow = {
   lotesAlterados: boolean;
 };
 
-function candidateOf(row: CandidateRow): CandidateLoteReadModel {
+function candidateOf(row: CandidateRecord): CandidateLoteReadModel {
   return {
     id: row.id,
     numero: row.numero,

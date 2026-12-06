@@ -8,9 +8,9 @@ import {
   ModelInput,
   ScriptedAssistantRuntime,
   SendMessageUseCase,
-  type AssistantRunResult,
+  type AssistantRunOutput,
   type AssistantRuntime,
-  type AssistantSummarizeResult,
+  type AssistantSummarizeOutput,
 } from "./pages/discovery/modules/assistant/assistant.js";
 import {
   AiSdkAssistantRuntime,
@@ -29,6 +29,8 @@ import {
   DrizzleLoteRepository,
   DrizzleRecolhaRepository,
 } from "./shared/modules/discovery/discovery.server.js";
+import { DrizzleAccessRepository } from "./shared/modules/access/access.server.js";
+import type { AccessRepository } from "./shared/modules/access/access.js";
 import { ActionCatalogue } from "./shared/actions/actions.js";
 import type { Company, CompanyRepository } from "./shared/modules/company/company.js";
 import { DrizzleCompanyRepository } from "./shared/modules/company/company.server.js";
@@ -72,7 +74,7 @@ type ResolvedRuntimeChoice = {
 
 /** The runtime of a hosted stage that has no model provider: every request is answered as unavailable. */
 class UnconfiguredAssistantRuntime implements AssistantRuntime {
-  async run(): Promise<AssistantRunResult> {
+  async run(): Promise<AssistantRunOutput> {
     return {
       outcome: "unavailable",
       reply: "O assistente não está disponível agora.",
@@ -81,7 +83,7 @@ class UnconfiguredAssistantRuntime implements AssistantRuntime {
     };
   }
 
-  async summarize(): Promise<AssistantSummarizeResult> {
+  async summarize(): Promise<AssistantSummarizeOutput> {
     return {
       outcome: "unavailable",
       reply: "O assistente não está disponível agora.",
@@ -241,6 +243,21 @@ export function createActionCatalogue(companies: CompanyRepository, listLotes?: 
  * is built only when a request reads `sendMessage`, so a misconfigured provider cannot break the
  * other server functions.
  */
+export function createCompanyRepository(database: Database): CompanyRepository {
+  return new DrizzleCompanyRepository(database);
+}
+
+export function createAccessRepository(database: Database): AccessRepository {
+  return new DrizzleAccessRepository(database);
+}
+
+export function createAccessContextRepositories(database: Database) {
+  return {
+    access: new DrizzleAccessRepository(database),
+    company: new DrizzleCompanyRepository(database),
+  };
+}
+
 export function createServices(database: Database, env: AssistantEnvironment) {
   const places = PlaceCatalogue.caop2025();
   const companies = new DrizzleCompanyRepository(database);

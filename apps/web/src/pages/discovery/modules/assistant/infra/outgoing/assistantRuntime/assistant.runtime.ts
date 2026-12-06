@@ -1,6 +1,6 @@
 import type { z } from "zod";
 import type { ActionInputPayload } from "../../../../../../../shared/actions/actions.js";
-import type { AssistantModelMessage, RecordedStep } from "../../../domain/conversation.types.js";
+import type { AssistantModelMessage, RecordedStep } from "../../../domain/conversation.js";
 
 /** One tool exposed to the model runtime in Prumod's own format (no AI SDK types). */
 export type ToolDefinition = {
@@ -28,7 +28,7 @@ export type AssistantRunRequest = {
 
 export type AssistantUnavailableReason = "dailyLimit" | "spendLimit" | "error";
 
-export type AssistantRunResult = {
+export type AssistantRunOutput = {
   readonly outcome: "completed" | "unavailable";
   readonly reply: string;
   readonly modelMessages: readonly AssistantModelMessage[];
@@ -42,7 +42,7 @@ export type AssistantSummarizeRequest = {
   readonly signal?: AbortSignal;
 };
 
-export type AssistantSummarizeResult =
+export type AssistantSummarizeOutput =
   | { readonly outcome: "completed"; readonly text: string }
   | {
       readonly outcome: "unavailable";
@@ -55,7 +55,7 @@ export type AssistantSummarizeResult =
  * AiSdkAssistantRuntime for Workers AI / Anthropic, ScriptedAssistantRuntime for deterministic runs.
  */
 export interface AssistantRuntime {
-  run(request: AssistantRunRequest): Promise<AssistantRunResult>;
+  run(request: AssistantRunRequest): Promise<AssistantRunOutput>;
   /** One call with no tools; it counts in the request's subrequest budget, not in the 10 actions. */
-  summarize(request: AssistantSummarizeRequest): Promise<AssistantSummarizeResult>;
+  summarize(request: AssistantSummarizeRequest): Promise<AssistantSummarizeOutput>;
 }
