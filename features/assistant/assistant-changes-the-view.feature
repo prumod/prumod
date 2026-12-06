@@ -74,6 +74,60 @@ Funcionalidade: O assistente muda o que é mostrado na tabela
     E a seleção de locais da vista devolvida fica vazia
 
   @backend
+  Cenário: O assistente filtra por locais pelo nome, sem precisar do código
+    Dado que são 10:00 de 22/10/2026, hora de Lisboa
+    E que o Prumod tem os concursos:
+      | concurso                    | distrito | concelho | freguesia                                 |
+      | Escola Básica de Marrazes   | Leiria   | Leiria   | União das freguesias de Marrazes e Barosa |
+      | Mercado Municipal de Pombal | Leiria   | Pombal   | Todas                                     |
+    Quando o assistente filtra a tabela por locais através de «filterByPlaces» com o nome «Marrazes e Barosa»
+    Então o passo «filterByPlaces» termina com o resultado «applied»
+    E a vista devolvida filtra pelo local «freguesia de Marrazes e Barosa»
+
+  @backend
+  Cenário: O assistente recusa um local fora do raio
+    Dado que são 10:00 de 22/10/2026, hora de Lisboa
+    E que o Prumod tem o concurso «Mercado Municipal de Pombal» com o lote 1 em Leiria, Pombal, Todas
+    Quando o assistente filtra a tabela por locais através de «filterByPlaces» com «concelho de Coimbra»
+    Então o passo «filterByPlaces» é recusado com o motivo «outsideRadius»
+    E a vista devolvida não filtra por locais
+
+  @backend
+  Cenário: O assistente recusa um local que não existe
+    Dado que são 10:00 de 22/10/2026, hora de Lisboa
+    E que o Prumod tem o concurso «Mercado Municipal de Pombal» com o lote 1 em Leiria, Pombal, Todas
+    Quando o assistente filtra a tabela por locais através de «filterByPlaces» com «concelho de Atlântida»
+    Então o passo «filterByPlaces» é recusado com o motivo «invalidInput»
+    E a vista devolvida não filtra por locais
+
+  @backend
+  Cenário: O assistente retira o filtro de locais com uma lista vazia
+    Dado que são 10:00 de 22/10/2026, hora de Lisboa
+    E que o Prumod tem os concursos:
+      | concurso                    | distrito | concelho | freguesia                                 |
+      | Escola Básica de Marrazes   | Leiria   | Leiria   | União das freguesias de Marrazes e Barosa |
+      | Mercado Municipal de Pombal | Leiria   | Pombal   | Todas                                     |
+    E que a vista atual filtra pelo local «concelho de Pombal»
+    Quando o assistente retira o filtro de locais através de «filterByPlaces»
+    Então o passo «filterByPlaces» termina com o resultado «applied»
+    E a vista devolvida não filtra por locais
+    E a tabela da vista devolvida lista os concursos por esta ordem:
+      | concurso                    |
+      | Escola Básica de Marrazes   |
+      | Mercado Municipal de Pombal |
+
+  @backend
+  Cenário: O assistente recusa uma entidade adjudicante que o nome não distingue
+    Dado que são 10:00 de 22/10/2026, hora de Lisboa
+    E que o Prumod tem os concursos, cada um com o lote 1 em Leiria, Leiria, Marrazes e Barosa:
+      | concurso                  | entidade adjudicante |
+      | Escola Básica de Marrazes | Município de Leiria  |
+      | Pavilhão Desportivo       | Município de Pombal  |
+    Quando o assistente filtra a tabela por «setFilters» com a entidade adjudicante «Município»
+    Então o passo «setFilters» é recusado com o motivo «ambiguous»
+    E a vista devolvida não filtra por nenhuma entidade adjudicante
+
+  @backend
   Cenário: O assistente ordena a tabela pelo prazo de entrega
     Dado que são 10:00 de 22/10/2026, hora de Lisboa
     E que o Prumod tem os concursos, cada um com o lote 1 em Leiria, Leiria, Marrazes e Barosa:

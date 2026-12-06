@@ -1,18 +1,16 @@
 // The discovery feature's public entry, framework-free: the listing, the radius rule and the words
 // of its lotes. The Drizzle repository is in discovery.server.ts.
-import { POR_CLASSIFICAR, type CategoriaOfCpv } from "@prumod/shared/categorias";
 import type { PlaceCatalogue } from "@prumod/shared/places";
-import { Alvara } from "../company/company.js";
 import type { ActionContext, ActionEntry, Step } from "../../actions/actions.js";
 import type { z } from "zod";
-import type { CompanyArea, ListingCompany, SearchArea } from "./domain/searchArea.js";
-import { resolveCategoria } from "./domain/categoriaName.js";
-import { resolveEntidade } from "./domain/entidadeName.js";
-import type { EntidadeOption } from "./domain/loteList.js";
-import { PlaceNameIndex } from "./domain/placeName.js";
-import { placeTreeOf } from "./domain/placeTree.js";
-import { RadiusFilter } from "./domain/RadiusFilter.js";
+import type { CompanyArea, ListingCompany } from "./domain/searchArea.js";
 import { DiscoveryView } from "./domain/DiscoveryView.value.js";
+import {
+  resolveCategorias,
+  resolveEntidades,
+  resolvePlaces,
+  type FilterRefusal,
+} from "./useCases/filterNames.js";
 import {
   ChangeViewUseCase,
   type ViewActionContext,
@@ -248,56 +246,6 @@ export { presentListingSummary, presentSearchLotesStep, searchLotesInputSchema }
 
 export type { SearchLotesInputDto };
 
-type FilterRefusal = { reason: "invalidInput" | "outsideRadius" | "ambiguous"; effect: string };
-
-/**
- * The place ids that the assistant's place names or codes stand for, inside the radius, or the
- * refusal of the first one it cannot use.
- */
-function resolvePlaces(
-  names: readonly string[],
-  places: PlaceCatalogue,
-  company: SearchArea,
-): { placeIds: string[] } | { refusal: FilterRefusal } {
-  if (names.length === 0) return { placeIds: [] };
-
-  const index = new PlaceNameIndex(
-    placeTreeOf(places, new RadiusFilter(company, places), new Map()),
-    places,
-  );
-
-  const placeIds: string[] = [];
-
-  for (const name of names) {
-    const resolution = index.resolve(name);
-
-    switch (resolution.kind) {
-      case "found":
-        placeIds.push(resolution.id);
-        break;
-      case "ambiguous": {
-        const candidates = resolution.candidates
-          .map((candidate) => `${candidate.label} (código ${candidate.id})`)
-          .join("; ");
-
-        return {
-          refusal: {
-            reason: "ambiguous",
-            effect: `O local «${name}» é ambíguo; pode ser: ${candidates}.`,
-          },
-        };
-      }
-
-      case "outsideRadius":
-        return { refusal: { reason: "outsideRadius", effect: `Local fora do raio: ${name}.` } };
-      case "unknown":
-        return { refusal: { reason: "invalidInput", effect: `Local desconhecido: ${name}.` } };
-    }
-  }
-
-  return { placeIds };
-}
-
 /** A view action changes the view it is given; a caller that offers view actions must give one. */
 function viewContextOf<TCompany extends CompanyArea>(
   context: DiscoveryActionContext<TCompany>,
@@ -341,82 +289,6 @@ function viewEntry<TCompany extends ListingCompany, TInput>(
 
   // SAFETY: ActionCatalogue validates raw input with entry.inputSchema before invoking execute or call.
   return entry as ActionEntry<DiscoveryActionContext<TCompany>, unknown, DiscoveryView>;
-}
-
-function resolveCategorias(
-  names: readonly string[],
-  company: ListingCompany,
-): { categorias: CategoriaOfCpv[] } | { refusal: FilterRefusal } {
-  if (names.length === 0) return { categorias: [] };
-
-  const offered: readonly CategoriaOfCpv[] = [
-    ...(company.alvara === undefined ? [] : Alvara.categorias(company.alvara)),
-    POR_CLASSIFICAR,
-  ];
-
-  const resolved: CategoriaOfCpv[] = [];
-
-  for (const name of names) {
-    const match = resolveCategoria(name, offered);
-
-    if (match.kind === "found") {
-      resolved.push(match.id);
-    } else {
-      return {
-        refusal: {
-          reason: "invalidInput",
-          effect: `Categoria fora das opções oferecidas: ${name}. Opções oferecidas: ${match.offered.join("; ")}.`,
-        },
-      };
-    }
-  }
-
-  return { categorias: resolved };
-}
-
-function resolveEntidades(
-  names: readonly string[],
-  offered: readonly EntidadeOption[],
-): { entidadeIds: string[] } | { refusal: FilterRefusal } {
-  if (names.length === 0) return { entidadeIds: [] };
-
-  const entidadeIds: string[] = [];
-
-  for (const name of names) {
-    const match = resolveEntidade(name, offered);
-
-    switch (match.kind) {
-      case "found":
-        entidadeIds.push(match.id);
-        break;
-      case "ambiguous": {
-        const candidates = match.candidates.map((candidate) => candidate.designacao).join("; ");
-
-        return {
-          refusal: {
-            reason: "ambiguous",
-            effect: `A entidade adjudicante «${name}» é ambígua; pode ser: ${candidates}.`,
-          },
-        };
-      }
-
-      case "unknown": {
-        const available =
-          match.offered.length === 0
-            ? "Não há entidades oferecidas com os filtros atuais."
-            : `Entidades oferecidas: ${match.offered.map((option) => option.designacao).join("; ")}.`;
-
-        return {
-          refusal: {
-            reason: "invalidInput",
-            effect: `Entidade adjudicante fora das opções oferecidas: ${name}. ${available}`,
-          },
-        };
-      }
-    }
-  }
-
-  return { entidadeIds };
 }
 
 function refusalCallResult(input: SearchLotesInputDto, refusal: FilterRefusal) {
@@ -602,9 +474,10 @@ export function discoveryActions<TCompany extends ListingCompany = ListingCompan
     viewEntry<TCompany, z.infer<typeof setFiltersInputSchema>>(changeView, {
       name: "setFilters",
       description:
-        "Altera os filtros da tabela, como a pessoa os altera: só os filtros indicados mudam. Aceita distanceKm (limitado ao raio da empresa), publicationDate e deadline (intervalos AAAA-MM-DD), estado, valor (min e max em euros inteiros sem IVA), entidadeIds (identificadores de entidades adjudicantes) e categorias ('1' a '5' ou 'porClassificar'). Alterar um filtro fecha a comparação e retira da seleção os lotes que deixam de estar listados.",
+        "Altera os filtros da tabela, como a pessoa os altera: só os filtros indicados mudam. Aceita distanceKm (limitado ao raio da empresa), publicationDate e deadline (intervalos AAAA-MM-DD), estado, valor (min e max em euros inteiros sem IVA), entidades (nomes de entidades adjudicantes entre as oferecidas) e categorias (nomes ou números das categorias do alvará, ou 'Por classificar'). Um nome ambíguo ou fora das opções oferecidas é recusado. Alterar um filtro fecha a comparação e retira da seleção os lotes que deixam de estar listados.",
       inputSchema: setFiltersInputSchema,
-      queries: () => 3,
+      // A chosen entidade name reads the entidades on offer first: one listing more.
+      queries: (input) => (input.entidades === undefined || input.entidades.length === 0 ? 3 : 6),
       action: (input) => ({ name: "setFilters", input }),
     }),
     viewEntry<TCompany, z.infer<typeof clearFiltersInputSchema>>(changeView, {
@@ -618,7 +491,7 @@ export function discoveryActions<TCompany extends ListingCompany = ListingCompan
     viewEntry<TCompany, z.infer<typeof filterByPlacesInputSchema>>(changeView, {
       name: "filterByPlaces",
       description:
-        "Substitui o filtro de locais pelos locais indicados (códigos de distrito, concelho ou freguesia, ou as folhas especiais), dentro do raio da empresa; uma lista vazia retira o filtro. Um local fora do raio é recusado.",
+        "Substitui o filtro de locais pelos locais indicados, dentro do raio da empresa: o nome do distrito, concelho ou freguesia ('Pombal', 'concelho de Pombal', 'Todo o concelho de Pombal', 'Todo o país') ou o seu código CAOP; uma lista vazia retira o filtro. Um nome que serve a vários locais é recusado com os locais possíveis; um local desconhecido ou fora do raio é recusado.",
       inputSchema: filterByPlacesInputSchema,
       queries: () => 3,
       action: (input) => ({ name: "filterByPlaces", input }),

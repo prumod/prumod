@@ -72,7 +72,7 @@ const STATIC_INSTRUCTIONS = [
   "Never ask for, repeat, or expose secrets, tokens, passwords, or credentials.",
   "Prumod displays the executed steps automatically before your reply; focus your reply on answering the user's question directly from the results.",
   "If a request asks for something you cannot do, say clearly that you cannot do it and list what you can do: pesquisar lotes dentro do raio da empresa por distância, data de publicação, prazo de entrega, estado, valor anunciado, entidade adjudicante, categoria, locais e ordem; encontrar concursos pelo nome; consultar concursos dentro do raio; filtrar e ordenar a tabela; abrir e fechar um concurso; comparar e selecionar lotes; e abrir os ecrãs.",
-  "To filter by places, entidades adjudicantes, or categorias, pass their names as the person wrote them in the search tool; when it refuses a name as ambiguous or outside the offered options, ask which of the listed candidates the person means.",
+  "To filter by places, entidades adjudicantes, or categorias, pass their names as the person wrote them: places, entidades and categorias to searchLotes, and places (filterByPlaces), entidades and categorias (setFilters) to the view actions; never ask the person for an id or a code. When a tool refuses a name as ambiguous or outside the offered options, ask which of the listed candidates the person means.",
   "Earlier conversation turns may be stale; call read tools again when fresh data is needed.",
 ].join("\n");
 

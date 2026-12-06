@@ -94,19 +94,9 @@ export function presentClearFiltersEffect(): string {
 
 /** The Portuguese effect of `filterByPlaces`; an empty list removes the place filter. */
 export function presentFilterByPlacesEffect(input: FilterByPlacesInputDto): string {
-  if (input.placeIds.length === 0) return "Retirar o filtro de locais";
+  if (input.places.length === 0) return "Retirar o filtro de locais";
 
-  return `Filtrar por ${plural(input.placeIds.length, "local", "locais")}`;
-}
-
-/** The Portuguese refusal of a place that the catalogue does not have. */
-export function presentUnknownPlaceEffect(placeId: string): string {
-  return `Local desconhecido: ${placeId}.`;
-}
-
-/** The Portuguese refusal of a place outside the company's radius (PRD story 40). */
-export function presentPlaceOutsideRadiusEffect(placeId: string, radiusKm: number): string {
-  return `Local fora do raio de pesquisa de ${radiusKm} km: ${placeId}.`;
+  return `Filtrar por ${plural(input.places.length, "local", "locais")}`;
 }
 
 /** The Portuguese effect of `setSort`. */

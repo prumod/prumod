@@ -241,8 +241,8 @@ function bind(createStore: () => Promise<LoteStore>) {
     )(async ({ world }: Context) => {
       await world.callTool("setFilters", {
         valor: { min: 100_000, max: 300_000 },
-        entidadeIds: [world.discovery.entidadeIdOf("Município de Leiria")],
-        categorias: ["1"],
+        entidades: ["Município de Leiria"],
+        categorias: ["1.ª Edifícios e património construído"],
       });
     })
     .then("o passo «setFilters» termina com o resultado «applied»")(({ world }: Context) => {
@@ -313,7 +313,7 @@ function bind(createStore: () => Promise<LoteStore>) {
     .when(
       "o assistente filtra a tabela por locais através de «filterByPlaces» com «concelho de Pombal»",
     )(async ({ world }: Context) => {
-      await world.callTool("filterByPlaces", { placeIds: [placeIdOf("concelho de Pombal")] });
+      await world.callTool("filterByPlaces", { places: ["concelho de Pombal"] });
     })
     .then("o passo «filterByPlaces» termina com o resultado «applied»")(({ world }: Context) => {
       // result verification
@@ -333,6 +333,124 @@ function bind(createStore: () => Promise<LoteStore>) {
     .and("a seleção de locais da vista devolvida fica vazia")(({ world }: Context) => {
       // state verification
       expect(viewOf(world).selection.placeIds).toEqual([]);
+    })
+    .scenario("O assistente filtra por locais pelo nome, sem precisar do código")
+    .given("que são 10:00 de 22/10/2026, hora de Lisboa")(at10On22October)
+    .and("que o Prumod tem os concursos:")(({ world }: Context, { table }: { table: Rows }) => {
+      addConcursos(world, table);
+    })
+    .when(
+      "o assistente filtra a tabela por locais através de «filterByPlaces» com o nome «Marrazes e Barosa»",
+    )(async ({ world }: Context) => {
+      await world.callTool("filterByPlaces", { places: ["Marrazes e Barosa"] });
+    })
+    .then("o passo «filterByPlaces» termina com o resultado «applied»")(({ world }: Context) => {
+      // result verification
+      expect(world.step?.outcome).toBe("applied");
+    })
+    .and("a vista devolvida filtra pelo local «freguesia de Marrazes e Barosa»")(
+      ({ world }: Context) => {
+        // state verification
+        expect(viewOf(world).search.placeIds).toEqual([
+          placeIdOf("freguesia de Marrazes e Barosa"),
+        ]);
+      },
+    )
+    .scenario("O assistente recusa um local fora do raio")
+    .given("que são 10:00 de 22/10/2026, hora de Lisboa")(at10On22October)
+    .and(
+      "que o Prumod tem o concurso «Mercado Municipal de Pombal» com o lote 1 em Leiria, Pombal, Todas",
+    )(({ world }: Context) => {
+      addConcursoAt(world, "Mercado Municipal de Pombal", pombal);
+    })
+    .when(
+      "o assistente filtra a tabela por locais através de «filterByPlaces» com «concelho de Coimbra»",
+    )(async ({ world }: Context) => {
+      await world.callTool("filterByPlaces", { places: ["concelho de Coimbra"] });
+    })
+    .then("o passo «filterByPlaces» é recusado com o motivo «outsideRadius»")(
+      ({ world }: Context) => {
+        // result verification
+        expect(world.step?.outcome).toBe("refused");
+        expect(world.step?.reason).toBe("outsideRadius");
+      },
+    )
+    .and("a vista devolvida não filtra por locais")(({ world }: Context) => {
+      // state verification
+      expect(viewOf(world).search.placeIds).toEqual([]);
+    })
+    .scenario("O assistente recusa um local que não existe")
+    .given("que são 10:00 de 22/10/2026, hora de Lisboa")(at10On22October)
+    .and(
+      "que o Prumod tem o concurso «Mercado Municipal de Pombal» com o lote 1 em Leiria, Pombal, Todas",
+    )(({ world }: Context) => {
+      addConcursoAt(world, "Mercado Municipal de Pombal", pombal);
+    })
+    .when(
+      "o assistente filtra a tabela por locais através de «filterByPlaces» com «concelho de Atlântida»",
+    )(async ({ world }: Context) => {
+      await world.callTool("filterByPlaces", { places: ["concelho de Atlântida"] });
+    })
+    .then("o passo «filterByPlaces» é recusado com o motivo «invalidInput»")(
+      ({ world }: Context) => {
+        // result verification
+        expect(world.step?.outcome).toBe("refused");
+        expect(world.step?.reason).toBe("invalidInput");
+      },
+    )
+    .and("a vista devolvida não filtra por locais")(({ world }: Context) => {
+      // state verification
+      expect(viewOf(world).search.placeIds).toEqual([]);
+    })
+    .scenario("O assistente retira o filtro de locais com uma lista vazia")
+    .given("que são 10:00 de 22/10/2026, hora de Lisboa")(at10On22October)
+    .and("que o Prumod tem os concursos:")(({ world }: Context, { table }: { table: Rows }) => {
+      addConcursos(world, table);
+    })
+    .and("que a vista atual filtra pelo local «concelho de Pombal»")(({ world }: Context) => {
+      world.discovery.view = DiscoveryView.filterByPlaces(world.discovery.view, [
+        placeIdOf("concelho de Pombal"),
+      ]);
+    })
+    .when("o assistente retira o filtro de locais através de «filterByPlaces»")(
+      async ({ world }: Context) => {
+        await world.callTool("filterByPlaces", { places: [] });
+      },
+    )
+    .then("o passo «filterByPlaces» termina com o resultado «applied»")(({ world }: Context) => {
+      // result verification
+      expect(world.step?.outcome).toBe("applied");
+    })
+    .and("a vista devolvida não filtra por locais")(({ world }: Context) => {
+      // state verification
+      expect(viewOf(world).search.placeIds).toEqual([]);
+    })
+    .and("a tabela da vista devolvida lista os concursos por esta ordem:")(
+      async ({ world }: Context, { table }: { table: Rows }) => {
+        // state verification
+        expect(await world.tableOf(viewOf(world))).toEqual(table.map((row) => row["concurso"]));
+      },
+    )
+    .scenario("O assistente recusa uma entidade adjudicante que o nome não distingue")
+    .given("que são 10:00 de 22/10/2026, hora de Lisboa")(at10On22October)
+    .and(
+      "que o Prumod tem os concursos, cada um com o lote 1 em Leiria, Leiria, Marrazes e Barosa:",
+    )(({ world }: Context, { table }: { table: Rows }) => {
+      addConcursosAt(world, table, marrazes);
+    })
+    .when("o assistente filtra a tabela por «setFilters» com a entidade adjudicante «Município»")(
+      async ({ world }: Context) => {
+        await world.callTool("setFilters", { entidades: ["Município"] });
+      },
+    )
+    .then("o passo «setFilters» é recusado com o motivo «ambiguous»")(({ world }: Context) => {
+      // result verification
+      expect(world.step?.outcome).toBe("refused");
+      expect(world.step?.reason).toBe("ambiguous");
+    })
+    .and("a vista devolvida não filtra por nenhuma entidade adjudicante")(({ world }: Context) => {
+      // state verification
+      expect(viewOf(world).search.entidadeIds).toEqual([]);
     })
     .scenario("O assistente ordena a tabela pelo prazo de entrega")
     .given("que são 10:00 de 22/10/2026, hora de Lisboa")(at10On22October)

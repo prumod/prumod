@@ -1,11 +1,5 @@
 import { z } from "zod";
-import {
-  filterCategorias,
-  filterEstados,
-  maxEntidadeIds,
-  maxPlaceIds,
-  sorts,
-} from "../../domain/discoverySearch.js";
+import { filterEstados, maxEntidadeIds, maxPlaceIds, sorts } from "../../domain/discoverySearch.js";
 
 const isoDateString = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 
@@ -55,8 +49,9 @@ export const clearSelectionInputSchema = z
 export type ClearSelectionInputDto = z.infer<typeof clearSelectionInputSchema>;
 
 /**
- * Input of the `setFilters` view action: a patch of the filters, in the ids the page keeps
- * (design «Action catalogue»). Only the filters it names change.
+ * Input of the `setFilters` view action: a patch of the filters, with the entidades and the
+ * categorias by name, as `searchLotes` takes them (design «Action catalogue»). Only the filters it
+ * names change.
  */
 export const setFiltersInputSchema = z
   .object({
@@ -65,8 +60,20 @@ export const setFiltersInputSchema = z
     deadline: dateRangeSchema.optional(),
     estado: z.array(z.enum(filterEstados)).max(20).optional(),
     valor: valorRangeSchema.optional(),
-    entidadeIds: z.array(z.uuid()).max(maxEntidadeIds).optional(),
-    categorias: z.array(z.enum(filterCategorias)).max(filterCategorias.length).optional(),
+    entidades: z
+      .array(z.string().trim().min(1).max(200))
+      .max(maxEntidadeIds)
+      .optional()
+      .describe(
+        "Entidades adjudicantes a filtrar, pelo nome (ou id) entre as opções oferecidas pelos restantes filtros; uma lista vazia retira o filtro.",
+      ),
+    categorias: z
+      .array(z.string().trim().min(1).max(120))
+      .max(20)
+      .optional()
+      .describe(
+        "Categorias a filtrar, entre as do alvará da empresa (por exemplo '1.ª Edifícios e património construído' ou '1') e 'Por classificar'; uma lista vazia retira o filtro.",
+      ),
   })
   .strict();
 
@@ -78,12 +85,17 @@ export const clearFiltersInputSchema = z.object({}).strict();
 export type ClearFiltersInputDto = z.infer<typeof clearFiltersInputSchema>;
 
 /**
- * Input of the `filterByPlaces` view action: the place ids that replace the place filter; an empty
- * list removes it.
+ * Input of the `filterByPlaces` view action: the places, by name or code, that replace the place
+ * filter; an empty list removes it.
  */
 export const filterByPlacesInputSchema = z
   .object({
-    placeIds: z.array(z.string().regex(/^[A-Za-z0-9:]{1,24}$/)).max(maxPlaceIds),
+    places: z
+      .array(z.string().trim().min(1).max(120))
+      .max(maxPlaceIds)
+      .describe(
+        "Locais a filtrar, dentro do raio: o nome do distrito, concelho ou freguesia, ou o seu código CAOP; uma lista vazia retira o filtro.",
+      ),
   })
   .strict();
 

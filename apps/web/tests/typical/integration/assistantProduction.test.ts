@@ -739,6 +739,8 @@ describe("the subrequest budget of a view action", () => {
 
   it.each([
     ["setFilters", () => ({ publicationDate: { from: "2026-12-03", to: "2026-12-03" } })],
+    ["setFilters", () => ({ entidades: ["Município de teste"] })],
+    ["filterByPlaces", () => ({ places: ["concelho de Leiria"] })],
     ["setSort", () => ({ sort: "deadline" })],
     ["clearFilters", () => ({})],
     ["openConcurso", (found: PublicLoteReadModel[]) => ({ concursoId: found[0]!.concurso.id })],

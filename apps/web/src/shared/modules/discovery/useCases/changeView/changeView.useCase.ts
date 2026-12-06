@@ -5,13 +5,18 @@ import type {
   RefusalReason,
   Step,
 } from "../../../../actions/actions.js";
-import { DiscoveryView } from "../../domain/DiscoveryView.value.js";
+import { DiscoveryView, type FiltersPatch } from "../../domain/DiscoveryView.value.js";
 import { LoteComparison } from "../../domain/LoteComparison.value.js";
 import type { LoteList } from "../../domain/loteList.js";
-import { containsPlace } from "../../domain/placeSelection.js";
 import type { CompanyArea } from "../../domain/searchArea.js";
 import type { GetComparisonUseCase } from "../getComparison/getComparison.useCase.js";
 import type { GetConcursoUseCase } from "../getConcurso/getConcurso.useCase.js";
+import {
+  resolveCategorias,
+  resolveEntidades,
+  resolvePlaces,
+  type FilterRefusal,
+} from "../filterNames.js";
 import type { ListLotesUseCase } from "../listLotes/listLotes.useCase.js";
 import {
   presentClearFiltersEffect,
@@ -26,11 +31,9 @@ import {
   presentOpenConcursoEffect,
   presentOpenConcursoRefusalEffect,
   presentOpenScreenEffect,
-  presentPlaceOutsideRadiusEffect,
   presentSelectLotesEffect,
   presentSetFiltersEffect,
   presentSetSortEffect,
-  presentUnknownPlaceEffect,
   presentUnlistedLotesEffect,
 } from "./changeView.mapper.js";
 import type {
@@ -38,6 +41,7 @@ import type {
   FilterByPlacesInputDto,
   OpenConcursoInputDto,
   SelectLotesInputDto,
+  SetFiltersInputDto,
   ViewAction,
 } from "./changeView.schema.js";
 
@@ -78,11 +82,11 @@ export class ChangeViewUseCase {
     context: ViewActionContext<TCompany>,
     action: ViewAction,
   ): Promise<ChangeViewOutput> {
-    const { list, ...changed } = await this.apply(context, action);
+    const changed = await this.apply(context, action);
 
-    if (list === undefined && DiscoveryView.sameListing(changed.view, context.view)) return changed;
+    if (DiscoveryView.sameListing(changed.view, context.view)) return changed;
 
-    return this.prune(changed, list ?? (await this.listingOf(context, changed.view)));
+    return this.prune(changed, await this.listingOf(context, changed.view));
   }
 
   private listingOf<TCompany extends CompanyArea>(
@@ -95,11 +99,11 @@ export class ChangeViewUseCase {
     );
   }
 
-  /** What one action did; `list` is the listing of the new view when the action had to read it already. */
+  /** What one action did, before the common end. */
   private async apply<TCompany extends CompanyArea>(
     context: ViewActionContext<TCompany>,
     action: ViewAction,
-  ): Promise<ChangeViewOutput & { readonly list?: LoteList }> {
+  ): Promise<ChangeViewOutput> {
     switch (action.name) {
       case "selectLotes":
         return this.selectLotes(context, action.input);
@@ -120,16 +124,8 @@ export class ChangeViewUseCase {
         };
       }
 
-      case "setFilters": {
-        const view = DiscoveryView.withFilters(context.view, action.input, context.company.radius);
-        const presented = presentSetFiltersEffect(action.input, context.company.radius);
-
-        return {
-          view,
-          step: { action: action.name, input: action.input, ...presented },
-          result: { ...presented, selectedLoteIds: [...view.selection.loteIds] },
-        };
-      }
+      case "setFilters":
+        return this.setFilters(context, action.input);
 
       case "clearFilters": {
         const view = DiscoveryView.clearFilters(context.view);
@@ -211,44 +207,98 @@ export class ChangeViewUseCase {
   }
 
   /**
-   * Replaces the place filter with places inside the radius; the places the person has selected
-   * are emptied by the transition (PRD rule 2). A place the catalogue does not have, or one outside
-   * the radius, refuses the whole call. The listing of the new filter, which holds the places
-   * inside the radius, is read once and is the one the common end prunes the selection with.
+   * Changes the filters the input names. The categorias and the entidades come as names and are
+   * resolved as `searchLotes` resolves them: the categorias among the company's alvará, the
+   * entidades among those the listing offers under the other filters of the new view. A name that
+   * cannot be used refuses the whole call and the view stays as it was.
    */
-  private async filterByPlaces<TCompany extends CompanyArea>(
+  private async setFilters<TCompany extends CompanyArea>(
+    context: ViewActionContext<TCompany>,
+    input: SetFiltersInputDto,
+  ): Promise<ChangeViewOutput> {
+    const action: ViewAction = { name: "setFilters", input };
+    const { entidades, categorias, ...others } = input;
+
+    const resolvedCategorias = resolveCategorias(categorias ?? [], context.company);
+
+    if ("refusal" in resolvedCategorias) {
+      const { reason, effect } = resolvedCategorias.refusal;
+
+      return this.refused(context, action, reason, effect);
+    }
+
+    const patch: FiltersPatch =
+      categorias === undefined ? others : { ...others, categorias: resolvedCategorias.categorias };
+
+    const entidadeIds = await this.entidadeIdsNamed(context, patch, entidades);
+
+    if ("refusal" in entidadeIds) {
+      const { reason, effect } = entidadeIds.refusal;
+
+      return this.refused(context, action, reason, effect);
+    }
+
+    const view = DiscoveryView.withFilters(
+      context.view,
+      { ...patch, ...entidadeIds },
+      context.company.radius,
+    );
+
+    const presented = presentSetFiltersEffect(input, context.company.radius);
+
+    return {
+      view,
+      step: { action: "setFilters", input, ...presented },
+      result: { ...presented },
+    };
+  }
+
+  /**
+   * The entidade ids that the names stand for, among those the listing offers once the other
+   * filters of the patch apply; nothing to change when no name is given, and none chosen for an
+   * empty list.
+   */
+  private async entidadeIdsNamed<TCompany extends CompanyArea>(
+    context: ViewActionContext<TCompany>,
+    patch: FiltersPatch,
+    names: readonly string[] | undefined,
+  ): Promise<{ readonly entidadeIds?: readonly string[] } | { readonly refusal: FilterRefusal }> {
+    if (names === undefined) return {};
+
+    if (names.length === 0) return { entidadeIds: [] };
+
+    const offered = await this.listingOf(
+      context,
+      DiscoveryView.withFilters(context.view, patch, context.company.radius),
+    );
+
+    return resolveEntidades(names, offered.entidadeOptions);
+  }
+
+  /**
+   * Replaces the place filter with places inside the radius, which the input names as `searchLotes`
+   * does; the places the person has selected are emptied by the transition (PRD rule 2). A name or
+   * code that the radius does not admit, or that names several places, refuses the whole call.
+   */
+  private filterByPlaces<TCompany extends CompanyArea>(
     context: ViewActionContext<TCompany>,
     input: FilterByPlacesInputDto,
-  ): Promise<ChangeViewOutput & { readonly list?: LoteList }> {
-    const view = DiscoveryView.filterByPlaces(context.view, input.placeIds);
+  ): ChangeViewOutput {
+    const resolved = resolvePlaces(input.places, this.dependencies.places, context.company);
+
+    if ("refusal" in resolved) {
+      const { reason, effect } = resolved.refusal;
+
+      return this.refused(context, { name: "filterByPlaces", input }, reason, effect);
+    }
+
     const effect = presentFilterByPlacesEffect(input);
 
-    const applied: ChangeViewOutput = {
-      view,
+    return {
+      view: DiscoveryView.filterByPlaces(context.view, resolved.placeIds),
       step: { action: "filterByPlaces", input, outcome: "applied", effect },
       result: { outcome: "applied", effect },
     };
-
-    if (input.placeIds.length === 0) return applied;
-
-    const list = await this.listingOf(context, view);
-    const refused = input.placeIds.find((id) => !containsPlace(list.placeTree, id));
-
-    if (refused === undefined) return { ...applied, list };
-
-    // A special leaf's id is its place's code plus «:todo» or «:porIdentificar»; «pais:todo» is the root.
-    const [code = ""] = refused.split(":");
-    const known = code === "pais" || this.dependencies.places.get(code) !== undefined;
-    const action: ViewAction = { name: "filterByPlaces", input };
-
-    return known
-      ? this.refused(
-          context,
-          action,
-          "outsideRadius",
-          presentPlaceOutsideRadiusEffect(refused, context.company.radius),
-        )
-      : this.refused(context, action, "invalidInput", presentUnknownPlaceEffect(refused));
   }
 
   /**
