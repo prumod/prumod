@@ -349,6 +349,35 @@ export class InMemoryConversationRepositorySpy
     this.usage.delete(ownerUserId);
   }
 
+  /**
+   * Puts the steps of a message back to waiting for the person, which a later turn would have left
+   * «Não confirmada». The contract test uses it to reach a state only a direct caller of
+   * `saveConfirmation` can ask for.
+   */
+  reopenPendingSteps(messageId: string): void {
+    for (const conversation of this.conversations.values()) {
+      conversation.messages = conversation.messages.map((message) =>
+        message.id === messageId
+          ? {
+              ...message,
+              runs: message.runs.map((run) => ({
+                ...run,
+                steps: run.steps.map((step) =>
+                  step.kind === "data"
+                    ? {
+                        ...step,
+                        confirmation: "pending" as const,
+                        outcome: "awaitingConfirmation" as const,
+                      }
+                    : step,
+                ),
+              })),
+            }
+          : message,
+      );
+    }
+  }
+
   /** Seeds a daily usage count directly for acceptance scenarios. */
   setUsage(companyId: string, ownerUserId: string, day: string, requests: number): void {
     this.usage.set(ownerUserId, { companyId, day, requests, inFlightUntil: null });

@@ -30,6 +30,8 @@ interface ConversationFixture {
   countRequests?<T>(work: () => Promise<T>): Promise<number>;
   /** Makes a message's stored model messages unreadable, so a read that parses them fails. */
   corruptModelMessagesOf?(messageId: string): Promise<void>;
+  /** Puts a message's data changes back to waiting for the person, as a later turn would not leave them. */
+  reopenPendingStepsOf(messageId: string): Promise<void>;
   close(): Promise<void>;
 }
 
@@ -49,6 +51,9 @@ function createInMemoryFixture(): ConversationFixture {
     },
     async removeUser(userId) {
       repo.anonymizeOwner(userId);
+    },
+    async reopenPendingStepsOf(messageId) {
+      repo.reopenPendingSteps(messageId);
     },
     async close() {},
   };
@@ -107,6 +112,13 @@ async function createDrizzleFixture(): Promise<ConversationFixture> {
       } finally {
         fetched.mockRestore();
       }
+    },
+    async reopenPendingStepsOf(messageId) {
+      await database.admin.query(
+        `UPDATE assistant_step SET confirmation = 'pending', outcome = 'awaitingConfirmation'
+          WHERE kind = 'data' AND run_id IN (SELECT id FROM assistant_run WHERE message_id = $1)`,
+        [messageId],
+      );
     },
     async corruptModelMessagesOf(messageId) {
       await database.admin.query(
@@ -328,6 +340,51 @@ function describeContract(name: string, createFixture: () => Promise<Conversatio
         });
       },
     );
+
+    it("answers only the steps of the message it confirms, not those of another message of the person", async () => {
+      const repo = fixture.repository();
+      const conversationId = randomUUID();
+      const first = pendingTurn(fixture.companyA, fixture.userA, conversationId, 1);
+      const second = pendingTurn(fixture.companyA, fixture.userA, conversationId, 2);
+      const as = { companyId: fixture.companyA, ownerUserId: fixture.userA };
+
+      await repo.saveTurn(first);
+      await repo.saveTurn(second);
+      await fixture.reopenPendingStepsOf(first.message.id);
+
+      // The confirmation is for the second message, but names the first message's step.
+      const saved = await repo.saveConfirmation({
+        ...confirmationOf(first, as),
+        messageId: second.message.id,
+      });
+
+      const [firstMessage] = (await repo.load(fixture.companyA, fixture.userA, "2026-12-02"))
+        .messages;
+
+      // state verification
+      expect(saved.isOk).toBe(true);
+      expect(firstMessage?.runs[0]?.steps[0]?.confirmation).toBe("pending");
+    });
+
+    it("refuses a confirmation for a message that does not exist and leaves the conversation as it was", async () => {
+      const repo = fixture.repository();
+      const turn = pendingTurn(fixture.companyA, fixture.userA, randomUUID());
+
+      await repo.saveTurn(turn);
+
+      const refused = await repo.saveConfirmation({
+        ...confirmationOf(turn, { companyId: fixture.companyA, ownerUserId: fixture.userA }),
+        messageId: randomUUID(),
+      });
+
+      const [message] = (await repo.load(fixture.companyA, fixture.userA, "2026-12-02")).messages;
+
+      // result verification
+      expect(refused.isOk ? null : refused.error).toBeInstanceOf(ConversationPositionConflict);
+      // state verification
+      expect(message?.runs).toHaveLength(1);
+      expect(message?.runs[0]?.steps[0]?.confirmation).toBe("pending");
+    });
 
     it("marks the pending steps of earlier messages «Não confirmada» when a new turn is saved", async () => {
       const repo = fixture.repository();

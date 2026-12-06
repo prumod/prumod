@@ -115,15 +115,25 @@ const refusalReasonSchema = z.enum([
 const pgErrorSchema = z.object({
   code: z.string().optional(),
   constraint: z.string().optional(),
+  column: z.string().optional(),
+  table: z.string().optional(),
   message: z.string().optional(),
 });
 
-/** The batch's ownership check divided by zero: the message is not the person's own. */
+/**
+ * The run of a confirmation takes its message from a subquery that finds only the person's own
+ * message, so another's message gives it no `message_id`: Postgres refuses the insert (SQLSTATE
+ * 23502, `not_null_violation`) and the batch, one transaction, writes nothing.
+ */
 function isNotOwnedError(error: Error): boolean {
   return [error, error.cause].some((candidate) => {
     const parsed = pgErrorSchema.safeParse(candidate);
 
-    return parsed.success && parsed.data.code === "22012";
+    if (!parsed.success || parsed.data.code !== "23502") return false;
+
+    const text = `${parsed.data.column ?? ""} ${parsed.data.table ?? ""} ${parsed.data.message ?? ""}`;
+
+    return text.includes("message_id") && text.includes("assistant_run");
   });
 }
 
@@ -660,19 +670,26 @@ export class DrizzleConversationRepository implements ConversationRepository {
     confirmation: SaveConfirmationRecord,
   ): Promise<Result<void, ConversationPositionConflict>> {
     const { run } = confirmation;
-    const { messages, runs } = this.ownedBy(confirmation.companyId, confirmation.ownerUserId);
+    const { messages } = this.ownedBy(confirmation.companyId, confirmation.ownerUserId);
 
-    // The message must be the person's own. When it is not, this statement divides by zero and
-    // the whole batch rolls back before anything is written.
-    const ownsMessage = this.db
-      .select({ owned: sql<number>`1 / count(*)` })
+    // The message must be the person's own. This subquery finds it only then, and finds nothing
+    // (NULL) for another's message or none: the run's insert below breaks its NOT NULL
+    // `message_id` and the whole batch rolls back before anything is written.
+    const ownMessageId = sql`(${this.db
+      .select({ id: conversationMessageTable.id })
       .from(conversationMessageTable)
       .where(
         and(
           eq(conversationMessageTable.id, confirmation.messageId),
           inArray(conversationMessageTable.id, messages),
         ),
-      );
+      )})`;
+
+    // The steps this confirmation can answer are those of the runs of its own message.
+    const messageRuns = this.db
+      .select({ id: assistantRunTable.id })
+      .from(assistantRunTable)
+      .where(eq(assistantRunTable.messageId, confirmation.messageId));
 
     const answers = confirmation.answered.map((answer) =>
       this.db
@@ -688,16 +705,15 @@ export class DrizzleConversationRepository implements ConversationRepository {
           and(
             eq(assistantStepTable.id, answer.stepId),
             eq(assistantStepTable.confirmation, "pending"),
-            inArray(assistantStepTable.runId, runs),
+            inArray(assistantStepTable.runId, messageRuns),
           ),
         ),
     );
 
     const statements: [BatchItem<"pg">, ...BatchItem<"pg">[]] = [
-      ownsMessage,
       this.db.insert(assistantRunTable).values({
         id: run.id,
-        messageId: confirmation.messageId,
+        messageId: ownMessageId,
         position: run.position,
         modelMessages: run.modelMessages,
         outcome: run.outcome,
