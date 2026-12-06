@@ -3,7 +3,7 @@ import { getRuntime } from "./runtime.server.js";
 import { ENV } from "./env.server.js";
 import { DependencyUnavailable, handleRequest } from "./shared/observability/observability.js";
 import { publicAnalyticsConfig } from "./shared/observability/analyticsConfig.js";
-import { DrizzleCompanyRepository } from "./shared/modules/company/company.server.js";
+import { createCompanyRepository } from "./compositionRoot.server.js";
 
 function json<Body>(value: Body, status = 200) {
   return Response.json(value, { status, headers: { "Cache-Control": "no-store" } });
@@ -21,7 +21,7 @@ export function getHealth() {
 
     try {
       await runtime.db.execute(sql.raw("SELECT 1"));
-      hasCompany = await new DrizzleCompanyRepository(runtime.db).exists();
+      hasCompany = await createCompanyRepository(runtime.db).exists();
     } catch (error) {
       throw new DependencyUnavailable(error);
     }

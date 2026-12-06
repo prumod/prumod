@@ -6,7 +6,7 @@ import type { LoteList } from "../../../src/shared/modules/discovery/discovery.j
 import {
   DatabaseLoteStore,
   DiscoveryWorld,
-  InMemoryLoteStore,
+  MemoryLoteStore,
   companyInLeiria,
   winterInstant,
 } from "../../support/discoveryWorld.js";
@@ -452,7 +452,7 @@ function bind(createStore: () => Promise<LoteStore>) {
 }
 
 describe("The in-memory LoteRepository", () => {
-  bind(async () => new InMemoryLoteStore());
+  bind(async () => new MemoryLoteStore());
 });
 
 describe("The Drizzle LoteRepository", () => {

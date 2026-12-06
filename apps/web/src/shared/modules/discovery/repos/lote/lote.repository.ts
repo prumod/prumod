@@ -2,6 +2,7 @@ import type { BoundingBox } from "../../domain/boundingBox.js";
 import type { CandidateLoteReadModel } from "../../domain/candidateLote.readModel.js";
 import type { ConcursoWithLotesReadModel } from "../../domain/concurso.readModel.js";
 import type { DateRange } from "../../domain/discoverySearch.js";
+import type { EntidadeReadModel } from "../../domain/entidade.readModel.js";
 
 /** What the database may narrow by: a loose bound, never a decision (design #195). */
 export type Narrowing = {
@@ -13,12 +14,6 @@ export type Narrowing = {
    * intenção de cancelamento, can never be listed. A concurso without a prazo always stays.
    */
   readonly deadlineNotBefore: Date | null;
-};
-
-/** Minimal entidade adjudicante record read for keeping chosen entidades with 0 lotes. */
-export type EntidadeReadModel = {
-  readonly id: string;
-  readonly designacao: string;
 };
 
 export interface LoteRepository {

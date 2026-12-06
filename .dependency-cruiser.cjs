@@ -284,6 +284,36 @@ module.exports = {
       to: { path: "^apps/web/src/pages/" },
     },
     {
+      name: "view-models-only-under-pages",
+      comment:
+        "Decision 9: *.viewModel.ts files live only under apps/web/src/pages/ (in pages/<page>/viewModels/).",
+      severity: "error",
+      from: {},
+      to: {
+        path: "\\.viewModel\\.[cm]?[jt]sx?$",
+        pathNot: ["^apps/web/src/pages/", tests],
+      },
+    },
+    {
+      name: "view-models-only-under-pages-orphan",
+      comment:
+        "Decision 9: *.viewModel.ts files live only under apps/web/src/pages/ (even when unimported).",
+      severity: "error",
+      from: {
+        orphan: true,
+        path: "\\.viewModel\\.[cm]?[jt]sx?$",
+        pathNot: ["^apps/web/src/pages/", tests],
+      },
+      to: {},
+    },
+    {
+      name: "shared-cannot-import-view-models",
+      comment: "Decision 9: Nothing under apps/web/src/shared/ may import a *.viewModel.ts file.",
+      severity: "error",
+      from: { path: "^apps/web/src/shared/" },
+      to: { path: "\\.viewModel\\.[cm]?[jt]sx?$" },
+    },
+    {
       // Shared support code (actions, observability, theme) sits below the modules.
       name: "shared-support-cannot-import-modules",
       severity: "error",

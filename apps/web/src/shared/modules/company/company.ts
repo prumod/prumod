@@ -32,5 +32,5 @@ export {
 
 export {
   UpdateCompanyProfileUseCase,
-  type UpdateCompanyProfileResult,
+  type UpdateCompanyProfileOutput,
 } from "./useCases/updateCompanyProfile/updateCompanyProfile.useCase.js";

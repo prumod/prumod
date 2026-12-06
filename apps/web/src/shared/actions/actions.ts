@@ -67,7 +67,7 @@ export type Step = {
 };
 
 /** Result returned by an action call: the recorded step plus structured data for the model. */
-export type ActionCallResult = {
+export type ActionCallOutput = {
   readonly step: Step;
   readonly result: ActionInputPayload;
 };
@@ -79,7 +79,7 @@ export type ActionEntry<TContext = ActionContext, TInput = unknown> = {
   readonly description: string;
   readonly inputSchema: z.ZodType<TInput>;
   execute(context: TContext, input: TInput): Promise<Step> | Step;
-  call?(context: TContext, input: TInput): Promise<ActionCallResult> | ActionCallResult;
+  call?(context: TContext, input: TInput): Promise<ActionCallOutput> | ActionCallOutput;
 };
 
 export type ActionInputValue =
@@ -127,7 +127,7 @@ export class ActionCatalogue<TContext = ActionContext> {
     name: string,
     context: TContext,
     rawInput: ActionInputPayload,
-  ): Promise<ActionCallResult> {
+  ): Promise<ActionCallOutput> {
     const entry = this.entries.get(name);
 
     if (!entry) {

@@ -14,7 +14,7 @@ import type {
   AssistantModelMessage,
   StoredConversationMessage,
   StoredConversationSummary,
-} from "../domain/conversation.types.js";
+} from "../domain/conversation.js";
 import type { LoadedConversationReadModel } from "../domain/loadedConversation.readModel.js";
 
 export type ModelTurnInput = {

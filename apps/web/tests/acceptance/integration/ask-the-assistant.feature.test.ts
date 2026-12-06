@@ -22,7 +22,7 @@ import {
   DatabaseAssistantStore,
   INJECTED_TEXT,
   INJECTED_TITLE,
-  InMemoryAssistantStore,
+  MemoryAssistantStore,
   SIGN_IN_REQUESTS,
   type Rows,
   type World,
@@ -852,7 +852,7 @@ function bind(createStore: () => Promise<AssistantStore>) {
 }
 
 describe("In-memory assistant repositories", () => {
-  bind(async () => new InMemoryAssistantStore());
+  bind(async () => new MemoryAssistantStore());
 });
 
 describe("Drizzle assistant repositories (cairn_web)", () => {

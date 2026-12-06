@@ -96,7 +96,7 @@ export interface LoteStore {
   close(): Promise<void>;
 }
 
-export class InMemoryLoteStore implements LoteStore {
+export class MemoryLoteStore implements LoteStore {
   private lotes: readonly CandidateLoteReadModel[] = [];
   private concursos: readonly ConcursoReadModel[] = [];
   private recolhas: readonly RecolhaReadModel[] = [];

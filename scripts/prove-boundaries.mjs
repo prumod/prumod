@@ -291,6 +291,19 @@ try {
   write(viewModelTest, "export const value = 1;\n");
   console.log("PASS: app code and tests import a page's view model.");
   prove("apps/web/src/pages/two/probe.ts", viewModel, "entrypoint-boundary-apps-web-src-pages");
+  prove(`${shared}/entry.ts`, viewModel, "shared-cannot-import-view-models");
+  // Decision 9: *.viewModel.ts files live only under apps/web/src/pages/ (orphan and imported).
+  const misplacedViewModel = `${shared}/domain/bad.viewModel.ts`;
+  write(misplacedViewModel, "export const value = 1;\n");
+  cruise("view-models-only-under-pages-orphan");
+  write(`${shared}/entry.ts`, importing(`${shared}/entry.ts`, misplacedViewModel));
+  cruise("view-models-only-under-pages");
+  write(`${shared}/entry.ts`, "export const value = 1;\n");
+  rmSync(join(sandbox, misplacedViewModel));
+  cruise();
+  console.log(
+    "PASS: view-models-only-under-pages rejects a *.viewModel.ts outside apps/web/src/pages/.",
+  );
   prove(`${pageModule}/entry.ts`, page, "page-module-cannot-import-pages");
   prove(`${shared}/entry.ts`, page, "shared-cannot-import-pages");
 

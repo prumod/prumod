@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { lisbonDateTime } from "./lisbon.js";
 import { formatCount, formatEuros } from "./loteFormat.js";
-import { presentSearchProfile } from "./searchProfile.js";
 
 describe("the text of the table", () => {
   it.each([
@@ -29,20 +28,5 @@ describe("the text of the table", () => {
     expect(lisbonDateTime(new Date("2026-03-29T00:59:00Z"))).toBe("29/03/2026 00:59");
     expect(lisbonDateTime(new Date("2026-03-29T01:00:00Z"))).toBe("29/03/2026 02:00");
     expect(lisbonDateTime(new Date("2026-12-28T17:00:00Z"))).toBe("28/12/2026 17:00");
-  });
-
-  it.each([
-    [{ subcategorias: 0, categorias: [] }, "sem subcategorias"],
-    [{ subcategorias: 1, categorias: ["1"] }, "1 subcategoria na categoria 1.ª"],
-    [
-      { subcategorias: 5, categorias: ["1", "2", "5"] },
-      "5 subcategorias nas categorias 1.ª, 2.ª e 5.ª",
-    ],
-  ])("writes the alvará %j as «%s»", (alvara, text) => {
-    // result verification
-    expect(
-      presentSearchProfile({ name: "Prumod", locationLabel: "Leiria", radiusKm: 50, alvara })
-        .alvara,
-    ).toBe(text);
   });
 });

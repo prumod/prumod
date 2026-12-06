@@ -8,10 +8,7 @@ import {
 import type { AssistantRuntime } from "../../infra/outgoing/assistantRuntime/assistant.runtime.js";
 import { AssistantLoop } from "../assistantLoop.js";
 import type { ConversationRepository } from "../../repos/conversation/conversation.repository.js";
-import type {
-  ConversationMessageView,
-  StoredAssistantStep,
-} from "../../domain/conversation.types.js";
+import type { ConversationMessageView, StoredAssistantStep } from "../../domain/conversation.js";
 import { ConversationPositionConflict } from "../../domain/exceptions/conversationPositionConflict.exception.js";
 import { GuardedTools, SUBREQUEST_LIMIT } from "../guardedTools.js";
 import { ModelInput } from "../modelInput.js";
@@ -93,7 +90,7 @@ export type SendMessageReply = {
   readonly summarizedThrough: number | null;
 };
 
-export type SendMessageResult = Result<SendMessageReply, SendMessageException>;
+export type SendMessageOutcome = Result<SendMessageReply, SendMessageException>;
 
 /**
  * Handles one natural-language request from an approved person (PRD stories 33, 36; design «Assistant loop»):
@@ -121,7 +118,7 @@ export class SendMessageUseCase {
     context: ActionContext<Company>,
     input: SendMessageInputDto,
     signal?: AbortSignal,
-  ): Promise<SendMessageResult> {
+  ): Promise<SendMessageOutcome> {
     const parsed = sendMessageInputSchema.safeParse(input);
 
     if (!parsed.success) {
@@ -147,7 +144,7 @@ export class SendMessageUseCase {
 
     if (!claimed) return err(new ConversationPositionConflict());
 
-    let result: SendMessageResult | undefined;
+    let result: SendMessageOutcome | undefined;
 
     try {
       result = await this.answer(context, parsed.data, today, signal);
@@ -165,7 +162,7 @@ export class SendMessageUseCase {
     input: SendMessageInputDto,
     today: string,
     signal: AbortSignal | undefined,
-  ): Promise<SendMessageResult> {
+  ): Promise<SendMessageOutcome> {
     const { text, view, position } = input;
 
     const loaded = await this.dependencies.conversations.load(

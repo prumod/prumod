@@ -33,7 +33,7 @@ interface CompanyStore {
   close(): Promise<void>;
 }
 
-class InMemoryCompanyStore implements CompanyStore {
+class MemoryCompanyStore implements CompanyStore {
   private repo = new InMemoryCompanyRepositorySpy();
 
   async reset(companies: readonly Company[]) {
@@ -439,7 +439,7 @@ function bind(createStore: () => Promise<CompanyStore>) {
 }
 
 describe("The in-memory CompanyRepository", () => {
-  bind(async () => new InMemoryCompanyStore());
+  bind(async () => new MemoryCompanyStore());
 });
 
 describe("The Drizzle CompanyRepository", () => {

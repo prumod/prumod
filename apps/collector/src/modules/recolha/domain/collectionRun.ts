@@ -1,7 +1,7 @@
 import type { CollectionFailureReason } from "./collectionFailed";
 import { notMergedYetReasons } from "./Concurso.entity";
 
-export type CollectionResult =
+export type CollectionOutcome =
   | { readonly outcome: "ok"; readonly publicationDate: string }
   | {
       readonly outcome: "failed";
@@ -16,7 +16,7 @@ export type CollectionResult =
 export type CollectionRun =
   | { readonly phase: "started"; readonly today: string }
   | { readonly phase: "listed"; readonly publicationDate: string }
-  | { readonly phase: "finished"; readonly result: CollectionResult };
+  | { readonly phase: "finished"; readonly result: CollectionOutcome };
 
 export type CollectionRunEvent =
   | { readonly type: "feedUnavailable" }
@@ -64,6 +64,6 @@ export const CollectionRun = {
   },
 };
 
-function finished(result: CollectionResult): CollectionRun {
+function finished(result: CollectionOutcome): CollectionRun {
   return { phase: "finished", result };
 }

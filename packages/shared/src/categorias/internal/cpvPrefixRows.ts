@@ -1,9 +1,9 @@
-import type { CpvPrefixRow } from "./types";
+import type { CpvPrefixEntry } from "./types";
 
 // The approved table of https://github.com/prumod/prumod/issues/170 (user, 2026-11-05), in the
 // issue's order. Provisional: the issue expects it to change. A prefix with «porClassificar» is
 // a deliberate row: a generic or ambiguous code that must not fall through to a shorter prefix.
-export const cpvPrefixRows: readonly CpvPrefixRow[] = [
+export const cpvPrefixRows: readonly CpvPrefixEntry[] = [
   { prefix: "45000000", categoria: "porClassificar", label: "Construção" },
   { prefix: "451", categoria: "5", label: "Preparação dos locais para construção" },
   { prefix: "451127", categoria: "2", label: "Trabalhos de paisagismo" },

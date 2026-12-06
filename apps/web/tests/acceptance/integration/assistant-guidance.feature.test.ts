@@ -5,7 +5,7 @@ import { feature } from "../../../../../features/assistant/assistant-guidance.fe
 import { GuardedTools } from "../../../src/pages/discovery/modules/assistant/assistant.js";
 import {
   DatabaseLoteStore,
-  InMemoryLoteStore,
+  MemoryLoteStore,
   companyInLeiria,
 } from "../../support/discoveryWorld.js";
 import type { LoteStore, PlaceSeed } from "../../support/discoveryWorld.js";
@@ -540,7 +540,7 @@ function bind(createStore: () => Promise<LoteStore>) {
 
 // Each adapter has its own store, so the scenarios run on both.
 describe("Assistant guidance: in-memory LoteRepository", () => {
-  bind(async () => new InMemoryLoteStore());
+  bind(async () => new MemoryLoteStore());
 });
 
 describe("Assistant guidance: Drizzle LoteRepository on the disposable database", () => {

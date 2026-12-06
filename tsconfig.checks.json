@@ -7,7 +7,8 @@
     "alint.config.ts",
     "vitest.config.ts",
     "playwright.config.ts",
-    "apps/web/tests/**/*.ts"
+    "apps/web/tests/**/*.ts",
+    "tools/oxlint/pattern-naming/**/*.ts"
   ],
-  "exclude": ["apps/web/tests/**/*.feature.test.ts"]
+  "exclude": ["apps/web/tests/**/*.feature.test.ts", "tools/oxlint/pattern-naming/fixtures/**"]
 }

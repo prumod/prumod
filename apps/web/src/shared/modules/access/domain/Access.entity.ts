@@ -1,4 +1,4 @@
-import { err, Exception, ok, type Result } from "@prumod/shared/model";
+import { Entity, err, Exception, ok, type Result } from "@prumod/shared/model";
 import { AdministratorRequired } from "./exceptions/administratorRequired.exception.js";
 
 export const accessStatuses = ["pending", "approved", "revoked"] as const;
@@ -17,17 +17,14 @@ export class CannotChangeOwnAccess extends Exception("CannotChangeOwnAccess")<{
 export type AccessChangeRefusal = CannotChangeOwnAccess | AdministratorRequired;
 
 // One person's access to the application. The id is the person's user id.
-export class Access {
+export class Access extends Entity {
   constructor(
     readonly userId: string,
     readonly administrator: boolean,
     readonly status: AccessStatus,
     readonly companyId: string,
-  ) {}
-
-  // Two accesses are the same when they belong to the same person.
-  equals(other: Access) {
-    return this.userId === other.userId;
+  ) {
+    super(userId);
   }
 
   get approved() {

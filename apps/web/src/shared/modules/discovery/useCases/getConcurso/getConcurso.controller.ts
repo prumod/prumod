@@ -1,7 +1,11 @@
 import { createServerFn } from "@tanstack/react-start";
 import { accessRefusalResponse, approvedContext } from "../../../access/access.server.js";
 import type { ConcursoOutcome } from "../../domain/concurso.js";
-import { createServices } from "../../../../../compositionRoot.server.js";
+import {
+  createAccessContextRepositories,
+  createServices,
+} from "../../../../../compositionRoot.server.js";
+import { getRuntime } from "../../../../../runtime.server.js";
 import { ENV } from "../../../../../env.server.js";
 import { getConcursoInputSchema } from "./getConcurso.schema.js";
 
@@ -9,7 +13,8 @@ import { getConcursoInputSchema } from "./getConcurso.schema.js";
 export const getConcurso = createServerFn({ method: "GET" })
   .validator(getConcursoInputSchema)
   .handler(async ({ data }): Promise<ConcursoOutcome> => {
-    const context = await approvedContext();
+    const runtime = getRuntime();
+    const context = await approvedContext(runtime, createAccessContextRepositories(runtime.db));
 
     if (!context.isOk) throw accessRefusalResponse(context.error);
 
