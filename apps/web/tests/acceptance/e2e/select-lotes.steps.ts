@@ -422,15 +422,22 @@ Then(
   },
 );
 
+Then(/^(?:a|o) (\p{L}+) vê «Comentar» ativo na barra de seleção$/u, async ({ browser }, name) => {
+  const { page } = await actorFor(browser, name);
+
+  await expect(
+    selectionBar(page).getByRole("button", { name: "Comentar", exact: true }),
+  ).toBeEnabled(SHOW);
+});
+
 Then(
-  /^(?:a|o) (\p{L}+) não vê «Comparar» nem «Comentar» na barra de seleção nesta fatia$/u,
+  /^(?:a|o) (\p{L}+) não vê «Comparar» na barra de seleção nesta fatia$/u,
   async ({ browser }, name) => {
     const { page } = await actorFor(browser, name);
     const bar = selectionBar(page);
 
     await expect(bar).toBeVisible(SHOW);
     await expect(bar.getByRole("button", { name: "Comparar" })).toHaveCount(0);
-    await expect(bar.getByRole("button", { name: "Comentar" })).toHaveCount(0);
   },
 );
 

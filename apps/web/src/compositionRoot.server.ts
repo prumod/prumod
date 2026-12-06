@@ -4,6 +4,12 @@ import { PlaceCatalogue } from "@prumod/shared/places";
 import { createWorkersAI, type WorkersAISettings } from "workers-ai-provider";
 import { z } from "zod";
 import {
+  ClearUnsentContextUseCase,
+  CommentUseCase,
+  contextActions,
+  DeleteContextItemUseCase,
+  EditContextItemUseCase,
+  GetContextUseCase,
   GetConversationUseCase,
   ModelInput,
   ScriptedAssistantRuntime,
@@ -14,6 +20,7 @@ import {
 } from "./pages/discovery/modules/assistant/assistant.js";
 import {
   AiSdkAssistantRuntime,
+  DrizzleContextItemRepository,
   DrizzleConversationRepository,
 } from "./pages/discovery/modules/assistant/assistant.server.js";
 import { companyActions, UpdateCompanyProfileUseCase } from "./shared/modules/company/company.js";
@@ -22,6 +29,7 @@ import {
   concursoActions,
   discoveryActions,
   FindConcursoUseCase,
+  FindLotesUseCase,
   GetConcursoUseCase,
   ListLotesUseCase,
   type DiscoveryActionContext,
@@ -224,6 +232,7 @@ export function createActionCatalogue(
   companies: CompanyRepository,
   listLotes?: ListLotesUseCase,
   concursos?: { getConcurso: GetConcursoUseCase; findConcurso: FindConcursoUseCase },
+  comment?: CommentUseCase,
 ) {
   const updateCompanyProfile = new UpdateCompanyProfileUseCase(companies);
 
@@ -242,6 +251,7 @@ export function createActionCatalogue(
   return new ActionCatalogue<DiscoveryActionContext<Company>, DiscoveryView>([
     ...discovery,
     ...concursoReads,
+    ...(comment ? contextActions(comment) : []),
     ...companyActions(updateCompanyProfile),
   ]);
 }
@@ -275,15 +285,22 @@ export function createServices(database: Database, env: AssistantEnvironment) {
   const lotes = new DrizzleLoteRepository(database);
   const recolhas = new DrizzleRecolhaRepository(database);
   const conversations = new DrizzleConversationRepository(database);
+  const contexts = new DrizzleContextItemRepository(database);
   const listLotes = new ListLotesUseCase({ lotes, recolhas, places });
   const getConcurso = new GetConcursoUseCase({ lotes, places });
   const findConcurso = new FindConcursoUseCase({ lotes, places, listLotes });
+  const findLotes = new FindLotesUseCase({ lotes, places });
 
   return {
     updateCompanyProfile: new UpdateCompanyProfileUseCase(companies),
     listLotes,
     getConcurso,
     getConversation: new GetConversationUseCase(conversations),
+    comment: new CommentUseCase({ contexts, findLotes, places, newId: () => crypto.randomUUID() }),
+    getContext: new GetContextUseCase({ contexts, findLotes, places }),
+    editContextItem: new EditContextItemUseCase(contexts),
+    deleteContextItem: new DeleteContextItemUseCase(contexts),
+    clearUnsentContext: new ClearUnsentContextUseCase(contexts),
     get sendMessage() {
       const { runtime, dailyLimit, historyTokenLimit } = createAssistantRuntime(env);
 

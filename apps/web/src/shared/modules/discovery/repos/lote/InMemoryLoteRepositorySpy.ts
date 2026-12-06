@@ -46,6 +46,14 @@ export class InMemoryLoteRepositorySpy extends Spy<LoteRepository> implements Lo
     return this.lotes.filter((lote) => titleHoldsWords(lote.concurso.titulo, words));
   }
 
+  async findByIds(ids: readonly string[]) {
+    this.record("findByIds", ids);
+
+    const wanted = new Set(ids);
+
+    return this.lotes.filter((lote) => wanted.has(lote.id));
+  }
+
   async findConcurso(concursoId: string): Promise<ConcursoWithLotesReadModel | null> {
     this.record("findConcurso", concursoId);
 

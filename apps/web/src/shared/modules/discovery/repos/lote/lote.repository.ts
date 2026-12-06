@@ -33,6 +33,9 @@ export interface LoteRepository {
    */
   findByTitleWords(words: readonly string[]): Promise<CandidateLoteReadModel[]>;
 
+  /** The lotes with these ids; ids matching no lote are omitted. The radius does not narrow it. */
+  findByIds(ids: readonly string[]): Promise<CandidateLoteReadModel[]>;
+
   /** The concurso and every one of its lotes, or null when no concurso has this id. */
   findConcurso(concursoId: string): Promise<ConcursoWithLotesReadModel | null>;
 }

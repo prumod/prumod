@@ -6,17 +6,20 @@ import { PlaceCatalogue } from "@prumod/shared/places";
 import { expect } from "vitest";
 import { z } from "zod";
 import {
+  InMemoryContextItemRepositorySpy,
   InMemoryConversationRepositorySpy,
   ModelInput,
   ScriptedAssistantRuntime,
   SendMessageUseCase,
   type AssistantRuntime,
+  type ContextItemRepository,
   type ConversationRepository,
   type ConversationView,
   type SendMessageOutcome,
 } from "../../src/pages/discovery/modules/assistant/assistant.js";
 import {
   assistantUsageTable,
+  DrizzleContextItemRepository,
   DrizzleConversationRepository,
 } from "../../src/pages/discovery/modules/assistant/assistant.server.js";
 import {
@@ -76,6 +79,7 @@ export interface AssistantStore {
   recolhas(): RecolhaRepository;
   companies(): CompanyRepository;
   conversations(): ConversationRepository;
+  contexts(): ContextItemRepository;
   close(): Promise<void>;
 }
 
@@ -157,11 +161,13 @@ export class MemoryAssistantStore implements AssistantStore {
   private loteRepo = new InMemoryLoteRepositorySpy([]);
   private companyRepo = new InMemoryCompanyRepositorySpy();
   private conversationRepo = new InMemoryConversationRepositorySpy();
+  private contextRepo = new InMemoryContextItemRepositorySpy();
 
   async reset(company: Company, concursos: readonly ConcursoInput[]) {
     this.loteRepo = new InMemoryLoteRepositorySpy(toCandidateLotes(concursos));
     this.companyRepo = new InMemoryCompanyRepositorySpy([company]);
     this.conversationRepo = new InMemoryConversationRepositorySpy();
+    this.contextRepo = new InMemoryContextItemRepositorySpy();
   }
 
   async setDailyUsage(companyId: string, userId: string, day: string, requests: number) {
@@ -182,6 +188,10 @@ export class MemoryAssistantStore implements AssistantStore {
 
   conversations() {
     return this.conversationRepo;
+  }
+
+  contexts() {
+    return this.contextRepo;
   }
 
   async close() {}
@@ -303,6 +313,10 @@ export class DatabaseAssistantStore implements AssistantStore {
 
   conversations() {
     return new DrizzleConversationRepository(this.webDb);
+  }
+
+  contexts() {
+    return new DrizzleContextItemRepository(this.webDb);
   }
 
   close() {
@@ -625,6 +639,12 @@ class CountingLoteRepository implements LoteRepository {
     this.count();
 
     return this.inner.findByTitleWords(...args);
+  }
+
+  findByIds(...args: Parameters<LoteRepository["findByIds"]>) {
+    this.count();
+
+    return this.inner.findByIds(...args);
   }
 
   findConcurso(...args: Parameters<LoteRepository["findConcurso"]>) {

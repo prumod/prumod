@@ -1,0 +1,30 @@
+/** One lote or place a comment refers to, named as the person reads it. */
+export type ContextTargetView = {
+  readonly id: string;
+  /** «Escola Básica de Marrazes» for a lote, «concelho de Leiria» for a place. */
+  readonly name: string;
+  /** «Lote 1 de «Escola Básica de Marrazes»» for a lote; the name for a place. */
+  readonly label: string;
+};
+
+/** One prepared comment as the page lists it. */
+export type ContextItemView = {
+  readonly id: string;
+  readonly kind: "comment";
+  readonly author: "person";
+  readonly text: string;
+  readonly targetKind: "lotes" | "places";
+  readonly targets: readonly ContextTargetView[];
+  readonly createdAt: string;
+  readonly updatedAt: string;
+};
+
+/** The person's unsent context and the marks it puts on lotes and places. */
+export type ContextView = {
+  readonly items: readonly ContextItemView[];
+  /** The lotes and places that one of the person's comments refers to. */
+  readonly marks: {
+    readonly loteIds: readonly string[];
+    readonly placeIds: readonly string[];
+  };
+};

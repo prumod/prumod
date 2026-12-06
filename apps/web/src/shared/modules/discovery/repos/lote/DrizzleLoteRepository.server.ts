@@ -192,6 +192,22 @@ export class DrizzleLoteRepository implements LoteRepository {
     return rows.map(candidateOf);
   }
 
+  async findByIds(ids: readonly string[]) {
+    if (ids.length === 0) return [];
+
+    const rows = await this.db
+      .select(candidateColumns)
+      .from(loteTable)
+      .innerJoin(concursoTable, eq(concursoTable.id, loteTable.concursoId))
+      .innerJoin(
+        entidadeAdjudicanteTable,
+        eq(entidadeAdjudicanteTable.id, concursoTable.entidadeId),
+      )
+      .where(inArray(loteTable.id, [...ids]));
+
+    return rows.map(candidateOf);
+  }
+
   async findEntidades(ids: readonly string[]): Promise<EntidadeReadModel[]> {
     if (ids.length === 0) return [];
 
