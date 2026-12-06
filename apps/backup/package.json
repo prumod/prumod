@@ -1,0 +1,20 @@
+{
+  "name": "@prumod/backup",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "check-types": "tsc --noEmit",
+    "dump": "bun src/dump.ts",
+    "restore-check": "bun src/restoreCheck.ts"
+  },
+  "dependencies": {
+    "drizzle-orm": "catalog:",
+    "pg": "8.23.1",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@prumod/config": "workspace:*",
+    "@types/pg": "8.23.1",
+    "typescript": "catalog:"
+  }
+}

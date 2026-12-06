@@ -23,6 +23,7 @@ if (suite === "fast") {
   const tests = globSync([
     "{apps/web,shared}/src/**/*.{spec,test}.{ts,tsx}",
     "apps/collector/{src,tests}/**/*.{spec,test}.ts",
+    "apps/backup/tests/**/*.{spec,test}.ts",
     "packages/*/src/**/*.{spec,test}.{ts,tsx}",
     "apps/web/tests/{acceptance,typical}/integration/**/*.{spec,test}.{ts,tsx}",
   ]);

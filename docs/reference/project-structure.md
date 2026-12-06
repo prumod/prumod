@@ -130,6 +130,10 @@ apps/collector/
   tests/system/                       # the same feature against a controlled feed and the disposable database
   tests/typical/                      # the database grants test
   tests/fixtures/diarioDaRepublica/   # real public anúncios as text (no PDFs)
+apps/backup/                          # the daily backup, a GitHub Actions job in prumod/cairn-backups (its workflow: workflow/daily-backup.yml)
+  src/dump.ts, src/restoreCheck.ts    # the two CLIs; manifest, migrations, pgTool, collectionCounts, cli are their helpers
+  tests/typical/                      # manifest, migration copy, dump and restore check against the test PostgreSQL
+  tests/support/disposableDatabase.ts # clones the wrapper's migrated template as cairn_backup
 tests/system/                         # system tests that cross both apps (lotes-within-the-radius.feature.test.ts)
 features/<capability>/<use-case>.feature  # root contracts (Playwright-BDD; @backend ones in Vitest)
 ```
@@ -166,4 +170,4 @@ There is no separate `src/rpc` layer.
 
 ## Test discovery
 
-Vitest discovers colocated tests under `apps/web/src/**/*.{spec,test}.{ts,tsx}`, the collector's under `apps/collector/{src,tests}/**/*.{spec,test}.ts`, and `packages/*/src/**/*.{spec,test}.{ts,tsx}`. It also discovers the tests of a package's import scripts under `packages/*/scripts/**/*.{spec,test}.ts` (`packages/shared/scripts/` holds the CAOP import). It also discovers integration tests under `apps/web/tests/{acceptance,typical}/integration/` and the system tests under `tests/system/` at the repository root (`tsconfig.acceptance.json` type-checks `tests/system/**/*.feature.test.ts` too). Playwright-BDD discovers root contracts under `features/`, with bindings under `apps/web/tests/acceptance/e2e/` (`discovery.steps.ts` binds the browser scenarios of `features/discovery/lotes-within-the-radius.feature`); it skips the scenarios tagged `@backend`, which Vitest binds (`features/recolha/` in `apps/collector/tests/`). Browser fixtures use the compiled Worker and disposable database/proxy pair. See [Testing](../../TESTING.md) for commands and current evidence limits.
+Vitest discovers colocated tests under `apps/web/src/**/*.{spec,test}.{ts,tsx}`, the collector's under `apps/collector/{src,tests}/**/*.{spec,test}.ts`, the backup's under `apps/backup/tests/**/*.{spec,test}.ts`, and `packages/*/src/**/*.{spec,test}.{ts,tsx}`. It also discovers the tests of a package's import scripts under `packages/*/scripts/**/*.{spec,test}.ts` (`packages/shared/scripts/` holds the CAOP import). It also discovers integration tests under `apps/web/tests/{acceptance,typical}/integration/` and the system tests under `tests/system/` at the repository root (`tsconfig.acceptance.json` type-checks `tests/system/**/*.feature.test.ts` too). Playwright-BDD discovers root contracts under `features/`, with bindings under `apps/web/tests/acceptance/e2e/` (`discovery.steps.ts` binds the browser scenarios of `features/discovery/lotes-within-the-radius.feature`); it skips the scenarios tagged `@backend`, which Vitest binds (`features/recolha/` in `apps/collector/tests/`). Browser fixtures use the compiled Worker and disposable database/proxy pair. See [Testing](../../TESTING.md) for commands and current evidence limits.

@@ -1,0 +1,165 @@
+# The daily backup of the collected history (design «Backup»; ticket #270).
+#
+# This file runs in the private repository prumod/cairn-backups, not in prumod. Copy it to
+# .github/workflows/daily-backup.yml there. The runbook is docs/how-to/restaurar-a-copia-de-seguranca.md.
+#
+# Secrets, set by hand in prumod/cairn-backups (Settings → Secrets and variables → Actions):
+#   BACKUP_DATABASE_URL    cairn_backup's connection string on production's direct Neon endpoint,
+#                          not the pooled one. The role needs a login first (see the runbook).
+#   HEALTHCHECKS_PING_URL  optional; pinged after each verified upload, /fail after a failed run.
+#                          Set its grace period to 26 h, so a missing backup alerts.
+#
+# Not built yet: pruning. The design keeps the last 30 dailies and the first of each month, and
+# prunes only after a successful upload. Until that exists, every release stays.
+#
+# The commit is the one that prumod's /healthz names for production. That is the commit production
+# runs, which is what collect-environment.yml in prumod also uses.
+
+name: Daily backup
+
+on:
+  schedule:
+    - cron: "40 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: daily-backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    name: Back up production
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    services:
+      # The restore check's scratch server. Trust authentication: nothing here is a credential.
+      restore:
+        image: postgres:18.6@sha256:74935e72241653ca55e0414067e6d8763aceb8a810eb51b452253ec3dcfc4336
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
+    steps:
+      - name: Find the commit deployed to production
+        id: deployed
+        run: |
+          body=$(curl --silent --show-error --fail --max-time 10 --retry 3 "https://cairn.prumod.eu/healthz")
+          sha=$(jq -r 'if type == "object" and .status == "ready" and (.revision | type) == "string"
+            and (.revision | test("^[0-9a-f]{40}$")) then .revision else "" end' <<< "$body" 2> /dev/null) || sha=""
+          if [[ -z "$sha" ]]; then
+            echo "::error::Production's /healthz names no ready revision."
+            exit 1
+          fi
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "Backing up the commit deployed to production: $sha"
+
+      - name: Stop when today's backup already exists
+        id: today
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          day=$(date -u +%F)
+          echo "day=$day" >> "$GITHUB_OUTPUT"
+          if gh release view "backup-$day" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+            echo "backup-$day already exists; one release per day."
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        if: steps.today.outputs.exists == 'false'
+        with:
+          repository: prumod/prumod
+          ref: ${{ steps.deployed.outputs.sha }}
+          path: prumod
+          persist-credentials: false
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        if: steps.today.outputs.exists == 'false'
+        with:
+          bun-version: "1.3.14"
+
+      - name: Install the PostgreSQL 18 client
+        # pg_dump refuses a server of a newer major version, and pg_dump 18 reads older servers too.
+        # The server is the production Neon project, whose version this repository does not pin.
+        if: steps.today.outputs.exists == 'false'
+        run: |
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y postgresql-client-18
+          if [[ "$(pg_dump --version)" != *" 18."* ]]; then
+            echo "::error::pg_dump is not version 18: $(pg_dump --version)"
+            exit 1
+          fi
+          pg_restore --version
+
+      - name: Install locked dependencies
+        if: steps.today.outputs.exists == 'false'
+        working-directory: prumod
+        run: bun install --frozen-lockfile --ignore-scripts
+
+      - name: Dump the collection tables
+        if: steps.today.outputs.exists == 'false'
+        working-directory: prumod
+        env:
+          BACKUP_DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
+          DAY: ${{ steps.today.outputs.day }}
+        run: bun apps/backup/src/dump.ts --out "$RUNNER_TEMP/backup" --date "$DAY"
+
+      - name: Fetch the previous backup's manifest
+        if: steps.today.outputs.exists == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          previous=$(gh release list --repo "$GITHUB_REPOSITORY" --limit 1 --json tagName --jq '.[0].tagName // ""')
+          if [[ -z "$previous" ]]; then
+            echo "No earlier backup; the counts are not compared."
+            exit 0
+          fi
+          gh release download "$previous" --repo "$GITHUB_REPOSITORY" --pattern manifest.json --dir "$RUNNER_TEMP/previous" --clobber
+          echo "PREVIOUS_MANIFEST=$RUNNER_TEMP/previous/manifest.json" >> "$GITHUB_ENV"
+          echo "Comparing the counts with $previous."
+
+      - name: Restore the dump into a scratch database and check it
+        if: steps.today.outputs.exists == 'false'
+        working-directory: prumod
+        env:
+          RESTORE_ADMIN_URL: postgresql://postgres@127.0.0.1:5432/postgres
+        run: |
+          previous=()
+          if [[ -n "${PREVIOUS_MANIFEST:-}" ]]; then
+            previous=(--previous "$PREVIOUS_MANIFEST")
+          fi
+          bun apps/backup/src/restoreCheck.ts --dump "$RUNNER_TEMP/backup" "${previous[@]}"
+
+      - name: Publish the backup as one release for the day
+        if: steps.today.outputs.exists == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DAY: ${{ steps.today.outputs.day }}
+        run: |
+          gh release create "backup-$DAY" \
+            "$RUNNER_TEMP/backup/collection.dump" "$RUNNER_TEMP/backup/manifest.json" \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "Backup $DAY" \
+            --notes "The restore check passed before this upload. The runbook is docs/how-to/restaurar-a-copia-de-seguranca.md in prumod."
+
+      - name: Ping Healthchecks.io
+        if: success()
+        env:
+          PING_URL: ${{ secrets.HEALTHCHECKS_PING_URL }}
+        run: if [[ -n "$PING_URL" ]]; then curl -fsS -m 10 --retry 3 "$PING_URL" > /dev/null; fi
+
+      - name: Report the failure to Healthchecks.io
+        if: failure()
+        env:
+          PING_URL: ${{ secrets.HEALTHCHECKS_PING_URL }}
+        run: if [[ -n "$PING_URL" ]]; then curl -fsS -m 10 --retry 3 "${PING_URL%/}/fail" > /dev/null; fi

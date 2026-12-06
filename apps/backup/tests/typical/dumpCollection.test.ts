@@ -1,0 +1,61 @@
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, beforeAll, describe, expect, test } from "vitest";
+import { dumpCollection } from "../../src/dump";
+import { collectionTables, dumpFileName, manifestFileName, sha256Of } from "../../src/manifest";
+import { runTool } from "../../src/pgTool";
+import {
+  createTestDatabase,
+  dropDatabase,
+  migrationsFolder,
+  newestMigration,
+  seedCollection,
+  seededCounts,
+  type TestDatabase,
+} from "../support/disposableDatabase";
+
+describe("#270 daily dump of the collection tables", () => {
+  let database: TestDatabase;
+  let root: string;
+  let outFolder: string;
+
+  beforeAll(async () => {
+    database = await createTestDatabase();
+    await seedCollection(database.ownerUrl);
+    root = await mkdtemp(join(tmpdir(), "backup-dump-"));
+    outFolder = join(root, "dump");
+  });
+
+  afterAll(async () => {
+    await dropDatabase(database.name);
+    await rm(root, { recursive: true, force: true });
+  });
+
+  test("the manifest counts the rows of each collection table and names the last migration", async () => {
+    const manifest = await dumpCollection({
+      databaseUrl: database.backupUrl,
+      migrationsFolder,
+      outFolder,
+      date: "2026-12-06",
+    });
+
+    expect(manifest).toEqual({
+      date: "2026-12-06",
+      lastMigration: newestMigration,
+      rowCounts: seededCounts,
+      checksum: await sha256Of(join(outFolder, dumpFileName)),
+    });
+    expect(JSON.parse(await readFile(join(outFolder, manifestFileName), "utf8"))).toEqual(manifest);
+  });
+
+  test("the dump holds data for the seven collection tables and no other table", async () => {
+    const listing = await runTool("pg_restore", ["--list", join(outFolder, dumpFileName)]);
+
+    const dumped = [...listing.matchAll(/TABLE DATA public (\S+)/g)].flatMap((match) =>
+      match[1] === undefined ? [] : [match[1]],
+    );
+
+    expect(dumped.sort()).toEqual([...collectionTables].sort());
+  });
+});

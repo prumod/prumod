@@ -58,6 +58,15 @@ jobs:
           else
             scripts/check-secrets.sh history
           fi
+      - name: Install the PostgreSQL 18 client for the backup tests
+        # apps/backup's tests run the real pg_dump and pg_restore against the PostgreSQL 18.6 test server.
+        run: |
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y postgresql-client-18
+          if [[ "$(pg_dump --version)" != *" 18."* ]]; then
+            echo "::error::pg_dump is not version 18: $(pg_dump --version)"
+            exit 1
+          fi
       - name: Install Chromium and system dependencies
         run: bunx --no-install playwright install --with-deps chromium
       - name: Validate code, build, and test suites
