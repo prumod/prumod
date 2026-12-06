@@ -34,7 +34,10 @@ export function AssistantOptions() {
     },
   });
 
-  const mode = choose.isPending ? choose.variables : conversation.data?.mode;
+  // The choice is held in this component's own state, so the radio is already checked when the
+  // click event ends: a value that arrives later (the mutation state) would first flash back.
+  const [chosen, setChosen] = useState<AssistantMode | undefined>(undefined);
+  const mode = chosen ?? conversation.data?.mode;
 
   return (
     <div className="relative">
@@ -83,7 +86,10 @@ export function AssistantOptions() {
                   checked={mode === each}
                   disabled={mode === undefined}
                   className="m-0 accent-accent"
-                  onChange={() => choose.mutate(each)}
+                  onChange={() => {
+                    setChosen(each);
+                    choose.mutate(each, { onSettled: () => setChosen(undefined) });
+                  }}
                 />
                 {assistantModeLabels[each]}
               </label>
