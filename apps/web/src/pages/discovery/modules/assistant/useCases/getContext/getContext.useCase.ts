@@ -4,7 +4,7 @@ import type { Company } from "../../../../../../shared/modules/company/company.j
 import {
   placeLabelIn,
   RadiusFilter,
-  type CitableConcursoOutcome,
+  type CitableConcursoSummary,
   type FindLotesUseCase,
   type GetCitableConcursoUseCase,
 } from "../../../../../../shared/modules/discovery/discovery.js";
@@ -29,6 +29,13 @@ type CitationItem = ContextItem & {
 
 function isCitation(item: ContextItem): item is CitationItem {
   return item.content.kind === "citation";
+}
+
+/** The distance and the radius that an outside lote or concurso names, as the design allows. */
+function reachOf(distanceKm: number | null, radiusKm: number) {
+  return distanceKm === null
+    ? `raio de ${radiusKm} km`
+    : `${distanceKm} km; raio de ${radiusKm} km`;
 }
 
 /**
@@ -88,16 +95,11 @@ export class GetContextUseCase {
         ];
       }
 
-      const reach =
-        lote.distanceKm === null
-          ? `raio de ${radiusKm} km`
-          : `${lote.distanceKm} km; raio de ${radiusKm} km`;
-
       return [
         {
           id,
           name: lote.concursoTitulo,
-          label: `«${lote.concursoTitulo}» · fora do raio (${reach})`,
+          label: `«${lote.concursoTitulo}» · fora do raio (${reachOf(lote.distanceKm, radiusKm)})`,
           outsideRadius: true,
         },
       ];
@@ -126,12 +128,13 @@ export class GetContextUseCase {
       return named.toSorted((one, other) => collator.compare(one.label, other.label));
     }
 
-    const reads = new Map(
-      await Promise.all(
-        [...new Set(citations.map((item) => item.content.citation.source.concursoId))].map(
-          async (concursoId) => [concursoId, await concursos.execute(context, concursoId)] as const,
-        ),
-      ),
+    // One batched read for every cited concurso: its título, its anúncios and its lotes' places.
+    const summaries = new Map(
+      (
+        await concursos.executeMany(context, [
+          ...new Set(citations.map((item) => item.content.citation.source.concursoId)),
+        ])
+      ).map((summary) => [summary.id, summary] as const),
     );
 
     const views = items.map((item): ContextItemView => {
@@ -144,9 +147,9 @@ export class GetContextUseCase {
       };
 
       if (isCitation(item)) {
-        const read = reads.get(item.content.citation.source.concursoId);
+        const summary = summaries.get(item.content.citation.source.concursoId);
 
-        return citationView(base, item, read, radiusKm);
+        return citationView(base, item, summary, radiusKm);
       }
 
       if (item.content.kind !== "comment")
@@ -188,11 +191,15 @@ export class GetContextUseCase {
 
 type Base = Omit<CitationItemView, "kind" | "field" | "origin" | "excerpt" | "outsideRadius">;
 
-/** The citation's view: its origin as the company's radius admits it, and its excerpt when it does. */
+/**
+ * The citation's view: its origin as the company's radius admits it, and its excerpt when it does.
+ * A missing concurso or lote reads as gone; an outside concurso or lote shows its title, its
+ * distance and the radius, and no excerpt.
+ */
 function citationView(
   base: Base,
   item: CitationItem,
-  read: CitableConcursoOutcome | undefined,
+  summary: CitableConcursoSummary | undefined,
   radiusKm: number,
 ): CitationItemView {
   const { source, value: excerpt } = item.content.citation;
@@ -206,30 +213,25 @@ function citationView(
     outsideRadius: true,
   });
 
-  if (read === undefined || read.outcome === "notFound") return outside("Concurso já não existe");
-
-  if (read.outcome === "outsideRadius") {
-    const reach =
-      read.distanceKm === null
-        ? `raio de ${radiusKm} km`
-        : `${read.distanceKm} km; raio de ${radiusKm} km`;
-
-    return outside(`«${read.titulo}» · fora do raio (${reach})`);
-  }
-
-  const { concurso } = read;
-  const anuncio = concurso.anuncios.find((each) => each.id === source.anuncioId);
+  if (summary === undefined) return outside("Concurso já não existe");
 
   const lote =
-    source.loteId === null ? null : concurso.lotes.find((each) => each.id === source.loteId);
+    source.loteId === null ? undefined : summary.lotes.find((each) => each.id === source.loteId);
 
-  if (source.loteId !== null && lote === undefined)
-    return outside(`«${concurso.titulo}» · fora do raio (raio de ${radiusKm} km)`);
+  if (source.loteId !== null && lote === undefined) return outside("Lote já não existe");
+
+  if (lote?.insideRadius === false)
+    return outside(`«${summary.titulo}» · fora do raio (${reachOf(lote.distanceKm, radiusKm)})`);
+
+  if (lote === undefined && !summary.lotes.some((each) => each.insideRadius))
+    return outside(`«${summary.titulo}» · fora do raio (${reachOf(summary.nearestKm, radiusKm)})`);
+
+  const anuncio = summary.anuncios.find((each) => each.id === source.anuncioId);
 
   const parts = [
-    concurso.titulo,
+    summary.titulo,
     `Anúncio ${anuncio?.numero ?? EMPTY}`,
-    ...(lote === undefined || lote === null ? [] : [`lote ${lote.numero}`]),
+    ...(lote === undefined ? [] : [`lote ${lote.numero}`]),
     citableFieldLabels[source.field],
   ];
 

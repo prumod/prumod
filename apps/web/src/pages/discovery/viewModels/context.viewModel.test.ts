@@ -1,10 +1,49 @@
 import { describe, expect, it } from "vitest";
-import type { CommentItemView, ContextItemView } from "../modules/assistant/assistant.js";
+import type {
+  CitationItemView,
+  CommentItemView,
+  ContextItemView,
+} from "../modules/assistant/assistant.js";
 import {
   ContextViewModel,
+  type CitationRowViewModel,
   type CommentRowViewModel,
   type ContextItemViewModel,
 } from "./context.viewModel.js";
+
+// Typical test (risk decision; design «Limits» and «Comments and citations (context)»): a citation
+// whose concurso the radius leaves outside keeps no excerpt, and its row says so.
+describe("a citation that the radius leaves outside", () => {
+  it("keeps no excerpt and says that it is outside the radius", () => {
+    const outside: CitationItemView = {
+      id: "22222222-2222-4222-8222-222222222222",
+      kind: "citation",
+      author: "person",
+      text: "",
+      createdAt: "2026-12-02T10:00:00.000Z",
+      updatedAt: "2026-12-02T10:00:00.000Z",
+      field: "titulo",
+      origin: "«Mercado Municipal de Pombal» · fora do raio (27 km; raio de 10 km)",
+      excerpt: null,
+      outsideRadius: true,
+    };
+
+    const [row] = ContextViewModel.fromDomain({
+      items: [outside],
+      marks: { loteIds: [], placeIds: [] },
+    }).items;
+
+    if (row?.kind !== "citation") throw new Error("Expected a citation row.");
+
+    const shown: CitationRowViewModel = row;
+
+    expect(shown.excerpt).toBeNull();
+    expect(shown.outsideRadius).toBe(true);
+    expect(shown.origin).toBe(
+      "«Mercado Municipal de Pombal» · fora do raio (27 km; raio de 10 km)",
+    );
+  });
+});
 
 const item = (overrides: Partial<CommentItemView> = {}): ContextItemView => ({
   id: "11111111-1111-4111-8111-111111111111",

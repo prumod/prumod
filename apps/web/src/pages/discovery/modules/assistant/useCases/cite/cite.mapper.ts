@@ -38,13 +38,13 @@ export function presentCite(
   }
 
   const item = outcome.value;
-  const field = item.content.kind === "citation" ? item.content.citation.source.field : null;
+  const source = item.content.kind === "citation" ? item.content.citation.source : null;
 
   const step: Step = {
     action: "cite",
     input,
     outcome: "applied",
-    effect: `Excerto guardado no contexto por enviar, de ${field === null ? "" : citableFieldLabels[field]}.`,
+    effect: `Excerto guardado no contexto por enviar, de ${source === null ? "" : citableFieldLabels[source.field]}.`,
   };
 
   return {
@@ -54,6 +54,16 @@ export function presentCite(
       effect: step.effect,
       citationId: item.id,
       author: item.author,
+      // Where the excerpt came from, so the assistant can name the anúncio. Never the excerpt or the note.
+      source:
+        source === null
+          ? null
+          : {
+              concursoId: source.concursoId,
+              anuncioId: source.anuncioId,
+              field: source.field,
+              loteId: source.loteId,
+            },
     },
   };
 }

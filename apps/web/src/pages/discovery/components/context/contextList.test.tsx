@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type {
+  CitationItemView,
   CommentItemView,
   ContextItemView,
   ContextView,
@@ -233,5 +234,74 @@ describe("the list of unsent comments", () => {
     } finally {
       warned.mockRestore();
     }
+  });
+});
+
+const citation = (overrides: Partial<CitationItemView> = {}): ContextItemView => ({
+  id: "22222222-2222-4222-8222-222222222222",
+  kind: "citation",
+  author: "person",
+  text: "Confirmar a entidade",
+  createdAt: "2026-12-02T10:00:00.000Z",
+  updatedAt: "2026-12-02T10:00:00.000Z",
+  field: "entidade",
+  origin: "Escola Básica de Marrazes · Anúncio 1001/2026 · entidade adjudicante",
+  excerpt: "Município de Leiria",
+  outsideRadius: false,
+  ...overrides,
+});
+
+async function openCitationMenuAndChoose(choice: "Editar" | "Apagar") {
+  const trigger = await screen.findByRole("button", { name: "Opções da citação" });
+
+  fireEvent.pointerDown(trigger, { button: 0, pointerType: "mouse" });
+  fireEvent.click(trigger);
+  fireEvent.click(await screen.findByText(choice));
+}
+
+describe("the list of unsent citations", () => {
+  it("says so, in the citation's words, when a citation cannot be deleted", async () => {
+    show(
+      operationsOf({
+        load: async () => viewOf(citation()),
+        remove: async () => Promise.reject(new Error("offline")),
+      }),
+    );
+
+    await openCitationMenuAndChoose("Apagar");
+
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "Não foi possível apagar a citação.",
+    );
+  });
+
+  it("says so, in the note's words, when a citation's note cannot be saved", async () => {
+    show(
+      operationsOf({
+        load: async () => viewOf(citation()),
+        edit: async () => Promise.reject(new Error("offline")),
+      }),
+    );
+
+    await openCitationMenuAndChoose("Editar");
+    fireEvent.click(await screen.findByRole("button", { name: "Guardar", hidden: true }));
+
+    expect((await screen.findByRole("alert", { hidden: true })).textContent).toBe(
+      "Não foi possível guardar a nota.",
+    );
+  });
+
+  it("shows an outside-radius citation with its origin, and without its excerpt", async () => {
+    const origin = "«Mercado Municipal de Pombal» · fora do raio (27 km; raio de 10 km)";
+
+    show(
+      operationsOf({
+        load: async () => viewOf(citation({ origin, excerpt: null, outsideRadius: true })),
+      }),
+    );
+
+    expect(await screen.findByText(origin)).toBeTruthy();
+    expect(screen.getByText("Fora do raio: o excerto não se mostra.")).toBeTruthy();
+    expect(screen.queryByText("Município de Leiria")).toBeNull();
   });
 });

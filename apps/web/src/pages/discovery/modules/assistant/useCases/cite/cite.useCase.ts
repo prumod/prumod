@@ -71,7 +71,8 @@ function targetOf(concurso: CitableConcurso, input: CiteInputDto): Target | unde
     }
 
     case "descricaoAlteracoes": {
-      const anuncio = concurso.anuncios.find((each) => each.id === input.anuncioId);
+      // Only an alteração gives a descrição das alterações; an original anúncio gives none.
+      const anuncio = concurso.anuncios.find((each) => each.id === input.anuncioId && each.altera);
 
       return anuncio === undefined
         ? undefined
@@ -104,6 +105,10 @@ export class CiteUseCase {
     if (read.outcome === "notFound") return err(new CitationTargetNotFound());
 
     if (read.outcome === "outsideRadius") return err(new CitationOutsideRadius());
+
+    // A lote of this concurso that the radius leaves outside is refused as outside, not as unknown.
+    if (read.concurso.outsideLotes.some((lote) => lote.id === input.loteId))
+      return err(new CitationOutsideRadius());
 
     const target = targetOf(read.concurso, input);
 

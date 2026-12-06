@@ -97,6 +97,15 @@ export type ConcursoInput = {
   readonly anuncios?: readonly AnuncioInput[];
   /** The obra of the lote; the título when the scenario names none. */
   readonly obra?: string;
+  /** Lotes after the first one, each with its own obra and place: a concurso may span the radius. */
+  readonly lotes?: readonly LoteInput[];
+};
+
+export type LoteInput = {
+  readonly obra: string;
+  readonly distrito: string;
+  readonly concelho: string;
+  readonly freguesia: string;
 };
 
 export interface AssistantStore {
@@ -158,8 +167,8 @@ export function resolvePlace(row: { distrito: string; concelho: string; freguesi
 }
 
 /**
- * The concursos as the stores hold them: one lote candidate and one concurso record each, index
- * aligned, with the same ids. A concurso's current anúncio is its last one.
+ * The concursos as the stores hold them: one concurso record each, and one lote candidate for each
+ * of its lotes, with the same ids. A concurso's current anúncio is its last one.
  */
 export function seedConcursos(concursos: readonly ConcursoInput[]) {
   const entidadeIds = new Map<string, string>();
@@ -175,32 +184,44 @@ export function seedConcursos(concursos: readonly ConcursoInput[]) {
   const seeded = concursos.map((item) => {
     const concursoId = randomUUID();
     const entidade = item.entidade ?? "Município de teste";
-    const resolved = resolvePlace(item);
     const deadline = winterInstant(14, 12, 17, 0);
 
     const anuncios = item.anuncios ?? [
       { numero: "1001/2026", publicationDate: item.publicationDate },
     ];
 
-    const candidate: PublicLoteReadModel = {
+    const concurso: PublicLoteReadModel["concurso"] = {
+      id: concursoId,
+      titulo: item.titulo,
+      entidadeId: entidadeIdOf(entidade),
+      entidadeDesignacao: entidade,
+      publicationDate: item.publicationDate,
+      deadline,
+      intencaoCancelamento: false,
+      lotesAlterados: false,
+    };
+
+    // The first lote is the concurso's own place and obra; the others follow, numbered in order.
+    const lotes: readonly LoteInput[] = [
+      {
+        obra: item.obra ?? item.titulo,
+        distrito: item.distrito,
+        concelho: item.concelho,
+        freguesia: item.freguesia,
+      },
+      ...(item.lotes ?? []),
+    ];
+
+    const candidates = lotes.map((lote, index): PublicLoteReadModel => ({
       id: randomUUID(),
-      numero: 1,
-      obra: item.obra ?? item.titulo,
-      ...resolved,
+      numero: index + 1,
+      obra: lote.obra,
+      ...resolvePlace(lote),
       valorCents: 22_000_000,
       prazoExecucaoDias: null,
       categoriaCpv: "1",
-      concurso: {
-        id: concursoId,
-        titulo: item.titulo,
-        entidadeId: entidadeIdOf(entidade),
-        entidadeDesignacao: entidade,
-        publicationDate: item.publicationDate,
-        deadline,
-        intencaoCancelamento: false,
-        lotesAlterados: false,
-      },
-    };
+      concurso,
+    }));
 
     const record: ConcursoReadModel = {
       id: concursoId,
@@ -225,11 +246,11 @@ export function seedConcursos(concursos: readonly ConcursoInput[]) {
       })),
     };
 
-    return { candidate, record };
+    return { candidates, record };
   });
 
   return {
-    candidates: seeded.map((each) => each.candidate),
+    candidates: seeded.flatMap((each) => each.candidates),
     records: seeded.map((each) => each.record),
   };
 }
@@ -365,9 +386,10 @@ export class DatabaseAssistantStore implements AssistantStore {
     );
 
     await db.insert(concursoTable).values(
-      records.map((record, index) => ({
+      records.map((record) => ({
         id: record.id,
-        entidadeId: candidates[index]!.concurso.entidadeId,
+        entidadeId: candidates.find((candidate) => candidate.concurso.id === record.id)!.concurso
+          .entidadeId,
         titulo: record.titulo,
         plataforma: record.plataforma,
         texto: record.texto,
@@ -807,6 +829,12 @@ class CountingLoteRepository implements LoteRepository {
     this.count();
 
     return this.inner.findConcurso(...args);
+  }
+
+  findConcursoSummaries(...args: Parameters<LoteRepository["findConcursoSummaries"]>) {
+    this.count();
+
+    return this.inner.findConcursoSummaries(...args);
   }
 
   findLote(...args: Parameters<LoteRepository["findLote"]>) {

@@ -1,9 +1,13 @@
 import { Button } from "@ui-sdk/react/button";
 import { useEffect, useRef, useState } from "react";
-import type { CiteInputDto } from "../modules/assistant/assistant.js";
+import {
+  INVALID_EXCERPT_MESSAGE,
+  isValidExcerpt,
+  type CiteInputDto,
+} from "../modules/assistant/assistant.js";
 import type { ConcursoPanelViewModel } from "../viewModels/concursoPanel.viewModel.js";
 import { citableSelectionIn, type CitableSelection } from "./citableSelection.js";
-import { CommentBox } from "./context/commentBox.js";
+import { CommentBox, citationCopy } from "./context/commentBox.js";
 import { LoteCategoriaCell } from "./loteCategoria.js";
 import type { SetCategoria } from "./loteCategoria.js";
 
@@ -203,6 +207,9 @@ export function ConcursoConsultaView({
           title="Citar excerto"
           fieldLabel="Nota da citação"
           about={[`«${citing.excerpt}» · ${citing.label}`]}
+          copy={citationCopy}
+          // An excerpt above 1 000 characters cannot be saved: the box says so and keeps «Guardar» off.
+          blockedReason={isValidExcerpt(citing.excerpt) ? undefined : INVALID_EXCERPT_MESSAGE}
           initialText=""
           onSave={(note) => saveCitation(citing, note)}
           onCancel={() => setCiting(null)}

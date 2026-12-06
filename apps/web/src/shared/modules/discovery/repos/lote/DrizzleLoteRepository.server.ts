@@ -20,6 +20,7 @@ import type {
   ConcursoReadModel,
   ConcursoWithLotesReadModel,
 } from "../../domain/concurso.readModel.js";
+import type { ConcursoSummaryReadModel } from "../../domain/concursoSummary.readModel.js";
 import type { EntidadeReadModel } from "../../domain/entidade.readModel.js";
 import { loteCategoriaManualTable } from "../../infra/outgoing/drizzle/loteCategoriaManualTable.server.js";
 import type { LoteRepository, Narrowing } from "./lote.repository.js";
@@ -327,6 +328,58 @@ export class DrizzleLoteRepository implements LoteRepository {
     };
 
     return { concurso, lotes: lotes.map(candidateOf) };
+  }
+
+  /** One `db.batch` for all of them, so any number of concursos costs one subrequest, and no texto is read. */
+  async findConcursoSummaries(ids: readonly string[]): Promise<ConcursoSummaryReadModel[]> {
+    if (ids.length === 0) return [];
+
+    const [headers, anuncios, lotes] = await this.db.batch([
+      this.db
+        .select({ id: concursoTable.id, titulo: concursoTable.titulo })
+        .from(concursoTable)
+        .where(inArray(concursoTable.id, [...ids])),
+      this.db
+        .select({
+          id: anuncioTable.id,
+          concursoId: anuncioTable.concursoId,
+          numero: anuncioTable.numero,
+        })
+        .from(anuncioTable)
+        .where(inArray(anuncioTable.concursoId, [...ids])),
+      this.db
+        .select({
+          id: loteTable.id,
+          concursoId: loteTable.concursoId,
+          numero: loteTable.numero,
+          placeKind: loteTable.placeKind,
+          placeId: loteTable.placeId,
+          distritoCode: loteTable.distritoCode,
+          latitude: loteTable.latitude,
+          longitude: loteTable.longitude,
+        })
+        .from(loteTable)
+        .where(inArray(loteTable.concursoId, [...ids])),
+    ]);
+
+    return headers.map((header) => ({
+      id: header.id,
+      titulo: header.titulo,
+      anuncios: anuncios
+        .filter((row) => row.concursoId === header.id)
+        .map((row) => ({ id: row.id, numero: row.numero })),
+      lotes: lotes
+        .filter((row) => row.concursoId === header.id)
+        .map((row) => ({
+          id: row.id,
+          numero: row.numero,
+          placeKind: placeKindOf(row.placeKind),
+          placeId: row.placeId,
+          distritoCode: row.distritoCode,
+          latitude: row.latitude,
+          longitude: row.longitude,
+        })),
+    }));
   }
 
   async findLote(loteId: string): Promise<PublicLoteReadModel | null> {

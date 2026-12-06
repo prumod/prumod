@@ -88,7 +88,12 @@ export const ConcursoPanelViewModel = {
               : lisbonDateTime(new Date(concurso.deadline)),
           citable: null,
         },
-        { label: "Plataforma", value: concurso.plataforma ?? EMPTY, citable: "plataforma" },
+        {
+          label: "Plataforma",
+          value: concurso.plataforma ?? EMPTY,
+          // The «—» placeholder is not data of the concurso, so there is nothing to cite.
+          citable: concurso.plataforma === null ? null : "plataforma",
+        },
         { label: "Estado", value: estadoLabels[concurso.estado], citable: null },
       ],
       anuncios: concurso.anuncios.map((anuncio) => ({

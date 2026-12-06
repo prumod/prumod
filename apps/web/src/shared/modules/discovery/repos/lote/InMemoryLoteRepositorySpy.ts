@@ -9,6 +9,7 @@ import type {
   ConcursoWithLotesReadModel,
 } from "../../domain/concurso.readModel.js";
 import { titleHoldsWords } from "../../domain/concursoName.js";
+import type { ConcursoSummaryReadModel } from "../../domain/concursoSummary.readModel.js";
 import type { EntidadeReadModel } from "../../domain/entidade.readModel.js";
 import type { InMemoryLoteCategoriaRepositorySpy } from "../loteCategoria/InMemoryLoteCategoriaRepositorySpy.js";
 import type { LoteRepository, Narrowing } from "./lote.repository.js";
@@ -88,6 +89,31 @@ export class InMemoryLoteRepositorySpy extends Spy<LoteRepository> implements Lo
         .filter((lote) => lote.concurso.id === concursoId)
         .map((lote) => this.forCompany(companyId, lote)),
     };
+  }
+
+  async findConcursoSummaries(ids: readonly string[]): Promise<ConcursoSummaryReadModel[]> {
+    this.record("findConcursoSummaries", ids);
+
+    const wanted = new Set(ids);
+
+    return this.concursos
+      .filter((concurso) => wanted.has(concurso.id))
+      .map((concurso) => ({
+        id: concurso.id,
+        titulo: concurso.titulo,
+        anuncios: concurso.anuncios.map((anuncio) => ({ id: anuncio.id, numero: anuncio.numero })),
+        lotes: this.lotes
+          .filter((lote) => lote.concurso.id === concurso.id)
+          .map((lote) => ({
+            id: lote.id,
+            numero: lote.numero,
+            placeKind: lote.placeKind,
+            placeId: lote.placeId,
+            distritoCode: lote.distritoCode,
+            latitude: lote.latitude,
+            longitude: lote.longitude,
+          })),
+      }));
   }
 
   async findLote(loteId: string): Promise<PublicLoteReadModel | null> {

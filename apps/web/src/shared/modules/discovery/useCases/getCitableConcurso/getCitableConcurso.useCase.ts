@@ -14,6 +14,9 @@ export type CitableAnuncio = {
 /** A lote inside the radius, with the fields a citation can take its excerpt from. */
 export type CitableLote = { readonly id: string; readonly numero: number; readonly obra: string };
 
+/** A lote the radius leaves outside: its id and its distance, and nothing of its data. */
+export type OutsideLote = { readonly id: string; readonly distanceKm: number | null };
+
 /** The data a citation reads: only for a concurso inside the radius, and its lotes inside it. */
 export type CitableConcurso = {
   readonly id: string;
@@ -23,6 +26,8 @@ export type CitableConcurso = {
   readonly texto: string;
   readonly anuncios: readonly CitableAnuncio[];
   readonly lotes: readonly CitableLote[];
+  /** The lotes the radius leaves outside, so that a citation of one is refused as outside the radius. */
+  readonly outsideLotes: readonly OutsideLote[];
 };
 
 /**
@@ -40,12 +45,38 @@ export type CitableConcursoOutcome =
   | { readonly outcome: "notFound" };
 
 /**
- * Reads a concurso's citable fields for the assistant's `cite`. The company's radius is the only
- * limit: the concurso is inside when one of its lotes is, and only the lotes inside it are read.
+ * A concurso as a citation's origin shows it: its título and anúncios, and each lote with whether
+ * the radius admits it. It carries no texto, entidade or plataforma.
+ */
+export type CitableConcursoSummary = {
+  readonly id: string;
+  readonly titulo: string;
+  readonly anuncios: readonly { readonly id: string; readonly numero: string | null }[];
+  readonly lotes: readonly {
+    readonly id: string;
+    readonly numero: number;
+    readonly insideRadius: boolean;
+    readonly distanceKm: number | null;
+  }[];
+  /** The distance from the company to the nearest of its lotes; null when no lote has a point. */
+  readonly nearestKm: number | null;
+};
+
+/** The nearest of these distances, or null when none is known. */
+function nearestOf(distances: readonly (number | null)[]): number | null {
+  const known = distances.filter((distance): distance is number => distance !== null);
+
+  return known.length === 0 ? null : Math.min(...known);
+}
+
+/**
+ * Reads concursos for the assistant's citations. The company's radius is the only limit: a concurso
+ * is inside when one of its lotes is, and only the lotes inside it are read as data.
  */
 export class GetCitableConcursoUseCase {
   constructor(private readonly dependencies: { lotes: LoteRepository; places: PlaceCatalogue }) {}
 
+  /** One concurso in full, for `cite` to check an excerpt against its field's text. */
   async execute(context: ListLotesContext, concursoId: string): Promise<CitableConcursoOutcome> {
     const { lotes, places } = this.dependencies;
     const found = await lotes.findConcurso(context.company.id, concursoId);
@@ -55,17 +86,15 @@ export class GetCitableConcursoUseCase {
     const radius = new RadiusFilter(context.company, places);
     const inside = found.lotes.filter((lote) => radius.admits(lote));
 
+    const outsideLotes = found.lotes
+      .filter((lote) => !radius.admits(lote))
+      .map((lote) => ({ id: lote.id, distanceKm: radius.distanceKmOf(lote) }));
+
     if (inside.length === 0) {
-      const distances = found.lotes.flatMap((lote) => {
-        const distanceKm = radius.distanceKmOf(lote);
-
-        return distanceKm === null ? [] : [distanceKm];
-      });
-
       return {
         outcome: "outsideRadius",
         titulo: found.concurso.titulo,
-        distanceKm: distances.length === 0 ? null : Math.min(...distances),
+        distanceKm: nearestOf(outsideLotes.map((lote) => lote.distanceKm)),
         radiusKm: context.company.radius,
       };
     }
@@ -90,7 +119,35 @@ export class GetCitableConcursoUseCase {
         lotes: inside
           .map((lote) => ({ id: lote.id, numero: lote.numero, obra: lote.obra }))
           .toSorted((one, other) => one.numero - other.numero),
+        outsideLotes,
       },
     };
+  }
+
+  /** The summaries of these concursos in one batch; an id matching no concurso is omitted. */
+  async executeMany(
+    context: ListLotesContext,
+    concursoIds: readonly string[],
+  ): Promise<CitableConcursoSummary[]> {
+    const { lotes, places } = this.dependencies;
+    const radius = new RadiusFilter(context.company, places);
+    const found = await lotes.findConcursoSummaries(concursoIds);
+
+    return found.map((concurso) => {
+      const lotesOf = concurso.lotes.map((lote) => ({
+        id: lote.id,
+        numero: lote.numero,
+        insideRadius: radius.admits(lote),
+        distanceKm: radius.distanceKmOf(lote),
+      }));
+
+      return {
+        id: concurso.id,
+        titulo: concurso.titulo,
+        anuncios: concurso.anuncios,
+        lotes: lotesOf,
+        nearestKm: nearestOf(lotesOf.map((lote) => lote.distanceKm)),
+      };
+    });
   }
 }

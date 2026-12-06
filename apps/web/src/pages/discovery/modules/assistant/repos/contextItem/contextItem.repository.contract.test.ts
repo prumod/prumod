@@ -1,11 +1,18 @@
 import { randomUUID } from "node:crypto";
 import { createDb } from "@prumod/db";
-import { concursoTable, entidadeAdjudicanteTable, loteTable } from "@prumod/db/schema/concursos";
+import {
+  anuncioTable,
+  concursoTable,
+  entidadeAdjudicanteTable,
+  loteTable,
+} from "@prumod/db/schema/concursos";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
   createDisposableDatabase,
   type DisposableDatabase,
 } from "../../../../../../../tests/support/disposableDatabase.js";
+import { Citation } from "../../domain/Citation.value.js";
+import { CitationSource, type CitableField } from "../../domain/CitationSource.value.js";
 import {
   ContextItem,
   type ContextAuthor,
@@ -26,6 +33,9 @@ interface ContextItemFixture {
   userB: string;
   /** Three lotes that exist, for the items to refer to. */
   loteIds: readonly string[];
+  /** A concurso and its current anúncio, that a citation refers to. */
+  concursoId: string;
+  anuncioId: string;
   repository(): ContextItemRepository;
   reset(): Promise<void>;
   /** Removes the person's account: their items stay with the company and no one can load them. */
@@ -54,6 +64,8 @@ function createInMemoryFixture(): ContextItemFixture {
     userA: "user-ana",
     userB: "user-bruno",
     loteIds: [randomUUID(), randomUUID(), randomUUID()],
+    concursoId: randomUUID(),
+    anuncioId: randomUUID(),
     repository() {
       return repo;
     },
@@ -74,7 +86,11 @@ function createInMemoryFixture(): ContextItemFixture {
 }
 
 async function createDrizzleFixture(): Promise<
-  ContextItemFixture & { removeLote(id: string): Promise<void> }
+  ContextItemFixture & {
+    removeLote(id: string): Promise<void>;
+    removeConcurso(id: string): Promise<void>;
+    removeAnuncio(id: string): Promise<void>;
+  }
 > {
   const database: DisposableDatabase = await createDisposableDatabase();
   const webDb = createDb({ DATABASE_URL: database.urlAs("cairn_web") });
@@ -84,6 +100,8 @@ async function createDrizzleFixture(): Promise<
   const userA = "user-ana";
   const userB = "user-bruno";
   const loteIds = [randomUUID(), randomUUID(), randomUUID()];
+  const concursoId = randomUUID();
+  const anuncioId = randomUUID();
 
   async function seed() {
     await database.admin.query(
@@ -113,24 +131,32 @@ async function createDrizzleFixture(): Promise<
       })
       .returning({ id: entidadeAdjudicanteTable.id });
 
-    const [concurso] = await database.db
-      .insert(concursoTable)
-      .values({
-        entidadeId: entidade!.id,
-        titulo: "Escola Básica de Marrazes",
-        texto: "Anúncio público.",
-        publicationDate: "2026-12-02",
-        deadline: new Date("2026-12-14T17:00:00Z"),
-        alterado: false,
-        intencaoCancelamento: false,
-        lotesAlterados: false,
-      })
-      .returning({ id: concursoTable.id });
+    await database.db.insert(concursoTable).values({
+      id: concursoId,
+      entidadeId: entidade!.id,
+      titulo: "Escola Básica de Marrazes",
+      texto: "Anúncio público.",
+      publicationDate: "2026-12-02",
+      deadline: new Date("2026-12-14T17:00:00Z"),
+      alterado: false,
+      intencaoCancelamento: false,
+      lotesAlterados: false,
+    });
+
+    await database.db.insert(anuncioTable).values({
+      id: anuncioId,
+      concursoId,
+      fonte: "dr",
+      identificacao: anuncioId,
+      numero: "1001/2026",
+      publicationDate: "2026-12-02",
+      isCurrent: true,
+    });
 
     await database.db.insert(loteTable).values(
       loteIds.map((id, index) => ({
         id,
-        concursoId: concurso!.id,
+        concursoId,
         numero: index + 1,
         obra: "Obra",
         placeKind: "freguesia" as const,
@@ -154,6 +180,8 @@ async function createDrizzleFixture(): Promise<
     userA,
     userB,
     loteIds,
+    concursoId,
+    anuncioId,
     repository() {
       return repo;
     },
@@ -166,6 +194,12 @@ async function createDrizzleFixture(): Promise<
     },
     async removeLote(id) {
       await database.admin.query("DELETE FROM lote WHERE id = $1", [id]);
+    },
+    async removeConcurso(id) {
+      await database.admin.query("DELETE FROM concurso WHERE id = $1", [id]);
+    },
+    async removeAnuncio(id) {
+      await database.admin.query("DELETE FROM anuncio WHERE id = $1", [id]);
     },
     async storedCount() {
       const { rows } = await database.admin.query(
@@ -199,6 +233,46 @@ function commentOf(
     author: input.author ?? "person",
     text: input.text ?? "Vale a pena ver",
     targets: input.targets ?? { kind: "lotes", ids: [fixture.loteIds[0]!] },
+    now: input.now ?? T0,
+  });
+
+  if (!made.isOk) throw new Error(made.error.message);
+
+  return made.value;
+}
+
+/** A citation of the fixture's concurso and anúncio; an obra cites the lote it belongs to. */
+function citationOf(
+  fixture: ContextItemFixture,
+  owner: { companyId: string; userId: string },
+  input: {
+    note?: string;
+    excerpt?: string;
+    field?: CitableField;
+    loteId?: string;
+    id?: string;
+    author?: ContextAuthor;
+    now?: Date;
+  } = {},
+) {
+  const field = input.field ?? "entidade";
+
+  const source = CitationSource.make({
+    field,
+    concursoId: fixture.concursoId,
+    anuncioId: fixture.anuncioId,
+    loteId: field === "obra" ? (input.loteId ?? fixture.loteIds[0]!) : null,
+  });
+
+  const citation = Citation.make({ source, excerpt: input.excerpt ?? "Município de teste" });
+
+  const made = ContextItem.citation({
+    id: input.id ?? randomUUID(),
+    companyId: owner.companyId,
+    ownerUserId: owner.userId,
+    author: input.author ?? "person",
+    note: input.note ?? "Confirmar a entidade",
+    citation,
     now: input.now ?? T0,
   });
 
@@ -470,12 +544,242 @@ function describeContract(name: string, createFixture: () => Promise<ContextItem
       expect(await fixture.storedCount()).toBe(1);
       expect(await repo.unsentOf(fixture.companyA, fixture.userA)).toEqual([]);
     });
+
+    describe("a citation", () => {
+      it("finds an added citation with its excerpt, its source, its note and its times", async () => {
+        const repo = fixture.repository();
+        const item = citationOf(fixture, ana(), { field: "obra", note: "Confirmar a obra" });
+
+        await repo.add(item);
+
+        const found = await repo.find(fixture.companyA, fixture.userA, item.id);
+
+        expect(found?.kind).toBe("citation");
+        expect(found?.content).toEqual(item.content);
+        expect(found?.text).toBe("Confirmar a obra");
+        expect(found?.createdAt).toEqual(T0);
+        expect(found?.updatedAt).toEqual(T0);
+      });
+
+      it("saves the note and nothing else", async () => {
+        const repo = fixture.repository();
+        const item = citationOf(fixture, ana(), { note: "Confirmar a entidade" });
+
+        await repo.add(item);
+
+        const edited = item.edit("Outra nota", T1);
+
+        if (!edited.isOk) throw new Error(edited.error.message);
+
+        await repo.save(edited.value);
+
+        const found = await repo.find(fixture.companyA, fixture.userA, item.id);
+
+        expect(found?.text).toBe("Outra nota");
+        expect(found?.updatedAt).toEqual(T1);
+        expect(found?.createdAt).toEqual(T0);
+        expect(found?.content).toEqual(item.content);
+      });
+
+      it("makes the person the author of an assistant's citation that they edit", async () => {
+        const repo = fixture.repository();
+        const item = citationOf(fixture, ana(), { author: "assistant" });
+
+        await repo.add(item);
+
+        const edited = item.edit("Corrigido pela Ana", T1);
+
+        if (!edited.isOk) throw new Error(edited.error.message);
+
+        await repo.save(edited.value);
+
+        expect((await repo.find(fixture.companyA, fixture.userA, item.id))?.author).toBe("person");
+      });
+
+      it("never shows a citation to another person or to the same person in another company", async () => {
+        const repo = fixture.repository();
+        const item = citationOf(fixture, ana());
+
+        await repo.add(item);
+
+        expect(await repo.find(fixture.companyA, fixture.userB, item.id)).toBeUndefined();
+        expect(await repo.find(fixture.companyB, fixture.userA, item.id)).toBeUndefined();
+        expect(await repo.unsentOf(fixture.companyA, fixture.userB)).toEqual([]);
+        expect(await repo.unsentOf(fixture.companyB, fixture.userA)).toEqual([]);
+      });
+
+      it("does not let a save of another person or company change its excerpt, source or text", async () => {
+        const repo = fixture.repository();
+
+        const item = citationOf(fixture, ana(), {
+          field: "obra",
+          note: "Confirmar a obra",
+          excerpt: "Requalificação",
+        });
+
+        await repo.add(item);
+
+        await repo.save(
+          citationOf(fixture, bruno(), {
+            id: item.id,
+            field: "entidade",
+            excerpt: "Outro excerto",
+            note: "Do Bruno",
+          }),
+        );
+        await repo.save(
+          citationOf(fixture, anaInB(), {
+            id: item.id,
+            field: "entidade",
+            excerpt: "Outro excerto",
+            note: "Da outra empresa",
+          }),
+        );
+
+        const found = await repo.find(fixture.companyA, fixture.userA, item.id);
+
+        expect(found?.text).toBe("Confirmar a obra");
+        expect(found?.content).toEqual(item.content);
+        expect(found?.ownerUserId).toBe(fixture.userA);
+      });
+
+      it("removes only the person's citation", async () => {
+        const repo = fixture.repository();
+        const item = citationOf(fixture, ana());
+
+        await repo.add(item);
+        await repo.remove(fixture.companyA, fixture.userB, item.id);
+        await repo.remove(fixture.companyB, fixture.userA, item.id);
+
+        expect(await repo.find(fixture.companyA, fixture.userA, item.id)).toBeDefined();
+
+        await repo.remove(fixture.companyA, fixture.userA, item.id);
+
+        expect(await repo.find(fixture.companyA, fixture.userA, item.id)).toBeUndefined();
+      });
+
+      it("clears the unsent citations and comments of that person in that company, and no others", async () => {
+        const repo = fixture.repository();
+        const mine = citationOf(fixture, ana());
+        const brunos = commentOf(fixture, bruno());
+        const inOther = citationOf(fixture, anaInB());
+
+        await repo.add(mine);
+        await repo.add(brunos);
+        await repo.add(inOther);
+
+        await repo.clearUnsent(fixture.companyA, fixture.userA);
+
+        expect(await repo.unsentOf(fixture.companyA, fixture.userA)).toEqual([]);
+        expect(
+          (await repo.unsentOf(fixture.companyA, fixture.userB)).map((item) => item.id),
+        ).toEqual([brunos.id]);
+        expect(
+          (await repo.unsentOf(fixture.companyB, fixture.userA)).map((item) => item.id),
+        ).toEqual([inOther.id]);
+      });
+
+      it("lists citations and comments oldest first, equal times by id", async () => {
+        const repo = fixture.repository();
+
+        const first = citationOf(fixture, ana(), {
+          id: "00000000-0000-4000-8000-000000000002",
+          now: T0,
+        });
+
+        const second = commentOf(fixture, ana(), {
+          id: "00000000-0000-4000-8000-000000000001",
+          now: T0,
+        });
+
+        const later = citationOf(fixture, ana(), {
+          id: "00000000-0000-4000-8000-000000000000",
+          now: T1,
+        });
+
+        await repo.add(later);
+        await repo.add(first);
+        await repo.add(second);
+
+        expect(
+          (await repo.unsentOf(fixture.companyA, fixture.userA)).map((item) => item.id),
+        ).toEqual([second.id, first.id, later.id]);
+      });
+
+      it("keeps the citations of a removed account with the company, and no one can load them", async () => {
+        const repo = fixture.repository();
+
+        await repo.add(citationOf(fixture, ana()));
+        await fixture.removeUser(fixture.userA);
+
+        expect(await fixture.storedCount()).toBe(1);
+        expect(await repo.unsentOf(fixture.companyA, fixture.userA)).toEqual([]);
+        expect(await repo.unsentOf(fixture.companyA, fixture.userB)).toEqual([]);
+      });
+
+      it("deletes the citations of a removed company", async () => {
+        const repo = fixture.repository();
+
+        await repo.add(citationOf(fixture, ana()));
+        await repo.add(citationOf(fixture, anaInB()));
+        await fixture.removeCompany(fixture.companyA);
+
+        expect(await fixture.storedCount()).toBe(1);
+        expect(await repo.unsentOf(fixture.companyA, fixture.userA)).toEqual([]);
+      });
+    });
   });
 }
 
 describeContract("InMemoryContextItemRepositorySpy", async () => createInMemoryFixture());
 
 describeContract("DrizzleContextItemRepository", createDrizzleFixture);
+
+describe("DrizzleContextItemRepository, what a citation refers to", () => {
+  let fixture: Awaited<ReturnType<typeof createDrizzleFixture>>;
+
+  beforeAll(async () => {
+    fixture = await createDrizzleFixture();
+  });
+
+  afterAll(async () => {
+    await fixture?.close();
+  });
+
+  it("cannot be deleted: its concurso, while a citation refers to it", async () => {
+    const item = citationOf(fixture, { companyId: fixture.companyA, userId: fixture.userA });
+
+    await fixture.repository().add(item);
+
+    await expect(fixture.removeConcurso(fixture.concursoId)).rejects.toThrow();
+
+    expect(await fixture.repository().find(fixture.companyA, fixture.userA, item.id)).toBeDefined();
+  });
+
+  it("cannot be deleted: its anúncio, while a citation refers to it", async () => {
+    const item = citationOf(fixture, { companyId: fixture.companyA, userId: fixture.userA });
+
+    await fixture.repository().add(item);
+
+    await expect(fixture.removeAnuncio(fixture.anuncioId)).rejects.toThrow();
+
+    expect(await fixture.repository().find(fixture.companyA, fixture.userA, item.id)).toBeDefined();
+  });
+
+  it("cannot be deleted: its lote, while an obra citation refers to it", async () => {
+    const item = citationOf(
+      fixture,
+      { companyId: fixture.companyA, userId: fixture.userA },
+      { field: "obra", loteId: fixture.loteIds[1]! },
+    );
+
+    await fixture.repository().add(item);
+
+    await expect(fixture.removeLote(fixture.loteIds[1]!)).rejects.toThrow();
+
+    expect(await fixture.repository().find(fixture.companyA, fixture.userA, item.id)).toBeDefined();
+  });
+});
 
 describe("DrizzleContextItemRepository, a lote that an item refers to", () => {
   let fixture: Awaited<ReturnType<typeof createDrizzleFixture>>;

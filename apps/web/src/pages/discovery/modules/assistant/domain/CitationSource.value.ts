@@ -34,7 +34,7 @@ export class InvalidCitationTarget extends Exception("InvalidCitationTarget")<{
       message:
         field === "obra"
           ? "A obra cita-se a partir de um lote."
-          : "Só a obra cita-se a partir de um lote.",
+          : "Só a obra se cita a partir de um lote.",
     });
   }
 }

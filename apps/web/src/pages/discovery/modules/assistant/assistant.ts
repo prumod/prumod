@@ -54,7 +54,13 @@ export {
   type CitableField,
 } from "./domain/CitationSource.value.js";
 
-export { Citation, InvalidCitationExcerpt, MAX_EXCERPT_LENGTH } from "./domain/Citation.value.js";
+export {
+  Citation,
+  INVALID_EXCERPT_MESSAGE,
+  InvalidCitationExcerpt,
+  MAX_EXCERPT_LENGTH,
+  isValidExcerpt,
+} from "./domain/Citation.value.js";
 
 export { ContextItemNotFound } from "./domain/exceptions/contextItemNotFound.exception.js";
 

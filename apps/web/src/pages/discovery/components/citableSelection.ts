@@ -36,7 +36,8 @@ export function citableSelectionIn(
 
   if (start === null || start !== end || !root.contains(start)) return null;
 
-  const excerpt = selection.toString().trim();
+  // The range keeps the field's own characters; the selection's string collapses rendered whitespace.
+  const excerpt = range.toString().trim();
 
   if (excerpt === "") return null;
 

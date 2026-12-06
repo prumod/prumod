@@ -4,7 +4,7 @@ import { Menu, MenuContent, MenuItem, MenuTrigger } from "@ui-sdk/react/menu";
 import { useState } from "react";
 import type { ContextView } from "../../modules/assistant/assistant.js";
 import { ContextViewModel, type ContextItemViewModel } from "../../viewModels/context.viewModel.js";
-import { CommentBox } from "./commentBox.js";
+import { CommentBox, citationCopy, commentCopy } from "./commentBox.js";
 import { ConfirmDelete } from "./confirmDelete.js";
 import { refusalMessage } from "./refusalMessage.js";
 
@@ -132,6 +132,9 @@ export function ContextList({ operations }: { operations: ContextOperations }) {
 
   const view = ContextViewModel.fromDomain(context.data);
 
+  const editCopy =
+    asking?.kind === "edit" && asking.item.kind === "citation" ? citationCopy : commentCopy;
+
   async function changed(work: Promise<void>, fallback: string) {
     try {
       await work.catch(async (refusal: Error | Response) => {
@@ -145,8 +148,14 @@ export function ContextList({ operations }: { operations: ContextOperations }) {
   function remove(item: ContextItemViewModel) {
     setAsking(null);
     setProblem(null);
-    void changed(operations.remove(item.id), "Não foi possível apagar o comentário.").catch(
-      (refusal: Error) => setProblem(refusal.message),
+
+    const fallback =
+      item.kind === "comment"
+        ? "Não foi possível apagar o comentário."
+        : "Não foi possível apagar a citação.";
+
+    void changed(operations.remove(item.id), fallback).catch((refusal: Error) =>
+      setProblem(refusal.message),
     );
   }
 
@@ -205,12 +214,10 @@ export function ContextList({ operations }: { operations: ContextOperations }) {
               ? asking.item.targets.map((target) => target.label)
               : [asking.item.origin]
           }
+          copy={editCopy}
           initialText={asking.item.text}
           onSave={async (text) => {
-            await changed(
-              operations.edit(asking.item.id, text),
-              "Não foi possível guardar o comentário.",
-            );
+            await changed(operations.edit(asking.item.id, text), editCopy.saveFailure);
             setProblem(null);
             setAsking(null);
           }}

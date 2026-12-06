@@ -27,27 +27,50 @@ const cancelClass =
 const saveClass =
   "m-0 cursor-pointer rounded-[7px] border border-accent bg-accent px-3 py-1 text-xs font-medium text-onaccent disabled:opacity-60";
 
-const LIMIT_MESSAGE = "O comentário pode ter no máximo 2 000 caracteres.";
+/** The words a box uses for its text: a comment's, or a citation's note. */
+export type BoxCopy = {
+  readonly placeholder: string;
+  /** Said when saving fails with something that is not a reason the server gave. */
+  readonly saveFailure: string;
+  readonly tooLong: string;
+};
+
+export const commentCopy: BoxCopy = {
+  placeholder: "Escreva o comentário…",
+  saveFailure: "Não foi possível guardar o comentário.",
+  tooLong: "O comentário pode ter no máximo 2 000 caracteres.",
+};
+
+export const citationCopy: BoxCopy = {
+  placeholder: "Escreva a nota…",
+  saveFailure: "Não foi possível guardar a nota.",
+  tooLong: "A nota pode ter no máximo 2 000 caracteres.",
+};
 
 /**
- * The box where a person writes or changes a comment: a text field with «Cancelar» and «Guardar»
- * (PRD story 30a). It names the lotes or places the comment is about. Nothing leaves the page
- * until «Guardar»; the text may be empty.
+ * The box where a person writes or changes a comment or a citation's note: a text field with
+ * «Cancelar» and «Guardar» (PRD story 30a). It names the lotes, places or excerpt it is about.
+ * Nothing leaves the page until «Guardar»; the text may be empty. A `blockedReason` says why the
+ * box cannot save what it would save, and keeps «Guardar» disabled.
  */
 export function CommentBox({
   title,
   fieldLabel = "Texto do comentário",
   about,
   initialText,
+  copy = commentCopy,
+  blockedReason,
   onSave,
   onCancel,
 }: {
   title: string;
   /** The name of the text field: «Texto do comentário», or «Nota da citação» for a citation's note. */
   fieldLabel?: string;
-  /** The lotes or places the comment is about, as the person reads them. */
+  /** The lotes or places the comment is about, or the excerpt the citation takes, as the person reads them. */
   about: readonly string[];
   initialText: string;
+  copy?: BoxCopy;
+  blockedReason?: string;
   /** Resolves when the comment is saved and the box can close; rejects with the reason to show. */
   onSave: (text: string) => Promise<void>;
   onCancel: () => void;
@@ -63,7 +86,7 @@ export function CommentBox({
     try {
       await onSave(text);
     } catch (error) {
-      setProblem(error instanceof Error ? error.message : "Não foi possível guardar o comentário.");
+      setProblem(error instanceof Error ? error.message : copy.saveFailure);
       setSaving(false);
     }
   }
@@ -86,7 +109,7 @@ export function CommentBox({
         <Textarea
           className={fieldClass}
           aria-label={fieldLabel}
-          placeholder="Escreva o comentário…"
+          placeholder={copy.placeholder}
           rows={4}
           maxLength={MAX_CONTEXT_TEXT_LENGTH}
           value={text}
@@ -94,9 +117,14 @@ export function CommentBox({
         />
         {text.length >= MAX_CONTEXT_TEXT_LENGTH ? (
           <p role="status" className="m-0 text-xs text-amber">
-            {LIMIT_MESSAGE}
+            {copy.tooLong}
           </p>
         ) : null}
+        {blockedReason === undefined ? null : (
+          <p role="alert" className="m-0 text-xs text-danger">
+            {blockedReason}
+          </p>
+        )}
         {problem === null ? null : (
           <p role="alert" className="m-0 text-xs text-danger">
             {problem}
@@ -104,7 +132,11 @@ export function CommentBox({
         )}
         <div className="flex justify-end gap-2">
           <DialogClose className={cancelClass}>Cancelar</DialogClose>
-          <Button className={saveClass} disabled={saving} onClick={() => void save()}>
+          <Button
+            className={saveClass}
+            disabled={saving || blockedReason !== undefined}
+            onClick={() => void save()}
+          >
             Guardar
           </Button>
         </div>
