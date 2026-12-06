@@ -1,7 +1,7 @@
 {
   "version": "8",
   "dialect": "postgres",
-  "id": "fcab017c-34d9-4e60-9a9c-04367ebf0de1",
+  "id": "8647ca31-59dd-4141-b5c6-e36ec3c89119",
   "prevIds": ["a8a18d35-8058-46b1-a260-d8c2d97768de", "f89fba03-18b3-4314-9309-017c4db7e511"],
   "ddl": [
     {
@@ -3927,7 +3927,7 @@
       "table": "context_item"
     },
     {
-      "value": "(\"kind\" = 'citation' AND \"concurso_id\" IS NOT NULL AND \"anuncio_id\" IS NOT NULL\n        AND \"field\" IS NOT NULL AND \"excerpt\" IS NOT NULL\n        AND char_length(\"excerpt\") BETWEEN 1 AND 1000\n        AND (\"field\" = 'obra') = (\"lote_id\" IS NOT NULL))\n        OR (\"kind\" = 'comment' AND \"concurso_id\" IS NULL AND \"anuncio_id\" IS NULL\n        AND \"lote_id\" IS NULL AND \"field\" IS NULL AND \"excerpt\" IS NULL)",
+      "value": "(\"kind\" = 'citation' AND \"concurso_id\" IS NOT NULL AND \"anuncio_id\" IS NOT NULL\n        AND \"field\" IS NOT NULL AND \"excerpt\" IS NOT NULL\n        AND char_length(\"excerpt\") BETWEEN 1 AND 1000\n        AND btrim(\"excerpt\", E'\\t\\n\\x0B\\f\\r \\u00A0\\u1680\\u2000\\u2001\\u2002\\u2003\\u2004\\u2005\\u2006\\u2007\\u2008\\u2009\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF') <> ''\n        AND (\"field\" = 'obra') = (\"lote_id\" IS NOT NULL))\n        OR (\"kind\" = 'comment' AND \"concurso_id\" IS NULL AND \"anuncio_id\" IS NULL\n        AND \"lote_id\" IS NULL AND \"field\" IS NULL AND \"excerpt\" IS NULL)",
       "name": "context_item_citation_check",
       "entityType": "checks",
       "schema": "public",

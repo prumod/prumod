@@ -18,6 +18,7 @@ import {
   type ContextAuthor,
   type ContextTargets,
 } from "../../domain/ContextItem.entity.js";
+import { contextItemTable } from "../../infra/outgoing/drizzle/contextItemTable.server.js";
 import type { ContextItemRepository } from "./contextItem.repository.js";
 import { InMemoryContextItemRepositorySpy } from "./InMemoryContextItemRepositorySpy.js";
 import { DrizzleContextItemRepository } from "./DrizzleContextItemRepository.server.js";
@@ -90,6 +91,8 @@ async function createDrizzleFixture(): Promise<
     removeLote(id: string): Promise<void>;
     removeConcurso(id: string): Promise<void>;
     removeAnuncio(id: string): Promise<void>;
+    /** Inserts a citation row of the fixture's concurso as cairn_web, bypassing the domain. */
+    insertCitationRow(excerpt: string): Promise<void>;
   }
 > {
   const database: DisposableDatabase = await createDisposableDatabase();
@@ -200,6 +203,21 @@ async function createDrizzleFixture(): Promise<
     },
     async removeAnuncio(id) {
       await database.admin.query("DELETE FROM anuncio WHERE id = $1", [id]);
+    },
+    async insertCitationRow(excerpt) {
+      await webDb.insert(contextItemTable).values({
+        id: randomUUID(),
+        companyId: companyA,
+        ownerUserId: userA,
+        kind: "citation",
+        author: "person",
+        text: "",
+        concursoId,
+        anuncioId,
+        loteId: null,
+        field: "entidade",
+        excerpt,
+      });
     },
     async storedCount() {
       const { rows } = await database.admin.query(
@@ -779,6 +797,33 @@ describe("DrizzleContextItemRepository, what a citation refers to", () => {
 
     expect(await fixture.repository().find(fixture.companyA, fixture.userA, item.id)).toBeDefined();
   });
+});
+
+describe("DrizzleContextItemRepository, an excerpt that is only whitespace", () => {
+  let fixture: Awaited<ReturnType<typeof createDrizzleFixture>>;
+
+  beforeAll(async () => {
+    fixture = await createDrizzleFixture();
+  });
+
+  afterAll(async () => {
+    await fixture?.close();
+  });
+
+  // Every character that String.prototype.trim() removes: isValidExcerpt refuses a text of only these.
+  const trimmed = Array.from({ length: 0x10000 }, (_, code) => String.fromCharCode(code)).filter(
+    (char) => char.trim() === "",
+  );
+
+  it.each([...trimmed, "\t\n\r ", "\u00A0 \u3000"])(
+    "refuses, as cairn_web, the excerpt %j, which holds only whitespace",
+    async (excerpt) => {
+      // The wrapper's message names only the query; its cause is the database's check violation.
+      await expect(fixture.insertCitationRow(excerpt)).rejects.toMatchObject({
+        cause: { code: "23514", constraint: "context_item_citation_check" },
+      });
+    },
+  );
 });
 
 describe("DrizzleContextItemRepository, a lote that an item refers to", () => {

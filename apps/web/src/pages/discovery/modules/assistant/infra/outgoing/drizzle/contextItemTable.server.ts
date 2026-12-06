@@ -41,11 +41,14 @@ export const contextItemTable = pgTable(
       "context_item_field_check",
       sql`${table.field} IS NULL OR ${table.field} IN ('titulo', 'entidade', 'plataforma', 'texto', 'descricaoAlteracoes', 'obra')`,
     ),
+    // The excerpt is not only whitespace: btrim removes the characters that String.prototype.trim()
+    // removes (isValidExcerpt), listed as E-string escapes: Postgres has no \v, so vertical tab is \x0B.
     check(
       "context_item_citation_check",
       sql`(${table.kind} = 'citation' AND ${table.concursoId} IS NOT NULL AND ${table.anuncioId} IS NOT NULL
         AND ${table.field} IS NOT NULL AND ${table.excerpt} IS NOT NULL
         AND char_length(${table.excerpt}) BETWEEN 1 AND 1000
+        AND btrim(${table.excerpt}, E'\\t\\n\\x0B\\f\\r \\u00A0\\u1680\\u2000\\u2001\\u2002\\u2003\\u2004\\u2005\\u2006\\u2007\\u2008\\u2009\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF') <> ''
         AND (${table.field} = 'obra') = (${table.loteId} IS NOT NULL))
         OR (${table.kind} = 'comment' AND ${table.concursoId} IS NULL AND ${table.anuncioId} IS NULL
         AND ${table.loteId} IS NULL AND ${table.field} IS NULL AND ${table.excerpt} IS NULL)`,
