@@ -13,6 +13,7 @@ import type { ConversationRepository } from "../../repos/conversation/conversati
 import type { AssistantPreferenceRepository } from "../../repos/assistantPreference/assistantPreference.repository.js";
 import type { ConversationMessageView, StoredAssistantStep } from "../../domain/conversation.js";
 import { stepViewOf } from "../conversationView.js";
+import { storedDataChangesOf } from "../storedDataChanges.js";
 import { ConversationPositionConflict } from "../../domain/exceptions/conversationPositionConflict.exception.js";
 import { GuardedTools, SUBREQUEST_LIMIT } from "../guardedTools.js";
 import { ModelInput } from "../modelInput.js";
@@ -251,7 +252,7 @@ export class SendMessageUseCase {
       reason: step.reason,
       effect: step.effect,
       confirmation: step.confirmation,
-      dataChanges: step.dataChanges,
+      dataChanges: storedDataChangesOf(step.dataChanges),
     }));
 
     const saved = await this.dependencies.conversations.saveTurn({

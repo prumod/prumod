@@ -16,6 +16,7 @@ import type { RecordedStep, StoredAssistantStep } from "../../domain/conversatio
 import { ConversationPositionConflict } from "../../domain/exceptions/conversationPositionConflict.exception.js";
 import { AssistantLoop } from "../assistantLoop.js";
 import { stepViewOf } from "../conversationView.js";
+import { storedDataChangesOf } from "../storedDataChanges.js";
 import { GuardedTools, SUBREQUEST_LIMIT } from "../guardedTools.js";
 import { ModelInput } from "../modelInput.js";
 import type { SendMessageReply } from "../sendMessage/sendMessage.useCase.js";
@@ -250,7 +251,7 @@ export class ConfirmChangesUseCase {
       outcome: applied.outcome,
       reason: applied.reason,
       effect: applied.effect,
-      dataChanges: applied.dataChanges ?? [],
+      dataChanges: storedDataChangesOf(applied.dataChanges) ?? [],
     };
   }
 }

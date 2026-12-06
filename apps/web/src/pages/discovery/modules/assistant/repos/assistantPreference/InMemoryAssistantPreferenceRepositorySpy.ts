@@ -26,4 +26,11 @@ export class InMemoryAssistantPreferenceRepositorySpy
     this.record("setMode", companyId, ownerUserId, mode);
     this.modes.set(InMemoryAssistantPreferenceRepositorySpy.keyOf(companyId, ownerUserId), mode);
   }
+
+  /** Simulates account removal (`ON DELETE CASCADE` on the preference row). */
+  removeAccount(ownerUserId: string): void {
+    for (const key of this.modes.keys()) {
+      if (key.endsWith(`:${ownerUserId}`)) this.modes.delete(key);
+    }
+  }
 }

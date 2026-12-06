@@ -50,12 +50,11 @@ export type StoredDataChange = {
 };
 
 /** One action step recorded by GuardedTools, carrying its action kind and JSON input for storage. */
-export type RecordedStep = Omit<Step, "input" | "dataChanges"> & {
+export type RecordedStep = Omit<Step, "input"> & {
   readonly kind: ActionKind;
   readonly input: ActionInputPayload;
   /** Set on a data change that waits for the person: `pending`. */
   readonly confirmation?: StepConfirmation;
-  readonly dataChanges?: readonly StoredDataChange[];
 };
 
 /** What the panel draws of a data change: the field, and its old and new value. */

@@ -8,7 +8,6 @@ import type {
   ActionContext,
   ActionInputPayload,
   ActionKind,
-  DataChange,
   RefusalReason,
   Step,
 } from "../../../../../shared/actions/actions.js";
@@ -17,7 +16,7 @@ import type {
   ToolExecutor,
 } from "../infra/outgoing/assistantRuntime/assistant.runtime.js";
 import type { AssistantMode } from "../domain/assistantMode.js";
-import type { RecordedStep, StoredDataChange } from "../domain/conversation.js";
+import type { RecordedStep } from "../domain/conversation.js";
 
 const DEFAULT_MAX_ACTIONS = 10;
 
@@ -306,23 +305,13 @@ export class GuardedTools implements ToolExecutor {
   }
 }
 
-/** The step as the conversation stores it: the model's input, its kind, and what waits for the person. */
+/** The step as the conversation records it: the model's input, its kind, and whether it waits for the person. */
 function recordedStep(step: Step, input: ActionInputPayload, kind: ActionKind): RecordedStep {
-  const { dataChanges, ...rest } = step;
-  const recorded: RecordedStep = { ...rest, input, kind };
+  const recorded: RecordedStep = { ...step, input, kind };
 
-  if (dataChanges === undefined) return withConfirmation(recorded);
-
-  return withConfirmation({ ...recorded, dataChanges: dataChanges.map(storedDataChange) });
-}
-
-/** A data change that waits for the person is recorded as pending. */
-function withConfirmation(step: RecordedStep): RecordedStep {
-  return step.outcome === "awaitingConfirmation" ? { ...step, confirmation: "pending" } : step;
-}
-
-function storedDataChange({ value: _value, ...change }: DataChange): StoredDataChange {
-  return change;
+  return step.outcome === "awaitingConfirmation"
+    ? { ...recorded, confirmation: "pending" }
+    : recorded;
 }
 
 function capResult(result: ActionInputPayload): ActionInputPayload {
