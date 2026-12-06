@@ -202,11 +202,7 @@ export function LoteTableView({
                                 </span>
                               ))}
                             </td>
-                            {/* The categoria editor is not a selection gesture: its clicks stop here. */}
-                            <td
-                              onClick={(event) => event.stopPropagation()}
-                              onDoubleClick={(event) => event.stopPropagation()}
-                            >
+                            <td>
                               <LoteCategoriaCell
                                 categoria={lote.categoria}
                                 onSet={onSetCategoria}

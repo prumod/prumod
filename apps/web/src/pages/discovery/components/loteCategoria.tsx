@@ -1,7 +1,7 @@
 import { categorias } from "@prumod/shared/categorias";
 import type { CategoriaId } from "@prumod/shared/categorias";
 import { useState } from "react";
-import type { ReactNode } from "react";
+import type { MouseEvent, ReactNode } from "react";
 import { categoriaFilterLabel } from "../../../shared/modules/discovery/discovery.js";
 import type { LoteCategoriaViewModel } from "../viewModels/loteCategoria.viewModel.js";
 
@@ -33,6 +33,13 @@ function CategoriaButton({
   );
 }
 
+// A click on one of the editor's buttons is not a selection gesture, so it stops before the row;
+// a click on the categoria's text is, like a click anywhere else in the row.
+function keepButtonClicks(event: MouseEvent) {
+  if (event.target instanceof Element && event.target.closest("button") !== null)
+    event.stopPropagation();
+}
+
 /**
  * The categoria of a lote with its origin («manual» or «CPV»), the editor that offers the 5
  * categorias of annex I, and, only for the company's own choice, «Repor categoria do CPV», which
@@ -48,7 +55,11 @@ export function LoteCategoriaCell({
   const [editing, setEditing] = useState(false);
 
   return (
-    <div className="flex min-w-[15rem] flex-col items-start gap-1">
+    <div
+      className="flex min-w-[15rem] flex-col items-start gap-1"
+      onClick={keepButtonClicks}
+      onDoubleClick={keepButtonClicks}
+    >
       <span>{categoria.nome}</span>
       <span className="text-xs text-muted">{categoria.origem}</span>
       <span className="flex flex-wrap gap-1.5">
