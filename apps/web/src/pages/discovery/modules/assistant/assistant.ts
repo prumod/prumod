@@ -24,7 +24,6 @@ export type {
   ConversationStepView,
   ConversationUsage,
   ConversationView,
-  LoadedConversation,
   RecordedStep,
   StoredAssistantRun,
   StoredAssistantStep,
@@ -33,6 +32,8 @@ export type {
 } from "./domain/conversation.types.js";
 
 export { ConversationPositionConflict } from "./domain/exceptions/conversationPositionConflict.exception.js";
+
+export type { LoadedConversationReadModel } from "./domain/loadedConversation.readModel.js";
 
 export { GuardedTools, type GuardedToolsOptions } from "./useCases/guardedTools.js";
 

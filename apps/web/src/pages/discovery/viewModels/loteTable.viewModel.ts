@@ -33,18 +33,22 @@ export type ConcursoGroupViewModel = {
 };
 
 /** A link to a publication date's anúncios in the Diário da República. */
-export type DiarioLink = { readonly date: string; readonly label: string; readonly href: string };
+export type DiarioLinkViewModel = {
+  readonly date: string;
+  readonly label: string;
+  readonly href: string;
+};
 
 /**
  * The recolha message above the table: one line for a single date, or one warning for a range whose
  * recolhas failed, with a link for each failed date.
  */
-export type RecolhaNotice =
+export type RecolhaNoticeViewModel =
   | { readonly kind: "day"; readonly text: string }
   | {
       readonly kind: "failedDates";
       readonly title: string;
-      readonly dates: readonly DiarioLink[];
+      readonly dates: readonly DiarioLinkViewModel[];
     };
 
 export type LoteTableViewModel = {
@@ -52,7 +56,7 @@ export type LoteTableViewModel = {
   count: string;
   groups: ConcursoGroupViewModel[];
   /** The recolha message, or null when no date's recolha calls for one. */
-  recolha: RecolhaNotice | null;
+  recolha: RecolhaNoticeViewModel | null;
   /** «Não há concursos para mostrar», the one message of an empty table with no recolha message; else null. */
   empty: string | null;
 };
@@ -61,7 +65,7 @@ export type LoteTableViewModel = {
 // its home page, and the label names the date.
 const DIARIO_HOME = "https://diariodarepublica.pt/dr/home";
 
-function diarioLinkOf(date: string): DiarioLink {
+function diarioLinkOf(date: string): DiarioLinkViewModel {
   return { date, label: `Diário da República de ${portugueseDate(date)}`, href: DIARIO_HOME };
 }
 
@@ -79,7 +83,7 @@ function dayText({ date, state }: RecolhaDate): string | null {
 }
 
 /** The message for the publication range: a single date speaks for itself, a range warns about its failed dates. */
-function recolhaNoticeOf(recolhas: readonly RecolhaDate[]): RecolhaNotice | null {
+function recolhaNoticeOf(recolhas: readonly RecolhaDate[]): RecolhaNoticeViewModel | null {
   const [only] = recolhas;
 
   if (recolhas.length === 1 && only !== undefined) {
