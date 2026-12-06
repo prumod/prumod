@@ -8,6 +8,7 @@ import type {
 import { DiscoveryView, type FiltersPatch } from "../../domain/DiscoveryView.value.js";
 import { LoteComparison } from "../../domain/LoteComparison.value.js";
 import type { LoteList } from "../../domain/loteList.js";
+import { isValorInverted } from "../../domain/ValorFilter.js";
 import type { CompanyArea } from "../../domain/searchArea.js";
 import type { GetComparisonUseCase } from "../getComparison/getComparison.useCase.js";
 import type { GetConcursoUseCase } from "../getConcurso/getConcurso.useCase.js";
@@ -451,7 +452,7 @@ export class ChangeViewUseCase {
 
   /**
    * Prunes the selection to the listed lotes and gives the step and the result the listing's
-   * summary, which says how many concursos the table lists and whether the valor filter applied.
+   * summary, which says how many concursos the table lists and, when the valor range is inverted, that the filter did not apply.
    */
   private prune(
     changed: ChangeViewOutput,
@@ -460,7 +461,7 @@ export class ChangeViewUseCase {
     action: ViewAction,
   ): ChangeViewOutput {
     const view = DiscoveryView.pruneSelection(changed.view, listedLoteIdsOf(list));
-    const valorNote = list.filters.valorApplied ? "" : presentValorNotAppliedEffect();
+    const valorNote = isValorInverted(view.search.valor) ? presentValorNotAppliedEffect() : "";
     const effect = `${changed.step.effect} → ${presentListingCount(list)}${valorNote}`;
 
     const requestedDistanceKm = action.name === "setFilters" ? action.input.distanceKm : undefined;

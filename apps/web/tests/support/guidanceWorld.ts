@@ -72,6 +72,8 @@ export class GuidanceWorld {
   /** The concurso the last Given named, which «desse concurso» refers to. */
   lastConcurso = "";
   step: RecordedStep | undefined;
+  /** The step of every tool of the last `callTools`, in order. */
+  steps: RecordedStep[] = [];
   result: ActionInputPayload | undefined;
   /** The outcome of the last request sent with a forged view. */
   refused: Awaited<ReturnType<SendMessageUseCase["execute"]>> | undefined;
@@ -128,11 +130,13 @@ export class GuidanceWorld {
     });
 
     this.results = [];
+    this.steps = [];
 
     for (const { name, input } of calls) {
       const called = await tools.call(name, input);
 
       this.step = called.step;
+      this.steps.push(called.step);
       this.result = called.result;
       this.results.push(called.result);
     }

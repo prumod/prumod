@@ -102,6 +102,14 @@ Funcionalidade: O assistente lê o resultado das ações sobre o que é mostrado
     Então o resultado do passo diz que o valor não foi aplicado
 
   @backend
+  Cenário: Sem filtro de valor, o resultado das ações sobre o que é mostrado não fala do valor
+    Dado que são 10:00 de 22/10/2026, hora de Lisboa
+    E que o Prumod tem o concurso «Escola Básica de Marrazes» com o lote 1 em Leiria, Leiria, Marrazes e Barosa
+    Quando o assistente filtra a tabela por «setFilters» com a distância de 10 km, filtra por locais através de «filterByPlaces» com «concelho de Leiria», ordena por «setSort» com o prazo de entrega e limpa os filtros através de «clearFilters»
+    Então nenhum passo diz que o valor mínimo supera o máximo
+    E o último passo diz que a tabela lista 1 concurso com 1 lote
+
+  @backend
   Cenário: O resultado de um filtro de distância sem efeito diz quantos concursos a tabela lista
     Dado que são 10:00 de 22/10/2026, hora de Lisboa
     E que o Prumod tem o concurso «Escola Básica de Marrazes» com o lote 1 em Leiria, Leiria, Marrazes e Barosa

@@ -301,6 +301,38 @@ function bind(createStore: () => Promise<LoteStore>) {
       expect(world.result).toMatchObject({ valorApplied: false });
       expect(world.step?.effect).toContain("valor");
     })
+    .scenario("Sem filtro de valor, o resultado das ações sobre o que é mostrado não fala do valor")
+    .given("que são 10:00 de 22/10/2026, hora de Lisboa")(at10On22October)
+    .and(
+      "que o Prumod tem o concurso «Escola Básica de Marrazes» com o lote 1 em Leiria, Leiria, Marrazes e Barosa",
+    )(({ world }: Context) => {
+      addConcursoAt(world, "Escola Básica de Marrazes", marrazes);
+    })
+    .when(
+      "o assistente filtra a tabela por «setFilters» com a distância de 10 km, filtra por locais através de «filterByPlaces» com «concelho de Leiria», ordena por «setSort» com o prazo de entrega e limpa os filtros através de «clearFilters»",
+    )(async ({ world }: Context) => {
+      await world.callTools([
+        { name: "setFilters", input: { distanceKm: 10 } },
+        { name: "filterByPlaces", input: { places: ["concelho de Leiria"] } },
+        { name: "setSort", input: { sort: "deadline" } },
+        { name: "clearFilters", input: {} },
+      ]);
+    })
+    .then("nenhum passo diz que o valor mínimo supera o máximo")(({ world }: Context) => {
+      // result verification
+      expect(world.steps).toHaveLength(4);
+
+      for (const step of world.steps) {
+        expect(step.outcome).toBe("applied");
+        expect(step.effect).not.toContain("valor");
+      }
+
+      expect(JSON.stringify(world.results)).not.toContain("valor mínimo supera");
+    })
+    .and("o último passo diz que a tabela lista 1 concurso com 1 lote")(({ world }: Context) => {
+      // result verification
+      expect(world.step?.effect).toContain("1 concurso (1 lote)");
+    })
     .scenario(
       "O resultado de um filtro de distância sem efeito diz quantos concursos a tabela lista",
     )
