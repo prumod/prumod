@@ -30,6 +30,8 @@ function loteAt(
     concurso: {
       id: "concurso",
       titulo: "Obra",
+      entidadeId: "entidade",
+      entidadeDesignacao: "Município de teste",
       publicationDate: "2026-12-02",
       deadline: null,
       intencaoCancelamento: false,

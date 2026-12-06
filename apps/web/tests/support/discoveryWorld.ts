@@ -157,23 +157,26 @@ export class DatabaseLoteStore implements LoteStore {
 
     if (concursos.length === 0) return;
 
-    const designacoes = [...new Set(concursos.map((concurso) => concurso.entidade))];
+    const entidadeOf = new Map<string, string>();
 
-    const entidades = await db
-      .insert(entidadeAdjudicanteTable)
-      .values(
-        designacoes.map((designacao) => ({
-          nipcFlag: true,
-          designacao,
-          designacaoNormalizada: designacao.toLowerCase(),
-        })),
-      )
-      .returning({
-        id: entidadeAdjudicanteTable.id,
-        designacao: entidadeAdjudicanteTable.designacao,
-      });
+    for (const lote of lotes) {
+      entidadeOf.set(lote.concurso.entidadeDesignacao, lote.concurso.entidadeId);
+    }
 
-    const entidadeOf = new Map(entidades.map((entidade) => [entidade.designacao, entidade.id]));
+    for (const concurso of concursos) {
+      if (!entidadeOf.has(concurso.entidade)) {
+        entidadeOf.set(concurso.entidade, randomUUID());
+      }
+    }
+
+    await db.insert(entidadeAdjudicanteTable).values(
+      [...entidadeOf].map(([designacao, id]) => ({
+        id,
+        nipcFlag: true,
+        designacao,
+        designacaoNormalizada: designacao.toLowerCase(),
+      })),
+    );
 
     await db.insert(concursoTable).values(
       concursos.map((concurso) => ({
@@ -403,6 +406,7 @@ export class DiscoveryWorld {
   private readonly concursos = new Map<string, ConcursoSeed>();
   private readonly recolhas = new Map<string, RecolhaRun>();
   private readonly ids = new Map<string, string>();
+  private readonly entidadeIds = new Map<string, string>();
 
   /** What the person has chosen to see; the Given steps that name a filter or a sort change it. */
   view = DiscoveryView.initial();
@@ -411,6 +415,25 @@ export class DiscoveryWorld {
     public company: Company,
     private readonly store: LoteStore,
   ) {}
+
+  setAlvara(alvara: Alvara) {
+    this.company = new Company(
+      this.company.id,
+      this.company.name,
+      this.company.morada,
+      this.company.location,
+      this.company.radius,
+      alvara,
+    );
+  }
+
+  entidadeIdOf(designacao: string) {
+    const found = this.entidadeIds.get(designacao) ?? randomUUID();
+
+    this.entidadeIds.set(designacao, found);
+
+    return found;
+  }
 
   /** The recolha of a publication date, by its latest run. A date never set has no run. */
   recolha(publicationDate: string, run: RecolhaRun) {
@@ -503,6 +526,8 @@ export class DiscoveryWorld {
         concurso: {
           id: concurso.id,
           titulo: concurso.titulo,
+          entidadeId: this.entidadeIdOf(concurso.entidade),
+          entidadeDesignacao: concurso.entidade,
           publicationDate: concurso.publicationDate,
           deadline: concurso.deadline,
           intencaoCancelamento: concurso.intencaoCancelamento,

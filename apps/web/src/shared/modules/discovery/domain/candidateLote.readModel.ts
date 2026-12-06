@@ -35,6 +35,8 @@ export type CandidateLoteReadModel = {
   readonly concurso: {
     readonly id: string;
     readonly titulo: string;
+    readonly entidadeId: string;
+    readonly entidadeDesignacao: string;
     /** The Lisbon date of its first anúncio, YYYY-MM-DD. */
     readonly publicationDate: string;
     /** Null is «Prazo de entrega não indicado no anúncio». */

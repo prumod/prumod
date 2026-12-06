@@ -1,10 +1,14 @@
 import { z } from "zod";
 import {
   defaultSearch,
+  filterCategorias,
   filterEstados,
+  maxEntidadeIds,
   maxPlaceIds,
-  normalisePlaceIds,
+  normaliseCategorias,
+  normaliseEntidadeIds,
   normaliseEstados,
+  normalisePlaceIds,
   sorts,
 } from "../../domain/discoverySearch.js";
 
@@ -23,6 +27,14 @@ const dateRange = z.object({
   to: isoDate.optional().catch(undefined),
 });
 
+// Whole non-negative euros only; each end falls back on its own so a valid min survives a bad max.
+const wholeEuros = z.int().min(0).max(1_000_000_000_000);
+
+const valorRange = z.object({
+  min: wholeEuros.optional().catch(undefined),
+  max: wholeEuros.optional().catch(undefined),
+});
+
 /**
  * Reads the search of the URL: each field that is missing or wrong falls back to its default, so
  * a bad value never spoils the others (design «Discovery view state»). The bounds keep a crafted
@@ -38,6 +50,9 @@ export const discoverySearchSchema = z.object({
     .max(20)
     .transform(normaliseEstados)
     .catch([...defaultSearch.estado]),
+  valor: valorRange.catch({}),
+  entidadeIds: z.array(z.uuid()).max(maxEntidadeIds).transform(normaliseEntidadeIds).catch([]),
+  categorias: z.array(z.enum(filterCategorias)).max(20).transform(normaliseCategorias).catch([]),
   // A place id is a CAOP code, «pais:todo» or a special leaf's «:todo» / «:porIdentificar» id;
   // one that the catalogue or the radius does not have is dropped by the listing.
   placeIds: z

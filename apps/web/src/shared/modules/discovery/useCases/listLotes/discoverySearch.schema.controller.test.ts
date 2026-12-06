@@ -99,6 +99,9 @@ describe("discoverySearchSchema", () => {
       publicationDate: { from: "2026-12-02" },
       deadline: { to: "2027-01-31" },
       estado: ["aberto", "prazoTerminado"],
+      valor: {},
+      entidadeIds: [],
+      categorias: [],
       placeIds: [],
       sort: "deadline",
     });

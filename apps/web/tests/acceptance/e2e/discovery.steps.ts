@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
+import { categorias } from "@prumod/shared/categorias";
 import { expect, type Browser } from "@playwright/test";
 import { createBdd, type DataTable } from "playwright-bdd";
+import { centsOf } from "../../support/tables.js";
 import { addSessionCookies, signInWithFakeGoogle } from "../../support/testAuth.js";
 import { database } from "./support/database.js";
 import { actorFor, ORIGIN } from "./support/actors.js";
@@ -102,9 +104,22 @@ After(async () => {
   );
 });
 
-async function entidadeId() {
+function categoriaCpvOf(label: string): string | null {
+  if (label === "Por classificar") return null;
+
+  const found = categorias.find(
+    (categoria) => categoria.name === label || `${categoria.id}.ª ${categoria.name}` === label,
+  );
+
+  if (found === undefined) throw new Error("The browser steps do not know the categoria " + label);
+
+  return found.id;
+}
+
+async function entidadeId(designacao = "Município de teste") {
   const existing = await database().query<{ id: string }>(
-    "SELECT id FROM entidade_adjudicante LIMIT 1",
+    "SELECT id FROM entidade_adjudicante WHERE designacao = $1 LIMIT 1",
+    [designacao],
   );
 
   if (existing.rows[0]) return existing.rows[0].id;
@@ -113,14 +128,14 @@ async function entidadeId() {
 
   await database().query(
     `INSERT INTO entidade_adjudicante (id, nipc_flag, designacao, designacao_normalizada)
-     VALUES ($1, true, 'Município de teste', 'municipio de teste')`,
-    [id],
+     VALUES ($1, true, $2, $3)`,
+    [id, designacao, designacao.toLowerCase()],
   );
 
   return id;
 }
 
-export async function concursoId(titulo: string) {
+export async function concursoId(titulo: string, entidade = "Município de teste") {
   const existing = await database().query<{ id: string }>(
     "SELECT id FROM concurso WHERE titulo = $1",
     [titulo],
@@ -134,7 +149,7 @@ export async function concursoId(titulo: string) {
     `INSERT INTO concurso (id, entidade_id, titulo, texto, publication_date, deadline, alterado,
                            intencao_cancelamento, lotes_alterados)
      VALUES ($1, $2, $3, '', '2026-12-02', now() + interval '30 days', false, false, false)`,
-    [id, await entidadeId(), titulo],
+    [id, await entidadeId(entidade), titulo],
   );
 
   return id;
@@ -146,14 +161,20 @@ export async function insertLote(concurso: string, row: Readonly<Record<string, 
 
   if (!place) throw new Error("The browser steps do not know the place " + key);
 
+  const valorCents =
+    row["valor anunciado"] === undefined ? 22_000_000 : centsOf(row["valor anunciado"]);
+
+  const categoriaCpv =
+    row["categoria do CPV"] === undefined ? "1" : categoriaCpvOf(row["categoria do CPV"]);
+
   await database().query(
     `INSERT INTO lote (id, concurso_id, numero, obra, place_kind, place_id, distrito_code,
                        concelho_code, freguesia_code, local_anuncio, latitude, longitude,
                        point_approximate, valor_cents, categoria_cpv)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, '[]', $10, $11, false, 22000000, '1')`,
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, '[]', $10, $11, false, $12, $13)`,
     [
       randomUUID(),
-      await concursoId(concurso),
+      await concursoId(concurso, row["entidade adjudicante"]),
       Number(row["lote"]),
       concurso + " (lote " + row["lote"] + ")",
       place.placeKind,
@@ -163,6 +184,8 @@ export async function insertLote(concurso: string, row: Readonly<Record<string, 
       place.freguesiaCode,
       place.latitude,
       place.longitude,
+      valorCents,
+      categoriaCpv,
     ],
   );
 }
