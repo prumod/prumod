@@ -42,12 +42,40 @@ export {
   InvalidContextText,
   MAX_CONTEXT_TEXT_LENGTH,
   type ContextAuthor,
+  type ContextContent,
   type ContextTargets,
 } from "./domain/ContextItem.entity.js";
 
+export {
+  CITABLE_FIELDS,
+  CitationSource,
+  InvalidCitationTarget,
+  citableFieldLabels,
+  type CitableField,
+} from "./domain/CitationSource.value.js";
+
+export { Citation, InvalidCitationExcerpt, MAX_EXCERPT_LENGTH } from "./domain/Citation.value.js";
+
 export { ContextItemNotFound } from "./domain/exceptions/contextItemNotFound.exception.js";
 
-export type { ContextItemView, ContextTargetView, ContextView } from "./domain/contextView.js";
+export { ExcerptNotInField } from "./domain/exceptions/excerptNotInField.exception.js";
+
+export type {
+  CitationItemView,
+  CommentItemView,
+  ContextItemView,
+  ContextTargetView,
+  ContextView,
+} from "./domain/contextView.js";
+
+export { citeInputSchema, type CiteInputDto } from "./useCases/cite/cite.schema.js";
+
+export {
+  CitationOutsideRadius,
+  CitationTargetNotFound,
+  CiteUseCase,
+  type CiteException,
+} from "./useCases/cite/cite.useCase.js";
 
 export type { ContextItemRepository } from "./repos/contextItem/contextItem.repository.js";
 
@@ -68,7 +96,7 @@ export {
   type CommentException,
 } from "./useCases/comment/comment.useCase.js";
 
-export { contextActions } from "./useCases/comment/contextActions.js";
+export { contextActions } from "./contextActions.js";
 
 export { GetContextUseCase } from "./useCases/getContext/getContext.useCase.js";
 

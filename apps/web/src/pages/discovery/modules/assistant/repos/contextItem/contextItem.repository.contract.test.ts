@@ -36,6 +36,15 @@ interface ContextItemFixture {
   close(): Promise<void>;
 }
 
+/** The targets of a comment; a missing item has none, and a citation has none to read. */
+function targetsOf(item: ContextItem | undefined): ContextTargets | undefined {
+  if (item === undefined) return undefined;
+
+  if (item.content.kind !== "comment") throw new Error("A citation has no targets.");
+
+  return item.content.targets;
+}
+
 function createInMemoryFixture(): ContextItemFixture {
   let repo = new InMemoryContextItemRepositorySpy();
 
@@ -230,7 +239,7 @@ function describeContract(name: string, createFixture: () => Promise<ContextItem
       const found = await repo.find(fixture.companyA, fixture.userA, item.id);
 
       expect(found?.text).toBe("Vale a pena ver");
-      expect(found?.targets).toEqual(item.targets);
+      expect(targetsOf(found)).toEqual(targetsOf(item));
       expect(found?.createdAt).toEqual(T0);
       expect(found?.updatedAt).toEqual(T0);
     });
@@ -241,8 +250,8 @@ function describeContract(name: string, createFixture: () => Promise<ContextItem
 
       await repo.add(item);
 
-      expect((await repo.find(fixture.companyA, fixture.userA, item.id))?.targets).toEqual(
-        item.targets,
+      expect(targetsOf(await repo.find(fixture.companyA, fixture.userA, item.id))).toEqual(
+        targetsOf(item),
       );
     });
 
@@ -329,7 +338,7 @@ function describeContract(name: string, createFixture: () => Promise<ContextItem
       expect(found?.text).toBe("Outro texto");
       expect(found?.updatedAt).toEqual(T1);
       expect(found?.createdAt).toEqual(T0);
-      expect(found?.targets).toEqual(item.targets);
+      expect(targetsOf(found)).toEqual(targetsOf(item));
     });
 
     it("makes the person the author of an assistant's comment that they edit", async () => {
@@ -363,7 +372,7 @@ function describeContract(name: string, createFixture: () => Promise<ContextItem
           fixture.userB,
           item.author,
           "Do Bruno",
-          item.targets,
+          item.content,
           T0,
           T1,
         ),
@@ -389,7 +398,7 @@ function describeContract(name: string, createFixture: () => Promise<ContextItem
           fixture.userA,
           item.author,
           "Da outra empresa",
-          item.targets,
+          item.content,
           T0,
           T1,
         ),

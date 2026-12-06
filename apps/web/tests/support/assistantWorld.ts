@@ -1,7 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { createDb } from "@prumod/db";
-import { concursoTable, entidadeAdjudicanteTable, loteTable } from "@prumod/db/schema/concursos";
+import {
+  anuncioTable,
+  concursoTable,
+  entidadeAdjudicanteTable,
+  loteTable,
+} from "@prumod/db/schema/concursos";
 import { eq } from "drizzle-orm";
 import { PlaceCatalogue } from "@prumod/shared/places";
 import { expect } from "vitest";
@@ -39,6 +44,10 @@ import {
   DrizzleRecolhaRepository,
 } from "../../src/shared/modules/discovery/discovery.server.js";
 import { createActionCatalogue, createAssistantRuntime } from "../../src/compositionRoot.server.js";
+import type {
+  AnuncioRecord,
+  ConcursoReadModel,
+} from "../../src/shared/modules/discovery/discovery.js";
 import {
   Alvara,
   Company,
@@ -66,6 +75,14 @@ export const BRUNO_ID = "user-bruno";
 
 export type Rows = readonly Readonly<Record<string, string>>[];
 
+/** One anúncio of a concurso. An alteração alters the first anúncio and carries its descrição. */
+export type AnuncioInput = {
+  readonly numero: string;
+  readonly publicationDate: string;
+  readonly altera?: boolean;
+  readonly descricaoAlteracoes?: string | null;
+};
+
 export type ConcursoInput = {
   readonly titulo: string;
   readonly texto: string;
@@ -73,6 +90,13 @@ export type ConcursoInput = {
   readonly distrito: string;
   readonly concelho: string;
   readonly freguesia: string;
+  /** The entidade adjudicante; «Município de teste» when the scenario names none. */
+  readonly entidade?: string;
+  readonly plataforma?: string | null;
+  /** The anúncios in publication order; the last is the current one. Default: one, «1001/2026». */
+  readonly anuncios?: readonly AnuncioInput[];
+  /** The obra of the lote; the título when the scenario names none. */
+  readonly obra?: string;
 };
 
 export interface AssistantStore {
@@ -133,17 +157,35 @@ export function resolvePlace(row: { distrito: string; concelho: string; freguesi
   };
 }
 
-export function toCandidateLotes(concursos: readonly ConcursoInput[]): PublicLoteReadModel[] {
-  const entidadeId = randomUUID();
+/**
+ * The concursos as the stores hold them: one lote candidate and one concurso record each, index
+ * aligned, with the same ids. A concurso's current anúncio is its last one.
+ */
+export function seedConcursos(concursos: readonly ConcursoInput[]) {
+  const entidadeIds = new Map<string, string>();
 
-  return concursos.map((item) => {
+  const entidadeIdOf = (designacao: string) => {
+    const found = entidadeIds.get(designacao) ?? randomUUID();
+
+    entidadeIds.set(designacao, found);
+
+    return found;
+  };
+
+  const seeded = concursos.map((item) => {
     const concursoId = randomUUID();
+    const entidade = item.entidade ?? "Município de teste";
     const resolved = resolvePlace(item);
+    const deadline = winterInstant(14, 12, 17, 0);
 
-    return {
+    const anuncios = item.anuncios ?? [
+      { numero: "1001/2026", publicationDate: item.publicationDate },
+    ];
+
+    const candidate: PublicLoteReadModel = {
       id: randomUUID(),
       numero: 1,
-      obra: item.titulo,
+      obra: item.obra ?? item.titulo,
       ...resolved,
       valorCents: 22_000_000,
       prazoExecucaoDias: null,
@@ -151,15 +193,49 @@ export function toCandidateLotes(concursos: readonly ConcursoInput[]): PublicLot
       concurso: {
         id: concursoId,
         titulo: item.titulo,
-        entidadeId,
-        entidadeDesignacao: "Município de teste",
+        entidadeId: entidadeIdOf(entidade),
+        entidadeDesignacao: entidade,
         publicationDate: item.publicationDate,
-        deadline: winterInstant(14, 12, 17, 0),
+        deadline,
         intencaoCancelamento: false,
         lotesAlterados: false,
       },
     };
+
+    const record: ConcursoReadModel = {
+      id: concursoId,
+      titulo: item.titulo,
+      entidade,
+      plataforma: item.plataforma ?? null,
+      texto: item.texto,
+      publicationDate: item.publicationDate,
+      deadline,
+      alterado: anuncios.some((anuncio) => anuncio.altera === true),
+      intencaoCancelamento: false,
+      lotesAlterados: false,
+      anuncios: anuncios.map((anuncio, index): AnuncioRecord => ({
+        id: randomUUID(),
+        isCurrent: index === anuncios.length - 1,
+        numero: anuncio.numero,
+        publicationDate: anuncio.publicationDate,
+        link: null,
+        altera: anuncio.altera === true,
+        motivo: anuncio.altera === true ? "Alteração" : null,
+        descricaoAlteracoes: anuncio.altera === true ? (anuncio.descricaoAlteracoes ?? null) : null,
+      })),
+    };
+
+    return { candidate, record };
   });
+
+  return {
+    candidates: seeded.map((each) => each.candidate),
+    records: seeded.map((each) => each.record),
+  };
+}
+
+export function toCandidateLotes(concursos: readonly ConcursoInput[]): PublicLoteReadModel[] {
+  return seedConcursos(concursos).candidates;
 }
 
 export class MemoryAssistantStore implements AssistantStore {
@@ -168,6 +244,7 @@ export class MemoryAssistantStore implements AssistantStore {
   private conversationRepo = new InMemoryConversationRepositorySpy();
   private contextRepo = new InMemoryContextItemRepositorySpy();
   private candidates: readonly PublicLoteReadModel[] = [];
+  private records: readonly ConcursoReadModel[] = [];
 
   async renameConcurso(titulo: string, novoTitulo: string) {
     this.candidates = this.candidates.map((lote) =>
@@ -175,12 +252,18 @@ export class MemoryAssistantStore implements AssistantStore {
         ? { ...lote, concurso: { ...lote.concurso, titulo: novoTitulo } }
         : lote,
     );
-    this.loteRepo = new InMemoryLoteRepositorySpy(this.candidates);
+    this.records = this.records.map((concurso) =>
+      concurso.titulo === titulo ? { ...concurso, titulo: novoTitulo } : concurso,
+    );
+    this.loteRepo = new InMemoryLoteRepositorySpy(this.candidates, this.records);
   }
 
   async reset(company: Company, concursos: readonly ConcursoInput[]) {
-    this.candidates = toCandidateLotes(concursos);
-    this.loteRepo = new InMemoryLoteRepositorySpy(this.candidates);
+    const seeded = seedConcursos(concursos);
+
+    this.candidates = seeded.candidates;
+    this.records = seeded.records;
+    this.loteRepo = new InMemoryLoteRepositorySpy(this.candidates, this.records);
     this.companyRepo = new InMemoryCompanyRepositorySpy([company]);
     this.conversationRepo = new InMemoryConversationRepositorySpy();
     this.contextRepo = new InMemoryContextItemRepositorySpy();
@@ -261,29 +344,66 @@ export class DatabaseAssistantStore implements AssistantStore {
 
     if (concursos.length === 0) return;
 
-    const [entidade] = await db
-      .insert(entidadeAdjudicanteTable)
-      .values({
-        nipcFlag: true,
-        designacao: "Município de teste",
-        designacaoNormalizada: "municipio de teste",
-      })
-      .returning({ id: entidadeAdjudicanteTable.id });
+    const { candidates, records } = seedConcursos(concursos);
 
-    const candidates = toCandidateLotes(concursos);
+    const entidades = [
+      ...new Map(
+        candidates.map((candidate) => [
+          candidate.concurso.entidadeId,
+          { id: candidate.concurso.entidadeId, designacao: candidate.concurso.entidadeDesignacao },
+        ]),
+      ).values(),
+    ];
+
+    await db.insert(entidadeAdjudicanteTable).values(
+      entidades.map((entidade) => ({
+        id: entidade.id,
+        nipcFlag: true,
+        designacao: entidade.designacao,
+        designacaoNormalizada: entidade.designacao.toLowerCase(),
+      })),
+    );
 
     await db.insert(concursoTable).values(
-      candidates.map((candidate, index) => ({
-        id: candidate.concurso.id,
-        entidadeId: entidade!.id,
-        titulo: candidate.concurso.titulo,
-        texto: concursos[index]!.texto,
-        publicationDate: candidate.concurso.publicationDate,
-        deadline: candidate.concurso.deadline,
-        alterado: false,
+      records.map((record, index) => ({
+        id: record.id,
+        entidadeId: candidates[index]!.concurso.entidadeId,
+        titulo: record.titulo,
+        plataforma: record.plataforma,
+        texto: record.texto,
+        publicationDate: record.publicationDate,
+        deadline: record.deadline,
+        alterado: record.alterado,
         intencaoCancelamento: false,
         lotesAlterados: false,
       })),
+    );
+
+    // The originals first: an alteração refers to the anúncio it alters.
+    const anuncios = records
+      .flatMap((record) => record.anuncios.map((anuncio) => ({ concursoId: record.id, anuncio })))
+      .toSorted((one, other) => Number(one.anuncio.altera) - Number(other.anuncio.altera));
+
+    await db.insert(anuncioTable).values(
+      anuncios.map(({ concursoId, anuncio }) => {
+        const original = records
+          .find((record) => record.id === concursoId)
+          ?.anuncios.find((each) => !each.altera);
+
+        return {
+          id: anuncio.id,
+          concursoId,
+          fonte: "dr",
+          identificacao: anuncio.id,
+          numero: anuncio.numero,
+          publicationDate: anuncio.publicationDate,
+          link: anuncio.link,
+          altersAnuncioId: anuncio.altera ? (original?.id ?? null) : null,
+          motivo: anuncio.motivo,
+          descricaoAlteracoes: anuncio.descricaoAlteracoes,
+          isCurrent: anuncio.isCurrent,
+        };
+      }),
     );
 
     await db.insert(loteTable).values(

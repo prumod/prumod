@@ -5,6 +5,7 @@ import { createWorkersAI, type WorkersAISettings } from "workers-ai-provider";
 import { z } from "zod";
 import {
   ClearUnsentContextUseCase,
+  CiteUseCase,
   CommentUseCase,
   contextActions,
   DeleteContextItemUseCase,
@@ -34,6 +35,7 @@ import {
   FindConcursoUseCase,
   FindLotesUseCase,
   GetComparisonUseCase,
+  GetCitableConcursoUseCase,
   GetConcursoUseCase,
   ListLotesUseCase,
   SetLoteCategoriaUseCase,
@@ -323,7 +325,7 @@ export function createAlertClient(env: AssistantEnvironment) {
 export function createActionCatalogue(
   companies: CompanyRepository,
   reads?: DiscoveryReads,
-  comment?: CommentUseCase,
+  context?: { readonly comment: CommentUseCase; readonly cite: CiteUseCase },
 ) {
   const updateCompanyProfile = new UpdateCompanyProfileUseCase(companies);
 
@@ -342,7 +344,7 @@ export function createActionCatalogue(
   return new ActionCatalogue<DiscoveryActionContext<Company>, DiscoveryView>([
     ...discovery,
     ...concursoReads,
-    ...(comment ? contextActions(comment) : []),
+    ...(context ? contextActions(context.comment, context.cite) : []),
     ...companyActions(updateCompanyProfile),
   ]);
 }
@@ -382,6 +384,13 @@ export function createServices(database: Database, env: AssistantEnvironment, re
   const getConcurso = new GetConcursoUseCase({ lotes, places });
   const findConcurso = new FindConcursoUseCase({ lotes, places, listLotes });
   const findLotes = new FindLotesUseCase({ lotes, places });
+  const getCitableConcurso = new GetCitableConcursoUseCase({ lotes, places });
+
+  const cite = new CiteUseCase({
+    contexts,
+    concursos: getCitableConcurso,
+    newId: () => crypto.randomUUID(),
+  });
 
   return {
     updateCompanyProfile: new UpdateCompanyProfileUseCase(companies),
@@ -395,7 +404,13 @@ export function createServices(database: Database, env: AssistantEnvironment, re
     getComparison,
     getConversation: new GetConversationUseCase(conversations),
     comment: new CommentUseCase({ contexts, findLotes, places, newId: () => crypto.randomUUID() }),
-    getContext: new GetContextUseCase({ contexts, findLotes, places }),
+    cite,
+    getContext: new GetContextUseCase({
+      contexts,
+      findLotes,
+      places,
+      concursos: getCitableConcurso,
+    }),
     editContextItem: new EditContextItemUseCase(contexts),
     deleteContextItem: new DeleteContextItemUseCase(contexts),
     clearUnsentContext: new ClearUnsentContextUseCase(contexts),

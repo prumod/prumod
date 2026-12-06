@@ -1,3 +1,4 @@
+import type { CitableField } from "./CitationSource.value.js";
 import type { ContextAuthor } from "./ContextItem.entity.js";
 
 /** One lote or place a comment refers to, named as the person reads it. */
@@ -16,17 +17,37 @@ export type ContextTargetView = {
   readonly outsideRadius: boolean;
 };
 
-/** One prepared comment as the page lists it. */
-export type ContextItemView = {
+type ContextItemBase = {
   readonly id: string;
-  readonly kind: "comment";
   readonly author: ContextAuthor;
+  /** The comment's text, or the citation's note. */
   readonly text: string;
-  readonly targetKind: "lotes" | "places";
-  readonly targets: readonly ContextTargetView[];
   readonly createdAt: string;
   readonly updatedAt: string;
 };
+
+/** One prepared comment, as the page lists it. */
+export type CommentItemView = ContextItemBase & {
+  readonly kind: "comment";
+  readonly targetKind: "lotes" | "places";
+  readonly targets: readonly ContextTargetView[];
+};
+
+/** One prepared citation, as the page lists it. */
+export type CitationItemView = ContextItemBase & {
+  readonly kind: "citation";
+  readonly field: CitableField;
+  /**
+   * «Escola Básica de Marrazes · Anúncio 1001/2026 · entidade adjudicante». Outside the radius it
+   * shows the title, the distance and the radius only: «Mercado» · fora do raio (...).
+   */
+  readonly origin: string;
+  /** The excerpt, or null when the radius leaves the concurso outside: its data is not shown. */
+  readonly excerpt: string | null;
+  readonly outsideRadius: boolean;
+};
+
+export type ContextItemView = CommentItemView | CitationItemView;
 
 /** The person's unsent context and the marks it puts on lotes and places. */
 export type ContextView = {

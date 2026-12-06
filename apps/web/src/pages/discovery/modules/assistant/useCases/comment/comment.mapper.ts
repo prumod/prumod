@@ -8,10 +8,14 @@ import type { ContextItem } from "../../domain/ContextItem.entity.js";
 import type { CommentException } from "./comment.useCase.js";
 import type { CommentInputDto } from "./comment.schema.js";
 
+/** The comment's lotes or places, as the step names them. Only a comment has targets. */
 function targetsText(item: ContextItem) {
-  const count = item.targets.ids.length;
+  if (item.content.kind !== "comment") return "";
 
-  if (item.targets.kind === "lotes") return count === 1 ? "1 lote" : `${count} lotes`;
+  const { targets } = item.content;
+  const count = targets.ids.length;
+
+  if (targets.kind === "lotes") return count === 1 ? "1 lote" : `${count} lotes`;
 
   return count === 1 ? "1 local" : `${count} locais`;
 }

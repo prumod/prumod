@@ -36,12 +36,15 @@ const LIMIT_MESSAGE = "O comentário pode ter no máximo 2 000 caracteres.";
  */
 export function CommentBox({
   title,
+  fieldLabel = "Texto do comentário",
   about,
   initialText,
   onSave,
   onCancel,
 }: {
   title: string;
+  /** The name of the text field: «Texto do comentário», or «Nota da citação» for a citation's note. */
+  fieldLabel?: string;
   /** The lotes or places the comment is about, as the person reads them. */
   about: readonly string[];
   initialText: string;
@@ -82,7 +85,7 @@ export function CommentBox({
         </div>
         <Textarea
           className={fieldClass}
-          aria-label="Texto do comentário"
+          aria-label={fieldLabel}
           placeholder="Escreva o comentário…"
           rows={4}
           maxLength={MAX_CONTEXT_TEXT_LENGTH}

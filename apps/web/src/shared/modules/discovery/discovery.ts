@@ -149,6 +149,14 @@ export {
 
 export { RadiusFilter } from "./domain/RadiusFilter.js";
 
+export {
+  GetCitableConcursoUseCase,
+  type CitableAnuncio,
+  type CitableConcurso,
+  type CitableConcursoOutcome,
+  type CitableLote,
+} from "./useCases/getCitableConcurso/getCitableConcurso.useCase.js";
+
 export type { CompanyArea, ListingCompany, SearchArea } from "./domain/searchArea.js";
 
 export { InMemoryLoteRepositorySpy } from "./repos/lote/InMemoryLoteRepositorySpy.js";

@@ -263,6 +263,7 @@ export class DrizzleLoteRepository implements LoteRepository {
           titulo: concursoTable.titulo,
           entidade: entidadeAdjudicanteTable.designacao,
           plataforma: concursoTable.plataforma,
+          texto: concursoTable.texto,
           publicationDate: sql<string>`to_char(${concursoTable.publicationDate}, 'YYYY-MM-DD')`,
           deadline: concursoTable.deadline,
           alterado: concursoTable.alterado,
@@ -277,6 +278,8 @@ export class DrizzleLoteRepository implements LoteRepository {
         .where(eq(concursoTable.id, concursoId)),
       this.db
         .select({
+          id: anuncioTable.id,
+          isCurrent: anuncioTable.isCurrent,
           numero: anuncioTable.numero,
           publicationDate: sql<string>`to_char(${anuncioTable.publicationDate}, 'YYYY-MM-DD')`,
           link: anuncioTable.link,
@@ -312,6 +315,8 @@ export class DrizzleLoteRepository implements LoteRepository {
     const concurso: ConcursoReadModel = {
       ...header,
       anuncios: anuncios.map((row): AnuncioRecord => ({
+        id: row.id,
+        isCurrent: row.isCurrent,
         numero: row.numero,
         publicationDate: row.publicationDate,
         link: row.link,

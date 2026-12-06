@@ -2,14 +2,18 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import type { ContextItemView, ContextView } from "../../modules/assistant/assistant.js";
+import type {
+  CommentItemView,
+  ContextItemView,
+  ContextView,
+} from "../../modules/assistant/assistant.js";
 import { ContextList, type ContextOperations } from "./contextList.js";
 
 // Typical test (risk decision; CODING_STANDARDS «Make failure behavior explicit»): the list of the
 // person's unsent comments says when the server refused or failed a load, a delete or «Limpar
 // tudo». The browser scenarios cover the happy path only.
 
-const item = (overrides: Partial<ContextItemView> = {}): ContextItemView => ({
+const item = (overrides: Partial<CommentItemView> = {}): ContextItemView => ({
   id: "11111111-1111-4111-8111-111111111111",
   kind: "comment",
   author: "person",

@@ -40,23 +40,30 @@ function ContextItemRow({
   onEdit: () => void;
   onDelete: () => void;
 }) {
+  const label = item.kind === "comment" ? "Opções do comentário" : "Opções da citação";
+
   return (
     <li
       data-context-item-id={item.id}
-      aria-label={`${item.heading}: ${item.targets.map((target) => target.label).join(", ")}`}
+      data-context-item-kind={item.kind}
+      aria-label={
+        item.kind === "comment"
+          ? `${item.heading}: ${item.targets.map((target) => target.label).join(", ")}`
+          : `${item.heading}: ${item.origin}`
+      }
       className="rounded-md border border-line bg-panel2 px-2.5 py-2 text-xs"
     >
       <div className="flex items-baseline justify-between gap-2">
         <span className="font-semibold">{item.heading}</span>
         <span className="flex items-baseline gap-2 text-muted">
-          {item.count}
+          {item.kind === "comment" ? item.count : null}
           <Menu
             onAction={(value) => {
               if (value === "edit") onEdit();
               else onDelete();
             }}
           >
-            <MenuTrigger aria-label="Opções do comentário" className={smallButton}>
+            <MenuTrigger aria-label={label} className={smallButton}>
               …
             </MenuTrigger>
             <MenuContent className={menuClass}>
@@ -70,15 +77,34 @@ function ContextItemRow({
           </Menu>
         </span>
       </div>
-      <ul className="m-0 mt-1 list-none p-0 text-muted">
-        {item.targets.map((target) => (
-          <li key={target.id}>{target.label}</li>
-        ))}
-      </ul>
-      {item.hasText ? (
-        <p className="m-0 mt-1.5 whitespace-pre-wrap break-words">{item.text}</p>
+      {item.kind === "comment" ? (
+        <>
+          <ul className="m-0 mt-1 list-none p-0 text-muted">
+            {item.targets.map((target) => (
+              <li key={target.id}>{target.label}</li>
+            ))}
+          </ul>
+          {item.hasText ? (
+            <p className="m-0 mt-1.5 whitespace-pre-wrap break-words">{item.text}</p>
+          ) : (
+            <p className="m-0 mt-1.5 text-muted">Sem texto</p>
+          )}
+        </>
       ) : (
-        <p className="m-0 mt-1.5 text-muted">Sem texto</p>
+        <>
+          <p className="m-0 mt-1 text-muted">{item.origin}</p>
+          {item.excerpt === null ? (
+            <p className="m-0 mt-1.5 text-muted">Fora do raio: o excerto não se mostra.</p>
+          ) : (
+            <q className="mt-1.5 block whitespace-pre-wrap break-words">{item.excerpt}</q>
+          )}
+          {item.hasText ? (
+            <p className="m-0 mt-1.5 whitespace-pre-wrap break-words">
+              <span className="text-muted">Nota: </span>
+              {item.text}
+            </p>
+          ) : null}
+        </>
       )}
     </li>
   );
@@ -133,7 +159,7 @@ export function ContextList({ operations }: { operations: ContextOperations }) {
   }
 
   function ask(next: Asking) {
-    if (next.kind === "delete" && !next.item.hasText) remove(next.item);
+    if (next.kind === "delete" && !next.item.asksBeforeDelete) remove(next.item);
     else if (next.kind === "clear" && !view.clearNeedsConfirmation) clearAll();
     else setAsking(next);
   }
@@ -172,8 +198,13 @@ export function ContextList({ operations }: { operations: ContextOperations }) {
       )}
       {asking?.kind === "edit" ? (
         <CommentBox
-          title="Editar comentário"
-          about={asking.item.targets.map((target) => target.label)}
+          title={asking.item.kind === "comment" ? "Editar comentário" : "Editar nota da citação"}
+          fieldLabel={asking.item.kind === "comment" ? "Texto do comentário" : "Nota da citação"}
+          about={
+            asking.item.kind === "comment"
+              ? asking.item.targets.map((target) => target.label)
+              : [asking.item.origin]
+          }
           initialText={asking.item.text}
           onSave={async (text) => {
             await changed(

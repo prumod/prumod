@@ -1,8 +1,12 @@
 import { describe, expect, it } from "vitest";
-import type { ContextItemView } from "../modules/assistant/assistant.js";
-import { ContextViewModel } from "./context.viewModel.js";
+import type { CommentItemView, ContextItemView } from "../modules/assistant/assistant.js";
+import {
+  ContextViewModel,
+  type CommentRowViewModel,
+  type ContextItemViewModel,
+} from "./context.viewModel.js";
 
-const item = (overrides: Partial<ContextItemView> = {}): ContextItemView => ({
+const item = (overrides: Partial<CommentItemView> = {}): ContextItemView => ({
   id: "11111111-1111-4111-8111-111111111111",
   kind: "comment",
   author: "person",
@@ -21,6 +25,13 @@ const item = (overrides: Partial<ContextItemView> = {}): ContextItemView => ({
   ...overrides,
 });
 
+/** The row of a comment: these tests read the lotes or places a comment lists. */
+const commentRowOf = (row: ContextItemViewModel | undefined): CommentRowViewModel => {
+  if (row?.kind !== "comment") throw new Error("Expected a comment row.");
+
+  return row;
+};
+
 const viewOf = (view: ContextItemView) =>
   ContextViewModel.fromDomain({ items: [view], marks: { loteIds: [], placeIds: [] } });
 
@@ -35,7 +46,7 @@ describe("ContextViewModel", () => {
       }),
     ).items;
 
-    expect(shown?.targets).toEqual([
+    expect(commentRowOf(shown).targets).toEqual([
       { id: "lote-1", label: "Lote 1 de «Escola»" },
       { id: "lote-2", label: "Lote 1 de «Escola»" },
     ]);
@@ -66,8 +77,8 @@ describe("ContextViewModel", () => {
       }),
     ).items;
 
-    expect(shown?.count).toBe("2 lotes (1 fora do raio)");
-    expect(shown?.targets.map((target) => target.label)).toEqual([
+    expect(commentRowOf(shown).count).toBe("2 lotes (1 fora do raio)");
+    expect(commentRowOf(shown).targets.map((target) => target.label)).toEqual([
       "Lote 1 de «Escola»",
       "«Mercado» · fora do raio (27 km; raio de 10 km)",
     ]);
@@ -86,7 +97,7 @@ describe("ContextViewModel", () => {
       }),
     ).items;
 
-    expect(shown?.count).toBe("1 local (1 fora do raio)");
+    expect(commentRowOf(shown).count).toBe("1 local (1 fora do raio)");
   });
 
   it("asks before deleting without «sobre» when no target is left to name", () => {
