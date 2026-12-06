@@ -95,7 +95,7 @@ export function LoteTableView({
                 {group.lotes.map((lote) => (
                   <tr key={lote.numero}>
                     <td className="tabular-nums">{lote.numero}</td>
-                    <td>
+                    <td className="min-w-[14rem]">
                       {lote.obra}
                       {lote.avisos.map((aviso) => (
                         <span key={aviso} className="block text-xs text-amber">

@@ -48,7 +48,7 @@ export function LoteCategoriaCell({
   const [editing, setEditing] = useState(false);
 
   return (
-    <div className="flex min-w-[12rem] flex-col items-start gap-1">
+    <div className="flex min-w-[15rem] flex-col items-start gap-1">
       <span>{categoria.nome}</span>
       <span className="text-xs text-muted">{categoria.origem}</span>
       <span className="flex flex-wrap gap-1.5">
