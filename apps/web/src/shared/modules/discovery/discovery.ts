@@ -104,9 +104,7 @@ export type { ConcursoReadModel, ConcursoWithLotesReadModel } from "./domain/con
 
 export { GetConcursoUseCase } from "./useCases/getConcurso/getConcurso.useCase.js";
 
-export type { SearchProfile, SearchProfileView } from "./domain/searchProfile.js";
-
-export { presentSearchProfile } from "./domain/searchProfile.js";
+export type { SearchProfile } from "./domain/searchProfile.js";
 
 export { presentListingSummary, presentSearchLotesStep, searchLotesInputSchema };
 

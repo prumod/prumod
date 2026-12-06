@@ -4,7 +4,7 @@ import { accessRefusalResponse } from "../../access.server.js";
 import { requestSignedInContext } from "../../../../../compositionRoot.server.js";
 import { GetMyAccessUseCase } from "./getMyAccess.useCase.js";
 
-export type MyAccessView = {
+export type MyAccessOutputDto = {
   userId: string;
   status: AccessStatus;
   administrator: boolean;
@@ -13,7 +13,7 @@ export type MyAccessView = {
 };
 
 export const getMyAccess = createServerFn({ method: "POST" }).handler(
-  async (): Promise<MyAccessView> => {
+  async (): Promise<MyAccessOutputDto> => {
     const context = await requestSignedInContext({ write: true });
 
     if (!context.isOk) throw accessRefusalResponse(context.error);

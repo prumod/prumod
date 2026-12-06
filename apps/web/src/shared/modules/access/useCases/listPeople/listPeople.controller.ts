@@ -4,7 +4,7 @@ import { accessRefusalResponse } from "../../access.server.js";
 import { requestApprovedContext } from "../../../../../compositionRoot.server.js";
 import { ListPeopleUseCase } from "./listPeople.useCase.js";
 
-export type PersonView = {
+export type PersonOutputDto = {
   userId: string;
   name: string;
   email: string;
@@ -13,7 +13,7 @@ export type PersonView = {
 };
 
 export const listPeople = createServerFn({ method: "GET" }).handler(
-  async (): Promise<PersonView[]> => {
+  async (): Promise<PersonOutputDto[]> => {
     const context = await requestApprovedContext({ administrator: true });
 
     if (!context.isOk) throw accessRefusalResponse(context.error);
