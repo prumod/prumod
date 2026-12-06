@@ -10,11 +10,13 @@ import type {
   ActionInputPayload,
   ActionKind,
   RefusalReason,
+  Step,
 } from "../../../../../shared/actions/actions.js";
 import type {
   ToolDefinition,
   ToolExecutor,
 } from "../infra/outgoing/assistantRuntime/assistant.runtime.js";
+import type { AssistantMode } from "../domain/assistantMode.js";
 import type { RecordedStep } from "../domain/conversation.js";
 
 const DEFAULT_MAX_ACTIONS = 10;
@@ -25,6 +27,10 @@ export const MAX_TOOL_RESULT_CHARS = 12_000;
 const TRUNCATION_NOTE = "Resultado truncado: o resultado completo excede o tamanho máximo.";
 
 const DEFAULT_ALLOWED_KINDS: readonly ActionKind[] = ["read"];
+
+/** What a refused data change says, and where the person turns data changes on again (decision #280-2). */
+export const DATA_CHANGES_OFF_EFFECT =
+  "Alterações de dados estão desativadas. Pode ativá-las em «Opções».";
 
 /** Subrequests one invocation may make on Cloudflare Workers Free; every database query and model call is one. */
 export const SUBREQUEST_LIMIT = 50;
@@ -55,7 +61,11 @@ export type GuardedToolsOptions = {
   /** The current DiscoveryView for view actions; updated after each view action runs. */
   readonly view?: DiscoveryView;
   readonly allowedKinds?: readonly ActionKind[];
+  /** What the person chose for data changes; «Confirmar» when not given. */
+  readonly mode?: AssistantMode;
   readonly maxActions?: number;
+  /** The actions the request's message already ran before this run: a confirmation resumes within them. */
+  readonly actionsRun?: number;
   /** Subrequests the request has already made or reserved before the first tool call. */
   readonly subrequestsSpent?: number;
   /** The subrequests the whole request may make; the Worker's limit unless a test lowers it. */
@@ -76,10 +86,12 @@ export type GuardedToolsOptions = {
  */
 export class GuardedTools implements ToolExecutor {
   private readonly catalogue: ActionCatalogue<DiscoveryActionContext<Company>, DiscoveryView>;
-  private readonly context: ActionContext<Company>;
+  private context: ActionContext<Company>;
   private currentView: DiscoveryView | undefined;
   private readonly allowedKinds: ReadonlySet<ActionKind>;
   private readonly maxActions: number;
+  private readonly mode: AssistantMode;
+  private readonly actionsBefore: number;
   /** One slot per call, taken synchronously; a slot stays empty until its call finishes. */
   private readonly slots: (RecordedStep | undefined)[] = [];
   private readonly subrequestLimit: number;
@@ -96,8 +108,23 @@ export class GuardedTools implements ToolExecutor {
     this.currentView = options.view;
     this.allowedKinds = new Set(options.allowedKinds ?? DEFAULT_ALLOWED_KINDS);
     this.maxActions = options.maxActions ?? DEFAULT_MAX_ACTIONS;
+    this.mode = options.mode ?? "confirm";
+    this.actionsBefore = options.actionsRun ?? 0;
     this.subrequestLimit = options.subrequestLimit ?? SUBREQUEST_LIMIT;
     this.subrequestsSpent = options.subrequestsSpent ?? 0;
+  }
+
+  companyId(): string {
+    return this.context.company.id;
+  }
+
+  /**
+   * Replaces the company the actions run for, with its current state: the company a confirmation
+   * finds at apply time, not the one the proposal saw. It counts the read that made it.
+   */
+  useCompany(company: Company): void {
+    this.context = { ...this.context, company };
+    this.pay(1);
   }
 
   /** The view after the view actions executed so far, or undefined when none was supplied. */
@@ -130,14 +157,25 @@ export class GuardedTools implements ToolExecutor {
    * budget. Only the final reply is left; the model has read why its call did not run.
    */
   limitRefused(): boolean {
-    return this.subrequestsExhausted || this.slots.length > this.maxActions;
+    return this.subrequestsExhausted || this.actionsBefore + this.slots.length > this.maxActions;
+  }
+
+  /** Zero once the action ceiling or the subrequest budget is reached: only the final reply is left. */
+  remainingActions(): number {
+    if (this.subrequestsExhausted) return 0;
+
+    return Math.max(0, this.maxActions - this.actionsBefore - this.slots.length);
+  }
+
+  hasPendingConfirmation(): boolean {
+    return this.steps().some((step) => step.confirmation === "pending");
   }
 
   /** The limit that left no more actions, or null while actions remain. */
   exhaustedBy(): ActionsExhaustedBy | null {
     if (this.subrequestsExhausted) return "subrequestLimit";
 
-    return this.slots.length >= this.maxActions ? "actionLimit" : null;
+    return this.actionsBefore + this.slots.length >= this.maxActions ? "actionLimit" : null;
   }
 
   /** Subrequests counted so far, for the request's alert and for tests. */
@@ -147,7 +185,19 @@ export class GuardedTools implements ToolExecutor {
 
   /** Counts subrequests the loop makes outside a tool call, such as the summarising call. */
   spend(count: number): void {
+    this.pay(count);
+  }
+
+  /**
+   * Counts subrequests that no call to `call` pays for. Once only the reserve is left, no more
+   * tool calls run, as when a refusal spends the budget: the next step is the final reply.
+   */
+  private pay(count: number): void {
     this.subrequestsSpent += count;
+
+    if (this.subrequestsSpent + SUBREQUEST_RESERVE >= this.subrequestLimit) {
+      this.subrequestsExhausted = true;
+    }
   }
 
   async call(name: string, rawInput: ActionInputPayload): Promise<GuardedCall> {
@@ -177,15 +227,70 @@ export class GuardedTools implements ToolExecutor {
     const callContext: DiscoveryActionContext<Company> =
       this.currentView === undefined ? this.context : { ...this.context, view: this.currentView };
 
-    const executed = await this.catalogue.call(name, callContext, rawInput);
+    // A data change in «Confirmar» is only previewed: nothing is written until the person answers.
+    const executed =
+      entry.kind === "data"
+        ? await this.catalogue.preview(name, callContext, rawInput)
+        : await this.catalogue.call(name, callContext, rawInput);
 
     if (executed.view !== undefined) this.currentView = executed.view;
 
-    const step: RecordedStep = { ...executed.step, input: rawInput, kind: entry.kind };
+    const step = recordedStep(executed.step, rawInput, entry.kind);
 
     this.slots[slot] = step;
 
     return { result: capResult(executed.result), step };
+  }
+
+  /**
+   * Applies a data change the person confirmed, with the input the run stored: the old value is
+   * read now, and «Desligado» by now refuses it. It takes no slot of its own, because the pending
+   * step already holds one.
+   */
+  async apply(
+    name: string,
+    rawInput: ActionInputPayload,
+  ): Promise<{ readonly result: ActionInputPayload; readonly step: RecordedStep }> {
+    const entry = this.catalogue.get(name);
+
+    if (entry === undefined || entry.kind !== "data") {
+      const step: RecordedStep = {
+        action: name,
+        kind: "data",
+        input: rawInput,
+        outcome: "refused",
+        reason: "notFound",
+        effect: `Ação desconhecida: ${name}.`,
+      };
+
+      return { step, result: { outcome: "refused", reason: "notFound", effect: step.effect } };
+    }
+
+    if (this.mode === "off") {
+      const step: RecordedStep = {
+        action: name,
+        kind: "data",
+        input: rawInput,
+        outcome: "refused",
+        reason: "dataChangesOff",
+        effect: DATA_CHANGES_OFF_EFFECT,
+      };
+
+      return {
+        step,
+        result: { outcome: "refused", reason: "dataChangesOff", effect: step.effect },
+      };
+    }
+
+    this.pay(1 + QUERIES_PER_TOOL_CALL);
+
+    const callContext: DiscoveryActionContext<Company> = this.context;
+    const executed = await this.catalogue.call(name, callContext, rawInput);
+
+    return {
+      step: recordedStep(executed.step, rawInput, "data"),
+      result: capResult(executed.result),
+    };
   }
 
   /**
@@ -211,7 +316,7 @@ export class GuardedTools implements ToolExecutor {
     const entry = this.catalogue.get(name);
     const kind: ActionKind = entry?.kind ?? "read";
 
-    if (this.slots.length >= this.maxActions) {
+    if (this.actionsBefore + this.slots.length >= this.maxActions) {
       return {
         refused: this.refuse(
           name,
@@ -229,19 +334,13 @@ export class GuardedTools implements ToolExecutor {
       };
     }
 
-    if (this.allowedKinds.has(entry.kind)) return { entry };
-
-    if (entry.kind === "data") {
+    if (entry.kind === "data" && (this.mode === "off" || !this.allowedKinds.has("data"))) {
       return {
-        refused: this.refuse(
-          name,
-          entry.kind,
-          rawInput,
-          "dataChangesOff",
-          "Alterações de dados estão desativadas.",
-        ),
+        refused: this.refuse(name, entry.kind, rawInput, "dataChangesOff", DATA_CHANGES_OFF_EFFECT),
       };
     }
+
+    if (this.allowedKinds.has(entry.kind)) return { entry };
 
     return {
       refused: this.refuse(
@@ -271,19 +370,23 @@ export class GuardedTools implements ToolExecutor {
     };
 
     this.slots.push(step);
-    // The model call that reads this refusal.
-    this.subrequestsSpent += 1;
-
-    // Refusals spend too: once only the reserve is left, the next step is the final reply.
-    if (this.subrequestsSpent + SUBREQUEST_RESERVE >= this.subrequestLimit) {
-      this.subrequestsExhausted = true;
-    }
+    // The model call that reads this refusal; refusals spend too.
+    this.pay(1);
 
     return {
       step,
       result: { outcome: "refused", reason, effect } satisfies ActionInputPayload,
     };
   }
+}
+
+/** The step as the conversation records it: the model's input, its kind, and whether it waits for the person. */
+function recordedStep(step: Step, input: ActionInputPayload, kind: ActionKind): RecordedStep {
+  const recorded: RecordedStep = { ...step, input, kind };
+
+  return step.outcome === "awaitingConfirmation"
+    ? { ...recorded, confirmation: "pending" }
+    : recorded;
 }
 
 function capResult(result: ActionInputPayload): ActionInputPayload {

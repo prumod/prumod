@@ -13,8 +13,20 @@ export type {
 
 export type {
   ConversationRepository,
+  SaveConfirmationRecord,
   SaveTurnRecord,
 } from "./repos/conversation/conversation.repository.js";
+
+export type { AssistantPreferenceRepository } from "./repos/assistantPreference/assistantPreference.repository.js";
+
+export { InMemoryAssistantPreferenceRepositorySpy } from "./repos/assistantPreference/InMemoryAssistantPreferenceRepositorySpy.js";
+
+export {
+  assistantModeLabels,
+  assistantModeSchema,
+  DEFAULT_ASSISTANT_MODE,
+  type AssistantMode,
+} from "./domain/assistantMode.js";
 
 export type {
   AssistantModelMessage,
@@ -24,7 +36,9 @@ export type {
   ConversationStepView,
   ConversationUsage,
   ConversationView,
+  DataChangeView,
   RecordedStep,
+  StepConfirmation,
   StoredAssistantRun,
   StoredAssistantStep,
   StoredConversationMessage,
@@ -97,6 +111,32 @@ export {
   type CompactionSummary,
   type ModelTurnInput,
 } from "./useCases/modelInput.js";
+
+export {
+  ChangeNotPending,
+  ConfirmChangesUseCase,
+  type ConfirmChangesDependencies,
+  type ConfirmChangesException,
+  type ConfirmChangesOutcome,
+} from "./useCases/confirmChanges/confirmChanges.useCase.js";
+
+export {
+  confirmChangesInputSchema,
+  type ConfirmChangesInputDto,
+} from "./useCases/confirmChanges/confirmChanges.schema.js";
+
+export { confirmChangesStatus } from "./useCases/confirmChanges/confirmChangesStatus.js";
+
+export { SetAssistantModeUseCase } from "./useCases/setAssistantMode/setAssistantMode.useCase.js";
+
+export {
+  setAssistantModeInputSchema,
+  type SetAssistantModeInputDto,
+} from "./useCases/setAssistantMode/setAssistantMode.schema.js";
+
+export { CONFIRM_QUESTION } from "./useCases/assistantLoop.js";
+
+export { DATA_CHANGES_OFF_EFFECT } from "./useCases/guardedTools.js";
 
 export { GetConversationUseCase } from "./useCases/getConversation/getConversation.useCase.js";
 

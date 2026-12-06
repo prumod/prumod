@@ -123,12 +123,20 @@ export const assistantStepTable = pgTable(
     outcome: text("outcome").notNull(),
     reason: text("reason"),
     effect: text("effect").notNull(),
+    /** Only a data change has one: pending, confirmed, cancelled or naoConfirmada. */
+    confirmation: text("confirmation"),
+    /** The `DataChange`s of a data step, in Prumod's format; null for the other kinds. */
+    dataChanges: jsonb("data_changes"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
     uniqueIndex("assistant_step_run_position_unique").on(table.runId, table.position),
     index("assistant_step_run_idx").on(table.runId),
     check("assistant_step_position_positive", sql`${table.position} >= 1`),
+    check(
+      "assistant_step_confirmation_check",
+      sql`${table.confirmation} IS NULL OR ${table.confirmation} IN ('pending', 'confirmed', 'cancelled', 'naoConfirmada')`,
+    ),
     check("assistant_step_kind_check", sql`${table.kind} IN ('read', 'view', 'context', 'data')`),
     check(
       "assistant_step_outcome_check",

@@ -68,7 +68,9 @@ function bind(createStore: () => Promise<AssistantStore>) {
   };
 
   const conversationOfAna = (world: World) =>
-    new GetConversationUseCase(world.store.conversations()).execute(contextFor(world, ANA_ID));
+    new GetConversationUseCase(world.store.conversations(), world.store.preferences()).execute(
+      contextFor(world, ANA_ID),
+    );
 
   const askAs = async (world: World, userId: string, text: string) => {
     await ensureSeeded(world);

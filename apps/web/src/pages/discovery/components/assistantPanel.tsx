@@ -10,12 +10,15 @@ import type {
   ConversationMessageView,
   ConversationStepView,
   ConversationView,
+  DataChangeView,
 } from "../modules/assistant/assistant.js";
+import { confirmChanges } from "../modules/assistant/useCases/confirmChanges/confirmChanges.controller.js";
 import { getConversation } from "../modules/assistant/useCases/getConversation/getConversation.controller.js";
 import {
   sendMessage,
   type SendMessageOutputDto,
 } from "../modules/assistant/useCases/sendMessage/sendMessage.controller.js";
+import { answersToSend, supersededPending } from "./assistantAnswers.js";
 import { contextOperations } from "./context/contextOperations.js";
 import { ContextList } from "./context/contextList.js";
 import { SuggestedRequests } from "./suggestedRequests.js";
@@ -31,10 +34,88 @@ const stepOutcomeLabel = {
   applied: "",
   limited: " (limitado)",
   refused: " (recusado)",
-  awaitingConfirmation: " (aguarda confirmação)",
+  awaitingConfirmation: "",
 } as const satisfies Record<StepOutcome, string>;
 
-function StepList({ steps }: { readonly steps: readonly ConversationStepView[] }) {
+// What a data change that is no longer waiting says about itself.
+const confirmationLabel = {
+  confirmed: "",
+  cancelled: " (Cancelada)",
+  naoConfirmada: " (Não confirmada)",
+} as const;
+
+function valueText({ text, origin }: DataChangeView["from"]) {
+  return origin === undefined ? text : `${text} (${origin})`;
+}
+
+/** «nome: de Prumod de teste para Prumod Leiria»: each field a data step changed, old and new value. */
+function DataChangeList({ changes }: { readonly changes: readonly DataChangeView[] }) {
+  if (changes.length === 0) return null;
+
+  return (
+    <ul aria-label="Alterações" className="m-0 mt-1 w-full list-none p-0 text-muted">
+      {changes.map((change) => (
+        <li key={change.label}>
+          {change.label}: de {valueText(change.from)} para {valueText(change.to)}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function stepLabelOf(step: ConversationStepView) {
+  if (step.confirmation === "pending") return "";
+
+  if (step.confirmation === undefined || step.confirmation === "confirmed")
+    return stepOutcomeLabel[step.outcome];
+
+  return confirmationLabel[step.confirmation];
+}
+
+function AnswerButtons({
+  disabled,
+  onAnswer,
+}: {
+  readonly disabled: boolean;
+  readonly onAnswer: (confirmed: boolean) => void;
+}) {
+  const button =
+    "mt-0 h-7 rounded-[7px] border px-3 py-0 text-xs font-medium disabled:cursor-not-allowed disabled:opacity-60";
+
+  return (
+    <span className="flex gap-1.5">
+      <button
+        type="button"
+        disabled={disabled}
+        className={`${button} border-accent bg-accent text-onaccent`}
+        onClick={() => onAnswer(true)}
+      >
+        Confirmar
+      </button>
+      <button
+        type="button"
+        disabled={disabled}
+        className={`${button} border-line bg-panel2 text-fg`}
+        onClick={() => onAnswer(false)}
+      >
+        Cancelar
+      </button>
+    </span>
+  );
+}
+
+function StepList({
+  steps,
+  answers,
+  disabled,
+  onAnswer,
+}: {
+  readonly steps: readonly ConversationStepView[];
+  /** The answers the person already gave to this message's pending changes, by step. */
+  readonly answers: ReadonlyMap<string, boolean>;
+  readonly disabled: boolean;
+  readonly onAnswer: (stepId: string, confirmed: boolean) => void;
+}) {
   if (steps.length === 0) return null;
 
   return (
@@ -50,10 +131,18 @@ function StepList({ steps }: { readonly steps: readonly ConversationStepView[] }
           <span className="font-mono text-muted">{index + 1}</span>
           <span className="min-w-0 flex-1 break-words">
             <span className={`font-semibold ${stepOutcomeTone[step.outcome]}`}>{step.effect}</span>
-            {stepOutcomeLabel[step.outcome] ? (
-              <span className="text-muted">{stepOutcomeLabel[step.outcome]}</span>
-            ) : null}
+            {stepLabelOf(step) ? <span className="text-muted">{stepLabelOf(step)}</span> : null}
+            <DataChangeList changes={step.dataChanges} />
           </span>
+          {step.confirmation === "pending" ? (
+            <span className="flex w-full items-center justify-between gap-2 pl-4">
+              <span className="font-semibold text-fg">Confirmar?</span>
+              <AnswerButtons
+                disabled={disabled || answers.has(step.id)}
+                onAnswer={(confirmed) => onAnswer(step.id, confirmed)}
+              />
+            </span>
+          ) : null}
         </li>
       ))}
     </ol>
@@ -69,15 +158,28 @@ function SummaryNote() {
   );
 }
 
-function MessageTurn({ message }: { readonly message: ConversationMessageView }) {
+function MessageTurn({
+  message,
+  answers,
+  disabled,
+  onAnswer,
+}: {
+  readonly message: ConversationMessageView;
+  readonly answers: ReadonlyMap<string, boolean>;
+  readonly disabled: boolean;
+  readonly onAnswer: (stepId: string, confirmed: boolean) => void;
+}) {
+  // While changes wait for the person, the question is drawn with them, not as the reply.
+  const waiting = message.outcome === "awaitingConfirmation";
+
   return (
     <div className="flex flex-col gap-2" data-turn-position={message.position}>
       <div className="max-w-[85%] self-end rounded-[10px] rounded-br-[3px] bg-accent px-2.5 py-2 text-xs whitespace-pre-wrap break-words text-onaccent">
         {message.text}
       </div>
       <div className="self-stretch rounded-[10px] rounded-bl-[3px] border border-line bg-panel2 px-2.5 py-2 text-xs text-fg">
-        <StepList steps={message.steps} />
-        <div className="whitespace-pre-wrap break-words">{message.reply}</div>
+        <StepList steps={message.steps} answers={answers} disabled={disabled} onAnswer={onAnswer} />
+        {waiting ? null : <div className="whitespace-pre-wrap break-words">{message.reply}</div>}
       </div>
     </div>
   );
@@ -133,6 +235,7 @@ export function AssistantPanel({
   const [draft, setDraft] = useState("");
   const [notice, setNotice] = useState<string | null>(null);
   const [pendingText, setPendingText] = useState<string | null>(null);
+  const [answers, setAnswers] = useState<ReadonlyMap<string, boolean>>(new Map());
 
   const conversation = useQuery({
     queryKey: ["assistantConversation"],
@@ -168,10 +271,13 @@ export function AssistantPanel({
 
         setDraft("");
         setNotice(null);
+        // The earlier changes that waited are now «Não confirmada», and answers given to them are void.
+        setAnswers(new Map());
         queryClient.setQueryData<ConversationView>(["assistantConversation"], (previous) => ({
-          messages: [...(previous?.messages ?? []), response.message],
+          messages: [...supersededPending(previous?.messages ?? []), response.message],
           nextPosition: response.nextPosition,
           summarizedThrough: response.summarizedThrough,
+          mode: previous?.mode ?? "confirm",
         }));
 
         return;
@@ -195,13 +301,70 @@ export function AssistantPanel({
     },
   });
 
-  const isWorking = send.isPending;
+  // The person's answers to a message's pending changes go together, once every one is answered.
+  const confirm = useMutation({
+    mutationFn: async (payload: {
+      answers: ReadonlyMap<string, boolean>;
+      message: ConversationMessageView;
+    }) =>
+      confirmChanges({
+        data: {
+          answers: answersToSend(payload.message, payload.answers),
+          position: payload.message.nextRunPosition,
+        },
+      }),
+    onSuccess: (response) => {
+      setAnswers(new Map());
+      setNotice(null);
+
+      // A confirmed change alters what the page shows: the company's profile and radius (in the
+      // listing), a lote's categoria, and any consulta or comparison open.
+      if (
+        response.message.steps.some((step) => step.kind === "data" && step.outcome === "applied")
+      ) {
+        for (const key of ["listLotes", "getConcurso", "getComparison", "companyProfile"])
+          void queryClient.invalidateQueries({ queryKey: [key] });
+      }
+
+      queryClient.setQueryData<ConversationView>(["assistantConversation"], (previous) => ({
+        messages: (previous?.messages ?? []).map((each) =>
+          each.id === response.message.id ? response.message : each,
+        ),
+        nextPosition: response.nextPosition,
+        summarizedThrough: response.summarizedThrough,
+        mode: previous?.mode ?? "confirm",
+      }));
+    },
+    onError: (error) => {
+      setAnswers(new Map());
+
+      if (error instanceof Response && error.status === 409) {
+        setNotice("A conversa foi atualizada por outro pedido. Tente novamente.");
+        void queryClient.invalidateQueries({ queryKey: ["assistantConversation"] });
+
+        return;
+      }
+
+      setNotice("Não foi possível enviar a resposta ao assistente.");
+    },
+  });
+
+  const isWorking = send.isPending || confirm.isPending;
   // Until the conversation is read, its next position is unknown: sending now would claim
   // position 1 and be refused with a conflict.
   const cannotSend = isWorking || conversation.isPending;
   const messages = conversation.data?.messages ?? [];
   const nextPosition = conversation.data?.nextPosition ?? 1;
   const summarizedThrough = conversation.data?.summarizedThrough ?? null;
+
+  function answer(message: ConversationMessageView, stepId: string, confirmed: boolean) {
+    const next = new Map(answers).set(stepId, confirmed);
+    const pending = message.steps.filter((step) => step.confirmation === "pending");
+
+    setAnswers(next);
+
+    if (pending.every((step) => next.has(step.id))) confirm.mutate({ answers: next, message });
+  }
 
   function submit(text: string) {
     if (cannotSend) return;
@@ -271,16 +434,23 @@ export function AssistantPanel({
 
         {messages.map((message) => (
           <Fragment key={message.id}>
-            <MessageTurn message={message} />
+            <MessageTurn
+              message={message}
+              answers={answers}
+              disabled={isWorking}
+              onAnswer={(stepId, confirmed) => answer(message, stepId, confirmed)}
+            />
             {message.position === summarizedThrough ? <SummaryNote /> : null}
           </Fragment>
         ))}
 
-        {pendingText !== null ? (
+        {pendingText !== null || confirm.isPending ? (
           <div className="flex flex-col gap-2">
-            <div className="max-w-[85%] self-end rounded-[10px] rounded-br-[3px] bg-accent px-2.5 py-2 text-xs whitespace-pre-wrap break-words text-onaccent">
-              {pendingText}
-            </div>
+            {pendingText === null ? null : (
+              <div className="max-w-[85%] self-end rounded-[10px] rounded-br-[3px] bg-accent px-2.5 py-2 text-xs whitespace-pre-wrap break-words text-onaccent">
+                {pendingText}
+              </div>
+            )}
             <div className="self-stretch rounded-[10px] rounded-bl-[3px] border border-line bg-panel2 px-2.5 py-2 text-xs text-muted">
               <p role="status" className="m-0 min-h-0 text-xs text-muted">
                 a trabalhar…

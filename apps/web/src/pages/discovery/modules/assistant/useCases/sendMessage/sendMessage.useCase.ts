@@ -18,7 +18,10 @@ import type {
 import type { AlertClient, AssistantAlert } from "../../domain/assistantAlert.js";
 import { AssistantLoop } from "../assistantLoop.js";
 import type { ConversationRepository } from "../../repos/conversation/conversation.repository.js";
+import type { AssistantPreferenceRepository } from "../../repos/assistantPreference/assistantPreference.repository.js";
 import type { ConversationMessageView, StoredAssistantStep } from "../../domain/conversation.js";
+import { stepViewOf } from "../conversationView.js";
+import { storedDataChangesOf } from "../storedDataChanges.js";
 import { ConversationPositionConflict } from "../../domain/exceptions/conversationPositionConflict.exception.js";
 import { GuardedTools, SUBREQUEST_LIMIT } from "../guardedTools.js";
 import { ModelInput } from "../modelInput.js";
@@ -36,13 +39,13 @@ const REQUEST_CLAIM_MS = 3 * 60_000;
 /**
  * Subrequests made before the loop starts, counted for GuardedTools' budget: the sign-in before
  * the use case (session, session refresh, access, company: 4 at most), the claim, `load` (one
- * batch), the turn block's listing (2 queries: the lotes and the recolha dates; a third looks up
+ * batch), the person's mode, the turn block's listing (2 queries: the lotes and the recolha dates; a third looks up
  * chosen entidades the lotes do not hold), and the first model call with its one retry.
  */
 function subrequestsBeforeLoop(view: DiscoveryView): number {
   const entidadeLookup = view.search.entidadeIds.length > 0 ? 1 : 0;
 
-  return 4 + 1 + 1 + 2 + entidadeLookup + 2;
+  return 4 + 1 + 1 + 1 + 2 + entidadeLookup + 2;
 }
 
 /** The screen the last applied `openScreen` step opened, or null when the request opened none. */
@@ -108,6 +111,7 @@ const ALERT_FOR: Readonly<Record<AssistantUnavailableReason, AssistantAlert | nu
 
 export type SendMessageDependencies = {
   readonly conversations: ConversationRepository;
+  readonly preferences: AssistantPreferenceRepository;
   readonly alerts: AlertClient;
   readonly listLotes: ListLotesUseCase;
   readonly catalogue: ActionCatalogue<DiscoveryActionContext<Company>, DiscoveryView>;
@@ -136,7 +140,7 @@ export type SendMessageOutcome = Result<SendMessageReply, SendMessageException>;
  * Handles one natural-language request from an approved person (PRD stories 33, 36; design «Assistant loop»):
  * validates input, claims the person's conversation before any model call (one request at a time),
  * enforces the per-person daily limit and the position guard, runs AssistantLoop with GuardedTools
- * that offer the read and the view actions on the view the request carries, and commits the turn, with the summary a compaction wrote, in one atomic write
+ * that offer the read and the view actions on the view the request carries (and the data actions under the person's mode), and commits the turn, with the summary a compaction wrote, in one atomic write
  * that also ends the claim. Every other
  * outcome releases the claim; a claim left by a crash expires after REQUEST_CLAIM_MS. A model
  * that did not answer raises its alert.
@@ -222,6 +226,11 @@ export class SendMessageUseCase {
       return err(new ConversationPositionConflict());
     }
 
+    const mode = await this.dependencies.preferences.modeOf(
+      context.company.id,
+      context.actor.userId,
+    );
+
     const currentList = await this.dependencies.listLotes.execute(
       { company: context.company, now: context.now },
       DiscoveryView.listing(sent),
@@ -241,7 +250,8 @@ export class SendMessageUseCase {
       catalogue: this.dependencies.catalogue,
       context,
       view,
-      allowedKinds: ["read", "view"],
+      allowedKinds: ["read", "view", "data"],
+      mode,
       maxActions: this.maxActions,
       subrequestsSpent: subrequestsBeforeLoop(view),
       subrequestLimit: this.dependencies.subrequestLimit ?? SUBREQUEST_LIMIT,
@@ -307,6 +317,8 @@ export class SendMessageUseCase {
       outcome: step.outcome,
       reason: step.reason,
       effect: step.effect,
+      confirmation: step.confirmation,
+      dataChanges: storedDataChangesOf(step.dataChanges),
     }));
 
     const saved = await this.dependencies.conversations.saveTurn({
@@ -361,14 +373,8 @@ export class SendMessageUseCase {
         createdAt: createdAt.toISOString(),
         reply: loopResult.reply,
         outcome: loopResult.outcome,
-        steps: storedSteps.map((step) => ({
-          id: step.id,
-          action: step.action,
-          kind: step.kind,
-          outcome: step.outcome,
-          reason: step.reason,
-          effect: step.effect,
-        })),
+        steps: storedSteps.map(stepViewOf),
+        nextRunPosition: 2,
       },
     });
   }

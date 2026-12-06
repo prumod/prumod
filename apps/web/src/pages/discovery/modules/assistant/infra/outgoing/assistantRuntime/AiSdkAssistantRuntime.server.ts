@@ -339,7 +339,12 @@ export class AiSdkAssistantRuntime implements AssistantRuntime {
               ? { messages: prepared, toolChoice: "none" as const }
               : { messages: prepared };
           },
-          stopWhen: [stepCountIs(request.maxSteps), () => finalStepTaken],
+          // A data change that waits for the person ends the run: the confirmation continues it.
+          stopWhen: [
+            stepCountIs(request.maxSteps),
+            () => finalStepTaken,
+            () => request.tools.hasPendingConfirmation(),
+          ],
           // A call the AI SDK rejects (unknown tool, unreadable input) is refused by GuardedTools,
           // which counts it, before any call of the step runs.
           repairToolCall: async ({ toolCall }) => {
@@ -374,7 +379,10 @@ export class AiSdkAssistantRuntime implements AssistantRuntime {
       };
     }
 
-    return { outcome: "completed", ...attempted.value };
+    return {
+      outcome: request.tools.hasPendingConfirmation() ? "awaitingConfirmation" : "completed",
+      ...attempted.value,
+    };
   }
 
   /** One call with no tools: the model gets the instructions and the messages and writes text. */

@@ -1,0 +1,303 @@
+import { err, Exception, ok, type Result } from "@prumod/shared/model";
+import type {
+  Company,
+  CompanyRepository,
+} from "../../../../../../shared/modules/company/company.js";
+import type { ActionCatalogue, ActionContext } from "../../../../../../shared/actions/actions.js";
+import type {
+  DiscoveryActionContext,
+  DiscoveryView,
+} from "../../../../../../shared/modules/discovery/discovery.js";
+import { lisbonDate } from "../../../../../../shared/modules/discovery/discovery.js";
+import type { AssistantRuntime } from "../../infra/outgoing/assistantRuntime/assistant.runtime.js";
+import type { AssistantPreferenceRepository } from "../../repos/assistantPreference/assistantPreference.repository.js";
+import type {
+  ConversationRepository,
+  SaveConfirmationRecord,
+} from "../../repos/conversation/conversation.repository.js";
+import type { AssistantMode } from "../../domain/assistantMode.js";
+import type { RecordedStep, StoredAssistantStep } from "../../domain/conversation.js";
+import { ConversationPositionConflict } from "../../domain/exceptions/conversationPositionConflict.exception.js";
+import { AssistantLoop } from "../assistantLoop.js";
+import { stepViewOf } from "../conversationView.js";
+import { storedDataChangesOf } from "../storedDataChanges.js";
+import { GuardedTools, SUBREQUEST_LIMIT } from "../guardedTools.js";
+import { describeAnswer, ModelInput } from "../modelInput.js";
+import type { SendMessageReply } from "../sendMessage/sendMessage.useCase.js";
+import type { ConfirmChangesInputDto } from "./confirmChanges.schema.js";
+
+const DEFAULT_MAX_ACTIONS = 10;
+
+/** As for a send: the sign-in (4), the claim, `load`, the person's mode, and the model call with its retry. */
+const SUBREQUESTS_BEFORE_LOOP = 4 + 1 + 1 + 1 + 2;
+
+const UNAVAILABLE_REPLY = "O assistente não está disponível agora.";
+
+/** The answers are not to the conversation's pending data changes: none is pending, or not these. */
+export class ChangeNotPending extends Exception("ChangeNotPending")<{ message: string }> {
+  constructor(message = "Essas alterações já não estão à espera de resposta.") {
+    super({ message });
+  }
+}
+
+export type ConfirmChangesException = ChangeNotPending | ConversationPositionConflict;
+
+export type ConfirmChangesDependencies = {
+  readonly conversations: ConversationRepository;
+  readonly preferences: AssistantPreferenceRepository;
+  /** Where a confirmation reads the company as it is when the change applies. */
+  readonly companies: CompanyRepository;
+  readonly catalogue: ActionCatalogue<DiscoveryActionContext<Company>, DiscoveryView>;
+  readonly runtime: AssistantRuntime;
+  readonly modelInput?: ModelInput;
+  readonly maxActions?: number;
+  /** The Worker's subrequest limit; only a test lowers it. */
+  readonly subrequestLimit?: number;
+};
+
+/** A confirmation applies data changes only: it carries no view and opens no screen. */
+export type ConfirmChangesReply = Omit<SendMessageReply, "view" | "screen">;
+
+export type ConfirmChangesOutcome = Result<ConfirmChangesReply, ConfirmChangesException>;
+
+type Answered = SaveConfirmationRecord["answered"][number];
+
+/**
+ * Applies the data changes the person confirmed and continues the same request within its 10
+ * actions (design «Assistant loop», «Confirmar?»). The pending steps and their inputs are the
+ * stored ones: only the person's answers come with the call. An answer to a step that is not
+ * pending fails the whole call, so nothing applies twice. «Desligado» by now refuses a confirmed
+ * change. The assistant's reply to the answers is stored even when the model is unavailable,
+ * because the confirmed changes are already applied.
+ */
+export class ConfirmChangesUseCase {
+  private readonly loop: AssistantLoop;
+  private readonly maxActions: number;
+
+  constructor(private readonly dependencies: ConfirmChangesDependencies) {
+    this.loop = new AssistantLoop(
+      dependencies.runtime,
+      dependencies.modelInput ?? new ModelInput(),
+    );
+    this.maxActions = dependencies.maxActions ?? DEFAULT_MAX_ACTIONS;
+  }
+
+  async execute(
+    context: ActionContext<Company>,
+    input: ConfirmChangesInputDto,
+    signal?: AbortSignal,
+  ): Promise<ConfirmChangesOutcome> {
+    const { conversations } = this.dependencies;
+    const until = new Date(context.now.getTime() + 3 * 60_000);
+
+    const claimed = await conversations.claimRequest({
+      companyId: context.company.id,
+      ownerUserId: context.actor.userId,
+      usageDay: lisbonDate(context.now),
+      now: context.now,
+      until,
+    });
+
+    if (!claimed) return err(new ConversationPositionConflict());
+
+    let result: ConfirmChangesOutcome | undefined;
+
+    try {
+      result = await this.answer(context, input, signal);
+
+      return result;
+    } finally {
+      if (!result?.isOk) {
+        await conversations.releaseRequest(context.company.id, context.actor.userId, until);
+      }
+    }
+  }
+
+  private async answer(
+    context: ActionContext<Company>,
+    input: ConfirmChangesInputDto,
+    signal: AbortSignal | undefined,
+  ): Promise<ConfirmChangesOutcome> {
+    const { conversations, preferences } = this.dependencies;
+
+    const loaded = await conversations.load(
+      context.company.id,
+      context.actor.userId,
+      lisbonDate(context.now),
+    );
+
+    const message = loaded.messages.at(-1);
+    const lastRun = message?.runs.at(-1);
+
+    if (message === undefined || lastRun === undefined) return err(new ChangeNotPending());
+
+    const pending = lastRun.steps.filter((step) => step.confirmation === "pending");
+    const answeredIds = new Set(input.answers.map((answer) => answer.stepId));
+
+    // Every pending change is answered, once each, and nothing else.
+    if (
+      pending.length === 0 ||
+      answeredIds.size !== input.answers.length ||
+      pending.length !== answeredIds.size ||
+      !pending.every((step) => answeredIds.has(step.id))
+    ) {
+      return err(new ChangeNotPending());
+    }
+
+    const runPosition = lastRun.position + 1;
+
+    if (input.position !== runPosition) return err(new ConversationPositionConflict());
+
+    const mode = await preferences.modeOf(context.company.id, context.actor.userId);
+
+    const tools = new GuardedTools({
+      catalogue: this.dependencies.catalogue,
+      context,
+      allowedKinds: ["read", "data"],
+      mode,
+      maxActions: this.maxActions,
+      actionsRun: message.runs.reduce((total, run) => total + run.steps.length, 0),
+      subrequestsSpent: SUBREQUESTS_BEFORE_LOOP,
+      subrequestLimit: this.dependencies.subrequestLimit ?? SUBREQUEST_LIMIT,
+    });
+
+    const confirmedByStep = new Map(input.answers.map((each) => [each.stepId, each.confirmed]));
+
+    const answered: Answered[] = [];
+
+    for (const step of pending) {
+      answered.push(
+        await this.answerStep(tools, step, mode, confirmedByStep.get(step.id) === true),
+      );
+    }
+
+    // The resumed run reads and limits by the company as the applied changes left it: only an
+    // edit of the company changes it.
+    const editedCompany = pending.some(
+      (step, index) =>
+        step.action === "updateCompanyProfile" && answered[index]?.outcome === "applied",
+    );
+
+    if (editedCompany) await this.refreshCompany(tools);
+
+    const answers = pending.map((step, index) =>
+      describeAnswer({ action: step.action, ...answered[index]! }),
+    );
+
+    const finished = await this.loop
+      .resume({ conversation: loaded, answers, tools, maxActions: this.maxActions, signal })
+      .catch(() => ({
+        outcome: "unavailable" as const,
+        reply: UNAVAILABLE_REPLY,
+        steps: tools.steps(),
+        modelMessages: [],
+      }));
+
+    const runSteps = finished.steps.map((step, index): StoredAssistantStep => ({
+      id: crypto.randomUUID(),
+      position: index + 1,
+      action: step.action,
+      kind: step.kind,
+      input: step.input,
+      outcome: step.outcome,
+      reason: step.reason,
+      effect: step.effect,
+      confirmation: step.confirmation,
+      dataChanges: storedDataChangesOf(step.dataChanges),
+    }));
+
+    const saved = await conversations.saveConfirmation({
+      companyId: context.company.id,
+      ownerUserId: context.actor.userId,
+      messageId: message.id,
+      answered,
+      run: {
+        id: crypto.randomUUID(),
+        position: runPosition,
+        modelMessages: finished.modelMessages,
+        outcome: finished.outcome,
+        reply: finished.reply,
+        createdAt: context.now,
+      },
+      steps: runSteps,
+    });
+
+    if (!saved.isOk) return err(saved.error);
+
+    const answeredById = new Map(answered.map((each) => [each.stepId, each]));
+
+    const steps = [
+      ...message.runs.flatMap((run) => run.steps).map((step) => withAnswer(step, answeredById)),
+      ...runSteps,
+    ];
+
+    return ok({
+      nextPosition: loaded.nextPosition,
+      summarizedThrough: loaded.summary?.throughPosition ?? null,
+      message: {
+        id: message.id,
+        position: message.position,
+        kind: message.kind,
+        text: message.text,
+        createdAt: message.createdAt.toISOString(),
+        reply: finished.reply,
+        outcome: finished.outcome,
+        steps: steps.map(stepViewOf),
+        nextRunPosition: runPosition + 1,
+      },
+    });
+  }
+
+  /** The company as it is now: another change, or another person's edit, may have altered it. */
+  private async refreshCompany(tools: GuardedTools) {
+    const { companies } = this.dependencies;
+    const current = await companies.get(tools.companyId());
+
+    if (current === undefined) throw new Error("The company of the conversation no longer exists.");
+
+    tools.useCompany(current);
+  }
+
+  /** A confirmed change applies now, with its old value read now; a cancelled one stays as asked. */
+  private async answerStep(
+    tools: GuardedTools,
+    step: StoredAssistantStep,
+    mode: AssistantMode,
+    confirmed: boolean,
+  ): Promise<Answered> {
+    if (!confirmed) {
+      return {
+        stepId: step.id,
+        confirmation: "cancelled",
+        outcome: step.outcome,
+        reason: step.reason,
+        effect: step.effect,
+        dataChanges: step.dataChanges ?? [],
+      };
+    }
+
+    // «Desligado» refuses the change without reading anything.
+    if (mode !== "off") await this.refreshCompany(tools);
+
+    const { step: applied }: { step: RecordedStep } = await tools.apply(step.action, step.input);
+
+    return {
+      stepId: step.id,
+      confirmation: "confirmed",
+      outcome: applied.outcome,
+      reason: applied.reason,
+      effect: applied.effect,
+      dataChanges: storedDataChangesOf(applied.dataChanges) ?? [],
+    };
+  }
+}
+
+/** The step as the conversation now holds it, once its answer is stored. */
+function withAnswer(
+  step: StoredAssistantStep,
+  answered: ReadonlyMap<string, Answered>,
+): StoredAssistantStep {
+  const answer = answered.get(step.id);
+
+  return answer === undefined ? step : { ...step, ...answer };
+}

@@ -4,6 +4,7 @@ import { PlaceCatalogue } from "@prumod/shared/places";
 import { createWorkersAI, type WorkersAISettings } from "workers-ai-provider";
 import { z } from "zod";
 import {
+  ConfirmChangesUseCase,
   ClearUnsentContextUseCase,
   CommentUseCase,
   contextActions,
@@ -14,6 +15,7 @@ import {
   ModelInput,
   ScriptedAssistantRuntime,
   SendMessageUseCase,
+  SetAssistantModeUseCase,
   type AssistantRunOutput,
   type AssistantRuntime,
   type AssistantSummarizeOutput,
@@ -21,6 +23,7 @@ import {
 } from "./pages/discovery/modules/assistant/assistant.js";
 import {
   AiSdkAssistantRuntime,
+  DrizzleAssistantPreferenceRepository,
   DrizzleContextItemRepository,
   type AiSdkModelSettings,
   DrizzleConversationRepository,
@@ -36,6 +39,7 @@ import {
   GetComparisonUseCase,
   GetConcursoUseCase,
   ListLotesUseCase,
+  loteCategoriaActions,
   SetLoteCategoriaUseCase,
   type DiscoveryActionContext,
   type DiscoveryView,
@@ -299,6 +303,8 @@ export type DiscoveryReads = {
   readonly getComparison: GetComparisonUseCase;
   readonly getConcurso: GetConcursoUseCase;
   readonly findConcurso?: FindConcursoUseCase;
+  /** The data action that gives a lote the company's own categoria; the person's form and the assistant share it. */
+  readonly setLoteCategoria?: SetLoteCategoriaUseCase;
 };
 
 /**
@@ -348,6 +354,7 @@ export function createActionCatalogue(
     ...concursoReads,
     ...(comment ? contextActions(comment) : []),
     ...companyActions(updateCompanyProfile),
+    ...(reads?.setLoteCategoria ? loteCategoriaActions<Company>(reads.setLoteCategoria) : []),
   ]);
 }
 
@@ -380,6 +387,7 @@ export function createServices(database: Database, env: AssistantEnvironment, re
   const lotes = new DrizzleLoteRepository(database);
   const recolhas = new DrizzleRecolhaRepository(database);
   const conversations = new DrizzleConversationRepository(database);
+  const preferences = new DrizzleAssistantPreferenceRepository(database);
   const contexts = new DrizzleContextItemRepository(database);
   const listLotes = new ListLotesUseCase({ lotes, recolhas, places });
   const getComparison = new GetComparisonUseCase({ lotes, places });
@@ -387,17 +395,29 @@ export function createServices(database: Database, env: AssistantEnvironment, re
   const findConcurso = new FindConcursoUseCase({ lotes, places, listLotes });
   const findLotes = new FindLotesUseCase({ lotes, places });
 
+  const setLoteCategoria = new SetLoteCategoriaUseCase({
+    lotes,
+    categorias: new DrizzleLoteCategoriaRepository(database),
+    places,
+  });
+
+  const assistantCatalogue = () =>
+    createActionCatalogue(companies, {
+      listLotes,
+      getComparison,
+      getConcurso,
+      findConcurso,
+      setLoteCategoria,
+    });
+
   return {
     updateCompanyProfile: new UpdateCompanyProfileUseCase(companies),
     listLotes,
     getConcurso,
-    setLoteCategoria: new SetLoteCategoriaUseCase({
-      lotes,
-      categorias: new DrizzleLoteCategoriaRepository(database),
-      places,
-    }),
+    setLoteCategoria,
     getComparison,
-    getConversation: new GetConversationUseCase(conversations),
+    getConversation: new GetConversationUseCase(conversations, preferences),
+    setAssistantMode: new SetAssistantModeUseCase(preferences),
     comment: new CommentUseCase({ contexts, findLotes, places, newId: () => crypto.randomUUID() }),
     getContext: new GetContextUseCase({ contexts, findLotes, places }),
     editContextItem: new EditContextItemUseCase(contexts),
@@ -408,17 +428,25 @@ export function createServices(database: Database, env: AssistantEnvironment, re
 
       return new SendMessageUseCase({
         conversations,
+        preferences,
         alerts: createAlertClient(env),
         listLotes,
-        catalogue: createActionCatalogue(companies, {
-          listLotes,
-          getComparison,
-          getConcurso,
-          findConcurso,
-        }),
+        catalogue: assistantCatalogue(),
         runtime,
         modelInput: new ModelInput(historyTokenLimit),
         dailyLimit,
+      });
+    },
+    get confirmChanges() {
+      const { runtime, historyTokenLimit } = createAssistantRuntime(env);
+
+      return new ConfirmChangesUseCase({
+        conversations,
+        preferences,
+        companies,
+        catalogue: assistantCatalogue(),
+        runtime,
+        modelInput: new ModelInput(historyTokenLimit),
       });
     },
   };

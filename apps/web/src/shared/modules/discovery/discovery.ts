@@ -50,6 +50,11 @@ import {
   type FindConcursoInputDto,
 } from "./useCases/findConcurso/findConcurso.schema.js";
 import type { GetConcursoUseCase } from "./useCases/getConcurso/getConcurso.useCase.js";
+import {
+  setLoteCategoriaInputSchema,
+  type SetLoteCategoriaInputDto,
+} from "./useCases/setLoteCategoria/setLoteCategoria.schema.js";
+import type { SetLoteCategoriaUseCase } from "./useCases/setLoteCategoria/setLoteCategoria.useCase.js";
 import { presentGetConcurso } from "./useCases/concursoSummary.mapper.js";
 import {
   getConcursoInputSchema,
@@ -599,4 +604,33 @@ export function concursoActions<TCompany extends ListingCompany = ListingCompany
     get as ActionEntry<DiscoveryActionContext<TCompany>, unknown, DiscoveryView>,
     find as ActionEntry<DiscoveryActionContext<TCompany>, unknown, DiscoveryView>,
   ];
+}
+
+/**
+ * Registers `setLoteCategoria`, the data action that gives a lote the company's own categoria or
+ * removes it («Repor categoria do CPV»). The person's form and the assistant share its use case.
+ */
+export function loteCategoriaActions<TCompany extends CompanyArea = CompanyArea>(
+  setLoteCategoria: SetLoteCategoriaUseCase,
+): readonly ActionEntry<DiscoveryActionContext<TCompany>, unknown, DiscoveryView>[] {
+  const entry: ActionEntry<
+    DiscoveryActionContext<TCompany>,
+    SetLoteCategoriaInputDto,
+    DiscoveryView
+  > = {
+    name: "setLoteCategoria",
+    kind: "data",
+    description:
+      "Define a categoria do anexo I de um lote dentro do raio da empresa (categoria manual da empresa) ou, com categoria nula, repõe a categoria do CPV. Recusa um lote fora do raio.",
+    inputSchema: setLoteCategoriaInputSchema,
+    async execute(context, input) {
+      const { step } = await setLoteCategoria.execute(context, input);
+
+      return step;
+    },
+    preview: (context, input) => setLoteCategoria.preview(context, input),
+  };
+
+  // SAFETY: ActionCatalogue validates raw input with entry.inputSchema before invoking execute.
+  return [entry as ActionEntry<DiscoveryActionContext<TCompany>, unknown, DiscoveryView>];
 }
