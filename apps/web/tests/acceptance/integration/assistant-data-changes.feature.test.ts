@@ -247,6 +247,29 @@ function bind(createStore: () => Promise<AssistantStore>) {
       // state verification
       expect(await companyName(world)).toBe(ORIGINAL_NAME);
     })
+    .scenario("Com o modo «Desligado», as ações sobre o que é mostrado aplicam-se logo")
+    .given("que são 10:00 de 02/12/2026, hora de Lisboa")(at10)
+    .and("que a Ana escolheu o modo «Desligado»")(async (world: DataWorld) => {
+      await chooseMode(world, "off");
+
+      // The mode is really «Desligado»: the data scenario above shows it refuses a data change.
+      expect(await world.store.preferences().modeOf(world.company.id, ANA_ID)).toBe("off");
+    })
+    .when("a Ana pede ao assistente «mostra só os concursos até 30 km»")(
+      async (world: DataWorld) => {
+        await askAna(world, "mostra só os concursos até 30 km");
+      },
+    )
+    .then("o passo «setFilters» termina com o resultado «applied»")(async (world: DataWorld) => {
+      // result verification
+      expect(stepOf(await lastMessageOf(world), "setFilters").outcome).toBe("applied");
+    })
+    .and("a vista devolvida filtra por distância até 30 km")((world: DataWorld) => {
+      // state verification
+      expect(
+        world.lastResult?.isOk ? world.lastResult.value.view.search.distanceKm : undefined,
+      ).toBe(30);
+    })
     .scenario("O modo de alterações é de cada pessoa")
     .given("que são 10:00 de 02/12/2026, hora de Lisboa")(at10)
     .and("que a Ana escolheu o modo «Desligado»")(async (world: DataWorld) => {
