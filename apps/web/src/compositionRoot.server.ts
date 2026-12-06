@@ -19,7 +19,9 @@ import {
 import { companyActions, UpdateCompanyProfileUseCase } from "./shared/modules/company/company.js";
 import {
   ChangeViewUseCase,
+  concursoActions,
   discoveryActions,
+  FindConcursoUseCase,
   GetConcursoUseCase,
   ListLotesUseCase,
   SetLoteCategoriaUseCase,
@@ -220,7 +222,11 @@ export function createAssistantRuntime(env: AssistantEnvironment): ComposedAssis
  * Builds the web app's ActionCatalogue from its feature action registrations
  * (design «Action catalogue», «Module map»).
  */
-export function createActionCatalogue(companies: CompanyRepository, listLotes?: ListLotesUseCase) {
+export function createActionCatalogue(
+  companies: CompanyRepository,
+  listLotes?: ListLotesUseCase,
+  concursos?: { getConcurso: GetConcursoUseCase; findConcurso: FindConcursoUseCase },
+) {
   const updateCompanyProfile = new UpdateCompanyProfileUseCase(companies);
 
   const discovery = listLotes
@@ -231,8 +237,13 @@ export function createActionCatalogue(companies: CompanyRepository, listLotes?: 
       )
     : [];
 
+  const concursoReads = concursos
+    ? concursoActions<Company>(concursos.getConcurso, concursos.findConcurso)
+    : [];
+
   return new ActionCatalogue<DiscoveryActionContext<Company>, DiscoveryView>([
     ...discovery,
+    ...concursoReads,
     ...companyActions(updateCompanyProfile),
   ]);
 }
@@ -267,11 +278,13 @@ export function createServices(database: Database, env: AssistantEnvironment) {
   const recolhas = new DrizzleRecolhaRepository(database);
   const conversations = new DrizzleConversationRepository(database);
   const listLotes = new ListLotesUseCase({ lotes, recolhas, places });
+  const getConcurso = new GetConcursoUseCase({ lotes, places });
+  const findConcurso = new FindConcursoUseCase({ lotes, places, listLotes });
 
   return {
     updateCompanyProfile: new UpdateCompanyProfileUseCase(companies),
     listLotes,
-    getConcurso: new GetConcursoUseCase({ lotes, places }),
+    getConcurso,
     setLoteCategoria: new SetLoteCategoriaUseCase({
       lotes,
       categorias: new DrizzleLoteCategoriaRepository(database),
@@ -284,7 +297,7 @@ export function createServices(database: Database, env: AssistantEnvironment) {
       return new SendMessageUseCase({
         conversations,
         listLotes,
-        catalogue: createActionCatalogue(companies, listLotes),
+        catalogue: createActionCatalogue(companies, listLotes, { getConcurso, findConcurso }),
         runtime,
         modelInput: new ModelInput(historyTokenLimit),
         dailyLimit,

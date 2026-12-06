@@ -12,6 +12,7 @@ import {
   sendMessage,
   type SendMessageOutputDto,
 } from "../modules/assistant/useCases/sendMessage/sendMessage.controller.js";
+import { SuggestedRequests } from "./suggestedRequests.js";
 
 const stepOutcomeTone = {
   applied: "text-accent",
@@ -142,12 +143,10 @@ export function AssistantPanel({ view }: { readonly view: DiscoverySearch }) {
   const nextPosition = conversation.data?.nextPosition ?? 1;
   const summarizedThrough = conversation.data?.summarizedThrough ?? null;
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-
+  function submit(text: string) {
     if (cannotSend) return;
 
-    const trimmed = draft.trim();
+    const trimmed = text.trim();
 
     if (trimmed.length === 0) {
       setNotice("Escreva um pedido antes de enviar.");
@@ -161,6 +160,19 @@ export function AssistantPanel({ view }: { readonly view: DiscoverySearch }) {
     send.mutate({ text: trimmed, position: nextPosition });
   }
 
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    submit(draft);
+  }
+
+  // What choosing a suggested request does (decision #267-2, as initial-visual does): it is sent at
+  // once. To fill the request field instead, call `setDraft(text)` here.
+  function chooseSuggestion(text: string) {
+    submit(text);
+  }
+
+  const showSuggestions = conversation.isSuccess && messages.length === 0 && pendingText === null;
+
   return (
     <section
       aria-label="Assistente"
@@ -170,6 +182,10 @@ export function AssistantPanel({ view }: { readonly view: DiscoverySearch }) {
         <h2 className="m-0 text-sm font-semibold text-fg">Assistente</h2>
         <span className="text-xs text-muted">só leitura</span>
       </div>
+
+      {showSuggestions ? (
+        <SuggestedRequests disabled={cannotSend} onChoose={chooseSuggestion} />
+      ) : null}
 
       <div
         role="log"

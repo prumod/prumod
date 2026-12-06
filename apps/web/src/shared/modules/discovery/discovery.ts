@@ -32,6 +32,21 @@ import {
   toDiscoverySearch,
   type SearchLotesInputDto,
 } from "./useCases/searchLotes/searchLotes.schema.js";
+import type { FindConcursoUseCase } from "./useCases/findConcurso/findConcurso.useCase.js";
+import {
+  presentCandidates,
+  presentFindConcursoEffect,
+} from "./useCases/findConcurso/findConcurso.mapper.js";
+import {
+  findConcursoInputSchema,
+  type FindConcursoInputDto,
+} from "./useCases/findConcurso/findConcurso.schema.js";
+import type { GetConcursoUseCase } from "./useCases/getConcurso/getConcurso.useCase.js";
+import { presentGetConcurso } from "./useCases/getConcurso/getConcurso.mapper.js";
+import {
+  getConcursoInputSchema,
+  type GetConcursoInputDto,
+} from "./useCases/getConcurso/getConcurso.schema.js";
 
 export type { BoundingBox } from "./domain/boundingBox.js";
 
@@ -171,6 +186,14 @@ export type {
 export type { ConcursoReadModel, ConcursoWithLotesReadModel } from "./domain/concurso.readModel.js";
 
 export { GetConcursoUseCase } from "./useCases/getConcurso/getConcurso.useCase.js";
+
+export { FindConcursoUseCase } from "./useCases/findConcurso/findConcurso.useCase.js";
+
+export type {
+  ConcursoCandidates,
+  InsideCandidate,
+  OutsideCandidate,
+} from "./domain/concursoCandidates.js";
 
 export type { SearchProfile } from "./domain/searchProfile.js";
 
@@ -449,5 +472,74 @@ export function discoveryActions<TCompany extends ListingCompany = ListingCompan
     selectLotesEntry as ActionEntry<DiscoveryActionContext<TCompany>, unknown, DiscoveryView>,
     // SAFETY: ActionCatalogue validates raw input with entry.inputSchema before invoking execute or call.
     clearSelectionEntry as ActionEntry<DiscoveryActionContext<TCompany>, unknown, DiscoveryView>,
+  ];
+}
+
+/**
+ * Registers the two read actions on a single concurso: `getConcurso` reads one by id, `findConcurso`
+ * finds concursos by name. The radius is their only limit (design «Action catalogue», radius guard).
+ */
+export function concursoActions<TCompany extends ListingCompany = ListingCompany>(
+  getConcurso: GetConcursoUseCase,
+  findConcurso: FindConcursoUseCase,
+): readonly ActionEntry<ActionContext<TCompany>, unknown>[] {
+  const get: ActionEntry<ActionContext<TCompany>, GetConcursoInputDto> = {
+    name: "getConcurso",
+    kind: "read",
+    description:
+      "Lê os dados de um concurso dentro do raio da empresa pelo seu identificador: entidade adjudicante, plataforma, prazo de entrega, estado e, em cada lote, a obra, a categoria, o valor, o prazo de execução e o local. Um concurso fora do raio é recusado sem os seus dados.",
+    inputSchema: getConcursoInputSchema,
+    async execute(context, input) {
+      const { step } = await this.call!(context, input);
+
+      return step;
+    },
+    async call(context, input) {
+      const presented = presentGetConcurso(await getConcurso.execute(context, input.concursoId));
+
+      const step: Step = {
+        action: "getConcurso",
+        input,
+        outcome: presented.outcome,
+        effect: presented.effect,
+      };
+
+      return {
+        step: presented.reason === undefined ? step : { ...step, reason: presented.reason },
+        result: presented.result,
+      };
+    },
+  };
+
+  const find: ActionEntry<ActionContext<TCompany>, FindConcursoInputDto> = {
+    name: "findConcurso",
+    kind: "read",
+    description:
+      "Procura concursos pelo nome. Devolve os candidatos dentro do raio da empresa (identificador, título, distância e se estão na listagem) e, fora do raio, só o título, a distância e o raio. Um nome que corresponde a vários concursos devolve todos: pergunte à pessoa qual quer.",
+    inputSchema: findConcursoInputSchema,
+    async execute(context, input) {
+      const { step } = await this.call!(context, input);
+
+      return step;
+    },
+    async call(context, input) {
+      const found = await findConcurso.execute(context, input.name);
+
+      return {
+        step: {
+          action: "findConcurso",
+          input,
+          outcome: "applied",
+          effect: presentFindConcursoEffect(input, found),
+        },
+        result: presentCandidates(found),
+      };
+    },
+  };
+
+  // SAFETY: ActionCatalogue validates raw input with entry.inputSchema before invoking execute or call.
+  return [
+    get as ActionEntry<ActionContext<TCompany>, unknown>,
+    find as ActionEntry<ActionContext<TCompany>, unknown>,
   ];
 }
