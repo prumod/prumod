@@ -546,20 +546,20 @@ export class DiscoveryWorld {
       this.addLote({ concurso, numero: 1, place });
   }
 
-  /** The id of a lote, the same each time the scenario's lotes are saved. */
-  loteIdOf(concurso: string, numero: number) {
-    const key = `${concurso}#${numero}`;
-    const found = this.loteIds.get(key) ?? randomUUID();
-
-    this.loteIds.set(key, found);
-
-    return found;
-  }
-
   private idOf(titulo: string) {
     const found = this.ids.get(titulo) ?? randomUUID();
 
     this.ids.set(titulo, found);
+
+    return found;
+  }
+
+  /** Stable UUID for one seeded lote, shared between Given setup and persisted queries. */
+  loteIdOf(concurso: string, numero = 1): string {
+    const key = `${concurso}#${numero}`;
+    const found = this.loteIds.get(key) ?? randomUUID();
+
+    this.loteIds.set(key, found);
 
     return found;
   }
@@ -642,15 +642,21 @@ export class DiscoveryWorld {
     return this.store.repository();
   }
 
-  /** The listing of the world's company, or of another company that also has these lotes. */
-  async list(company: Company = this.company): Promise<LoteList> {
+  async listLotesUseCase(): Promise<ListLotesUseCase> {
     const lotes = await this.persist();
 
     return new ListLotesUseCase({
       lotes,
       recolhas: this.store.recolhaRepository(),
       places,
-    }).execute({ company, now: this.now }, DiscoveryView.listing(this.view));
+    });
+  }
+
+  /** The listing of the world's company, or of another company that also has these lotes. */
+  async list(company: Company = this.company): Promise<LoteList> {
+    const listLotes = await this.listLotesUseCase();
+
+    return listLotes.execute({ company, now: this.now }, DiscoveryView.listing(this.view));
   }
 
   /** The company's lote in the listing, with the categoria it sees and the origin of it. */

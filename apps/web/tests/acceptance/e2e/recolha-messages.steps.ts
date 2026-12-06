@@ -69,6 +69,7 @@ Given(
   },
 );
 
+// A table without «prazo de entrega» keeps each concurso's default deadline.
 Given(
   /^que o Prumod tem os concursos, cada um com o lote 1 em Leiria, Leiria, Marrazes e Barosa:$/,
   async ({}, table: DataTable) => {
