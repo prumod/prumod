@@ -1,5 +1,6 @@
 import { spawnSync } from "node:child_process";
-import { dirname, join } from "node:path";
+import { readdirSync } from "node:fs";
+import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
@@ -21,6 +22,13 @@ function runOxlint(target: string, rule: string) {
     status: result.status,
     output: `${result.stdout}\n${result.stderr}`,
   };
+}
+
+function fixtureFiles(dir: string): string[] {
+  return readdirSync(dir, { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile())
+    .map((entry) => join(entry.parentPath, entry.name))
+    .sort();
 }
 
 type RuleFixture = {
@@ -96,15 +104,19 @@ describe("pattern-naming oxlint rules", () => {
         expect(result.status, result.output).toBe(0);
       });
 
-      it("fails on failing fixtures with the decision number", () => {
-        const result = runOxlint(join(pluginDir, "fixtures", fixtureDir, "fail"), rule);
+      const failDir = join(pluginDir, "fixtures", fixtureDir, "fail");
 
-        const [, ruleName] = rule.split("/");
+      for (const file of fixtureFiles(failDir)) {
+        it(`fails on failing fixture ${relative(failDir, file)} with the decision number`, () => {
+          const result = runOxlint(file, rule);
 
-        expect(result.status, result.output).not.toBe(0);
-        expect(result.output).toContain(`pattern-naming(${ruleName})`);
-        expect(result.output).toContain(decision);
-      });
+          const [, ruleName] = rule.split("/");
+
+          expect(result.status, result.output).not.toBe(0);
+          expect(result.output).toContain(`pattern-naming(${ruleName})`);
+          expect(result.output).toContain(decision);
+        });
+      }
     });
   }
 });
