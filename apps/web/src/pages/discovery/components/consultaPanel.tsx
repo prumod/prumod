@@ -1,5 +1,5 @@
 import { Button } from "@ui-sdk/react/button";
-import type { ConcursoPanel } from "../../../shared/modules/discovery/discovery.js";
+import type { ConcursoPanelViewModel } from "../viewModels/concursoPanel.viewModel.js";
 
 const anuncioColumns = ["Tipo", "Número", "Publicação", "Motivo", "Ligação"] as const;
 
@@ -23,7 +23,7 @@ export function ConcursoConsultaView({
   panel,
   onClose,
 }: {
-  panel: ConcursoPanel;
+  panel: ConcursoPanelViewModel;
   onClose: () => void;
 }) {
   return (

@@ -271,6 +271,15 @@ try {
     `${pageModule}/one.ts`,
     "entrypoint-boundary-apps-web-src-pages",
   );
+  // A page's view models are public to app code and tests, not to other pages.
+  const viewModel = "apps/web/src/pages/one/viewModels/loteTable.viewModel.ts";
+  const viewModelTest = "apps/web/tests/acceptance/integration/viewModel.spec.ts";
+  write(viewModel, "export const value = 1;\n");
+  write(viewModelTest, importing(viewModelTest, viewModel));
+  cruise();
+  write(viewModelTest, "export const value = 1;\n");
+  console.log("PASS: app code and tests import a page's view model.");
+  prove("apps/web/src/pages/two/probe.ts", viewModel, "entrypoint-boundary-apps-web-src-pages");
   prove(`${pageModule}/entry.ts`, page, "page-module-cannot-import-pages");
   prove(`${shared}/entry.ts`, page, "shared-cannot-import-pages");
 

@@ -9,12 +9,12 @@ import { PlacesFilter } from "./components/placesFilter.js";
 import { SearchProfileHeader } from "./components/searchProfile.js";
 import { LoteTableView } from "./components/loteTable.js";
 import { prunePlaces, togglePlace } from "../../shared/modules/discovery/discovery.js";
-import {
-  presentConcurso,
-  presentConcursoRefusal,
-} from "../../shared/modules/discovery/discovery.js";
 import { DiscoveryView } from "../../shared/modules/discovery/discovery.js";
-import { presentLoteList } from "../../shared/modules/discovery/discovery.js";
+import {
+  ConcursoPanelViewModel,
+  concursoRefusalText,
+} from "./viewModels/concursoPanel.viewModel.js";
+import { LoteTableViewModel } from "./viewModels/loteTable.viewModel.js";
 import { getConcurso } from "../../shared/modules/discovery/useCases/getConcurso/getConcurso.controller.js";
 import { listLotes } from "../../shared/modules/discovery/useCases/listLotes/listLotes.controller.js";
 
@@ -69,7 +69,7 @@ export function DiscoveryPage() {
       return;
     }
 
-    setRefusal(presentConcursoRefusal(outcome));
+    setRefusal(concursoRefusalText(outcome));
 
     // The refusal belongs to the concurso it answered; a newer consulta opened meanwhile stays.
     void navigate({
@@ -85,7 +85,7 @@ export function DiscoveryPage() {
 
   if (result.isError) return <p role="alert">Não foi possível carregar os lotes.</p>;
 
-  const table = presentLoteList(result.data.list);
+  const table = LoteTableViewModel.fromDomain(result.data.list);
   const tree = result.data.list.placeTree;
   const ticked = prunePlaces(tree, selection);
 
@@ -117,7 +117,7 @@ export function DiscoveryPage() {
         )}
         {consultaId !== undefined && outcome?.outcome === "shown" ? (
           <ConcursoConsultaView
-            panel={presentConcurso(outcome.concurso)}
+            panel={ConcursoPanelViewModel.fromDomain(outcome.concurso)}
             onClose={() => change((latest) => latest.closeConcurso())}
           />
         ) : null}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { httpsLinkOf } from "./concurso.presenter.js";
+import { httpsLinkOf } from "./concursoPanel.viewModel.js";
 
 describe("the link of an anúncio in the consulta", () => {
   it("opens an https address", () => {

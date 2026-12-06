@@ -5,10 +5,10 @@ import { expect } from "vitest";
 import { feature } from "../../features/discovery/lotes-within-the-radius.feature";
 import { anuncioText } from "../../apps/collector/tests/support/controlledDiarioDaRepublica";
 import { SystemWorld } from "../../apps/collector/tests/support/systemWorld";
+import { LoteTableViewModel } from "../../apps/web/src/pages/discovery/viewModels/loteTable.viewModel";
 import {
   ListLotesUseCase,
   defaultSearch,
-  presentLoteList,
 } from "../../apps/web/src/shared/modules/discovery/discovery";
 import {
   DrizzleLoteRepository,
@@ -94,7 +94,7 @@ feature
 
     // result verification
     expect(
-      presentLoteList(list).groups.flatMap((group) =>
+      LoteTableViewModel.fromDomain(list).groups.flatMap((group) =>
         group.lotes.map((lote) => [group.titulo, String(lote.numero), lote.distancia]),
       ),
     ).toEqual(table.map((row) => [row["concurso"], row["lote"], row["distância"]]));

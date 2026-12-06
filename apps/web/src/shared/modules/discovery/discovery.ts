@@ -1,5 +1,5 @@
-// The discovery feature's public entry, framework-free: the listing, the radius rule and the text
-// of its table. The Drizzle repository is in discovery.server.ts.
+// The discovery feature's public entry, framework-free: the listing, the radius rule and the words
+// of its lotes. The Drizzle repository is in discovery.server.ts.
 import type { PlaceCatalogue } from "@prumod/shared/places";
 import type { ActionContext, ActionEntry, Step } from "../../actions/actions.js";
 import type { SearchArea } from "./domain/searchArea.js";
@@ -10,7 +10,7 @@ import type { ListLotesUseCase } from "./useCases/listLotes/listLotes.useCase.js
 import {
   presentListingSummary,
   presentSearchLotesStep,
-} from "./useCases/searchLotes/listingSummary.presenter.js";
+} from "./useCases/searchLotes/listingSummary.mapper.js";
 import {
   searchLotesInputSchema,
   toDiscoverySearch,
@@ -63,9 +63,17 @@ export type {
   PlaceNode,
 } from "./domain/loteList.js";
 
-export type { LoteTable, RecolhaNotice } from "./domain/loteList.presenter.js";
-
-export { formatCount, formatEuros, presentLoteList } from "./domain/loteList.presenter.js";
+export {
+  EMPTY,
+  categoriaName,
+  distanceText,
+  estadoLabels,
+  formatCount,
+  formatEuros,
+  portugueseDate,
+  prazoText,
+  warningLabels,
+} from "./domain/loteFormat.js";
 
 export { RadiusFilter } from "./domain/RadiusFilter.js";
 
@@ -90,10 +98,6 @@ export type {
   ConcursoOutcome,
   ConcursoRecord,
 } from "./domain/concurso.js";
-
-export { presentConcurso, presentConcursoRefusal } from "./domain/concurso.presenter.js";
-
-export type { ConcursoPanel } from "./domain/concurso.presenter.js";
 
 export { GetConcursoUseCase } from "./useCases/getConcurso/getConcurso.useCase.js";
 

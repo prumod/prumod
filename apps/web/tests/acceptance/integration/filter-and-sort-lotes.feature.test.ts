@@ -4,8 +4,8 @@ import {
   DiscoveryView,
   defaultSearch,
   discoverySearchSchema,
-  presentLoteList,
 } from "../../../src/shared/modules/discovery/discovery.js";
+import { LoteTableViewModel } from "../../../src/pages/discovery/viewModels/loteTable.viewModel.js";
 import type { LoteList } from "../../../src/shared/modules/discovery/discovery.js";
 import {
   DatabaseLoteStore,
@@ -129,7 +129,7 @@ const filter = async ({ world }: World, { table }: { table: Rows }) => {
 };
 
 function titles(list: LoteList) {
-  return presentLoteList(list).groups.map((group) => group.titulo);
+  return LoteTableViewModel.fromDomain(list).groups.map((group) => group.titulo);
 }
 
 function expectOrder({ list }: Opened, { table }: { table: Rows }) {
@@ -152,7 +152,7 @@ function expectNotListed(titulo: string) {
 function expectLote1(titulo: string, distancia: string) {
   return ({ list }: Opened) => {
     // result verification
-    const rows = presentLoteList(list).groups.flatMap((group) =>
+    const rows = LoteTableViewModel.fromDomain(list).groups.flatMap((group) =>
       group.lotes.map((lote) => [group.titulo, lote.numero, lote.distancia] as const),
     );
 
@@ -225,7 +225,7 @@ function bind(createStore: () => Promise<LoteStore>) {
     .then("a tabela lista os lotes:")(({ list }: Opened, { table }) => {
       // result verification
       expect(
-        presentLoteList(list).groups.flatMap((group) =>
+        LoteTableViewModel.fromDomain(list).groups.flatMap((group) =>
           group.lotes.map((lote) => [group.titulo, String(lote.numero), lote.distancia]),
         ),
       ).toEqual(table.map((row) => [row["concurso"], row["lote"], row["distância"]]));
@@ -288,7 +288,7 @@ function bind(createStore: () => Promise<LoteStore>) {
       ({ list }: Opened) => {
         // result verification
         expect(
-          presentLoteList(list).groups.flatMap((group) =>
+          LoteTableViewModel.fromDomain(list).groups.flatMap((group) =>
             group.lotes.map((lote) => [group.titulo, lote.numero, lote.distancia]),
           ),
         ).toEqual([["Obra de teste", 1, "—"]]);

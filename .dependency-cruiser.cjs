@@ -26,6 +26,10 @@ const webModuleIsomorphicRoot = `^${webModules}/(?<mod>[a-z][A-Za-z0-9]*)/\\k<mo
 const serverRoutes = "^apps/web/src/routes/(?:api/|healthz\\.ts$)";
 const featureController = `^${webModules}/[^/]+/useCases/[^/]+/[^/]+\\.controller\\.[jt]s$`;
 
+// A page's view models are the page's public contract for app code and tests: they hold the text
+// the page draws, so tests of that text import them. Other pages and modules still cannot.
+const pageViewModel = "^apps/web/src/pages/[^/]+/viewModels/[^/]+\\.viewModel\\.ts$";
+
 // Server-only code is marked by its file name, not its folder: *.server.ts, plus the Worker entry.
 const serverSource =
   "^(?:apps/web/src/(?:worker\\.ts$|env\\.server|services)|apps/web/src/.*\\.server\\.[jt]sx?$)";
@@ -82,7 +86,7 @@ module.exports = {
       name: "entrypoint-boundary-from-app",
       severity: "error",
       from: { pathNot: modulePath },
-      to: { path: internals, pathNot: [featureController, webModuleRoot] },
+      to: { path: internals, pathNot: [featureController, webModuleRoot, pageViewModel] },
     },
     ...roots.flatMap((root) => [
       {

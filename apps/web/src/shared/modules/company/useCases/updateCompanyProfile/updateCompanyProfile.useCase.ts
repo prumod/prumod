@@ -5,7 +5,7 @@ import type { Company } from "../../domain/Company.entity.js";
 import type { CompanyRepository } from "../../repos/company/company.repository.js";
 import { DataChange } from "../../../../actions/actions.js";
 import type { ActionContext, Step } from "../../../../actions/actions.js";
-import { presentUpdateCompanyProfileStep } from "./updateCompanyProfile.presenter.js";
+import { presentUpdateCompanyProfileStep } from "./updateCompanyProfile.mapper.js";
 import {
   updateCompanyProfileInputSchema,
   type UpdateCompanyProfileInput,

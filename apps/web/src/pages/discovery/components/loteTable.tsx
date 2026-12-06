@@ -1,5 +1,5 @@
 import { Button } from "@ui-sdk/react/button";
-import type { LoteTable, RecolhaNotice } from "../../../shared/modules/discovery/discovery.js";
+import type { LoteTableViewModel, RecolhaNotice } from "../viewModels/loteTable.viewModel.js";
 
 const columns = [
   "Lote",
@@ -43,7 +43,7 @@ export function LoteTableView({
   table,
   onOpen,
 }: {
-  table: LoteTable;
+  table: LoteTableViewModel;
   onOpen: (concursoId: string) => void;
 }) {
   return (

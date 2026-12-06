@@ -112,7 +112,7 @@ Slice 05 ([#259](https://github.com/prumod/prumod/issues/259)) adds the discover
 - `apps/web/tests/acceptance/e2e/discovery.steps.ts` binds the browser scenarios of the same feature.
 - `apps/web/tests/acceptance/integration/company-of-the-installation.feature.test.ts` binds `features/discovery/company-of-the-installation.feature`: the seed against the disposable database, and readiness through the compiled Worker's `/healthz`.
 - `tests/system/lotes-within-the-radius.feature.test.ts` is the `@system` scenario. It runs the collector's `main.ts` against the controlled Diário da República, then `ListLotesUseCase` as `cairn_web`. It sits at the repository root, outside both apps, because `apps/collector` and `apps/web` never import each other; `scripts/check-boundaries.mjs` does not scan `tests/`. `vitest.config.ts` includes `tests/system/**` and `tsconfig.acceptance.json` includes `tests/system/**/*.feature.test.ts`.
-- Kept without a scenario: the `CompanyRepository` contract test (`apps/web/src/shared/modules/company/repos/company/company.repository.contract.test.ts`, run against both adapters, covering `get`, `exists`, and `save`) and the typical tests that the issue asks for: the 50.4 / 50.5 km boundary in `Distance.value.test.ts` and `RadiusFilter.test.ts`, the bounding-box property test, the presenter and estado tests, and a pass over 10 000 lotes (`listLotes.useCase.test.ts`).
+- Kept without a scenario: the `CompanyRepository` contract test (`apps/web/src/shared/modules/company/repos/company/company.repository.contract.test.ts`, run against both adapters, covering `get`, `exists`, and `save`) and the typical tests that the issue asks for: the 50.4 / 50.5 km boundary in `Distance.value.test.ts` and `RadiusFilter.test.ts`, the bounding-box property test, the view model and estado tests, and a pass over 10 000 lotes (`listLotes.useCase.test.ts`).
 
 Slice 11 ([#265](https://github.com/prumod/prumod/issues/265)) adds the company profile tests:
 
@@ -141,7 +141,7 @@ Slice 10 ([#264](https://github.com/prumod/prumod/issues/264)) adds the consulta
 
 - `apps/web/tests/acceptance/integration/consult-a-concurso.feature.test.ts` binds the `@backend` scenarios of `features/discovery/consult-a-concurso.feature` on both `LoteRepository` adapters (in-memory, and Drizzle read as `cairn_web`).
 - `apps/web/tests/acceptance/e2e/consult-a-concurso.steps.ts` binds the browser scenarios of the same feature. The step «a tabela não lista o concurso» is defined once, in `recolha-messages.steps.ts`, and both features use it.
-- Two typical tests stay by a risk decision, with no scenario: `apps/web/src/shared/modules/discovery/domain/concurso.presenter.test.ts` (only an `https` anúncio link opens; any other stored value, such as `javascript:`, shows as text) and `apps/web/src/compositionRoot.server.test.ts` (a hosted stage with no model provider answers as unavailable and never runs the scripted fake).
+- Two typical tests stay by a risk decision, with no scenario: `apps/web/src/pages/discovery/viewModels/concursoPanel.viewModel.test.ts` (only an `https` anúncio link opens; any other stored value, such as `javascript:`, shows as text) and `apps/web/src/compositionRoot.server.test.ts` (a hosted stage with no model provider answers as unavailable and never runs the scripted fake).
 
 The conversation compaction adds, on top of the assistant's tests:
 

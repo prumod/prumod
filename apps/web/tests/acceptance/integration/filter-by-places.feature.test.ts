@@ -7,8 +7,8 @@ import {
   InMemoryRecolhaRepository,
   ListLotesUseCase,
   pathTo,
-  presentLoteList,
 } from "../../../src/shared/modules/discovery/discovery.js";
+import { LoteTableViewModel } from "../../../src/pages/discovery/viewModels/loteTable.viewModel.js";
 import type { LoteList, PlaceNode } from "../../../src/shared/modules/discovery/discovery.js";
 import { ActionCatalogue } from "../../../src/shared/actions/actions.js";
 import type {
@@ -78,7 +78,7 @@ const filter = async ({ world }: World, { table }: { table: Rows }) => {
 const open = async ({ world }: World) => ({ list: await world.list() });
 
 function titles(list: LoteList) {
-  return presentLoteList(list).groups.map((group) => group.titulo);
+  return LoteTableViewModel.fromDomain(list).groups.map((group) => group.titulo);
 }
 
 function nodeOf(list: LoteList, id: string): PlaceNode | undefined {

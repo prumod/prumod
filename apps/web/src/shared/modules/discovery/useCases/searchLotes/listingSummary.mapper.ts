@@ -1,7 +1,15 @@
 import type { ActionInputPayload, ActionInputValue } from "../../../../actions/actions.js";
 import type { Estado } from "../../domain/estado.js";
 import type { LoteList } from "../../domain/loteList.js";
-import { formatEuros, presentLoteList } from "../../domain/loteList.presenter.js";
+import {
+  EMPTY,
+  categoriaName,
+  distanceText,
+  estadoLabels,
+  formatEuros,
+  prazoText,
+  warningLabels,
+} from "../../domain/loteFormat.js";
 import type { SearchLotesInput } from "./searchLotes.schema.js";
 
 const MAX_SUMMARY_CONCURSOS = 10;
@@ -101,38 +109,29 @@ export function presentListingSummary(
   companyRadiusKm: number,
   requestedDistanceKm?: number,
 ): ActionInputPayload {
-  const table = presentLoteList(list);
   const limited = requestedDistanceKm !== undefined && requestedDistanceKm > companyRadiusKm;
 
   const concursos: ActionInputValue[] = list.groups
     .slice(0, MAX_SUMMARY_CONCURSOS)
-    .map((group, index): ActionInputPayload => {
-      const presented = table.groups[index]!;
-
-      return {
-        concursoId: group.concursoId,
-        titulo: group.titulo,
-        publicationDate: group.publicationDate,
-        deadline: presented.prazo,
-        estado: presented.estado,
-        lotes: group.lotes.map((lote, loteIndex): ActionInputPayload => {
-          const presentedLote = presented.lotes[loteIndex]!;
-
-          return {
-            loteId: lote.id,
-            numero: lote.numero,
-            obra: lote.obra,
-            categoria: presentedLote.categoria,
-            valor: lote.valorCents === null ? "não indicado" : formatEuros(lote.valorCents),
-            distrito: presentedLote.distrito,
-            concelho: presentedLote.concelho,
-            freguesia: presentedLote.freguesia,
-            distancia: presentedLote.distancia,
-            avisos: presentedLote.avisos,
-          };
-        }),
-      };
-    });
+    .map((group): ActionInputPayload => ({
+      concursoId: group.concursoId,
+      titulo: group.titulo,
+      publicationDate: group.publicationDate,
+      deadline: prazoText(group.deadline),
+      estado: estadoLabels[group.estado],
+      lotes: group.lotes.map((lote): ActionInputPayload => ({
+        loteId: lote.id,
+        numero: lote.numero,
+        obra: lote.obra,
+        categoria: categoriaName(lote.categoria),
+        valor: lote.valorCents === null ? "não indicado" : formatEuros(lote.valorCents),
+        distrito: lote.place.distrito ?? EMPTY,
+        concelho: lote.place.concelho ?? EMPTY,
+        freguesia: lote.place.freguesia ?? EMPTY,
+        distancia: distanceText(lote),
+        avisos: lote.warnings.map((warning) => warningLabels[warning]),
+      })),
+    }));
 
   return {
     totalConcursos: list.groups.length,

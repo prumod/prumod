@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect } from "vitest";
 import { feature } from "../../../../../features/recolha/recolha-messages.feature";
 import type { RecolhaRun, RecolhaState } from "@prumod/shared/recolha";
-import { presentLoteList } from "../../../src/shared/modules/discovery/discovery.js";
+import { LoteTableViewModel } from "../../../src/pages/discovery/viewModels/loteTable.viewModel.js";
 import type { LoteList } from "../../../src/shared/modules/discovery/discovery.js";
 import {
   DatabaseLoteStore,
@@ -13,7 +13,7 @@ import type { LoteStore } from "../../support/discoveryWorld.js";
 import { applyFilters } from "../../support/filters.js";
 import { isoDate } from "../../support/tables.js";
 
-// High-value unit tests: ListLotesUseCase and presentLoteList through their entry points, on both
+// High-value unit tests: ListLotesUseCase and LoteTableViewModel through their entry points, on both
 // adapters of LoteRepository and RecolhaRepository (the in-memory ones, and the Drizzle ones on the
 // disposable database, read as cairn_web). The browser suite binds the scenarios with no @backend tag.
 
@@ -114,14 +114,14 @@ function bind(createStore: () => Promise<LoteStore>) {
     .when("a Ana filtra os lotes por:")(filter)
     .then("a descoberta mostra a mensagem «<mensagem>»")(({ list }: Opened, { rawExample }) => {
       // result verification
-      expect(presentLoteList(list).recolha).toEqual({
+      expect(LoteTableViewModel.fromDomain(list).recolha).toEqual({
         kind: "day",
         text: rawExample["mensagem"],
       });
     })
     .and("a descoberta não mostra «Não há concursos para mostrar»")(({ list }: Opened) => {
       // result verification
-      expect(presentLoteList(list).empty).toBeNull();
+      expect(LoteTableViewModel.fromDomain(list).empty).toBeNull();
     })
     .run({ includeTags: ["@backend"] });
 }

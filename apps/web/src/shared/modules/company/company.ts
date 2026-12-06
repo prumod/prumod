@@ -23,7 +23,7 @@ export { InMemoryCompanyRepository } from "./repos/company/InMemoryCompanyReposi
 
 export { companyActions } from "./useCases/updateCompanyProfile/companyActions.js";
 
-export { presentUpdateCompanyProfileStep } from "./useCases/updateCompanyProfile/updateCompanyProfile.presenter.js";
+export { presentUpdateCompanyProfileStep } from "./useCases/updateCompanyProfile/updateCompanyProfile.mapper.js";
 
 export {
   updateCompanyProfileInputSchema,
