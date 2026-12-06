@@ -14,6 +14,7 @@ import {
   seededCounts,
   type TestDatabase,
 } from "../support/disposableDatabase";
+import { publicTablesOf, tablesReadableBy, unclassifiedTables } from "../support/tables";
 
 describe("#270 daily dump of the collection tables", () => {
   let database: TestDatabase;
@@ -57,5 +58,35 @@ describe("#270 daily dump of the collection tables", () => {
     );
 
     expect(dumped.sort()).toEqual([...collectionTables].sort());
+  });
+
+  test("the dump's table of contents holds the data of the seven tables and no other entry", async () => {
+    const listing = await runTool("pg_restore", ["--list", join(outFolder, dumpFileName)]);
+
+    // The header lines (';') and the encoding, string and search-path entries are not table entries.
+    const entries = listing
+      .split("\n")
+      .filter(
+        (line) =>
+          line !== "" &&
+          !line.startsWith(";") &&
+          !/^\d+; \d+ \d+ (ENCODING|STDSTRINGS|SEARCHPATH) - /.test(line),
+      );
+
+    const tableData = entries.flatMap((line) => {
+      const match = /^\d+; \d+ \d+ TABLE DATA public (\S+) \S+$/.exec(line);
+
+      return match?.[1] === undefined ? [] : [match[1]];
+    });
+
+    expect(entries).toHaveLength(collectionTables.length);
+    expect(tableData.sort()).toEqual([...collectionTables].sort());
+  });
+
+  test("cairn_backup reads exactly the collection tables, and the database holds no unclassified public table", async () => {
+    expect(await tablesReadableBy(database.ownerUrl, "cairn_backup")).toEqual(
+      [...collectionTables].sort(),
+    );
+    expect(unclassifiedTables(await publicTablesOf(database.ownerUrl))).toEqual([]);
   });
 });

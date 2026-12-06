@@ -1,10 +1,18 @@
-import { appendFile, cp, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { appendFile, cp, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
+import { parseConnection } from "../../src/connection";
 import { dumpCollection } from "../../src/dump";
-import { dumpFileName, manifestFileName, type Manifest } from "../../src/manifest";
+import {
+  collectionTables,
+  dumpFileName,
+  manifestFileName,
+  sha256Of,
+  type Manifest,
+} from "../../src/manifest";
 import { migrationFolders, copyMigrationsUpTo } from "../../src/migrations";
+import { runTool } from "../../src/pgTool";
 import { restoreCheck } from "../../src/restoreCheck";
 import {
   adminUrl,
@@ -128,6 +136,38 @@ describe("#270 restore check", () => {
     const previous = { ...manifest, rowCounts: { ...manifest.rowCounts, lote: 1 } };
 
     await expect(check(dumpFolder, previous)).resolves.toMatchObject({ manifest });
+    expect(await scratchDatabases()).toBe(0);
+  });
+
+  test("refuses a dump that holds a private table's data, before it creates a scratch database", async () => {
+    const withPrivate = join(root, "dump-with-session");
+
+    await mkdir(withPrivate);
+    await runTool(
+      "pg_dump",
+      [
+        "--data-only",
+        "--format=custom",
+        "--no-owner",
+        "--file",
+        join(withPrivate, dumpFileName),
+        ...collectionTables.flatMap((table) => ["-t", `public.${table}`]),
+        "-t",
+        "public.session",
+        "--dbname",
+        parseConnection(database.ownerUrl).database,
+      ],
+      { environment: parseConnection(database.ownerUrl).environment },
+    );
+    await writeFile(
+      join(withPrivate, manifestFileName),
+      JSON.stringify({
+        ...manifest,
+        checksum: await sha256Of(join(withPrivate, dumpFileName)),
+      }),
+    );
+
+    await expect(check(withPrivate)).rejects.toThrow(/session/);
     expect(await scratchDatabases()).toBe(0);
   });
 });

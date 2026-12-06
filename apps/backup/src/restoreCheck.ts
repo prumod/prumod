@@ -8,6 +8,7 @@ import { migrate } from "drizzle-orm/node-postgres/migrator";
 import pg from "pg";
 import { countCollection } from "./collectionCounts";
 import { defaultMigrationsFolder, exitWithError, requireEnv, requireOption } from "./cli";
+import { parseConnection } from "./connection";
 import {
   collectionTables,
   countsDropped,
@@ -20,6 +21,7 @@ import {
 } from "./manifest";
 import { copyMigrationsUpTo } from "./migrations";
 import { runTool } from "./pgTool";
+import { assertCollectionDump } from "./tableOfContents";
 
 export type RestoreCheckOptions = {
   /** The folder with collection.dump and manifest.json. */
@@ -54,6 +56,8 @@ export async function restoreCheck(options: RestoreCheckOptions): Promise<Restor
   if ((await sha256Of(dumpPath)) !== manifest.checksum)
     throw new Error("The dump's checksum does not match its manifest.");
 
+  assertCollectionDump(await runTool(pgRestore, ["--list", dumpPath]));
+
   const admin = new pg.Client({ connectionString: adminUrl });
 
   await admin.connect();
@@ -74,14 +78,21 @@ export async function restoreCheck(options: RestoreCheckOptions): Promise<Restor
     );
 
     await migrateTo(url, migrationsCopy);
-    await runTool(pgRestore, [
-      "--data-only",
-      "--no-owner",
-      "--exit-on-error",
-      "--dbname",
-      url,
-      dumpPath,
-    ]);
+
+    const scratchConnection = parseConnection(url);
+
+    await runTool(
+      pgRestore,
+      [
+        "--data-only",
+        "--no-owner",
+        "--exit-on-error",
+        "--dbname",
+        scratchConnection.database,
+        dumpPath,
+      ],
+      { environment: scratchConnection.environment },
+    );
 
     const restored = await countTables(url);
 

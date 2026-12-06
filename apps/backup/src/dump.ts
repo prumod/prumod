@@ -4,6 +4,7 @@ import { parseArgs } from "node:util";
 import pg from "pg";
 import { countCollection } from "./collectionCounts";
 import { defaultMigrationsFolder, exitWithError, requireEnv, requireOption, todayUtc } from "./cli";
+import { parseConnection, type Connection } from "./connection";
 import {
   collectionTables,
   dumpFileName,
@@ -35,10 +36,12 @@ export type DumpOptions = {
 export async function dumpCollection(options: DumpOptions): Promise<Manifest> {
   const { databaseUrl, migrationsFolder, outFolder, date, pgDump = "pg_dump" } = options;
   const dumpPath = join(outFolder, dumpFileName);
+  // Refuses a malformed URL before anything connects or runs.
+  const connection = parseConnection(databaseUrl);
 
   await mkdir(outFolder, { recursive: true });
 
-  const rowCounts = await dumpInSnapshot(databaseUrl, pgDump, dumpPath);
+  const rowCounts = await dumpInSnapshot(databaseUrl, connection, pgDump, dumpPath);
 
   const manifest = manifestSchema.parse({
     date,
@@ -54,6 +57,7 @@ export async function dumpCollection(options: DumpOptions): Promise<Manifest> {
 
 async function dumpInSnapshot(
   databaseUrl: string,
+  connection: Connection,
   pgDump: string,
   dumpPath: string,
 ): Promise<RowCounts> {
@@ -74,17 +78,21 @@ async function dumpInSnapshot(
 
     const rowCounts = await countCollection(client);
 
-    await runTool(pgDump, [
-      "--data-only",
-      "--format=custom",
-      "--no-owner",
-      `--snapshot=${snapshot}`,
-      "--file",
-      dumpPath,
-      ...collectionTables.flatMap((table) => ["-t", `public.${table}`]),
-      "--dbname",
-      databaseUrl,
-    ]);
+    await runTool(
+      pgDump,
+      [
+        "--data-only",
+        "--format=custom",
+        "--no-owner",
+        `--snapshot=${snapshot}`,
+        "--file",
+        dumpPath,
+        ...collectionTables.flatMap((table) => ["-t", `public.${table}`]),
+        "--dbname",
+        connection.database,
+      ],
+      { environment: connection.environment },
+    );
 
     await client.query("COMMIT");
 
