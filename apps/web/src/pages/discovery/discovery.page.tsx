@@ -34,6 +34,8 @@ import { getConcurso } from "../../shared/modules/discovery/useCases/getConcurso
 import { setLoteCategoria } from "../../shared/modules/discovery/useCases/setLoteCategoria/setLoteCategoria.controller.js";
 import type { SetCategoria } from "./components/loteCategoria.js";
 import { listLotes } from "../../shared/modules/discovery/useCases/listLotes/listLotes.controller.js";
+import type { CiteInputDto } from "./modules/assistant/assistant.js";
+import { cite } from "./modules/assistant/useCases/cite/cite.controller.js";
 import { comment } from "./modules/assistant/useCases/comment/comment.controller.js";
 import { getContext } from "./modules/assistant/useCases/getContext/getContext.controller.js";
 
@@ -274,6 +276,15 @@ export function DiscoveryPage() {
     await queryClient.invalidateQueries({ queryKey: contextQueryKey });
   }
 
+  // A citation joins the unsent context; the page shows the context list again (PRD story 31).
+  async function citeExcerpt(input: CiteInputDto) {
+    await cite({ data: input }).catch(async (refusal: Error | Response) => {
+      throw await refusalMessage(refusal, "Não foi possível citar o excerto.");
+    });
+
+    await queryClient.invalidateQueries({ queryKey: contextQueryKey });
+  }
+
   // «Comparar» and Enter act on 2 to 4 selected lotes; with 5 or more, the page says why it does not.
   function compareSelected() {
     const inTableOrder = groups
@@ -356,6 +367,7 @@ export function DiscoveryPage() {
             panel={ConcursoPanelViewModel.fromDomain(outcome.concurso)}
             onClose={() => change((latest) => DiscoveryView.closeConcurso(latest))}
             onSetCategoria={setCategoria}
+            onCite={citeExcerpt}
           />
         ) : null}
         {consultaId !== undefined && consulta.isError ? (

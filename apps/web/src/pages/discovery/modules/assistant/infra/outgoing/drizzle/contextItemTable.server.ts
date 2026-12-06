@@ -1,14 +1,16 @@
 import { sql } from "drizzle-orm";
 import { check, index, pgTable, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
-import { loteTable } from "@prumod/db/schema/concursos";
+import { anuncioTable, concursoTable, loteTable } from "@prumod/db/schema/concursos";
 import { user } from "@prumod/db/schema/auth";
 import { companyTable } from "../../../../../../../shared/modules/company/company.server.js";
 
 /**
- * A comment (later also a citation) that a person prepares for the assistant (design «Comments
- * and citations (context)»). It belongs to one person and their company; no one else reads it.
- * Account removal sets owner_user_id to null: the item stays with the company and no one can load
- * it (D18). The text may be empty: «Apagar» asks for confirmation only when it has text.
+ * A comment or a citation that a person prepares for the assistant (design «Comments and citations
+ * (context)»). It belongs to one person and their company; no one else reads it. Account removal
+ * sets owner_user_id to null: the item stays with the company and no one can load it (D18). The
+ * text may be empty: «Apagar» asks for confirmation only a comment that has text. A citation's
+ * text is its note; its excerpt and origin (concurso, anúncio, field, and lote for the obra) never
+ * change.
  */
 export const contextItemTable = pgTable(
   "context_item",
@@ -21,6 +23,12 @@ export const contextItemTable = pgTable(
     kind: text("kind").notNull(),
     author: text("author").notNull(),
     text: text("text").notNull(),
+    // A citation only: its origin, and the excerpt. Lotes and anúncios are never deleted.
+    concursoId: uuid("concurso_id").references(() => concursoTable.id, { onDelete: "restrict" }),
+    anuncioId: uuid("anuncio_id").references(() => anuncioTable.id, { onDelete: "restrict" }),
+    loteId: uuid("lote_id").references(() => loteTable.id, { onDelete: "restrict" }),
+    field: text("field"),
+    excerpt: text("excerpt"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -29,6 +37,22 @@ export const contextItemTable = pgTable(
     check("context_item_kind_check", sql`${table.kind} IN ('comment', 'citation')`),
     check("context_item_author_check", sql`${table.author} IN ('person', 'assistant')`),
     check("context_item_text_length_check", sql`char_length(${table.text}) <= 2000`),
+    check(
+      "context_item_field_check",
+      sql`${table.field} IS NULL OR ${table.field} IN ('titulo', 'entidade', 'plataforma', 'texto', 'descricaoAlteracoes', 'obra')`,
+    ),
+    // The excerpt is not only whitespace: btrim removes the characters that String.prototype.trim()
+    // removes (isValidExcerpt), listed as E-string escapes: Postgres has no \v, so vertical tab is \x0B.
+    check(
+      "context_item_citation_check",
+      sql`(${table.kind} = 'citation' AND ${table.concursoId} IS NOT NULL AND ${table.anuncioId} IS NOT NULL
+        AND ${table.field} IS NOT NULL AND ${table.excerpt} IS NOT NULL
+        AND char_length(${table.excerpt}) BETWEEN 1 AND 1000
+        AND btrim(${table.excerpt}, E'\\t\\n\\x0B\\f\\r \\u00A0\\u1680\\u2000\\u2001\\u2002\\u2003\\u2004\\u2005\\u2006\\u2007\\u2008\\u2009\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF') <> ''
+        AND (${table.field} = 'obra') = (${table.loteId} IS NOT NULL))
+        OR (${table.kind} = 'comment' AND ${table.concursoId} IS NULL AND ${table.anuncioId} IS NULL
+        AND ${table.loteId} IS NULL AND ${table.field} IS NULL AND ${table.excerpt} IS NULL)`,
+    ),
   ],
 );
 

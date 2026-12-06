@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect } from "vitest";
 import { feature } from "../../../../../features/assistant/comment-on-lotes-and-places.feature";
 import {
+  CiteUseCase,
   ClearUnsentContextUseCase,
   CommentUseCase,
   DeleteContextItemUseCase,
@@ -14,6 +15,7 @@ import {
 import {
   defaultSearch,
   FindLotesUseCase,
+  GetCitableConcursoUseCase,
 } from "../../../src/shared/modules/discovery/discovery.js";
 import type { Step } from "../../../src/shared/actions/actions.js";
 import { createActionCatalogue } from "../../../src/compositionRoot.server.js";
@@ -72,16 +74,25 @@ function services(world: CommentWorld) {
   const contexts = world.store.contexts();
   const findLotes = new FindLotesUseCase({ lotes: world.store.lotes(), places });
   const comment = new CommentUseCase({ contexts, findLotes, places, newId: randomUUID });
+  const concursos = new GetCitableConcursoUseCase({ lotes: world.store.lotes(), places });
+  const cite = new CiteUseCase({ contexts, concursos, newId: randomUUID });
 
   return {
     contexts,
     comment,
-    getContext: new GetContextUseCase({ contexts, findLotes, places }),
+    getContext: new GetContextUseCase({ contexts, findLotes, places, concursos }),
     edit: new EditContextItemUseCase(contexts),
     remove: new DeleteContextItemUseCase(contexts),
     clear: new ClearUnsentContextUseCase(contexts),
-    catalogue: createActionCatalogue(world.store.companies(), undefined, comment),
+    catalogue: createActionCatalogue(world.store.companies(), undefined, { comment, cite }),
   };
+}
+
+/** A comment's targets: only a comment has them, and this file's scenarios read comments. */
+function targetsOfItem(item: ContextItem) {
+  if (item.content.kind !== "comment") throw new Error("A citation has no targets.");
+
+  return item.content.targets;
 }
 
 /** The id of a lote of a seeded concurso, read as the page reads it: through the listing. */
@@ -220,8 +231,8 @@ function bind(createStore: () => Promise<AssistantStore>) {
       const item = await onlyCommentOf(world);
 
       // state verification
-      expect(item.targets.kind).toBe("lotes");
-      expect([...item.targets.ids].sort()).toEqual(
+      expect(targetsOfItem(item).kind).toBe("lotes");
+      expect([...targetsOfItem(item).ids].sort()).toEqual(
         [await loteIdOf(world, ESCOLA), await loteIdOf(world, PAVILHAO)].sort(),
       );
     })
@@ -237,9 +248,9 @@ function bind(createStore: () => Promise<AssistantStore>) {
         const stored = JSON.stringify(item);
 
         // state verification
-        expect(item.targets).toEqual({
+        expect(targetsOfItem(item)).toEqual({
           kind: "lotes",
-          ids: [...item.targets.ids],
+          ids: [...targetsOfItem(item).ids],
         });
         expect(stored).not.toContain(ESCOLA);
         expect(stored).not.toContain(PAVILHAO);
@@ -356,7 +367,7 @@ function bind(createStore: () => Promise<AssistantStore>) {
       const item = await onlyCommentOf(world);
 
       // state verification
-      expect([...item.targets.ids].sort()).toEqual(
+      expect([...targetsOfItem(item).ids].sort()).toEqual(
         [await loteIdOf(world, ESCOLA), await loteIdOf(world, PAVILHAO)].sort(),
       );
     })

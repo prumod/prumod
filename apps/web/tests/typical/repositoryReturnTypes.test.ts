@@ -7,6 +7,7 @@ import type {
 } from "../../src/shared/modules/access/access.js";
 import type { CompanyRepository } from "../../src/shared/modules/company/company.js";
 import type {
+  ConcursoSummaryReadModel,
   ConcursoWithLotesReadModel,
   EntidadeReadModel,
   LoteCategoriaRepository,
@@ -53,7 +54,7 @@ const _companyRepository: AssertRepository<CompanyRepository> = true;
 
 const _loteRepository: AssertRepository<
   LoteRepository,
-  PublicLoteReadModel | ConcursoWithLotesReadModel | EntidadeReadModel
+  PublicLoteReadModel | ConcursoWithLotesReadModel | ConcursoSummaryReadModel | EntidadeReadModel
 > = true;
 
 const _loteCategoriaRepository: AssertRepository<LoteCategoriaRepository> = true;
