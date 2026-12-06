@@ -21,7 +21,7 @@ import { AssistantLoop } from "../assistantLoop.js";
 import { stepViewOf } from "../conversationView.js";
 import { storedDataChangesOf } from "../storedDataChanges.js";
 import { GuardedTools, SUBREQUEST_LIMIT } from "../guardedTools.js";
-import { ModelInput } from "../modelInput.js";
+import { describeAnswer, ModelInput } from "../modelInput.js";
 import type { SendMessageReply } from "../sendMessage/sendMessage.useCase.js";
 import type { ConfirmChangesInputDto } from "./confirmChanges.schema.js";
 
@@ -169,7 +169,9 @@ export class ConfirmChangesUseCase {
     if (answered.some((each) => each.confirmation === "confirmed"))
       await this.refreshCompany(tools);
 
-    const answers = pending.map((step, index) => describeAnswer(step, answered[index]!));
+    const answers = pending.map((step, index) =>
+      describeAnswer({ action: step.action, ...answered[index]! }),
+    );
 
     const finished = await this.loop
       .resume({ conversation: loaded, answers, tools, maxActions: this.maxActions, signal })
@@ -190,7 +192,7 @@ export class ConfirmChangesUseCase {
       reason: step.reason,
       effect: step.effect,
       confirmation: step.confirmation,
-      dataChanges: step.dataChanges,
+      dataChanges: storedDataChangesOf(step.dataChanges),
     }));
 
     const saved = await conversations.saveConfirmation({
@@ -285,15 +287,4 @@ function withAnswer(
   const answer = answered.get(step.id);
 
   return answer === undefined ? step : { ...step, ...answer };
-}
-
-/** Prumod's account of one answer for the model: what the person decided, and what then happened. */
-function describeAnswer(step: StoredAssistantStep, answered: Answered): string {
-  if (answered.confirmation === "cancelled") {
-    return `«${step.action}»: a pessoa cancelou; nada foi alterado.`;
-  }
-
-  return answered.outcome === "applied"
-    ? `«${step.action}»: a pessoa confirmou e a alteração foi aplicada. ${answered.effect}`
-    : `«${step.action}»: a pessoa confirmou, mas a alteração não foi aplicada. ${answered.effect}`;
 }

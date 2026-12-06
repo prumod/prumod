@@ -6,9 +6,11 @@ import {
 } from "../../../src/pages/discovery/modules/assistant/assistant.js";
 import { winterInstant } from "../../support/discoveryWorld.js";
 import {
+  ANA_ID,
   MemoryAssistantStore,
   answer,
   askAna,
+  askNext,
   defaultCompany,
   ensureSeeded,
   type ConcursoInput,
@@ -36,10 +38,11 @@ const pombal: ConcursoInput = {
 
 const answersMarker = "Respostas da pessoa";
 
-const isResumed: (request: Parameters<ScriptedRunHandler>[0]) => boolean = (request) =>
-  request.messages.some(
-    (message) => message.role === "user" && message.content.includes(answersMarker),
-  );
+const isResumed: (request: Parameters<ScriptedRunHandler>[0]) => boolean = (request) => {
+  const last = request.messages.at(-1);
+
+  return last?.role === "user" && last.content.includes(answersMarker);
+};
 
 function worldWith(concursos: ConcursoInput[], handler: ScriptedRunHandler): DataWorld {
   const company = defaultCompany();
@@ -197,5 +200,99 @@ describe("a confirmed change applies against the data at that moment", () => {
       { from: { text: "Primeiro" }, to: { text: "Segundo" } },
     ]);
     expect((await conversationOf(world)).messages).toHaveLength(1);
+  });
+});
+
+describe("the request that a confirmation continues", () => {
+  it("lets the framework take only the steps the request has left", async () => {
+    const seen: number[] = [];
+
+    const world = worldWith([], async (request) => {
+      if (isResumed(request)) {
+        seen.push(request.maxSteps);
+
+        return done();
+      }
+
+      for (let index = 1; index <= 9; index++) {
+        await request.tools.call("searchLotes", { distanceKm: index });
+      }
+
+      await request.tools.call("updateCompanyProfile", { name: "Prumod Leiria" });
+
+      return waiting(request);
+    });
+
+    await askAna(world, "pesquisa nove vezes e muda o nome");
+    await confirmAll(world);
+
+    // result verification: 9 searches and the change used the 10 actions; the final reply is left
+    expect(seen).toEqual([2]);
+  });
+
+  it("stores the data changes of a chained confirmation as plain values", async () => {
+    const world = worldWith([], async (request) => {
+      if (isResumed(request)) {
+        await request.tools.call("updateCompanyProfile", { name: "Segundo" });
+
+        return waiting(request);
+      }
+
+      await request.tools.call("updateCompanyProfile", { name: "Primeiro" });
+
+      return waiting(request);
+    });
+
+    await askAna(world, "muda o nome duas vezes, uma de cada vez");
+    await confirmAll(world);
+
+    const loaded = await world.store.conversations().load(world.company.id, ANA_ID, "2026-12-02");
+
+    const chained = loaded.messages[0]?.runs[1]?.steps.flatMap((step) => step.dataChanges ?? []);
+
+    // state verification
+    expect(chained).toHaveLength(1);
+    expect(Object.keys(chained?.[0] ?? {})).not.toContain("value");
+  });
+
+  it("answers a later request normally after a change left «Não confirmada»", async () => {
+    const world = worldWith([], async (request) => {
+      if (isResumed(request)) return done();
+
+      await request.tools.call("updateCompanyProfile", { name: "Prumod Leiria" });
+
+      return waiting(request);
+    });
+
+    await askAna(world, "muda o nome da empresa");
+
+    // The scripted model of the product, which replies from the last message of the model input.
+    world.runtime = new ScriptedAssistantRuntime();
+
+    await askNext(world, "mostra o que há hoje");
+
+    const message = await lastMessageOf(world);
+
+    // result verification
+    expect(message.steps.map((step) => step.action)).toEqual(["searchLotes"]);
+  });
+});
+
+describe("the scripted model's reply to the answers", () => {
+  it("keeps the whole account of a cancelled change", async () => {
+    const world = worldWith([], async () => done());
+
+    world.runtime = new ScriptedAssistantRuntime();
+
+    await askAna(world, "muda o nome da empresa para Prumod Leiria");
+
+    const { stepIds, position } = await pendingStepIds(world);
+
+    await answer(world, stepIds, false, position);
+
+    // result verification
+    expect(confirmedMessage(world).reply).toBe(
+      "«updateCompanyProfile»: a pessoa cancelou; nada foi alterado.",
+    );
   });
 });

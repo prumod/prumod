@@ -244,6 +244,7 @@ const renameIntent = /^muda o nome da empresa para (.+?)(?: e (mostra .+))?$/i;
 /** What Prumod writes before the person's answers to the pending data changes (ModelInput.resume). */
 const ANSWERS_START = "--- Respostas da pessoa às alterações pedidas";
 const ANSWERS_END = "--- Fim das respostas ---";
+const ANSWERS_CLOSING = "Continue o pedido da pessoa com estas respostas.";
 
 /** The request's own question: the last user message that holds a turn's request marker. */
 function originalQuestion(messages: readonly AssistantModelMessage[]): string {
@@ -292,8 +293,13 @@ async function resumedRun(
 ): Promise<AssistantRunOutput> {
   const rest = originalQuestion(request.messages).match(renameIntent)?.[2];
   const modelMessages: AssistantModelMessage[] = [];
+
   // Each answer reads «ação: o que a pessoa decidiu. O que aconteceu.»; the reply keeps what happened.
-  const lines = answers.split("\n").map((line) => line.slice(line.indexOf(". ") + 2));
+  const lines = answers.split("\n").map((line) => {
+    const at = line.indexOf(". ");
+
+    return at === -1 ? line : line.slice(at + 2);
+  });
 
   if (rest !== undefined) {
     const plan = planFor(rest, undefined);
@@ -328,7 +334,9 @@ function answersOf(content: string): string | null {
   const start = content.indexOf(ANSWERS_START);
   const end = content.indexOf(ANSWERS_END);
 
-  if (start === -1 || end === -1) return null;
+  // Only the message that ends with the answers continues a request: a block earlier in a merged
+  // message is an account of past changes, and the new request follows it.
+  if (start === -1 || end === -1 || !content.trimEnd().endsWith(ANSWERS_CLOSING)) return null;
 
   return content.slice(content.indexOf("\n", start) + 1, end).trim();
 }

@@ -135,8 +135,8 @@ export class AssistantLoop {
       instructions: built.instructions,
       messages: built.messages,
       tools: input.tools,
-      // Second net in the framework: maxActions tool calls + 1 refusal + 1 final text step.
-      maxSteps: input.maxActions + 2,
+      // Second net in the framework: the actions left + 1 refusal + 1 final text step.
+      maxSteps: input.tools.remainingActions() + 2,
       signal: input.signal,
     });
 

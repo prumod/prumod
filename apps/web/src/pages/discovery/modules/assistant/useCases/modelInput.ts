@@ -12,6 +12,9 @@ import type {
 } from "../infra/outgoing/assistantRuntime/assistant.runtime.js";
 import type {
   AssistantModelMessage,
+  StepConfirmation,
+  StoredAssistantRun,
+  StoredAssistantStep,
   StoredConversationMessage,
   StoredConversationSummary,
 } from "../domain/conversation.js";
@@ -117,8 +120,74 @@ function estimateMessageTokens(messages: readonly AssistantModelMessage[]): numb
   return messages.reduce((total, message) => total + estimateTokens(JSON.stringify(message)), 0);
 }
 
-/** One stored exchange as model messages: the request, then its runs' calls, results and reply. */
-function storedTurnMessages(stored: StoredConversationMessage) {
+/** What happened to a data change once the person answered it, or did not (the step as stored). */
+export type AnsweredChange = {
+  readonly action: string;
+  readonly confirmation: StepConfirmation;
+  readonly outcome: StoredAssistantStep["outcome"];
+  readonly effect: string;
+};
+
+/**
+ * Prumod's account of one data change for the model: what the person decided, and what then
+ * happened. It is the same text when the answer continues the request and when a later turn reads
+ * it back from the stored steps.
+ */
+export function describeAnswer(change: AnsweredChange): string {
+  switch (change.confirmation) {
+    case "cancelled":
+      return `«${change.action}»: a pessoa cancelou; nada foi alterado.`;
+    case "naoConfirmada":
+      return `«${change.action}»: a pessoa não respondeu e fez outro pedido; a alteração ficou «Não confirmada» e nada foi alterado.`;
+    default:
+      return change.outcome === "applied"
+        ? `«${change.action}»: a pessoa confirmou e a alteração foi aplicada. ${change.effect}`
+        : `«${change.action}»: a pessoa confirmou, mas a alteração não foi aplicada. ${change.effect}`;
+  }
+}
+
+/** The answers of the person to the data changes asked, as one user message. */
+function answersMessage(accounts: readonly string[]): AssistantModelMessage {
+  return {
+    role: "user",
+    content: [
+      ANSWERS_START,
+      ...accounts.map(quoted),
+      ANSWERS_END,
+      "Continue o pedido da pessoa com estas respostas.",
+    ].join("\n"),
+  };
+}
+
+/**
+ * The changes of a run that are no longer waiting: answered, or left «Não confirmada». A change
+ * still pending is one the next request leaves unanswered, so a new turn reads it as «Não
+ * confirmada» (`pendingIsDenied`); the answers that continue a request answer it themselves.
+ */
+function answeredChangesOf(run: StoredAssistantRun, pendingIsDenied: boolean): string[] {
+  return run.steps.flatMap((step) => {
+    const confirmation =
+      step.confirmation === "pending" && pendingIsDenied ? "naoConfirmada" : step.confirmation;
+
+    if (confirmation === undefined || confirmation === "pending") return [];
+
+    return [
+      describeAnswer({
+        action: step.action,
+        confirmation,
+        outcome: step.outcome,
+        effect: step.effect,
+      }),
+    ];
+  });
+}
+
+/**
+ * One stored exchange as model messages: the request, then its runs' calls, results and reply,
+ * each run followed by the account of the changes it asked for that the person answered, so the
+ * model reads what was confirmed, cancelled or left «Não confirmada».
+ */
+function storedTurnMessages(stored: StoredConversationMessage, pendingIsDenied = true) {
   const messages: AssistantModelMessage[] = [{ role: "user", content: stored.turnInput }];
 
   for (const run of stored.runs) {
@@ -127,6 +196,10 @@ function storedTurnMessages(stored: StoredConversationMessage) {
     } else if (run.reply.length > 0) {
       messages.push({ role: "assistant", content: run.reply });
     }
+
+    const accounts = answeredChangesOf(run, pendingIsDenied);
+
+    if (accounts.length > 0) messages.push(answersMessage(accounts));
   }
 
   return messages;
@@ -288,7 +361,7 @@ export class ModelInput {
       estimateTokens(this.instructions()) +
       estimateMessageTokens([this.currentTurn(turn).message]) +
       estimateMessageTokens(this.summaryMessages(conversation, conversation.summary)) +
-      estimateMessageTokens(uncovered.flatMap(storedTurnMessages));
+      estimateMessageTokens(uncovered.flatMap((message) => storedTurnMessages(message)));
 
     if (tokens <= this.historyTokenLimit) return null;
 
@@ -324,7 +397,7 @@ export class ModelInput {
 
     const history = conversation.messages
       .filter((message) => message.position > through)
-      .flatMap(storedTurnMessages);
+      .flatMap((message) => storedTurnMessages(message));
 
     return {
       instructions: this.instructions(),
@@ -350,19 +423,12 @@ export class ModelInput {
   ): Pick<BuiltModelInput, "instructions" | "messages"> {
     const through = conversation.summary?.throughPosition ?? 0;
 
+    // The changes still pending are the ones these answers are for.
     const history = conversation.messages
       .filter((message) => message.position > through)
-      .flatMap(storedTurnMessages);
+      .flatMap((message) => storedTurnMessages(message, false));
 
-    const answered: AssistantModelMessage = {
-      role: "user",
-      content: [
-        ANSWERS_START,
-        ...answers.map(quoted),
-        ANSWERS_END,
-        "Continue o pedido da pessoa com estas respostas.",
-      ].join("\n"),
-    };
+    const answered = answersMessage(answers);
 
     return {
       instructions: this.instructions(),
