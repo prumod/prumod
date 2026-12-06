@@ -119,3 +119,68 @@ Funcionalidade: Alterações de dados pelo assistente, com confirmação ou desl
     Então a Ana vê no painel do assistente «Confirmar?» com a alteração de «Prumod de teste» para «Prumod Leiria» e os botões «Confirmar» e «Cancelar»
     Quando a Ana clica em «Confirmar» no painel do assistente
     Então a Ana vê no painel do assistente o passo com a alteração de «Prumod de teste» para «Prumod Leiria»
+
+  Cenário: Sem sessão iniciada, o servidor recusa a escolha do modo das alterações do assistente
+    Dado que a Ana não tem sessão iniciada
+    Quando a Ana envia ao servidor, diretamente, a escolha do modo das alterações do assistente
+    Então o servidor recusa o pedido com o código 401
+
+  Cenário: Sem sessão iniciada, o servidor recusa com o código 401 uma escolha de modo inválida
+    Dado que a Ana não tem sessão iniciada
+    Quando a Ana envia ao servidor, diretamente, uma escolha inválida do modo das alterações do assistente
+    Então o servidor recusa o pedido com o código 401
+
+  Esquema do Cenário: Sem o acesso aprovado, o servidor recusa a escolha do modo das alterações do assistente, mesmo inválida
+    Dado que a Ana tem o e-mail verificado "ana@exemplo.test" e o acesso <acesso>
+    E a Ana tem sessão iniciada
+    Quando a Ana envia ao servidor, diretamente, uma escolha inválida do modo das alterações do assistente
+    Então o servidor recusa o pedido com o código 403
+
+    Exemplos:
+      | acesso   |
+      | pendente |
+      | revogado |
+
+  Esquema do Cenário: O servidor recusa com origem externa a escolha do modo das alterações do assistente, mesmo inválida
+    Dado que a Ana tem o e-mail verificado "ana@exemplo.test" e o acesso aprovado
+    E a Ana tem sessão iniciada
+    Quando a Ana envia ao servidor, diretamente, <escolha> do modo das alterações do assistente com origem externa
+    Então o servidor recusa o pedido com o código 403
+
+    Exemplos:
+      | escolha              |
+      | a escolha            |
+      | uma escolha inválida |
+
+  Cenário: Sem sessão iniciada, o servidor recusa a confirmação de alterações do assistente
+    Dado que a Ana não tem sessão iniciada
+    Quando a Ana envia ao servidor, diretamente, a confirmação de alterações do assistente
+    Então o servidor recusa o pedido com o código 401
+
+  Esquema do Cenário: Sem o acesso aprovado, o servidor recusa a confirmação de alterações do assistente
+    Dado que a Ana tem o e-mail verificado "ana@exemplo.test" e o acesso <acesso>
+    E a Ana tem sessão iniciada
+    Quando a Ana envia ao servidor, diretamente, a confirmação de alterações do assistente
+    Então o servidor recusa o pedido com o código 403
+
+    Exemplos:
+      | acesso   |
+      | pendente |
+      | revogado |
+
+  Cenário: O servidor recusa com origem externa a confirmação de alterações do assistente
+    Dado que a Ana tem o e-mail verificado "ana@exemplo.test" e o acesso aprovado
+    E a Ana tem sessão iniciada
+    Quando a Ana envia ao servidor, diretamente, a confirmação de alterações do assistente com origem externa
+    Então o servidor recusa o pedido com o código 403
+
+  Cenário: O servidor recusa que o Bruno confirme a alteração pendente da Ana
+    Dado que a Ana tem o e-mail verificado "ana@exemplo.test" e o acesso aprovado
+    E que o Bruno tem o e-mail verificado "bruno@exemplo.test" e o acesso aprovado
+    E a Ana tem sessão iniciada
+    E o Bruno tem sessão iniciada
+    E a Ana abriu a descoberta
+    E a Ana enviou ao assistente o pedido «muda o nome da empresa para Prumod Leiria»
+    Quando o Bruno envia ao servidor, diretamente, a confirmação da alteração pendente da Ana
+    Então o servidor recusa o pedido com o código 409
+    E a alteração do nome da Ana continua à espera de resposta

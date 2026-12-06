@@ -10,11 +10,14 @@ import {
   approvedContext,
 } from "../../../../../../shared/modules/access/access.server.js";
 import type { AssistantMode } from "../../domain/assistantMode.js";
-import { setAssistantModeInputSchema } from "./setAssistantMode.schema.js";
+import {
+  setAssistantModeInputSchema,
+  type SetAssistantModeInputDto,
+} from "./setAssistantMode.schema.js";
 
 /** What the person chose in «Opções» for the assistant's data changes. */
 export const setAssistantMode = createServerFn({ method: "POST" })
-  .validator(setAssistantModeInputSchema)
+  .validator((raw: SetAssistantModeInputDto) => raw)
   .handler(async ({ data }): Promise<AssistantMode> => {
     const runtime = getRuntime();
 
@@ -24,12 +27,21 @@ export const setAssistantMode = createServerFn({ method: "POST" })
 
     if (!context.isOk) throw accessRefusalResponse(context.error);
 
+    const parsed = setAssistantModeInputSchema.safeParse(data);
+
+    if (!parsed.success) {
+      throw Response.json(
+        { error: parsed.error.issues[0]?.message ?? "Modo inválido." },
+        { status: 400, headers: { "Cache-Control": "no-store" } },
+      );
+    }
+
     return createServices(context.value.database, ENV).setAssistantMode.execute(
       {
         company: context.value.company,
         actor: { kind: "person", userId: context.value.user.id },
         now: new Date(),
       },
-      data,
+      parsed.data,
     );
   });

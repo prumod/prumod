@@ -178,7 +178,7 @@ Slice 21 ([#275](https://github.com/prumod/prumod/issues/275)) adds the lote sel
 Slice 26 ([#280](https://github.com/prumod/prumod/issues/280)) adds the assistant's data changes and its mode:
 
 - `apps/web/tests/acceptance/integration/assistant-data-changes.feature.test.ts` binds the `@backend` scenarios of `features/assistant/assistant-data-changes.feature` on both adapter pairs, through `SendMessageUseCase`, `ConfirmChangesUseCase`, `SetAssistantModeUseCase` and `GetConversationUseCase`; `apps/web/tests/support/dataChangesWorld.ts` holds its scripted models and steps.
-- `apps/web/tests/acceptance/e2e/assistant-data-changes.steps.ts` binds the two browser scenarios: the mode in «Opções», and the pending change in the panel with «Confirmar» and «Cancelar».
+- `apps/web/tests/acceptance/e2e/assistant-data-changes.steps.ts` binds the two browser scenarios: the mode in «Opções», and the pending change in the panel with «Confirmar» and «Cancelar», and the server's refusals of the two write endpoints (`setAssistantMode`, `confirmChanges`): no session (401), no approved access or an external origin (403), and another person's change (409). The page makes each request once and the steps send it again directly, as `assistant.steps.ts` does for a message (`withLearnerPage`).
 - `apps/web/src/pages/discovery/modules/assistant/repos/assistantPreference/assistantPreference.repository.contract.test.ts` is the kept contract test of the preference pair.
 - The «Desligado» injection scenario of `features/assistant/ask-the-assistant.feature` now has the mode set to «Desligado» in its binding, because «Confirmar» is the default; the feature file is unchanged (decision #280-5, option A, to be approved).
 
