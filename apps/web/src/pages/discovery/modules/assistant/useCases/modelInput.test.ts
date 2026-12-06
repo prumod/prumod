@@ -360,6 +360,133 @@ describe("ModelInput", () => {
       ]);
       expect(textOf(resumed.messages.at(-1))).not.toContain("Não confirmada");
     });
+
+    const CONTINUE = "Continue o pedido da pessoa com estas respostas.";
+
+    it("does not tell the model to continue a request the person left «Não confirmada»", async () => {
+      const messages = await rebuilt([
+        run(1, {
+          outcome: "awaitingConfirmation",
+          modelMessages: [toolCall, awaiting],
+          steps: [step("naoConfirmada")],
+        }),
+      ]);
+
+      const text = messages.map(textOf).join("\n");
+
+      // result verification: the denial closes its block, and the new request follows it
+      expect(text).toContain("«Não confirmada»");
+      expect(text).not.toContain(CONTINUE);
+      expect(textOf(messages.at(-1))).toMatch(/Fim das respostas ---\n\n--- Bloco do turno ---/);
+    });
+
+    it("does not tell the model to continue a request the person cancelled when no run continued it", async () => {
+      const messages = await rebuilt([
+        run(1, {
+          outcome: "awaitingConfirmation",
+          modelMessages: [toolCall, awaiting],
+          steps: [step("cancelled")],
+        }),
+      ]);
+
+      // result verification
+      expect(messages.map(textOf).join("\n")).not.toContain(CONTINUE);
+    });
+
+    it("keeps telling the model to continue after an answer that a later run did continue", async () => {
+      const messages = await rebuilt([
+        run(1, {
+          outcome: "awaitingConfirmation",
+          modelMessages: [toolCall, awaiting],
+          steps: [step("confirmed", "applied", "Nome mudado para «Novo».")],
+        }),
+        run(2, { reply: "Feito.", modelMessages: [{ role: "assistant", content: "Feito." }] }),
+      ]);
+
+      // result verification
+      expect(textOf(messages[3])).toContain(CONTINUE);
+    });
+
+    it("tells the model to continue the request when it resumes it with the person's answers", () => {
+      const first = {
+        ...stored(1, "primeiro"),
+        runs: [
+          run(1, {
+            outcome: "awaitingConfirmation",
+            modelMessages: [toolCall, awaiting],
+            steps: [step("pending")],
+          }),
+        ],
+      };
+
+      const resumed = new ModelInput().resume(
+        {
+          conversationId: randomUUID(),
+          messages: [first],
+          summary: null,
+          nextPosition: 2,
+          usage: usage(),
+        },
+        ["«updateCompanyProfile»: a pessoa confirmou e a alteração foi aplicada. Feito."],
+      );
+
+      // result verification
+      expect(textOf(resumed.messages.at(-1))).toContain(CONTINUE);
+    });
+
+    describe("a summary of exchanges with a data change", () => {
+      async function summarised(
+        confirmation: StepConfirmation,
+        outcome: StoredAssistantStep["outcome"],
+      ) {
+        const first = {
+          ...stored(1, "primeiro"),
+          runs: [
+            run(1, {
+              outcome: "awaitingConfirmation",
+              reply: "Confirmar?",
+              modelMessages: [toolCall, awaiting],
+              steps: [step(confirmation, outcome, "Vai mudar o nome.")],
+            }),
+          ],
+        };
+
+        const later = [2, 3, 4, 5, 6].map((position) => stored(position, `pedido ${position}`));
+
+        const plan = new ModelInput(1).planCompaction(
+          {
+            conversationId: randomUUID(),
+            messages: [first, ...later],
+            summary: null,
+            nextPosition: 7,
+            usage: usage(),
+          },
+          await turn("e agora?"),
+        );
+
+        return plan?.request.messages.map(textOf).join("\n") ?? "";
+      }
+
+      it.each([
+        ["cancelled", "awaitingConfirmation", "a pessoa cancelou"],
+        ["naoConfirmada", "awaitingConfirmation", "«Não confirmada»"],
+        ["confirmed", "applied", "a pessoa confirmou e a alteração foi aplicada"],
+      ] as const)("keeps a change that is %s", async (confirmation, outcome, account) => {
+        const data = await summarised(confirmation, outcome);
+
+        // result verification
+        expect(data).toContain("updateCompanyProfile");
+        expect(data).toContain(account);
+      });
+
+      it("reads a change still pending, which later requests left unanswered, as «Não confirmada»", async () => {
+        const data = await summarised("pending", "awaitingConfirmation");
+
+        // result verification
+        expect(data).toContain("«Não confirmada»");
+        expect(data).not.toContain("a pessoa confirmou");
+      });
+    });
   });
 
   it("quotes the stored summary like any other data block", async () => {

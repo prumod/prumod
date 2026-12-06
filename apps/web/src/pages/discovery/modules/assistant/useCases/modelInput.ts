@@ -146,15 +146,19 @@ export function describeAnswer(change: AnsweredChange): string {
   }
 }
 
-/** The answers of the person to the data changes asked, as one user message. */
-function answersMessage(accounts: readonly string[]): AssistantModelMessage {
+/**
+ * The answers of the person to the data changes asked, as one user message. Only a request that
+ * goes on after the answers is told to continue; when the request ended with them (a change left
+ * «Não confirmada», or answered with no run after it), the block closes and the next request follows.
+ */
+function answersMessage(accounts: readonly string[], continuing: boolean): AssistantModelMessage {
   return {
     role: "user",
     content: [
       ANSWERS_START,
       ...accounts.map(quoted),
       ANSWERS_END,
-      "Continue o pedido da pessoa com estas respostas.",
+      ...(continuing ? ["Continue o pedido da pessoa com estas respostas."] : []),
     ].join("\n"),
   };
 }
@@ -190,7 +194,7 @@ function answeredChangesOf(run: StoredAssistantRun, pendingIsDenied: boolean): s
 function storedTurnMessages(stored: StoredConversationMessage, pendingIsDenied = true) {
   const messages: AssistantModelMessage[] = [{ role: "user", content: stored.turnInput }];
 
-  for (const run of stored.runs) {
+  stored.runs.forEach((run, index) => {
     if (run.modelMessages.length > 0) {
       messages.push(...run.modelMessages);
     } else if (run.reply.length > 0) {
@@ -198,9 +202,10 @@ function storedTurnMessages(stored: StoredConversationMessage, pendingIsDenied =
     }
 
     const accounts = answeredChangesOf(run, pendingIsDenied);
+    const continued = index < stored.runs.length - 1;
 
-    if (accounts.length > 0) messages.push(answersMessage(accounts));
-  }
+    if (accounts.length > 0) messages.push(answersMessage(accounts, continued));
+  });
 
   return messages;
 }
@@ -294,6 +299,9 @@ function renderExchange(message: StoredConversationMessage): string {
     }
 
     if (run.reply.length > 0) lines.push(`[Resposta] ${quoted(run.reply)}`);
+
+    // A summarised exchange is always followed by later requests, so a change still pending was left unanswered.
+    lines.push(...answeredChangesOf(run, true).map((account) => `[Decisão] ${quoted(account)}`));
   }
 
   return lines.join("\n");
@@ -428,7 +436,7 @@ export class ModelInput {
       .filter((message) => message.position > through)
       .flatMap((message) => storedTurnMessages(message, false));
 
-    const answered = answersMessage(answers);
+    const answered = answersMessage(answers, true);
 
     return {
       instructions: this.instructions(),
