@@ -9,8 +9,35 @@ export class InMemoryContextItemRepositorySpy
 {
   private items: readonly ContextItem[] = [];
 
+  /** The items whose owner's account was removed: stored, and loadable by no one. */
+  private orphaned: ReadonlySet<string> = new Set();
+
   private static ownedBy(companyId: string, ownerUserId: string) {
     return (item: ContextItem) => item.companyId === companyId && item.ownerUserId === ownerUserId;
+  }
+
+  /** What removing the person's account does: their items stay and no one can load them. */
+  anonymizeOwner(ownerUserId: string): void {
+    this.orphaned = new Set([
+      ...this.orphaned,
+      ...this.items.filter((item) => item.ownerUserId === ownerUserId).map((item) => item.id),
+    ]);
+  }
+
+  /** What removing the company does: its items go with it. */
+  removeCompany(companyId: string): void {
+    this.items = this.items.filter((item) => item.companyId !== companyId);
+  }
+
+  /** The items stored for every person, loadable or not. */
+  storedCount() {
+    return this.items.length;
+  }
+
+  private loadable(companyId: string, ownerUserId: string) {
+    const owned = InMemoryContextItemRepositorySpy.ownedBy(companyId, ownerUserId);
+
+    return (item: ContextItem) => owned(item) && !this.orphaned.has(item.id);
   }
 
   async add(item: ContextItem) {
@@ -22,40 +49,45 @@ export class InMemoryContextItemRepositorySpy
   async save(item: ContextItem) {
     this.record("save", item);
 
-    this.items = this.items.map((stored) => (stored.id === item.id ? item : stored));
+    const mine = this.loadable(item.companyId, item.ownerUserId);
+
+    this.items = this.items.map((stored) => {
+      if (stored.id !== item.id || !mine(stored)) return stored;
+
+      const saved = stored.edit(item.text, item.updatedAt);
+
+      return saved.isOk ? saved.value : stored;
+    });
   }
 
   async find(companyId: string, ownerUserId: string, id: string) {
     this.record("find", companyId, ownerUserId, id);
 
-    return this.items.find(
-      (item) =>
-        item.id === id && InMemoryContextItemRepositorySpy.ownedBy(companyId, ownerUserId)(item),
-    );
+    return this.items.find((item) => item.id === id && this.loadable(companyId, ownerUserId)(item));
   }
 
   async unsentOf(companyId: string, ownerUserId: string) {
     this.record("unsentOf", companyId, ownerUserId);
 
     return this.items
-      .filter(InMemoryContextItemRepositorySpy.ownedBy(companyId, ownerUserId))
-      .toSorted((one, other) => one.createdAt.getTime() - other.createdAt.getTime());
+      .filter(this.loadable(companyId, ownerUserId))
+      .toSorted(
+        (one, other) =>
+          one.createdAt.getTime() - other.createdAt.getTime() || (one.id < other.id ? -1 : 1),
+      );
   }
 
   async remove(companyId: string, ownerUserId: string, id: string) {
     this.record("remove", companyId, ownerUserId, id);
 
     this.items = this.items.filter(
-      (item) =>
-        !(item.id === id && InMemoryContextItemRepositorySpy.ownedBy(companyId, ownerUserId)(item)),
+      (item) => !(item.id === id && this.loadable(companyId, ownerUserId)(item)),
     );
   }
 
   async clearUnsent(companyId: string, ownerUserId: string) {
     this.record("clearUnsent", companyId, ownerUserId);
 
-    this.items = this.items.filter(
-      (item) => !InMemoryContextItemRepositorySpy.ownedBy(companyId, ownerUserId)(item),
-    );
+    this.items = this.items.filter((item) => !this.loadable(companyId, ownerUserId)(item));
   }
 }
