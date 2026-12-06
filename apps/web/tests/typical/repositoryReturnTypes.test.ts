@@ -9,6 +9,7 @@ import type { CompanyRepository } from "../../src/shared/modules/company/company
 import type {
   CandidateLoteReadModel,
   ConcursoWithLotesReadModel,
+  EntidadeReadModel,
   LoteRepository,
   RecolhaReadModel,
   RecolhaRepository,
@@ -51,7 +52,7 @@ const _companyRepository: AssertRepository<CompanyRepository> = true;
 
 const _loteRepository: AssertRepository<
   LoteRepository,
-  CandidateLoteReadModel | ConcursoWithLotesReadModel
+  CandidateLoteReadModel | ConcursoWithLotesReadModel | EntidadeReadModel
 > = true;
 
 const _recolhaRepository: AssertRepository<RecolhaRepository, RecolhaReadModel> = true;

@@ -17,7 +17,8 @@ import type {
   ConcursoReadModel,
   ConcursoWithLotesReadModel,
 } from "../../domain/concurso.readModel.js";
-import type { EntidadeReadModel, LoteRepository, Narrowing } from "./lote.repository.js";
+import type { EntidadeReadModel } from "../../domain/entidade.readModel.js";
+import type { LoteRepository, Narrowing } from "./lote.repository.js";
 
 function placeKindOf(value: string): LotePlaceKind {
   const kind = lotePlaceKinds.find((each) => each === value);

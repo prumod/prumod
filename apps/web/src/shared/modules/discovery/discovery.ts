@@ -26,6 +26,8 @@ export type { BoundingBox } from "./domain/boundingBox.js";
 
 export type { CandidateLoteReadModel, LotePlaceKind } from "./domain/candidateLote.readModel.js";
 
+export type { EntidadeReadModel } from "./domain/entidade.readModel.js";
+
 export { Distance, InvalidDistance } from "./domain/Distance.value.js";
 
 export {
