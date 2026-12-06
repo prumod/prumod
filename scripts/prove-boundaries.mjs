@@ -322,9 +322,14 @@ try {
   cruise();
   write(useCase, importing(useCase, "apps/web/src/shared/actions/actions.ts"));
   cruise();
+  // A Client is an adapter pattern like a Source (CODING_STANDARDS): its abstraction sits in infra/outgoing/<name>/.
+  const webClient = `${shared}/infra/outgoing/alerts/alert.client.ts`;
+  write(webClient, "export const value = 1;\n");
+  write(useCase, importing(useCase, webClient));
+  cruise();
   write(useCase, "export const value = 1;\n");
   console.log(
-    "PASS: a module root exports its repository interface and in-memory adapter; use cases use the interface and shared/actions.",
+    "PASS: a module root exports its repository interface and in-memory adapter; use cases use the interface, a client abstraction and shared/actions.",
   );
   prove(`${shared}/one.ts`, webDrizzle, "client-cannot-import-server");
   prove(useCase, webDrizzle, "feature-usecase-cannot-import-adapters");

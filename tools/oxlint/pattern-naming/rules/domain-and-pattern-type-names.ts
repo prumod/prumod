@@ -10,6 +10,7 @@ const FILE_PATTERN_TYPE_SUFFIX: ReadonlyMap<string, string> = new Map([
   ["readModel", "ReadModel"],
   ["filter", "Filter"],
   ["source", "Source"],
+  ["client", "Client"],
   ["runtime", "Runtime"],
 ]);
 
