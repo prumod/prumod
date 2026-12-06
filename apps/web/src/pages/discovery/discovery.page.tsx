@@ -227,21 +227,21 @@ export function DiscoveryPage() {
   // The assistant's result goes where the person's own change would: the view with the same Back
   // rules (the consulta and the comparison push, filters and the sort replace), the selections,
   // and the screen the assistant opened.
-  function showAssistantView({ view: next, screen }: AssistantViewChange) {
-    setLoteSelection(SelectionGestures.of(next.selection.loteIds));
-    setSelection(next.selection.placeIds);
+  async function showAssistantView({ view: next, screen }: AssistantViewChange) {
     setRefusal(null);
     setComparisonRefusal(null);
     setNotice(null);
 
-    if (!DiscoveryView.same(next, shown)) {
-      void navigate({
-        search: next.search,
-        replace: DiscoveryView.historyModeFor(next, shown) === "replace",
-      });
+    // One step at a time, so the second does not cancel the first; the selections follow once the
+    // search is the router's, so the table that still shows the old search does not prune them.
+    for (const step of DiscoveryView.historyStepsTo(next, shown)) {
+      await navigate({ search: step.search, replace: step.replace });
     }
 
-    if (screen === "empresa") void navigate({ to: "/empresa" });
+    setLoteSelection(SelectionGestures.of(next.selection.loteIds));
+    setSelection(next.selection.placeIds);
+
+    if (screen === "empresa") await navigate({ to: "/empresa" });
   }
 
   function openConcurso(concursoId: string) {

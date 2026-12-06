@@ -1,0 +1,67 @@
+import { describe, expect, it } from "vitest";
+import { defaultSearch } from "./discoverySearch.js";
+import { DiscoveryView } from "./DiscoveryView.value.js";
+
+const consulta = "5d3c1b0e-8a4f-4c2e-9b7d-1f6a2e3c4d5e";
+const outra = "6e4d2c1f-9b50-4d3f-8c8e-2a7b3f4d5e6f";
+
+const initial = DiscoveryView.initial();
+
+describe("DiscoveryView.historyStepsTo", () => {
+  it("takes no step when only the selection differs, so no navigation is made", () => {
+    const next = DiscoveryView.withLoteSelection(initial, [consulta], "replace");
+
+    // result verification
+    expect(DiscoveryView.historyStepsTo(next, initial)).toEqual([]);
+  });
+
+  it("replaces the entry when only the filters or the sort change", () => {
+    const next = DiscoveryView.withSort(initial, "deadline");
+
+    // result verification
+    expect(DiscoveryView.historyStepsTo(next, initial)).toEqual([
+      { search: next.search, replace: true },
+    ]);
+  });
+
+  it("pushes an entry when only the consulta changes", () => {
+    const next = DiscoveryView.openConcurso(initial, consulta);
+
+    // result verification
+    expect(DiscoveryView.historyStepsTo(next, initial)).toEqual([
+      { search: next.search, replace: false },
+    ]);
+  });
+
+  it("replaces with the filters and then pushes the consulta, so Back closes only the consulta", () => {
+    const next = DiscoveryView.openConcurso(DiscoveryView.withSort(initial, "deadline"), consulta);
+
+    // result verification
+    expect(DiscoveryView.historyStepsTo(next, initial)).toEqual([
+      { search: DiscoveryView.withSort(initial, "deadline").search, replace: true },
+      { search: next.search, replace: false },
+    ]);
+  });
+
+  it("keeps the consulta that was open while the filters change, and pushes the other one", () => {
+    const before = DiscoveryView.openConcurso(initial, consulta);
+    const next = DiscoveryView.openConcurso(DiscoveryView.withSort(before, "deadline"), outra);
+
+    // result verification
+    expect(DiscoveryView.historyStepsTo(next, before)).toEqual([
+      { search: DiscoveryView.withSort(before, "deadline").search, replace: true },
+      { search: next.search, replace: false },
+    ]);
+  });
+
+  it("closes an open comparison with the filters that change, before it pushes a new screen", () => {
+    const compared = DiscoveryView.withComparison(initial, [consulta, outra]);
+    const next = DiscoveryView.openConcurso(DiscoveryView.withSort(initial, "deadline"), consulta);
+
+    // result verification
+    expect(DiscoveryView.historyStepsTo(next, compared)[0]).toEqual({
+      search: { ...defaultSearch, sort: "deadline" },
+      replace: true,
+    });
+  });
+});

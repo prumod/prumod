@@ -130,6 +130,33 @@ When(
 );
 
 When(
+  /^(?:a|o) (\p{L}+) vai para o perfil da empresa antes de o servidor responder ao pedido$/u,
+  async ({ browser }, name) => {
+    const { page } = await actorFor(browser, name);
+
+    await page.getByRole("link", { name: "Editar perfil" }).click();
+    await expect(page.getByRole("heading", { name: "Perfil da empresa" })).toBeVisible(SHOW);
+  },
+);
+
+When(/^o servidor responde ao pedido d(?:a|o) (\p{L}+)$/u, async ({ browser }, name) => {
+  const { page } = await actorFor(browser, name);
+
+  const answered = page.waitForResponse(
+    (response) => response.request().method() === "POST" && response.url().includes("_serverFn"),
+    SHOW,
+  );
+
+  releaseHeldRequest?.();
+  releaseHeldRequest = undefined;
+  await answered;
+  // Two frames let the page act on the reply, if it is going to.
+  await page.evaluate(
+    () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+  );
+});
+
+When(
   /^(?:a|o) (\p{L}+) clica em «Mostrar o resultado do assistente»$/u,
   async ({ browser }, name) => {
     const { page } = await actorFor(browser, name);
@@ -158,3 +185,14 @@ Then(/^(?:a|o) (\p{L}+) vê a descoberta$/u, async ({ browser }, name) => {
   await expect(page.getByRole("heading", { name: "Concursos dentro do raio" })).toBeVisible(SHOW);
   await expect(page).not.toHaveURL(/\/empresa$/, SHOW);
 });
+
+Then(
+  /^(?:a|o) (\p{L}+) continua no perfil da empresa, sem filtros no endereço$/u,
+  async ({ browser }, name) => {
+    const { page } = await actorFor(browser, name);
+
+    await expect(page.getByRole("heading", { name: "Perfil da empresa" })).toBeVisible(SHOW);
+    expect(new URL(page.url()).pathname).toBe("/empresa");
+    expect(new URL(page.url()).search).toBe("");
+  },
+);

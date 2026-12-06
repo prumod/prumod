@@ -404,3 +404,55 @@ Funcionalidade: O assistente muda o que é mostrado na tabela
     E a Ana enviou ao assistente o pedido «mostra o perfil da empresa» e vê o ecrã do perfil da empresa
     Quando a Ana volta atrás no navegador
     Então a Ana vê a descoberta
+
+  Cenário: Os lotes que o assistente seleciona ficam selecionados quando o mesmo pedido muda os filtros que os escondiam
+    Dado que o Prumod tem os concursos:
+      | concurso                    | distrito | concelho | freguesia                                 |
+      | Escola Básica de Marrazes   | Leiria   | Leiria   | União das freguesias de Marrazes e Barosa |
+      | Mercado Municipal de Pombal | Leiria   | Pombal   | Todas                                     |
+    E que a Ana tem o e-mail verificado "ana@exemplo.test" e o acesso aprovado
+    E a Ana tem sessão iniciada
+    E a Ana abriu a descoberta
+    E a Ana filtrou os lotes por:
+      | filtro    | valor |
+      | distância | 10 km |
+    Quando a Ana envia ao assistente o pedido «os 2 prazos mais urgentes»
+    Então a tabela continua a listar «Escola Básica de Marrazes» e «Mercado Municipal de Pombal»
+    E os lotes selecionados são o lote 1 de «Escola Básica de Marrazes» e o lote 1 de «Mercado Municipal de Pombal»
+
+  Cenário: Um pedido que não muda o que é mostrado não oferece «Mostrar o resultado do assistente»
+    Dado que o Prumod tem os concursos:
+      | concurso                    | distrito | concelho | freguesia                                 |
+      | Escola Básica de Marrazes   | Leiria   | Leiria   | União das freguesias de Marrazes e Barosa |
+      | Mercado Municipal de Pombal | Leiria   | Pombal   | Todas                                     |
+    E que a Ana tem o e-mail verificado "ana@exemplo.test" e o acesso aprovado
+    E a Ana tem sessão iniciada
+    E a Ana abriu a descoberta
+    E que a Ana enviou ao assistente o pedido «o que há hoje até 30 km?» e o servidor ainda não respondeu
+    Quando a Ana ordena a descoberta por prazo de entrega antes de o servidor responder ao pedido
+    Então a Ana vê a descoberta ordenada por prazo de entrega
+    E a Ana não vê «Mostrar o resultado do assistente»
+
+  Cenário: Voltar atrás depois de «Mostrar o resultado do assistente» fecha a consulta que o assistente abriu
+    Dado que o Prumod tem o concurso «Mercado Municipal de Pombal» com o lote 1 em Leiria, Pombal, Todas
+    E que a Ana tem o e-mail verificado "ana@exemplo.test" e o acesso aprovado
+    E a Ana tem sessão iniciada
+    E a Ana abriu a descoberta
+    E a Ana mudou a ordem da descoberta para prazo de entrega enquanto o assistente trabalhava no pedido «abre o mercado de Pombal»
+    Quando a Ana clica em «Mostrar o resultado do assistente»
+    E a Ana volta atrás no navegador
+    Então a consulta não está aberta
+    E a Ana vê a descoberta
+
+  Cenário: O assistente não leva a Ana de volta à tabela se ela saiu para o perfil da empresa enquanto ele trabalhava
+    Dado que o Prumod tem os concursos:
+      | concurso                    | distrito | concelho | freguesia                                 |
+      | Escola Básica de Marrazes   | Leiria   | Leiria   | União das freguesias de Marrazes e Barosa |
+      | Mercado Municipal de Pombal | Leiria   | Pombal   | Todas                                     |
+    E que a Ana tem o e-mail verificado "ana@exemplo.test" e o acesso aprovado
+    E a Ana tem sessão iniciada
+    E a Ana abriu a descoberta
+    E que a Ana enviou ao assistente o pedido «mostra só os concursos até 10 km» e o servidor ainda não respondeu
+    Quando a Ana vai para o perfil da empresa antes de o servidor responder ao pedido
+    E o servidor responde ao pedido da Ana
+    Então a Ana continua no perfil da empresa, sem filtros no endereço

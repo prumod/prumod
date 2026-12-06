@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Fragment, useEffect, useRef, useState, type FormEvent } from "react";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import type { StepOutcome } from "../../../shared/actions/actions.js";
 import {
   DiscoveryView,
@@ -101,16 +101,34 @@ export function AssistantPanel({
   onShow,
 }: {
   readonly view: DiscoveryView;
-  readonly onShow: (result: AssistantViewChange) => void;
+  readonly onShow: (result: AssistantViewChange) => void | Promise<void>;
 }) {
   const queryClient = useQueryClient();
   const shown = useRef(view);
+  const mounted = useRef(true);
   const [offered, setOffered] = useState<AssistantViewChange | null>(null);
+  // The offer a click takes: a second click before the banner is gone finds none.
+  const offer = useRef<AssistantViewChange | null>(null);
 
-  // What the page shows when a reply arrives, not what it showed when the request left.
-  useEffect(() => {
+  function setOfferedResult(result: AssistantViewChange | null) {
+    offer.current = result;
+    setOffered(result);
+  }
+
+  // What the page shows when a reply arrives, not what it showed when the request left. Set before
+  // the browser paints, so a reply that lands right after a change of the page reads that change.
+  useLayoutEffect(() => {
     shown.current = view;
   }, [view]);
+
+  // A reply that arrives after the person left the discovery has no page to show its view on.
+  useEffect(() => {
+    mounted.current = true;
+
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
 
   const [draft, setDraft] = useState("");
   const [notice, setNotice] = useState<string | null>(null);
@@ -139,9 +157,14 @@ export function AssistantPanel({
           screen: response.screen,
         };
 
+        // A reply that changed neither the view nor the screen has nothing to show or to offer.
+        const changed = !DiscoveryView.same(result.view, variables.sent) || result.screen !== null;
+
         // The person's view is theirs when it changed meanwhile: the reply never replaces it.
-        if (DiscoveryView.same(shown.current, variables.sent)) onShow(result);
-        else setOffered(result);
+        if (changed && mounted.current) {
+          if (DiscoveryView.same(shown.current, variables.sent)) void onShow(result);
+          else setOfferedResult(result);
+        }
 
         setDraft("");
         setNotice(null);
@@ -192,7 +215,7 @@ export function AssistantPanel({
     }
 
     setNotice(null);
-    setOffered(null);
+    setOfferedResult(null);
     setPendingText(trimmed);
     setDraft("");
     send.mutate({ text: trimmed, position: nextPosition, sent: view });
@@ -275,8 +298,12 @@ export function AssistantPanel({
           <button
             type="button"
             onClick={() => {
-              onShow(offered);
-              setOffered(null);
+              const taken = offer.current;
+
+              if (taken === null) return;
+
+              setOfferedResult(null);
+              void onShow(taken);
             }}
             className="h-7 shrink-0 cursor-pointer rounded-[7px] border border-accent bg-accent px-3 py-0 text-xs font-medium text-onaccent"
           >

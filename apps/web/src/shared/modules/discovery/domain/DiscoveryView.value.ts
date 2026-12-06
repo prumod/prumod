@@ -101,6 +101,9 @@ function applySelectionMode(
   }
 }
 
+/** One change of the browser's address: the search to show, and whether it replaces the current entry. */
+export type HistoryStep = { readonly search: DiscoverySearch; readonly replace: boolean };
+
 /**
  * What the person sees of the discovery: the search (URL) and the selection (memory).
  * Each change returns a new view.
@@ -340,5 +343,34 @@ export const DiscoveryView = {
       !sameIds(view.search.comparisonLoteIds ?? [], previous.search.comparisonLoteIds ?? []);
 
     return screenChanged && DiscoveryView.sameListing(view, previous) ? "push" : "replace";
+  },
+
+  /**
+   * The address changes that show `view` after `previous`, so the browser's Back works as for the
+   * person's own changes: a change of the filters or the sort replaces the entry, and opening or
+   * closing the consulta or the comparison pushes one. A view that changes both makes two steps,
+   * the filters first (keeping the consulta that was open; the comparison closes with them, PRD
+   * rule 7) and the consulta or comparison after, so Back closes it and keeps the filters. A view
+   * that differs only in its selection makes none.
+   */
+  historyStepsTo(view: DiscoveryView, previous: DiscoveryView): readonly HistoryStep[] {
+    if (!DiscoveryView.sameListing(view, previous)) {
+      const { consultaId: _opened, comparisonLoteIds: _compared, ...listing } = view.search;
+
+      const kept = previous.search.consultaId;
+
+      const filtered: DiscoverySearch =
+        kept === undefined ? listing : { ...listing, consultaId: kept };
+
+      const first: HistoryStep = { search: filtered, replace: true };
+
+      return DiscoveryView.same(DiscoveryView.make(filtered), DiscoveryView.make(view.search))
+        ? [first]
+        : [first, { search: view.search, replace: false }];
+    }
+
+    return DiscoveryView.same(DiscoveryView.make(view.search), DiscoveryView.make(previous.search))
+      ? []
+      : [{ search: view.search, replace: false }];
   },
 };
