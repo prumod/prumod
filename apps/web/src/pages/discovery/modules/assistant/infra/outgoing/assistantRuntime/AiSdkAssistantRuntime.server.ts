@@ -6,6 +6,7 @@ import {
   type LanguageModel,
   type LanguageModelUsage,
   type ModelMessage,
+  type StepResult,
   type SystemModelMessage,
   type ToolSet,
 } from "ai";
@@ -102,6 +103,112 @@ function toModelMessages(messages: readonly AssistantModelMessage[]): ModelMessa
   return mapped;
 }
 
+/** What a tool call that threw returns; the run stops before the model reads it. */
+const TOOL_FAILED_RESULT: ActionInputPayload = { outcome: "failed" };
+
+/** Prumod's answer to a call the AI SDK rejected, should a refusal be missing. */
+const REJECTED_CALL_RESULT: ActionInputPayload = {
+  outcome: "refused",
+  reason: "invalidInput",
+  effect: "Os argumentos fornecidos para a ação são inválidos.",
+};
+
+/** A tool threw: an unexpected failure (such as the database), never shown to the model or the person. */
+class ToolCallFailed extends Error {
+  constructor(readonly toolName: string) {
+    super("A tool call failed.");
+    this.name = "ToolCallFailed";
+  }
+}
+
+/** Content-free: the tool and the error class, never the message, which may hold internal details. */
+function logToolFailure(toolName: string, errorClass: string) {
+  console.error(JSON.stringify({ event: "assistant_tool_failed", toolName, errorClass }));
+}
+
+/** A JSON object payload, or an empty one for anything else. */
+const payloadOrEmpty = jsonPayloadSchema.catch({});
+
+/** The input of a rejected call, which the AI SDK keeps as the model's raw JSON text. */
+function parsedInput(text: string): ActionInputPayload {
+  try {
+    return payloadOrEmpty.parse(JSON.parse(text));
+  } catch {
+    return {};
+  }
+}
+
+/** The messages with Prumod's refusal in place of the AI SDK's error text for each rejected call. */
+function withRefusals(
+  messages: readonly ModelMessage[],
+  refusals: ReadonlyMap<string, ActionInputPayload>,
+): ModelMessage[] {
+  return messages.map((message) => {
+    if (message.role !== "tool") return message;
+
+    return {
+      ...message,
+      content: message.content.map((part) => {
+        const refusal = part.type === "tool-result" ? refusals.get(part.toolCallId) : undefined;
+
+        return refusal === undefined || part.type !== "tool-result"
+          ? part
+          : { ...part, output: { type: "json" as const, value: refusal } };
+      }),
+    };
+  });
+}
+
+/**
+ * The run's messages to store: each step's text and tool calls, then one tool message per call,
+ * so a later request never sends a tool call without its result.
+ */
+function storedMessages(
+  steps: readonly StepResult<ToolSet>[],
+  refusals: ReadonlyMap<string, ActionInputPayload>,
+): AssistantModelMessage[] {
+  return steps.flatMap((step) => {
+    const toolCalls: AssistantToolCall[] = step.toolCalls.map((call) => ({
+      toolCallId: call.toolCallId,
+      toolName: call.toolName,
+      input: payloadOrEmpty.parse(call.input),
+    }));
+
+    const reply: AssistantModelMessage[] =
+      step.text.length > 0 || toolCalls.length > 0
+        ? [
+            {
+              role: "assistant",
+              content: step.text,
+              toolCalls: toolCalls.length > 0 ? toolCalls : undefined,
+            },
+          ]
+        : [];
+
+    const results: AssistantModelMessage[] = toolCalls.map((call) => {
+      const output = step.toolResults.find(
+        (toolResult) => toolResult.toolCallId === call.toolCallId,
+      )?.output;
+
+      const parsed = jsonPayloadSchema.safeParse(output);
+
+      return {
+        role: "tool",
+        toolCallId: call.toolCallId,
+        toolName: call.toolName,
+        result:
+          output === undefined
+            ? (refusals.get(call.toolCallId) ?? REJECTED_CALL_RESULT)
+            : parsed.success
+              ? parsed.data
+              : { value: String(output) },
+      };
+    });
+
+    return [...reply, ...results];
+  });
+}
+
 type Attempted<T> =
   | { readonly ok: true; readonly value: T }
   | { readonly ok: false; readonly classified: ClassifiedProviderError };
@@ -166,24 +273,42 @@ export class AiSdkAssistantRuntime implements AssistantRuntime {
     const aiTools: ToolSet = {};
     /** Tool calls that reached GuardedTools: from the first one on, a restart would run them again. */
     let toolCallsRun = 0;
+    /** Set when a tool threw: the run stops before the model reads anything about it. */
+    let failedTool: string | null = null;
+    /** Set when the step about to run is the final reply, with tool calls off. */
+    let finalStepTaken = false;
+    /** Prumod's refusal of each call the AI SDK rejected, by tool call id, in place of its error text. */
+    const refusals = new Map<string, ActionInputPayload>();
 
     for (const definition of request.tools.definitions()) {
       aiTools[definition.name] = tool({
         description: definition.description,
         inputSchema: definition.inputSchema,
         execute: async (rawInput) => {
-          const parsed = jsonPayloadSchema.safeParse(rawInput);
-          const payload: ActionInputPayload = parsed.success ? parsed.data : {};
           toolCallsRun += 1;
 
-          const { result } = await request.tools.call(definition.name, payload);
+          try {
+            const { result } = await request.tools.call(
+              definition.name,
+              payloadOrEmpty.parse(rawInput),
+            );
 
-          return result;
+            return result;
+          } catch (error) {
+            failedTool = definition.name;
+            logToolFailure(definition.name, error instanceof Error ? error.name : "unknown");
+
+            return TOOL_FAILED_RESULT;
+          }
         },
       });
     }
 
     const mappedMessages = this.messages(request.messages);
+
+    const stopIfToolFailed = () => {
+      if (failedTool !== null) throw new ToolCallFailed(failedTool);
+    };
 
     // A restart replays the whole multi-step call on the same tools: only while no tool has run,
     // so a mid-loop error never doubles the steps or the subrequests.
@@ -196,7 +321,32 @@ export class AiSdkAssistantRuntime implements AssistantRuntime {
           instructions: this.instructions(request.instructions),
           messages: mappedMessages,
           tools: aiTools,
-          stopWhen: stepCountIs(request.maxSteps),
+          // Once a limit refused a call, one more step writes the reply with the same tools
+          // declared (the history holds tool calls, and the cached prefix stays the same) and
+          // none allowed.
+          prepareStep: ({ messages }) => {
+            stopIfToolFailed();
+
+            finalStepTaken = request.tools.limitRefused();
+
+            const prepared = withRefusals(messages, refusals);
+
+            return finalStepTaken
+              ? { messages: prepared, toolChoice: "none" as const }
+              : { messages: prepared };
+          },
+          stopWhen: [stepCountIs(request.maxSteps), () => finalStepTaken],
+          // A call the AI SDK rejects (unknown tool, unreadable input) is refused by GuardedTools,
+          // which counts it, before any call of the step runs.
+          repairToolCall: async ({ toolCall }) => {
+            toolCallsRun += 1;
+
+            const { result } = request.tools.reject(toolCall.toolName, parsedInput(toolCall.input));
+
+            refusals.set(toolCall.toolCallId, result);
+
+            return null;
+          },
           maxOutputTokens: MAX_OUTPUT_TOKENS,
           // The one retry is withOneRetry's: it restarts only while no tool has run.
           maxRetries: 0,
@@ -205,40 +355,9 @@ export class AiSdkAssistantRuntime implements AssistantRuntime {
           onStepEnd: (step) => logModelCall("run", step.usage),
         });
 
-        const modelMessages: AssistantModelMessage[] = [];
+        stopIfToolFailed();
 
-        for (const step of result.steps) {
-          const toolCalls: AssistantToolCall[] = step.toolCalls.map((call) => {
-            const parsed = jsonPayloadSchema.safeParse(call.input);
-
-            return {
-              toolCallId: call.toolCallId,
-              toolName: call.toolName,
-              input: parsed.success ? parsed.data : {},
-            };
-          });
-
-          if (step.text.length > 0 || toolCalls.length > 0) {
-            modelMessages.push({
-              role: "assistant",
-              content: step.text,
-              toolCalls: toolCalls.length > 0 ? toolCalls : undefined,
-            });
-          }
-
-          for (const toolResult of step.toolResults) {
-            const parsed = jsonPayloadSchema.safeParse(toolResult.output);
-
-            modelMessages.push({
-              role: "tool",
-              toolCallId: toolResult.toolCallId,
-              toolName: toolResult.toolName,
-              result: parsed.success ? parsed.data : { value: String(toolResult.output) },
-            });
-          }
-        }
-
-        return { reply: result.text.trim(), modelMessages };
+        return { reply: result.text.trim(), modelMessages: storedMessages(result.steps, refusals) };
       },
     );
 

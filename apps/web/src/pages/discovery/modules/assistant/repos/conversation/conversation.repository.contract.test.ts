@@ -158,6 +158,8 @@ function sampleTurn(
       },
     ],
     usageDay,
+    // The claim of a request sent at 10:00.
+    claimUntil: new Date("2026-12-02T10:03:00Z"),
   };
 }
 
@@ -327,6 +329,41 @@ function describeContract(name: string, createFixture: () => Promise<Conversatio
 
       await repo.releaseRequest(fixture.companyA, fixture.userA, laterUntil);
       expect(await claim(later, new Date(later.getTime() + 180_000))).toBe(true);
+    });
+
+    it("ends only the saving request's own claim, never a later request's", async () => {
+      const repo = fixture.repository();
+      const first = new Date("2026-12-02T10:00:00Z");
+      const firstUntil = new Date("2026-12-02T10:03:00Z");
+      const later = new Date("2026-12-02T10:04:00Z");
+      const laterUntil = new Date("2026-12-02T10:07:00Z");
+
+      const claim = (at: Date, until: Date) =>
+        repo.claimRequest({
+          companyId: fixture.companyA,
+          ownerUserId: fixture.userA,
+          usageDay: "2026-12-02",
+          now: at,
+          until,
+        });
+
+      expect(await claim(first, firstUntil)).toBe(true);
+      // The first request stalls past its claim; a later one claims the conversation.
+      expect(await claim(later, laterUntil)).toBe(true);
+
+      // The stalled request answers at last and saves its turn: the later claim stays.
+      await repo.saveTurn({
+        ...sampleTurn(fixture.companyA, fixture.userA, randomUUID(), 1, true),
+        claimUntil: firstUntil,
+      });
+
+      // result verification
+      expect(await claim(later, new Date(later.getTime() + 180_000))).toBe(false);
+
+      // state verification: the stalled request's turn still counts.
+      expect((await repo.load(fixture.companyA, fixture.userA, "2026-12-02")).usage.requests).toBe(
+        1,
+      );
     });
 
     it("gives the panel each message with its latest reply and steps, and nothing the model input needs", async () => {

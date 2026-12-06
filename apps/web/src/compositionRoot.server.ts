@@ -125,12 +125,16 @@ export type ComposedAssistantRuntime = {
   readonly historyTokenLimit: number;
 };
 
-/** The reason the request's cookie gives, read only by the local test stage's scripted model. */
+/**
+ * The reason the request's cookie gives, read only by the scripted model of a local stage in the
+ * test environment: a visitor can forge the cookie, so a hosted stage never reads it.
+ */
 function scriptedUnavailableReason(
   appEnv: string | undefined,
+  hosted: boolean,
   request: Request | undefined,
 ): AssistantUnavailableReason | undefined {
-  if (appEnv !== "test" || request === undefined) return undefined;
+  if (hosted || appEnv !== "test" || request === undefined) return undefined;
 
   const prefix = `${SCRIPTED_MODEL_UNAVAILABLE_COOKIE}=`;
 
@@ -148,13 +152,13 @@ function scriptedUnavailableReason(
 function resolveRuntimeChoice(env: AssistantEnvironment, request?: Request): ResolvedRuntimeChoice {
   const parsed = assistantEnvSchema.parse(env);
 
-  const scripted = {
-    kind: "scripted",
-    unavailable: scriptedUnavailableReason(parsed.APP_ENV, request),
-  } as const;
-
   const stage = parsed.DEPLOYMENT_STAGE;
   const hosted = stage === "testing" || stage === "production";
+
+  const scripted = {
+    kind: "scripted",
+    unavailable: scriptedUnavailableReason(parsed.APP_ENV, hosted, request),
+  } as const;
 
   const limits = {
     dailyLimit: parsed.ASSISTANT_DAILY_REQUESTS ?? DEFAULT_DAILY_REQUESTS,
@@ -197,7 +201,11 @@ function resolveRuntimeChoice(env: AssistantEnvironment, request?: Request): Res
     };
   }
 
-  if (parsed.ASSISTANT_PROVIDER === "scripted") return { ...limits, choice: scripted };
+  if (parsed.ASSISTANT_PROVIDER === "scripted") {
+    if (hosted) throw new Error("The scripted model is allowed only on local stages.");
+
+    return { ...limits, choice: scripted };
+  }
 
   // An Anthropic key wins, so production moves from Workers AI to Anthropic by setting the key
   // alone (owner decision, 2026-12-03).

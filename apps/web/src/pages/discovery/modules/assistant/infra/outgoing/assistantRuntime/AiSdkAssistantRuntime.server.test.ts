@@ -6,7 +6,14 @@ import { AiSdkAssistantRuntime } from "./AiSdkAssistantRuntime.server.js";
 const request = {
   instructions: "",
   messages: [{ role: "user" as const, content: "Olá" }],
-  tools: { definitions: () => [], call: async () => Promise.reject(new Error("no tools")) },
+  tools: {
+    definitions: () => [],
+    call: async () => Promise.reject(new Error("no tools")),
+    reject: () => {
+      throw new Error("no tools");
+    },
+    limitRefused: () => false,
+  },
   maxSteps: 1,
 };
 

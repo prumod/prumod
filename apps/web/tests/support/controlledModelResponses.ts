@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { ActionInputPayload } from "../../src/shared/actions/actions.js";
 import type { RecordedAnthropicRequest, ScriptedResponder } from "./assistantWorld.js";
 
 // Answers of the controlled Anthropic server (assistantWorld.ts) that the assistant's limit
@@ -10,12 +11,12 @@ type ContentBlock =
       readonly type: "tool_use";
       readonly id: string;
       readonly name: string;
-      readonly input: Readonly<Record<string, Readonly<Record<string, string>>>>;
+      readonly input: ActionInputPayload;
     };
 
 const jsonHeaders = { "content-type": "application/json" };
 
-function providerError(status: number, type: string, text: string) {
+export function providerError(status: number, type: string, text: string) {
   return new Response(JSON.stringify({ type: "error", error: { type, message: text } }), {
     status,
     headers: jsonHeaders,
@@ -32,10 +33,11 @@ export type ModelUsage = {
 
 const DEFAULT_USAGE: ModelUsage = { input_tokens: 200, output_tokens: 20 };
 
-function message(
+/** One answer of the model, as the Anthropic Messages API sends it. */
+export function message(
   content: readonly ContentBlock[],
   stopReason: "end_turn" | "tool_use",
-  usage: ModelUsage,
+  usage: ModelUsage = DEFAULT_USAGE,
 ) {
   return new Response(
     JSON.stringify({

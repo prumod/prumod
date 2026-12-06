@@ -1,4 +1,5 @@
 import { APICallError } from "ai";
+import { z } from "zod";
 import type { AssistantUnavailableReason } from "./assistant.runtime.js";
 
 const MONTHS_PT = [
@@ -37,25 +38,35 @@ type RecordedUnavailableResponse = {
  */
 const RECORDED_UNAVAILABLE_RESPONSES: readonly RecordedUnavailableResponse[] = [];
 
+/** Workers AI's internal code for its daily free allocation (design «Assistant loop», Unavailable). */
+const WORKERS_AI_DAILY_LIMIT_CODE = 3036;
+
+const WorkersAiErrorData = z.object({ workersAIErrorCode: z.number() });
+
 /**
- * Workers AI's daily free allocation (design «Assistant loop», Unavailable). The code is the
- * design's; no recorded response confirms it yet (spike 268-9).
+ * Workers AI's daily free allocation, read from the structured code `workers-ai-provider` attaches
+ * (`data.workersAIErrorCode`, mapped by it to HTTP 429), never from the error's text.
+ *
+ * RECORD (#268 production checkpoint, decisions.md #268-2): no recorded response confirms the
+ * code yet (spike 268-9). Once one is recorded, check its structured fields here.
  */
-function isWorkersAiDailyLimit(text: string) {
-  return text.includes("3036") || (text.includes("daily") && text.includes("neuron"));
+function isWorkersAiDailyLimit(error: APICallError) {
+  const data = WorkersAiErrorData.safeParse(error.data);
+
+  return (
+    error.statusCode === 429 &&
+    data.success &&
+    data.data.workersAIErrorCode === WORKERS_AI_DAILY_LIMIT_CODE
+  );
 }
 
-function isTransient(statusCode: number | undefined, text: string) {
-  return (
-    statusCode === 429 ||
-    statusCode === 529 ||
-    (statusCode !== undefined && statusCode >= 500) ||
-    text.includes("3040") ||
-    text.includes("timeout") ||
-    text.includes("overloaded") ||
-    text.includes("econnrefused") ||
-    text.includes("fetch failed")
-  );
+/** 429, 529 and 5xx get one retry; with no status, the AI SDK's own flag (a lost connection). */
+function isTransient(error: APICallError) {
+  const { statusCode } = error;
+
+  if (statusCode === undefined) return error.isRetryable;
+
+  return statusCode === 429 || statusCode >= 500;
 }
 
 export type ClassifiedProviderError = {
@@ -63,22 +74,25 @@ export type ClassifiedProviderError = {
   readonly reason: AssistantUnavailableReason;
 };
 
-/** Why a failed model call failed, and whether one more attempt may help. */
+/**
+ * Why a failed model call failed, and whether one more attempt may help. Only a recorded response
+ * or a structured field (the HTTP status, the provider's error code) decides; the error's text
+ * never does, so any other failure is «não está disponível agora».
+ */
 export function classifyProviderError(error: Error): ClassifiedProviderError {
-  const statusCode = APICallError.isInstance(error) ? error.statusCode : undefined;
-  const body = APICallError.isInstance(error) ? (error.responseBody ?? "") : "";
+  if (!APICallError.isInstance(error)) return { retryable: false, reason: "error" };
+
+  const body = error.responseBody ?? "";
 
   const recorded = RECORDED_UNAVAILABLE_RESPONSES.find(
-    (response) => response.statusCode === statusCode && body.includes(response.bodyIncludes),
+    (response) => response.statusCode === error.statusCode && body.includes(response.bodyIncludes),
   );
 
   if (recorded !== undefined) return { retryable: false, reason: recorded.reason };
 
-  const text = `${error.message} ${body}`.toLowerCase();
+  if (isWorkersAiDailyLimit(error)) return { retryable: false, reason: "dailyLimit" };
 
-  if (isWorkersAiDailyLimit(text)) return { retryable: false, reason: "dailyLimit" };
-
-  return { retryable: isTransient(statusCode, text), reason: "error" };
+  return { retryable: isTransient(error), reason: "error" };
 }
 
 /** What the person reads for each reason (PRD story 48). The spend limit lifts on the 1st. */

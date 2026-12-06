@@ -1,12 +1,10 @@
-import type { ActionInputPayload } from "../../../../../shared/actions/actions.js";
 import type {
   AssistantRuntime,
   AssistantUnavailableReason,
-  ToolExecutor,
 } from "../infra/outgoing/assistantRuntime/assistant.runtime.js";
 import type { AssistantModelMessage, RecordedStep } from "../domain/conversation.js";
 import type { LoadedConversationReadModel } from "../domain/loadedConversation.readModel.js";
-import type { GuardedTools } from "./guardedTools.js";
+import type { ActionsExhaustedBy, GuardedTools } from "./guardedTools.js";
 import { ModelInput, type CompactionSummary, type ModelTurnInput } from "./modelInput.js";
 
 export type AssistantLoopInput = {
@@ -42,33 +40,20 @@ const SUMMARIZE_SUBREQUESTS = 2;
 
 const SUMMARY_UNAVAILABLE_REPLY = "O assistente não está disponível agora.";
 
-const EMPTY_TOOLS: ToolExecutor = {
-  definitions() {
-    return [];
-  },
-  async call(name: string, rawInput: ActionInputPayload) {
-    const step: RecordedStep = {
-      action: name,
-      kind: "read",
-      input: rawInput,
-      outcome: "refused",
-      reason: "actionLimit",
-      effect: "Limite de ações atingido.",
-    };
-
-    return {
-      step,
-      result: { outcome: "refused", reason: "actionLimit", effect: step.effect },
-    };
-  },
+/** The reply when the final step wrote no text, by the limit that ended the tool calls. */
+const LIMIT_REPLY: Readonly<Record<ActionsExhaustedBy, string>> = {
+  actionLimit: "Atingi o limite de 10 ações neste pedido. Veja os passos executados acima.",
+  subrequestLimit:
+    "Atingi o limite de pedidos externos neste pedido. Veja os passos executados acima.",
 };
 
 /**
  * Private coordinator of one assistant request (design «Assistant loop», A18):
  * builds the model input, enforces the per-turn token limit, compacts the older conversation
  * with one tool-less `summarize` call when the input passes the threshold, invokes
- * AssistantRuntime with GuardedTools, and handles the final tool-less reply if the 10-action cap
- * was hit. The summarising call is not an action: it does not count in the 10.
+ * AssistantRuntime with GuardedTools (which writes the final reply with tool calls off once no action
+ * is left), and says which limit ended the run when that reply is empty. The summarising call is
+ * not an action: it does not count in the 10.
  */
 export class AssistantLoop {
   constructor(
@@ -130,32 +115,15 @@ export class AssistantLoop {
       };
     }
 
-    let reply = result.reply.trim();
-    const modelMessages = [...result.modelMessages];
-
-    if (reply.length === 0 && input.tools.remainingActions() === 0) {
-      const finalCall = await this.runtime.run({
-        instructions: built.instructions,
-        messages: [...built.messages, ...modelMessages],
-        tools: EMPTY_TOOLS,
-        maxSteps: 1,
-        signal: input.signal,
-      });
-
-      if (finalCall.outcome === "completed" && finalCall.reply.trim().length > 0) {
-        reply = finalCall.reply.trim();
-        modelMessages.push(...finalCall.modelMessages);
-      } else {
-        reply = "Atingi o limite de 10 ações neste pedido. Veja os passos executados acima.";
-      }
-    }
+    const reply = result.reply.trim();
+    const exhaustedBy = input.tools.exhaustedBy();
 
     return {
       outcome: "completed",
-      reply,
+      reply: reply.length === 0 && exhaustedBy !== null ? LIMIT_REPLY[exhaustedBy] : reply,
       steps: input.tools.steps(),
       turnInput: built.turnInput,
-      modelMessages,
+      modelMessages: result.modelMessages,
       compaction,
     };
   }
