@@ -7,7 +7,7 @@ import type {
   AssistantSummarizeRequest,
   AssistantSummarizeOutput,
 } from "./assistant.runtime.js";
-import type { AssistantModelMessage } from "../../../domain/conversation.types.js";
+import type { AssistantModelMessage } from "../../../domain/conversation.js";
 
 export type ScriptedRunHandler = (request: AssistantRunRequest) => Promise<AssistantRunOutput>;
 

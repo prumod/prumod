@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import type { AccessStatus } from "../../access.js";
-import { accessRefusalResponse, approvedContext } from "../../access.server.js";
+import { accessRefusalResponse } from "../../access.server.js";
+import { requestApprovedContext } from "../../../../../compositionRoot.server.js";
 import { ListPeopleUseCase } from "./listPeople.useCase.js";
 
 export type PersonView = {
@@ -13,7 +14,7 @@ export type PersonView = {
 
 export const listPeople = createServerFn({ method: "GET" }).handler(
   async (): Promise<PersonView[]> => {
-    const context = await approvedContext({ administrator: true });
+    const context = await requestApprovedContext({ administrator: true });
 
     if (!context.isOk) throw accessRefusalResponse(context.error);
 

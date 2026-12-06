@@ -26,6 +26,12 @@ import {
   DrizzleLoteRepository,
   DrizzleRecolhaRepository,
 } from "./shared/modules/discovery/discovery.server.js";
+import { getRuntime } from "./runtime.server.js";
+import {
+  approvedContext,
+  DrizzleAccessRepository,
+  signedInContext,
+} from "./shared/modules/access/access.server.js";
 import { ActionCatalogue, type ActionContext } from "./shared/actions/actions.js";
 import type { Company, CompanyRepository } from "./shared/modules/company/company.js";
 import { DrizzleCompanyRepository } from "./shared/modules/company/company.server.js";
@@ -234,6 +240,28 @@ export function createActionCatalogue(companies: CompanyRepository, listLotes?: 
  * is built only when a request reads `sendMessage`, so a misconfigured provider cannot break the
  * other server functions.
  */
+export function createCompanyRepository(database: Database): CompanyRepository {
+  return new DrizzleCompanyRepository(database);
+}
+
+export function requestSignedInContext(options: { write?: boolean } = {}) {
+  const runtime = getRuntime();
+
+  return signedInContext(new DrizzleAccessRepository(runtime.db), options);
+}
+
+export function requestApprovedContext(options: { write?: boolean; administrator?: boolean } = {}) {
+  const runtime = getRuntime();
+
+  return approvedContext(
+    {
+      access: new DrizzleAccessRepository(runtime.db),
+      company: new DrizzleCompanyRepository(runtime.db),
+    },
+    options,
+  );
+}
+
 export function createServices(database: Database, env: AssistantEnvironment) {
   const places = PlaceCatalogue.caop2025();
   const companies = new DrizzleCompanyRepository(database);

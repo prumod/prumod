@@ -17,10 +17,7 @@ import type {
   AssistantSummarizeOutput,
   AssistantUnavailableReason,
 } from "./assistant.runtime.js";
-import type {
-  AssistantModelMessage,
-  AssistantToolCall,
-} from "../../../domain/conversation.types.js";
+import type { AssistantModelMessage, AssistantToolCall } from "../../../domain/conversation.js";
 
 const MONTHS_PT = [
   "janeiro",

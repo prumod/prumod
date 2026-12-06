@@ -1,8 +1,8 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { accessRefusalResponse, approvedContext } from "../../../access/access.server.js";
+import { accessRefusalResponse } from "../../../access/access.server.js";
 import type { ConcursoOutcome } from "../../domain/concurso.js";
-import { createServices } from "../../../../../compositionRoot.server.js";
+import { createServices, requestApprovedContext } from "../../../../../compositionRoot.server.js";
 import { ENV } from "../../../../../env.server.js";
 
 export const getConcursoInputSchema = z.object({ concursoId: z.uuid() });
@@ -11,7 +11,7 @@ export const getConcursoInputSchema = z.object({ concursoId: z.uuid() });
 export const getConcurso = createServerFn({ method: "GET" })
   .validator(getConcursoInputSchema)
   .handler(async ({ data }): Promise<ConcursoOutcome> => {
-    const context = await approvedContext();
+    const context = await requestApprovedContext();
 
     if (!context.isOk) throw accessRefusalResponse(context.error);
 

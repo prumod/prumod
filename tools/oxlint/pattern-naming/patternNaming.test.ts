@@ -60,6 +60,31 @@ const ruleFixtures: readonly RuleFixture[] = [
     decision: "#339",
     fixtureDir: "no-unused-pattern-type-suffix",
   },
+  {
+    rule: "pattern-naming/in-memory-spy",
+    decision: "Decision 4",
+    fixtureDir: "in-memory-spy",
+  },
+  {
+    rule: "pattern-naming/composition-root-only",
+    decision: "Decision 5",
+    fixtureDir: "composition-root-only",
+  },
+  {
+    rule: "pattern-naming/unit-of-work-file",
+    decision: "Decision 6",
+    fixtureDir: "unit-of-work-file",
+  },
+  {
+    rule: "pattern-naming/known-file-suffix",
+    decision: "Decision 10",
+    fixtureDir: "known-file-suffix",
+  },
+  {
+    rule: "pattern-naming/domain-and-pattern-type-names",
+    decision: "Decision 12",
+    fixtureDir: "domain-and-pattern-type-names",
+  },
 ];
 
 describe("pattern-naming oxlint rules", () => {

@@ -1,15 +1,15 @@
 import { createServerFn } from "@tanstack/react-start";
 import { ENV } from "../../../../../../env.server.js";
-import { createServices } from "../../../../../../compositionRoot.server.js";
 import {
-  accessRefusalResponse,
-  approvedContext,
-} from "../../../../../../shared/modules/access/access.server.js";
-import type { ConversationView } from "../../domain/conversation.types.js";
+  createServices,
+  requestApprovedContext,
+} from "../../../../../../compositionRoot.server.js";
+import { accessRefusalResponse } from "../../../../../../shared/modules/access/access.server.js";
+import type { ConversationView } from "../../domain/conversation.js";
 
 export const getConversation = createServerFn({ method: "GET" }).handler(
   async (): Promise<ConversationView> => {
-    const context = await approvedContext();
+    const context = await requestApprovedContext();
 
     if (!context.isOk) throw accessRefusalResponse(context.error);
 

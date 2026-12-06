@@ -9,7 +9,7 @@ import type { ConcursoOutcome } from "../../../src/shared/modules/discovery/disc
 import {
   DatabaseLoteStore,
   DiscoveryWorld,
-  InMemoryLoteStore,
+  MemoryLoteStore,
   companyInLeiria,
   winterInstant,
 } from "../../support/discoveryWorld.js";
@@ -290,7 +290,7 @@ function bind(createStore: () => Promise<LoteStore>) {
 
 // Each adapter has its own store, so the scenarios run on both.
 describe("Consult a concurso: in-memory LoteRepository", () => {
-  bind(async () => new InMemoryLoteStore());
+  bind(async () => new MemoryLoteStore());
 });
 
 describe("Consult a concurso: Drizzle LoteRepository on the disposable database", () => {

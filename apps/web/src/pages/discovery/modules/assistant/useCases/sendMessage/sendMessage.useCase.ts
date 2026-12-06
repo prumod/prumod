@@ -8,10 +8,7 @@ import {
 import type { AssistantRuntime } from "../../infra/outgoing/assistantRuntime/assistant.runtime.js";
 import { AssistantLoop } from "../assistantLoop.js";
 import type { ConversationRepository } from "../../repos/conversation/conversation.repository.js";
-import type {
-  ConversationMessageView,
-  StoredAssistantStep,
-} from "../../domain/conversation.types.js";
+import type { ConversationMessageView, StoredAssistantStep } from "../../domain/conversation.js";
 import { ConversationPositionConflict } from "../../domain/exceptions/conversationPositionConflict.exception.js";
 import { GuardedTools, SUBREQUEST_LIMIT } from "../guardedTools.js";
 import { ModelInput } from "../modelInput.js";

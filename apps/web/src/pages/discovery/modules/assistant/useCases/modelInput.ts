@@ -15,7 +15,7 @@ import type {
   LoadedConversation,
   StoredConversationMessage,
   StoredConversationSummary,
-} from "../domain/conversation.types.js";
+} from "../domain/conversation.js";
 
 export type ModelTurnInput = {
   readonly company: Company;

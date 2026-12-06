@@ -13,7 +13,7 @@ import {
   ListLotesUseCase,
   defaultSearch,
 } from "../../../../../shared/modules/discovery/discovery.js";
-import type { StoredConversationMessage } from "../domain/conversation.types.js";
+import type { StoredConversationMessage } from "../domain/conversation.js";
 import { ModelInput, type ModelTurnInput } from "./modelInput.js";
 
 // Typical tests of the layout of a turn input and of the messages built from it; the scenarios in

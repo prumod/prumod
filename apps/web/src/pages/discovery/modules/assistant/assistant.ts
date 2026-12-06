@@ -30,7 +30,7 @@ export type {
   StoredAssistantStep,
   StoredConversationMessage,
   StoredConversationSummary,
-} from "./domain/conversation.types.js";
+} from "./domain/conversation.js";
 
 export { ConversationPositionConflict } from "./domain/exceptions/conversationPositionConflict.exception.js";
 

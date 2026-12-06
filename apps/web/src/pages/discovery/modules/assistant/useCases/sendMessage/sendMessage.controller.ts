@@ -1,12 +1,12 @@
 import { createServerFn } from "@tanstack/react-start";
 import { getRequest } from "@tanstack/react-start/server";
 import { ENV } from "../../../../../../env.server.js";
-import { createServices } from "../../../../../../compositionRoot.server.js";
 import {
-  accessRefusalResponse,
-  approvedContext,
-} from "../../../../../../shared/modules/access/access.server.js";
-import type { ConversationMessageView } from "../../domain/conversation.types.js";
+  createServices,
+  requestApprovedContext,
+} from "../../../../../../compositionRoot.server.js";
+import { accessRefusalResponse } from "../../../../../../shared/modules/access/access.server.js";
+import type { ConversationMessageView } from "../../domain/conversation.js";
 import { sendMessageInputSchema, type SendMessageInputDto } from "./sendMessage.schema.js";
 import type { SendMessageException } from "./sendMessage.useCase.js";
 
@@ -48,7 +48,7 @@ const mapFailure: Record<SendMessageException["_tag"], (message: string) => Send
 export const sendMessage = createServerFn({ method: "POST" })
   .validator((raw: SendMessageInputDto) => raw)
   .handler(async ({ data }): Promise<SendMessageOutputDto> => {
-    const context = await approvedContext({ write: true });
+    const context = await requestApprovedContext({ write: true });
 
     if (!context.isOk) throw accessRefusalResponse(context.error);
 

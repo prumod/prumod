@@ -5,7 +5,7 @@ import type {
   AssistantRunOutcome,
   LoadedConversation,
   StoredAssistantStep,
-} from "../../domain/conversation.types.js";
+} from "../../domain/conversation.js";
 import type { ConversationPositionConflict } from "../../domain/exceptions/conversationPositionConflict.exception.js";
 import type { ConversationHistoryReadModel } from "../../domain/conversationHistory.readModel.js";
 

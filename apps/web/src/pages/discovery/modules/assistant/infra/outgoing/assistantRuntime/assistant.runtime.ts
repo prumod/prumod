@@ -1,6 +1,6 @@
 import type { z } from "zod";
 import type { ActionInputPayload } from "../../../../../../../shared/actions/actions.js";
-import type { AssistantModelMessage, RecordedStep } from "../../../domain/conversation.types.js";
+import type { AssistantModelMessage, RecordedStep } from "../../../domain/conversation.js";
 
 /** One tool exposed to the model runtime in Prumod's own format (no AI SDK types). */
 export type ToolDefinition = {

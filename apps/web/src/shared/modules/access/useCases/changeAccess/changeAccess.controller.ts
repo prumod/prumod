@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { accessRefusalResponse, approvedContext } from "../../access.server.js";
+import { accessRefusalResponse } from "../../access.server.js";
+import { requestApprovedContext } from "../../../../../compositionRoot.server.js";
 import { ChangeAccessUseCase, type ChangeAccessRefusal } from "./changeAccess.useCase.js";
 
 const ChangeAccessInput = z.object({
@@ -21,7 +22,7 @@ function refused(status: number, error: string) {
 export const changeAccess = createServerFn({ method: "POST" })
   .validator(ChangeAccessInput)
   .handler(async ({ data }) => {
-    const context = await approvedContext({ write: true, administrator: true });
+    const context = await requestApprovedContext({ write: true, administrator: true });
 
     if (!context.isOk) throw accessRefusalResponse(context.error);
 

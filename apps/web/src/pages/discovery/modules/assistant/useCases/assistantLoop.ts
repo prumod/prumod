@@ -7,7 +7,7 @@ import type {
   AssistantModelMessage,
   LoadedConversation,
   RecordedStep,
-} from "../domain/conversation.types.js";
+} from "../domain/conversation.js";
 import type { GuardedTools } from "./guardedTools.js";
 import { ModelInput, type CompactionSummary, type ModelTurnInput } from "./modelInput.js";
 

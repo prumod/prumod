@@ -149,7 +149,7 @@ export function toCandidateLotes(concursos: readonly ConcursoInput[]): Candidate
   });
 }
 
-export class InMemoryAssistantStore implements AssistantStore {
+export class MemoryAssistantStore implements AssistantStore {
   private loteRepo = new InMemoryLoteRepositorySpy([]);
   private companyRepo = new InMemoryCompanyRepositorySpy();
   private conversationRepo = new InMemoryConversationRepositorySpy();
@@ -549,14 +549,14 @@ export function makeListLotes(world: World) {
   };
 
   return new ListLotesUseCase({
-    lotes: new CountingLotes(world.store.lotes(), count),
-    recolhas: new CountingRecolhas(world.store.recolhas(), count),
+    lotes: new CountingLoteRepository(world.store.lotes(), count),
+    recolhas: new CountingRecolhaRepository(world.store.recolhas(), count),
     places,
   });
 }
 
 /** Counts each call to the database as one request, as the Drizzle adapters make them (one each). */
-class CountingConversations implements ConversationRepository {
+class CountingConversationRepository implements ConversationRepository {
   constructor(
     private readonly inner: ConversationRepository,
     private readonly count: () => void,
@@ -599,7 +599,7 @@ class CountingConversations implements ConversationRepository {
   }
 }
 
-class CountingLotes implements LoteRepository {
+class CountingLoteRepository implements LoteRepository {
   constructor(
     private readonly inner: LoteRepository,
     private readonly count: () => void,
@@ -618,7 +618,7 @@ class CountingLotes implements LoteRepository {
   }
 }
 
-class CountingRecolhas implements RecolhaRepository {
+class CountingRecolhaRepository implements RecolhaRepository {
   constructor(
     private readonly inner: RecolhaRepository,
     private readonly count: () => void,
@@ -639,7 +639,7 @@ export function makeSendUseCase(
   const catalogue = createActionCatalogue(world.store.companies(), listLotes);
 
   return new SendMessageUseCase({
-    conversations: new CountingConversations(world.store.conversations(), () => {
+    conversations: new CountingConversationRepository(world.store.conversations(), () => {
       world.externalRequests += 1;
     }),
     listLotes,
