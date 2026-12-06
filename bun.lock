@@ -27,6 +27,20 @@
         "vitest-cucumber-context-mapper": "0.2.0",
       },
     },
+    "apps/backup": {
+      "name": "@prumod/backup",
+      "dependencies": {
+        "drizzle-orm": "catalog:",
+        "pg": "8.23.1",
+        "zod": "catalog:",
+      },
+      "devDependencies": {
+        "@prumod/config": "workspace:*",
+        "@types/pg": "8.23.1",
+        "typescript": "catalog:",
+        "yaml": "2.9.1",
+      },
+    },
     "apps/collector": {
       "name": "@prumod/collector",
       "dependencies": {
@@ -758,6 +772,8 @@
     "@prumod/alint-plugin-semantic": ["@prumod/alint-plugin-semantic@workspace:packages/alint-plugin-semantic"],
 
     "@prumod/auth": ["@prumod/auth@workspace:packages/auth"],
+
+    "@prumod/backup": ["@prumod/backup@workspace:apps/backup"],
 
     "@prumod/collector": ["@prumod/collector@workspace:apps/collector"],
 
