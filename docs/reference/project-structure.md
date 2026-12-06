@@ -103,6 +103,7 @@ apps/web/
   tests/acceptance/integration/       # Vitest bindings of root .feature contracts (*.feature.test.ts)
   tests/support/                      # shared test application fixtures
   tests/acceptance/e2e/               # Playwright-BDD step bindings
+  tests/learning/                     # on-demand learning tests of external systems (bun run test:learning); not in check
   references/                         # reference designs and prototypes, outside the app
     interactive-wireframe.tsx         #   wireframe of the Later and Maybe features
     initial-visual/index.html           #   starting look of Now, light and dark (never edited)
