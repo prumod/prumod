@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { compareLotesInputSchema, setFiltersInputSchema } from "./changeView.schema.js";
+import {
+  compareLotesInputSchema,
+  selectLotesInputSchema,
+  setFiltersInputSchema,
+} from "./changeView.schema.js";
 
 describe("compareLotesInputSchema", () => {
   it("refuses a lote id that is not a uuid, before any read of the database", () => {
@@ -31,6 +35,19 @@ describe("setFiltersInputSchema", () => {
     // result verification
     expect(
       setFiltersInputSchema.safeParse({ publicationDate: { from: "2028-02-29" } }).success,
+    ).toBe(true);
+  });
+});
+
+describe("selectLotesInputSchema", () => {
+  it("refuses an id that is not a uuid, and more ids than the selection may hold", () => {
+    const ids = Array.from({ length: 1_001 }, () => crypto.randomUUID());
+
+    // result verification
+    expect(selectLotesInputSchema.safeParse({ loteIds: ["x"], mode: "add" }).success).toBe(false);
+    expect(selectLotesInputSchema.safeParse({ loteIds: ids, mode: "add" }).success).toBe(false);
+    expect(
+      selectLotesInputSchema.safeParse({ loteIds: ids.slice(0, 5), mode: "add" }).success,
     ).toBe(true);
   });
 });

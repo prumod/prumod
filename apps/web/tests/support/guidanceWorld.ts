@@ -7,6 +7,7 @@ import {
   SendMessageUseCase,
   type ConversationMessageView,
   type RecordedStep,
+  type SendMessageInputDto,
   type SendMessageReply,
 } from "../../src/pages/discovery/modules/assistant/assistant.js";
 import { createActionCatalogue } from "../../src/compositionRoot.server.js";
@@ -71,6 +72,8 @@ export class GuidanceWorld {
   lastConcurso = "";
   step: RecordedStep | undefined;
   result: ActionInputPayload | undefined;
+  /** The outcome of the last request sent with a forged view. */
+  refused: Awaited<ReturnType<SendMessageUseCase["execute"]>> | undefined;
   /** What every tool of the last `callTools` answered the model, in order. */
   results: ActionInputPayload[] = [];
   message: ConversationMessageView | undefined;
@@ -155,6 +158,26 @@ export class GuidanceWorld {
 
     this.message = sent.value.message;
     this.reply = sent.value;
+  }
+
+  /** A request whose view is not the one the page sends: the use case's answer, refused or not. */
+  async askWithWireView(text: string, view: ActionInputPayload) {
+    const { catalogue, context, listLotes } = await this.composed();
+
+    // SAFETY: the test sends what a forged client sends; the use case parses it at its boundary.
+    const forged: SendMessageInputDto = {
+      text,
+      view: view as SendMessageInputDto["view"],
+      position: 1,
+    };
+
+    return new SendMessageUseCase({
+      conversations: this.conversations,
+      alerts: new InMemoryAlertClientSpy(),
+      listLotes,
+      catalogue,
+      runtime: this.runtime,
+    }).execute(context, forged);
   }
 
   /** The view the last request answered with, as the browser would apply it. */

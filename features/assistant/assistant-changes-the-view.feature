@@ -293,6 +293,18 @@ Funcionalidade: O assistente muda o que é mostrado na tabela
     Então o resultado devolve o candidato «Mercado Municipal de Pombal» indicando que não está listado
 
   @backend
+  Cenário: Um pedido com uma vista forjada é recusado como pedido inválido, e não corrigido
+    Dado que são 10:00 de 22/10/2026, hora de Lisboa
+    Quando um cliente envia ao assistente um pedido com a vista:
+      | campo         | valor                    |
+      | distância     | 999999                   |
+      | estado        | evil                     |
+      | ordem         | hacked                   |
+      | comparação    | 5000 lotes iguais        |
+    Então o pedido é recusado como inválido
+    E o assistente não chega a pesquisar nem a alterar nada
+
+  @backend
   Cenário: Com o modo «Desligado», as ações sobre o que é mostrado aplicam-se logo
     Dado que são 10:00 de 02/12/2026, hora de Lisboa
     E que a Ana escolheu o modo «Desligado»

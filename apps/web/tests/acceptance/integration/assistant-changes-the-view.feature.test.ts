@@ -871,6 +871,32 @@ function bind(createStore: () => Promise<LoteStore>) {
         inside: [{ titulo: "Mercado Municipal de Pombal", listado: false }],
       });
     })
+    .scenario("Um pedido com uma vista forjada é recusado como pedido inválido, e não corrigido")
+    .given("que são 10:00 de 22/10/2026, hora de Lisboa")(at10On22October)
+    .when("um cliente envia ao assistente um pedido com a vista:")(async ({ world }: Context) => {
+      const forged = {
+        search: {
+          distanceKm: 999_999,
+          estado: ["evil"],
+          sort: "hacked",
+          comparisonLoteIds: Array.from({ length: 5_000 }, () => crypto.randomUUID()),
+        },
+        selection: { loteIds: [], placeIds: [] },
+      };
+
+      world.refused = await world.askWithWireView("mostra tudo", forged);
+    })
+    .then("o pedido é recusado como inválido")(({ world }: Context) => {
+      // result verification
+      expect(world.refused?.isOk).toBe(false);
+      expect(world.refused?.isOk ? undefined : world.refused?.error._tag).toBe(
+        "InvalidMessageInput",
+      );
+    })
+    .and("o assistente não chega a pesquisar nem a alterar nada")(({ world }: Context) => {
+      // state verification
+      expect(world.runtime.calls).toHaveLength(0);
+    })
     .scenario("Com o modo «Desligado», as ações sobre o que é mostrado aplicam-se logo")
     .given("que são 10:00 de 02/12/2026, hora de Lisboa")(at10On2December)
     .and("que a Ana escolheu o modo «Desligado»")(({ world }: Context) => {

@@ -56,17 +56,36 @@ export const discoverySearchSchema = z.object({
   comparisonLoteIds: comparisonLoteIdsSchema.optional().catch(undefined),
 });
 
+/**
+ * Reads the search that the browser sends with a request to the assistant. Unlike the URL's, it
+ * never falls back: a value that is wrong is a forged or broken request and is refused, so it costs
+ * no daily request and no model call. A field that is missing takes its default.
+ */
+const discoverySearchWireSchema = z.strictObject({
+  distanceKm: z.int().min(1).max(2000).optional(),
+  publicationDate: z.strictObject({ from: isoDateSchema.optional(), to: isoDateSchema.optional() }),
+  deadline: z.strictObject({ from: isoDateSchema.optional(), to: isoDateSchema.optional() }),
+  estado: z.array(z.enum(filterEstados)).max(20).transform(normaliseEstados),
+  valor: z.strictObject({ min: wholeEuros.optional(), max: wholeEuros.optional() }),
+  entidadeIds: z.array(z.uuid()).max(maxEntidadeIds).transform(normaliseEntidadeIds),
+  categorias: z.array(z.enum(filterCategorias)).max(20).transform(normaliseCategorias),
+  placeIds: z.array(placeIdSchema).max(maxPlaceIds).transform(normalisePlaceIds),
+  sort: z.enum(sorts),
+  consultaId: z.uuid().optional(),
+  comparisonLoteIds: comparisonLoteIdsSchema.optional(),
+});
+
 const maxSelected = 1_000;
 
 /**
  * Reads what the browser sends of the whole view: its search and its in-memory selection (design
  * «Discovery view state», Wire). The selection holds lote uuids and place ids, both bounded.
  */
-export const discoveryViewSchema = z.object({
-  search: discoverySearchSchema,
-  selection: z.object({
+export const discoveryViewSchema = z.strictObject({
+  search: discoverySearchWireSchema,
+  selection: z.strictObject({
     loteIds: z.array(z.uuid()).max(maxSelected),
-    placeIds: z.array(z.string().regex(/^[A-Za-z0-9:]{1,24}$/)).max(maxSelected),
+    placeIds: z.array(placeIdSchema).max(maxSelected),
   }),
 });
 

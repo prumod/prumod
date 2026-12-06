@@ -28,10 +28,13 @@ export const screens = ["descoberta", "empresa"] as const;
 
 export type Screen = (typeof screens)[number];
 
+/** The most lotes a selection holds; the wire's selection is bounded by it too. */
+const MAX_SELECTED = 1_000;
+
 /** Input of the `selectLotes` view action (design «Action catalogue»). */
 export const selectLotesInputSchema = z
   .object({
-    loteIds: z.array(z.string().min(1)).min(1),
+    loteIds: z.array(z.uuid()).min(1).max(MAX_SELECTED),
     mode: z.enum(selectionModes),
   })
   .strict();
