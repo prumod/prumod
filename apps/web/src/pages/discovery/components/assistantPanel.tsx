@@ -18,7 +18,7 @@ import {
   sendMessage,
   type SendMessageOutputDto,
 } from "../modules/assistant/useCases/sendMessage/sendMessage.controller.js";
-import { answersToSend, supersededPending } from "./assistantAnswers.js";
+import { answersToSend, changesWhatIsShown, supersededPending } from "./assistantAnswers.js";
 import { contextOperations } from "./context/contextOperations.js";
 import { ContextList } from "./context/contextList.js";
 import { SuggestedRequests } from "./suggestedRequests.js";
@@ -261,7 +261,7 @@ export function AssistantPanel({
         };
 
         // A reply that changed neither the view nor the screen has nothing to show or to offer.
-        const changed = !DiscoveryView.same(result.view, variables.sent) || result.screen !== null;
+        const changed = changesWhatIsShown(result, variables.sent);
 
         // The person's view is theirs when it changed meanwhile: the reply never replaces it.
         if (changed && mounted.current) {

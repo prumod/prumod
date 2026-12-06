@@ -3,7 +3,8 @@ import type {
   ConversationMessageView,
   ConversationStepView,
 } from "../modules/assistant/assistant.js";
-import { answersToSend, supersededPending } from "./assistantAnswers.js";
+import { DiscoveryView } from "../../../shared/modules/discovery/discovery.js";
+import { answersToSend, changesWhatIsShown, supersededPending } from "./assistantAnswers.js";
 
 // Typical tests of what the assistant panel does with the pending data changes it shows (#280).
 
@@ -86,5 +87,23 @@ describe("the answers a confirmation sends", () => {
         ]),
       ),
     ).toEqual([{ stepId: "c", confirmed: true }]);
+  });
+});
+
+describe("changesWhatIsShown", () => {
+  const sent = DiscoveryView.initial();
+
+  it("is false for a reply with the same view that opens no screen, or the discovery that is already shown", () => {
+    // result verification
+    expect(changesWhatIsShown({ view: sent, screen: null }, sent)).toBe(false);
+    expect(changesWhatIsShown({ view: sent, screen: "descoberta" }, sent)).toBe(false);
+  });
+
+  it("is true for a reply that changes the view, or opens the company's screen", () => {
+    // result verification
+    expect(
+      changesWhatIsShown({ view: DiscoveryView.withSort(sent, "deadline"), screen: null }, sent),
+    ).toBe(true);
+    expect(changesWhatIsShown({ view: sent, screen: "empresa" }, sent)).toBe(true);
   });
 });
