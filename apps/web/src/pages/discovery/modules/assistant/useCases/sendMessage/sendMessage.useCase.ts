@@ -7,7 +7,11 @@ import {
   type DiscoveryView,
   type ListLotesUseCase,
 } from "../../../../../../shared/modules/discovery/discovery.js";
-import type { AssistantRuntime } from "../../infra/outgoing/assistantRuntime/assistant.runtime.js";
+import type {
+  AssistantRuntime,
+  AssistantUnavailableReason,
+} from "../../infra/outgoing/assistantRuntime/assistant.runtime.js";
+import type { AlertClient, AssistantAlert } from "../../domain/assistantAlert.js";
 import { AssistantLoop } from "../assistantLoop.js";
 import type { ConversationRepository } from "../../repos/conversation/conversation.repository.js";
 import type { AssistantPreferenceRepository } from "../../repos/assistantPreference/assistantPreference.repository.js";
@@ -31,10 +35,14 @@ const REQUEST_CLAIM_MS = 3 * 60_000;
 /**
  * Subrequests made before the loop starts, counted for GuardedTools' budget: the sign-in before
  * the use case (session, session refresh, access, company: 4 at most), the claim, `load` (one
- * batch), the person's mode, the turn block's listing (2 queries: the lotes and the recolha dates), and the first
- * model call with its one retry.
+ * batch), the person's mode, the turn block's listing (2 queries: the lotes and the recolha dates; a third looks up
+ * chosen entidades the lotes do not hold), and the first model call with its one retry.
  */
-const SUBREQUESTS_BEFORE_LOOP = 4 + 1 + 1 + 1 + 2 + 2;
+function subrequestsBeforeLoop(view: SendMessageInputDto["view"]): number {
+  const entidadeLookup = view.entidadeIds.length > 0 ? 1 : 0;
+
+  return 4 + 1 + 1 + 1 + 2 + entidadeLookup + 2;
+}
 
 export class InvalidMessageInput extends Exception("InvalidMessageInput")<{ message: string }> {
   constructor(message = "Escreva um pedido antes de enviar.") {
@@ -76,9 +84,17 @@ export type SendMessageException =
   | AssistantUnavailable
   | RequestAborted;
 
+/** The alert each reason raises (design «Production monitoring»); the daily allocation raises none. */
+const ALERT_FOR: Readonly<Record<AssistantUnavailableReason, AssistantAlert | null>> = {
+  error: "assistant_model_failed",
+  spendLimit: "assistant_spend_limit_reached",
+  dailyLimit: null,
+};
+
 export type SendMessageDependencies = {
   readonly conversations: ConversationRepository;
   readonly preferences: AssistantPreferenceRepository;
+  readonly alerts: AlertClient;
   readonly listLotes: ListLotesUseCase;
   readonly catalogue: ActionCatalogue<DiscoveryActionContext<Company>, DiscoveryView>;
   readonly runtime: AssistantRuntime;
@@ -104,7 +120,8 @@ export type SendMessageOutcome = Result<SendMessageReply, SendMessageException>;
  * enforces the per-person daily limit and the position guard, runs AssistantLoop with GuardedTools
  * (the read actions, and the data actions under the person's mode), and commits the turn, with the summary a compaction wrote, in one atomic write
  * that also ends the claim. Every other
- * outcome releases the claim; a claim left by a crash expires after REQUEST_CLAIM_MS.
+ * outcome releases the claim; a claim left by a crash expires after REQUEST_CLAIM_MS. A model
+ * that did not answer raises its alert.
  */
 export class SendMessageUseCase {
   private readonly loop: AssistantLoop;
@@ -153,7 +170,7 @@ export class SendMessageUseCase {
     let result: SendMessageOutcome | undefined;
 
     try {
-      result = await this.answer(context, parsed.data, today, signal);
+      result = await this.answer(context, parsed.data, today, until, signal);
 
       return result;
     } finally {
@@ -167,6 +184,7 @@ export class SendMessageUseCase {
     context: ActionContext<Company>,
     input: SendMessageInputDto,
     today: string,
+    claimUntil: Date,
     signal: AbortSignal | undefined,
   ): Promise<SendMessageOutcome> {
     const { text, view, position } = input;
@@ -201,7 +219,7 @@ export class SendMessageUseCase {
       allowedKinds: ["read", "data"],
       mode,
       maxActions: this.maxActions,
-      subrequestsSpent: SUBREQUESTS_BEFORE_LOOP,
+      subrequestsSpent: subrequestsBeforeLoop(view),
       subrequestLimit: this.dependencies.subrequestLimit ?? SUBREQUEST_LIMIT,
     });
 
@@ -221,8 +239,17 @@ export class SendMessageUseCase {
         maxActions: this.maxActions,
         signal,
       });
-    } catch {
+    } catch (error) {
       if (signal?.aborted) return err(new RequestAborted());
+
+      // Content-free: the error class only, as the runtime logs a provider failure.
+      console.error(
+        JSON.stringify({
+          event: "assistant_loop_failed",
+          errorClass: error instanceof Error ? error.name : "unknown",
+        }),
+      );
+      await this.dependencies.alerts.send("assistant_model_failed");
 
       return err(new AssistantUnavailable());
     }
@@ -232,6 +259,11 @@ export class SendMessageUseCase {
     if (loopResult.outcome === "tooLarge") {
       return err(new ConversationTooLarge(loopResult.reply));
     }
+
+    const alert =
+      loopResult.unavailableReason === undefined ? null : ALERT_FOR[loopResult.unavailableReason];
+
+    if (alert !== null) await this.dependencies.alerts.send(alert);
 
     if (loopResult.outcome === "unavailable" && loopResult.steps.length === 0) {
       return err(new AssistantUnavailable(loopResult.reply));
@@ -286,6 +318,7 @@ export class SendMessageUseCase {
               text: loopResult.compaction.text,
             },
       usageDay: today,
+      claimUntil,
     });
 
     if (!saved.isOk) return err(saved.error);

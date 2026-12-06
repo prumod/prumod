@@ -6,6 +6,7 @@ import type {
 import type {
   ActionCatalogue,
   ActionContext,
+  ActionEntry,
   ActionInputPayload,
   ActionKind,
   RefusalReason,
@@ -44,6 +45,15 @@ export const SUBREQUEST_RESERVE = 3;
 const QUERIES_PER_TOOL_CALL = 2;
 
 const SUBREQUEST_NOTE = "Limite de pedidos externos atingido neste pedido.";
+
+const INVALID_INPUT_NOTE = "Os argumentos fornecidos para a ação são inválidos.";
+
+/** Which limit left no more actions for this request. */
+export type ActionsExhaustedBy = "actionLimit" | "subrequestLimit";
+
+type GuardedCall = { readonly result: ActionInputPayload; readonly step: RecordedStep };
+
+type DiscoveryActionEntry = ActionEntry<DiscoveryActionContext<Company>, unknown, DiscoveryView>;
 
 export type GuardedToolsOptions = {
   readonly catalogue: ActionCatalogue<DiscoveryActionContext<Company>, DiscoveryView>;
@@ -129,6 +139,14 @@ export class GuardedTools implements ToolExecutor {
     return this.slots.filter((step) => step !== undefined);
   }
 
+  /**
+   * True once a call was refused for a limit: past the action ceiling, or over the subrequest
+   * budget. Only the final reply is left; the model has read why its call did not run.
+   */
+  limitRefused(): boolean {
+    return this.subrequestsExhausted || this.actionsBefore + this.slots.length > this.maxActions;
+  }
+
   /** Zero once the action ceiling or the subrequest budget is reached: only the final reply is left. */
   remainingActions(): number {
     if (this.subrequestsExhausted) return 0;
@@ -138,6 +156,13 @@ export class GuardedTools implements ToolExecutor {
 
   hasPendingConfirmation(): boolean {
     return this.steps().some((step) => step.confirmation === "pending");
+  }
+
+  /** The limit that left no more actions, or null while actions remain. */
+  exhaustedBy(): ActionsExhaustedBy | null {
+    if (this.subrequestsExhausted) return "subrequestLimit";
+
+    return this.actionsBefore + this.slots.length >= this.maxActions ? "actionLimit" : null;
   }
 
   /** Subrequests counted so far, for the request's alert and for tests. */
@@ -150,51 +175,16 @@ export class GuardedTools implements ToolExecutor {
     this.subrequestsSpent += count;
   }
 
-  async call(
-    name: string,
-    rawInput: ActionInputPayload,
-  ): Promise<{ readonly result: ActionInputPayload; readonly step: RecordedStep }> {
-    const entry = this.catalogue.get(name);
-    const kind: ActionKind = entry?.kind ?? "read";
+  async call(name: string, rawInput: ActionInputPayload): Promise<GuardedCall> {
+    const admitted = this.admit(name, rawInput);
 
-    if (this.actionsBefore + this.slots.length >= this.maxActions) {
-      return this.refuse(
-        name,
-        kind,
-        rawInput,
-        "actionLimit",
-        `Limite de ${this.maxActions} ações atingido.`,
-      );
-    }
+    if ("refused" in admitted) return admitted.refused;
 
-    if (!entry) {
-      return this.refuse(name, "read", rawInput, "notFound", `Ação desconhecida: ${name}.`);
-    }
-
-    if (entry.kind === "data" && (this.mode === "off" || !this.allowedKinds.has("data"))) {
-      return this.refuse(name, entry.kind, rawInput, "dataChangesOff", DATA_CHANGES_OFF_EFFECT);
-    }
-
-    if (!this.allowedKinds.has(entry.kind)) {
-      return this.refuse(
-        name,
-        entry.kind,
-        rawInput,
-        "notFound",
-        `A ação «${name}» não está disponível neste modo.`,
-      );
-    }
-
+    const { entry } = admitted;
     const parsed = entry.inputSchema.safeParse(rawInput);
 
     if (!parsed.success) {
-      return this.refuse(
-        name,
-        entry.kind,
-        rawInput,
-        "invalidInput",
-        "Os argumentos fornecidos para a ação são inválidos.",
-      );
+      return this.refuse(name, entry.kind, rawInput, "invalidInput", INVALID_INPUT_NOTE);
     }
 
     const cost = 1 + QUERIES_PER_TOOL_CALL;
@@ -278,13 +268,73 @@ export class GuardedTools implements ToolExecutor {
     };
   }
 
+  /**
+   * Refuses, as a step, a call the model runtime rejected before it could run (an unknown tool, or
+   * input it could not read), with the same limits as `call`. It takes its slot at once.
+   */
+  reject(name: string, rawInput: ActionInputPayload): GuardedCall {
+    const admitted = this.admit(name, rawInput);
+
+    if ("refused" in admitted) return admitted.refused;
+
+    return this.refuse(name, admitted.entry.kind, rawInput, "invalidInput", INVALID_INPUT_NOTE);
+  }
+
+  /**
+   * The catalogue entry of a call that may go on, or its refusal: past the ceiling, an unknown
+   * action, or a kind not allowed.
+   */
+  private admit(
+    name: string,
+    rawInput: ActionInputPayload,
+  ): { readonly refused: GuardedCall } | { readonly entry: DiscoveryActionEntry } {
+    const entry = this.catalogue.get(name);
+    const kind: ActionKind = entry?.kind ?? "read";
+
+    if (this.actionsBefore + this.slots.length >= this.maxActions) {
+      return {
+        refused: this.refuse(
+          name,
+          kind,
+          rawInput,
+          "actionLimit",
+          `Limite de ${this.maxActions} ações atingido.`,
+        ),
+      };
+    }
+
+    if (!entry) {
+      return {
+        refused: this.refuse(name, "read", rawInput, "notFound", `Ação desconhecida: ${name}.`),
+      };
+    }
+
+    if (entry.kind === "data" && (this.mode === "off" || !this.allowedKinds.has("data"))) {
+      return {
+        refused: this.refuse(name, entry.kind, rawInput, "dataChangesOff", DATA_CHANGES_OFF_EFFECT),
+      };
+    }
+
+    if (this.allowedKinds.has(entry.kind)) return { entry };
+
+    return {
+      refused: this.refuse(
+        name,
+        entry.kind,
+        rawInput,
+        "notFound",
+        `A ação «${name}» não está disponível neste modo.`,
+      ),
+    };
+  }
+
   private refuse(
     action: string,
     kind: ActionKind,
     input: ActionInputPayload,
     reason: RefusalReason,
     effect: string,
-  ) {
+  ): GuardedCall {
     const step: RecordedStep = {
       action,
       kind,
@@ -297,6 +347,11 @@ export class GuardedTools implements ToolExecutor {
     this.slots.push(step);
     // The model call that reads this refusal.
     this.subrequestsSpent += 1;
+
+    // Refusals spend too: once only the reserve is left, the next step is the final reply.
+    if (this.subrequestsSpent + SUBREQUEST_RESERVE >= this.subrequestLimit) {
+      this.subrequestsExhausted = true;
+    }
 
     return {
       step,

@@ -98,6 +98,8 @@ async function seedConversation(
       },
       steps: [],
       usageDay: "2026-12-01",
+      // A seeded turn: no request claimed the conversation for it.
+      claimUntil: yesterday,
     });
   }
 }

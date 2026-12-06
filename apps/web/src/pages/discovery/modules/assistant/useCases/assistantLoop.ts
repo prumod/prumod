@@ -1,11 +1,10 @@
-import type { ActionInputPayload } from "../../../../../shared/actions/actions.js";
 import type {
   AssistantRuntime,
-  ToolExecutor,
+  AssistantUnavailableReason,
 } from "../infra/outgoing/assistantRuntime/assistant.runtime.js";
 import type { AssistantModelMessage, RecordedStep } from "../domain/conversation.js";
 import type { LoadedConversationReadModel } from "../domain/loadedConversation.readModel.js";
-import type { GuardedTools } from "./guardedTools.js";
+import type { ActionsExhaustedBy, GuardedTools } from "./guardedTools.js";
 import {
   ModelInput,
   type BuiltModelInput,
@@ -37,6 +36,8 @@ export type AssistantLoopOutput =
       readonly modelMessages: readonly AssistantModelMessage[];
       /** The summary this request wrote, to store with the turn; absent when no compaction ran. */
       readonly compaction?: CompactionSummary;
+      /** Why the model did not answer; set only when the outcome is unavailable. */
+      readonly unavailableReason?: AssistantUnavailableReason;
     };
 
 /** The summarising call and its one retry, counted for GuardedTools' subrequest budget. */
@@ -57,36 +58,20 @@ export type AssistantResumeInput = {
   readonly signal?: AbortSignal;
 };
 
-const EMPTY_TOOLS: ToolExecutor = {
-  hasPendingConfirmation() {
-    return false;
-  },
-  definitions() {
-    return [];
-  },
-  async call(name: string, rawInput: ActionInputPayload) {
-    const step: RecordedStep = {
-      action: name,
-      kind: "read",
-      input: rawInput,
-      outcome: "refused",
-      reason: "actionLimit",
-      effect: "Limite de ações atingido.",
-    };
-
-    return {
-      step,
-      result: { outcome: "refused", reason: "actionLimit", effect: step.effect },
-    };
-  },
+/** The reply when the final step wrote no text, by the limit that ended the tool calls. */
+const LIMIT_REPLY: Readonly<Record<ActionsExhaustedBy, string>> = {
+  actionLimit: "Atingi o limite de 10 ações neste pedido. Veja os passos executados acima.",
+  subrequestLimit:
+    "Atingi o limite de pedidos externos neste pedido. Veja os passos executados acima.",
 };
 
 /**
  * Private coordinator of one assistant request (design «Assistant loop», A18):
  * builds the model input, enforces the per-turn token limit, compacts the older conversation
  * with one tool-less `summarize` call when the input passes the threshold, invokes
- * AssistantRuntime with GuardedTools, and handles the final tool-less reply if the 10-action cap
- * was hit. The summarising call is not an action: it does not count in the 10.
+ * AssistantRuntime with GuardedTools (which writes the final reply with tool calls off once no action
+ * is left), and says which limit ended the run when that reply is empty. The summarising call is
+ * not an action: it does not count in the 10.
  */
 export class AssistantLoop {
   constructor(
@@ -112,6 +97,7 @@ export class AssistantLoop {
     if (compacted.kind === "unavailable") {
       return {
         outcome: "unavailable",
+        unavailableReason: compacted.reason,
         reply: compacted.reply,
         steps: [],
         turnInput: plain.turnInput,
@@ -157,6 +143,7 @@ export class AssistantLoop {
     if (result.outcome === "unavailable") {
       return {
         outcome: "unavailable" as const,
+        unavailableReason: result.unavailableReason ?? "error",
         reply: result.reply,
         steps: input.tools.steps(),
         modelMessages: result.modelMessages,
@@ -172,31 +159,14 @@ export class AssistantLoop {
       };
     }
 
-    let reply = result.reply.trim();
-    const modelMessages = [...result.modelMessages];
-
-    if (reply.length === 0 && input.tools.remainingActions() === 0) {
-      const finalCall = await this.runtime.run({
-        instructions: built.instructions,
-        messages: [...built.messages, ...modelMessages],
-        tools: EMPTY_TOOLS,
-        maxSteps: 1,
-        signal: input.signal,
-      });
-
-      if (finalCall.outcome === "completed" && finalCall.reply.trim().length > 0) {
-        reply = finalCall.reply.trim();
-        modelMessages.push(...finalCall.modelMessages);
-      } else {
-        reply = "Atingi o limite de 10 ações neste pedido. Veja os passos executados acima.";
-      }
-    }
+    const reply = result.reply.trim();
+    const exhaustedBy = input.tools.exhaustedBy();
 
     return {
       outcome: "completed" as const,
-      reply,
+      reply: reply.length === 0 && exhaustedBy !== null ? LIMIT_REPLY[exhaustedBy] : reply,
       steps: input.tools.steps(),
-      modelMessages,
+      modelMessages: result.modelMessages,
     };
   }
 
@@ -204,11 +174,13 @@ export class AssistantLoop {
    * Summarises the older conversation when the input would pass the threshold. When the call
    * fails or writes no text, the request stops before the model answers it and stores nothing.
    */
-  private async compact(
-    input: AssistantLoopInput,
-  ): Promise<
+  private async compact(input: AssistantLoopInput): Promise<
     | { readonly kind: "done"; readonly compaction?: CompactionSummary }
-    | { readonly kind: "unavailable"; readonly reply: string }
+    | {
+        readonly kind: "unavailable";
+        readonly reply: string;
+        readonly reason: AssistantUnavailableReason;
+      }
   > {
     const plan = this.modelInput.planCompaction(input.conversation, input.turn);
 
@@ -219,12 +191,18 @@ export class AssistantLoop {
     const summarized = await this.runtime.summarize({ ...plan.request, signal: input.signal });
 
     if (summarized.outcome === "unavailable") {
-      return { kind: "unavailable", reply: summarized.reply };
+      return {
+        kind: "unavailable",
+        reply: summarized.reply,
+        reason: summarized.unavailableReason,
+      };
     }
 
     const text = summarized.text.trim();
 
-    if (text.length === 0) return { kind: "unavailable", reply: SUMMARY_UNAVAILABLE_REPLY };
+    if (text.length === 0) {
+      return { kind: "unavailable", reply: SUMMARY_UNAVAILABLE_REPLY, reason: "error" };
+    }
 
     return {
       kind: "done",

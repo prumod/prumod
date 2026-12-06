@@ -240,11 +240,17 @@ export class InMemoryConversationRepositorySpy
         ? previousUsage.requests + 1
         : 1;
 
+    // Ends this request's claim only; a later request's claim stays (as releaseRequest).
+    const inFlightUntil =
+      previousUsage?.inFlightUntil?.getTime() === turn.claimUntil.getTime()
+        ? null
+        : (previousUsage?.inFlightUntil ?? null);
+
     this.usage.set(turn.ownerUserId, {
       companyId: turn.companyId,
       day: turn.usageDay,
       requests: nextRequests,
-      inFlightUntil: null,
+      inFlightUntil,
     });
 
     return ok(undefined);

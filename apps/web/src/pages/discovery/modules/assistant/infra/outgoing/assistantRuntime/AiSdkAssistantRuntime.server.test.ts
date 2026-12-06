@@ -10,6 +10,10 @@ const request = {
     definitions: () => [],
     hasPendingConfirmation: () => false,
     call: async () => Promise.reject(new Error("no tools")),
+    reject: () => {
+      throw new Error("no tools");
+    },
+    limitRefused: () => false,
   },
   maxSteps: 1,
 };

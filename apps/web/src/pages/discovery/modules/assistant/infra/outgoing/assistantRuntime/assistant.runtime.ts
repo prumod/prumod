@@ -21,6 +21,16 @@ export interface ToolExecutor {
    * confirmation continues the request (design «Assistant loop», «Confirmar?»).
    */
   hasPendingConfirmation(): boolean;
+  /**
+   * Refuses, as a step, a call the runtime rejected before it could run (an unknown tool, or input
+   * it could not read). It counts against the same limits as `call`.
+   */
+  reject(
+    name: string,
+    rawInput: ActionInputPayload,
+  ): { readonly result: ActionInputPayload; readonly step: RecordedStep };
+  /** True once a call was refused for a limit: the runtime then asks for the final reply only. */
+  limitRefused(): boolean;
 }
 
 export type AssistantRunRequest = {

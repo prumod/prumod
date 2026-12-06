@@ -6,7 +6,9 @@ import type {
   AssistantRuntime,
   AssistantSummarizeRequest,
   AssistantSummarizeOutput,
+  AssistantUnavailableReason,
 } from "./assistant.runtime.js";
+import { unavailableReply } from "./providerUnavailability.js";
 import type { AssistantModelMessage } from "../../../domain/conversation.js";
 
 export type ScriptedRunHandler = (request: AssistantRunRequest) => Promise<AssistantRunOutput>;
@@ -400,6 +402,21 @@ export class ScriptedAssistantRuntime implements AssistantRuntime {
   ) {
     this.handler = handler;
     this.summarizeHandler = summarizeHandler;
+  }
+
+  /** A model that answers every call as unavailable, for `reason`, as the real runtime words it. */
+  static unavailable(reason: AssistantUnavailableReason, now: () => Date = () => new Date()) {
+    const reply = () => unavailableReply(reason, now());
+
+    return new ScriptedAssistantRuntime(
+      async () => ({
+        outcome: "unavailable",
+        reply: reply(),
+        modelMessages: [],
+        unavailableReason: reason,
+      }),
+      async () => ({ outcome: "unavailable", reply: reply(), unavailableReason: reason }),
+    );
   }
 
   async run(request: AssistantRunRequest): Promise<AssistantRunOutput> {
