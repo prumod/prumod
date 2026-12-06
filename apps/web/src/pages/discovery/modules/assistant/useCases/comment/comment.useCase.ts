@@ -14,13 +14,24 @@ import {
 import type { ContextItemRepository } from "../../repos/contextItem/contextItem.repository.js";
 import type { CommentInputDto } from "./comment.schema.js";
 
-/** Returned when a lote or a place of the comment does not exist. */
+/**
+ * Returned when a lote or a place of the comment does not exist. Its message never repeats what
+ * was typed: an id that matches nothing is untrusted input.
+ */
 export class CommentTargetNotFound extends Exception("CommentTargetNotFound")<{
   message: string;
-  readonly ids: readonly string[];
+  readonly kind: ContextTargets["kind"];
 }> {
-  constructor(ids: readonly string[]) {
-    super({ message: `Não existe: ${ids.join(", ")}.`, ids });
+  constructor(kind: ContextTargets["kind"], count: number) {
+    const names = kind === "lotes" ? "lotes" : "locais";
+
+    super({
+      message:
+        count === 1
+          ? `Um dos ${names} indicados não existe.`
+          : `${count} dos ${names} indicados não existem.`,
+      kind,
+    });
   }
 }
 
@@ -87,7 +98,7 @@ export class CommentUseCase {
 
     const { found, unknown } = await this.dependencies.findLotes.execute(context, targets.ids);
 
-    if (unknown.length > 0) return new CommentTargetNotFound(unknown);
+    if (unknown.length > 0) return new CommentTargetNotFound("lotes", unknown.length);
 
     const outside = found.filter((lote) => !lote.insideRadius).map((lote) => lote.id);
 
@@ -98,7 +109,7 @@ export class CommentUseCase {
     const { places } = this.dependencies;
     const unknown = ids.filter((id) => places.get(id) === undefined);
 
-    if (unknown.length > 0) return new CommentTargetNotFound(unknown);
+    if (unknown.length > 0) return new CommentTargetNotFound("places", unknown.length);
 
     const radius = new RadiusFilter(context.company, places);
     const outside = ids.filter((id) => !radius.admitsPlace(id));

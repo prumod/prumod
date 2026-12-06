@@ -1,0 +1,285 @@
+import { randomUUID } from "node:crypto";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import {
+  CommentUseCase,
+  GetContextUseCase,
+  contextItemRefusalResponse,
+  type ContextView,
+} from "../../../src/pages/discovery/modules/assistant/assistant.js";
+import { FindLotesUseCase } from "../../../src/shared/modules/discovery/discovery.js";
+import { Company, SearchRadius } from "../../../src/shared/modules/company/company.js";
+import { createActionCatalogue } from "../../../src/compositionRoot.server.js";
+import { winterInstant } from "../../support/discoveryWorld.js";
+import { isoDate } from "../../support/tables.js";
+import {
+  ANA_ID,
+  DatabaseAssistantStore,
+  MemoryAssistantStore,
+  type AssistantStore,
+  type World,
+  contextFor,
+  defaultCompany,
+  ensureSeeded,
+  places,
+  resolvePlace,
+} from "../../support/assistantWorld.js";
+import { ScriptedAssistantRuntime } from "../../../src/pages/discovery/modules/assistant/assistant.js";
+
+// Typical test (risk decision; design «Comments and citations (context)», «Limits»): a comment
+// refers only to lotes and places that exist and that the company's radius admits, a refusal writes
+// nothing and never echoes what was typed, and the context view follows the lotes as they are now:
+// a concurso that an alteração renames shows its new title, and a lote or place that a smaller
+// radius leaves outside is not shown. It runs on both adapters of ContextItemRepository, because
+// the Drizzle one reads the lotes' titles from its own query.
+
+const LEIRIA = {
+  distrito: "Leiria",
+  concelho: "Leiria",
+  freguesia: "União das freguesias de Marrazes e Barosa",
+};
+
+const POMBAL = { distrito: "Leiria", concelho: "Pombal", freguesia: "todas" };
+const FARO = { distrito: "Faro", concelho: "Faro", freguesia: "todas" };
+
+const ESCOLA = "Escola Básica de Marrazes";
+const MERCADO = "Mercado Municipal de Pombal";
+const PISCINA = "Piscina Municipal de Faro";
+
+function worldOf(store: AssistantStore): World {
+  const world: World = {
+    store,
+    company: defaultCompany(),
+    now: winterInstant(2, 12, 10, 0),
+    concursos: [],
+    seeded: false,
+    runtime: new ScriptedAssistantRuntime(),
+    dailyLimit: 20,
+    injectionToolResults: [],
+    externalRequests: 0,
+  };
+
+  for (const [titulo, place] of [
+    [ESCOLA, LEIRIA],
+    [MERCADO, POMBAL],
+    [PISCINA, FARO],
+  ] as const) {
+    world.concursos.push({
+      titulo,
+      texto: `Anúncio público de ${titulo}.`,
+      publicationDate: isoDate("02/12/2026"),
+      ...place,
+    });
+  }
+
+  return world;
+}
+
+function services(world: World) {
+  const contexts = world.store.contexts();
+  const findLotes = new FindLotesUseCase({ lotes: world.store.lotes(), places });
+  const comment = new CommentUseCase({ contexts, findLotes, places, newId: randomUUID });
+
+  return {
+    contexts,
+    comment,
+    getContext: new GetContextUseCase({ contexts, findLotes, places }),
+    catalogue: createActionCatalogue(world.store.companies(), undefined, comment),
+  };
+}
+
+/** The id of the one lote of a concurso, wherever it is: the listing hides one outside the radius. */
+async function loteIdOf(world: World, word: string) {
+  await ensureSeeded(world);
+
+  const [lote] = await world.store.lotes().findByTitleWords([word]);
+
+  if (lote === undefined) throw new Error(`No lote has «${word}» in its title.`);
+
+  return lote.id;
+}
+
+function placeIdOf(place: { distrito: string; concelho: string; freguesia: string }) {
+  return resolvePlace(place).placeId;
+}
+
+async function unsentOf(world: World) {
+  return services(world).contexts.unsentOf(world.company.id, ANA_ID);
+}
+
+/** The company with a smaller radius: the same company, as the profile update leaves it. */
+function withRadius(company: Company, radiusKm: number) {
+  return new Company(
+    company.id,
+    company.name,
+    company.morada,
+    company.location,
+    SearchRadius.make(radiusKm),
+    company.alvara,
+  );
+}
+
+function bind(createStore: () => Promise<AssistantStore>) {
+  let store: AssistantStore | undefined;
+
+  beforeAll(async () => {
+    store = await createStore();
+  });
+
+  afterAll(async () => {
+    await store?.close();
+  });
+
+  function newWorld() {
+    if (store === undefined) throw new Error("The assistant store was not created.");
+
+    return worldOf(store);
+  }
+
+  async function refusalOf(world: World, input: { loteIds: string[] } | { placeIds: string[] }) {
+    await ensureSeeded(world);
+
+    const outcome = await services(world).comment.execute(contextFor(world), {
+      ...input,
+      text: "Vale a pena ver",
+    });
+
+    if (outcome.isOk) throw new Error("The comment was saved.");
+
+    return outcome.error;
+  }
+
+  describe("a refused comment", () => {
+    it("refuses a lote outside the radius with 403, and writes nothing", async () => {
+      const world = newWorld();
+      const refusal = await refusalOf(world, { loteIds: [await loteIdOf(world, "piscina")] });
+
+      expect(refusal._tag).toBe("CommentTargetOutsideRadius");
+      expect(contextItemRefusalResponse(refusal).status).toBe(403);
+      expect(await unsentOf(world)).toEqual([]);
+    });
+
+    it("refuses a lote that does not exist with 404, and writes nothing", async () => {
+      const world = newWorld();
+      const refusal = await refusalOf(world, { loteIds: [randomUUID()] });
+
+      expect(refusal._tag).toBe("CommentTargetNotFound");
+      expect(contextItemRefusalResponse(refusal).status).toBe(404);
+      expect(await unsentOf(world)).toEqual([]);
+    });
+
+    it("refuses a place outside the radius with 403, and writes nothing", async () => {
+      const world = newWorld();
+      const refusal = await refusalOf(world, { placeIds: [placeIdOf(FARO)] });
+
+      expect(refusal._tag).toBe("CommentTargetOutsideRadius");
+      expect(contextItemRefusalResponse(refusal).status).toBe(403);
+      expect(await unsentOf(world)).toEqual([]);
+    });
+
+    it("refuses a place that does not exist with 404, and writes nothing", async () => {
+      const world = newWorld();
+      const refusal = await refusalOf(world, { placeIds: ["ZZ99"] });
+
+      expect(refusal._tag).toBe("CommentTargetNotFound");
+      expect(contextItemRefusalResponse(refusal).status).toBe(404);
+      expect(await unsentOf(world)).toEqual([]);
+    });
+
+    it("refuses with the reasons outsideRadius and notFound through the catalogue", async () => {
+      const world = newWorld();
+
+      await ensureSeeded(world);
+
+      const { catalogue } = services(world);
+
+      const outside = await catalogue.execute("comment", contextFor(world), {
+        loteIds: [await loteIdOf(world, "piscina")],
+        text: "",
+      });
+
+      const unknown = await catalogue.execute("comment", contextFor(world), {
+        placeIds: ["ZZ99"],
+        text: "",
+      });
+
+      expect(outside).toMatchObject({ outcome: "refused", reason: "outsideRadius" });
+      expect(unknown).toMatchObject({ outcome: "refused", reason: "notFound" });
+      expect(await unsentOf(world)).toEqual([]);
+    });
+
+    it("never echoes the id that was typed", async () => {
+      const world = newWorld();
+      const unknownLote = randomUUID();
+
+      const loteRefusal = await refusalOf(world, { loteIds: [unknownLote] });
+      const placeRefusal = await refusalOf(world, { placeIds: ["ZZ99"] });
+
+      expect(loteRefusal.message).not.toContain(unknownLote);
+      expect(placeRefusal.message).not.toContain("ZZ99");
+      expect(JSON.stringify(contextItemRefusalResponse(placeRefusal))).not.toContain("ZZ99");
+    });
+  });
+
+  describe("the context of a person", () => {
+    async function commented(world: World) {
+      await ensureSeeded(world);
+
+      const { catalogue } = services(world);
+
+      const onLotes = await catalogue.execute("comment", contextFor(world), {
+        loteIds: [await loteIdOf(world, "pombal")],
+        text: "Do mercado",
+      });
+
+      const onPlaces = await catalogue.execute("comment", contextFor(world), {
+        placeIds: [placeIdOf(LEIRIA), placeIdOf(POMBAL)],
+        text: "Dos locais",
+      });
+
+      expect(onLotes.outcome).toBe("applied");
+      expect(onPlaces.outcome).toBe("applied");
+    }
+
+    const view = (world: World, company = world.company): Promise<ContextView> =>
+      services(world).getContext.execute({ ...contextFor(world), company });
+
+    it("shows the comment with the title that an alteração gave the concurso", async () => {
+      const world = newWorld();
+
+      await commented(world);
+      await world.store.renameConcurso(MERCADO, "Mercado Municipal de Pombal (alterado)");
+
+      const shown = await view(world);
+      const [onLotes] = shown.items.filter((item) => item.targetKind === "lotes");
+
+      expect(onLotes?.targets.map((target) => target.label)).toEqual([
+        "Lote 1 de «Mercado Municipal de Pombal (alterado)»",
+      ]);
+      expect(JSON.stringify(shown)).not.toContain("«Mercado Municipal de Pombal»");
+    });
+
+    it("never shows a lote or a place that a smaller radius leaves outside", async () => {
+      const world = newWorld();
+
+      await commented(world);
+
+      const shown = await view(world, withRadius(world.company, 10));
+      const loteItem = shown.items.find((item) => item.targetKind === "lotes");
+      const placeItem = shown.items.find((item) => item.targetKind === "places");
+
+      expect(loteItem?.targets).toEqual([]);
+      expect(placeItem?.targets.map((target) => target.id)).toEqual([placeIdOf(LEIRIA)]);
+      expect(shown.marks.loteIds).toEqual([]);
+      expect(shown.marks.placeIds).toEqual([placeIdOf(LEIRIA)]);
+      expect(JSON.stringify(shown)).not.toContain("Pombal");
+    });
+  });
+}
+
+describe("The comment guards on the in-memory ContextItemRepository", () => {
+  bind(async () => new MemoryAssistantStore());
+});
+
+describe("The comment guards on the Drizzle ContextItemRepository", () => {
+  bind(() => DatabaseAssistantStore.create());
+});

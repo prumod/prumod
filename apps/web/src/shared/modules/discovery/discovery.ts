@@ -91,6 +91,8 @@ export {
   togglePlace,
 } from "./domain/placeSelection.js";
 
+export { placeIdSchema } from "./domain/placeId.schema.js";
+
 export { leafCountOf, placeLabelIn, placeLabelOf } from "./domain/placeTree.js";
 
 export { discoverySearchSchema } from "./useCases/listLotes/discoverySearch.schema.controller.js";

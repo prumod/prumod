@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { createDb } from "@prumod/db";
 import { concursoTable, entidadeAdjudicanteTable, loteTable } from "@prumod/db/schema/concursos";
+import { eq } from "drizzle-orm";
 import { PlaceCatalogue } from "@prumod/shared/places";
 import { expect } from "vitest";
 import { z } from "zod";
@@ -76,6 +77,8 @@ export type ConcursoInput = {
 export interface AssistantStore {
   reset(company: Company, concursos: readonly ConcursoInput[]): Promise<void>;
   setDailyUsage(companyId: string, userId: string, day: string, requests: number): Promise<void>;
+  /** An alteração of the concurso: it keeps its lotes and takes another title. */
+  renameConcurso(titulo: string, novoTitulo: string): Promise<void>;
   lotes(): LoteRepository;
   recolhas(): RecolhaRepository;
   companies(): CompanyRepository;
@@ -163,9 +166,20 @@ export class MemoryAssistantStore implements AssistantStore {
   private companyRepo = new InMemoryCompanyRepositorySpy();
   private conversationRepo = new InMemoryConversationRepositorySpy();
   private contextRepo = new InMemoryContextItemRepositorySpy();
+  private candidates: readonly PublicLoteReadModel[] = [];
+
+  async renameConcurso(titulo: string, novoTitulo: string) {
+    this.candidates = this.candidates.map((lote) =>
+      lote.concurso.titulo === titulo
+        ? { ...lote, concurso: { ...lote.concurso, titulo: novoTitulo } }
+        : lote,
+    );
+    this.loteRepo = new InMemoryLoteRepositorySpy(this.candidates);
+  }
 
   async reset(company: Company, concursos: readonly ConcursoInput[]) {
-    this.loteRepo = new InMemoryLoteRepositorySpy(toCandidateLotes(concursos));
+    this.candidates = toCandidateLotes(concursos);
+    this.loteRepo = new InMemoryLoteRepositorySpy(this.candidates);
     this.companyRepo = new InMemoryCompanyRepositorySpy([company]);
     this.conversationRepo = new InMemoryConversationRepositorySpy();
     this.contextRepo = new InMemoryContextItemRepositorySpy();
@@ -298,6 +312,13 @@ export class DatabaseAssistantStore implements AssistantStore {
         target: assistantUsageTable.userId,
         set: { companyId, day, requests },
       });
+  }
+
+  async renameConcurso(titulo: string, novoTitulo: string) {
+    await this.database.db
+      .update(concursoTable)
+      .set({ titulo: novoTitulo })
+      .where(eq(concursoTable.titulo, titulo));
   }
 
   lotes() {

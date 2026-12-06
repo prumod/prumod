@@ -3,6 +3,7 @@ import type { ActionContext } from "../../../../../../shared/actions/actions.js"
 import type { Company } from "../../../../../../shared/modules/company/company.js";
 import {
   placeLabelIn,
+  RadiusFilter,
   type FindLotesUseCase,
 } from "../../../../../../shared/modules/discovery/discovery.js";
 import type { ContextItem } from "../../domain/ContextItem.entity.js";
@@ -11,7 +12,11 @@ import type { ContextItemRepository } from "../../repos/contextItem/contextItem.
 
 const collator = new Intl.Collator("pt-PT");
 
-/** Loads the person's unsent comments, their lotes and places by name, and the marks they make. */
+/**
+ * Loads the person's unsent comments, their lotes and places by name, and the marks they make. A
+ * lote or a place that the company's radius no longer admits is not shown: the comment stays, and
+ * names nothing outside the radius.
+ */
 export class GetContextUseCase {
   constructor(
     private readonly dependencies: {
@@ -31,6 +36,7 @@ export class GetContextUseCase {
 
     const { found } = await findLotes.execute(context, loteIds);
     const lotes = new Map(found.map((lote) => [lote.id, lote]));
+    const radius = new RadiusFilter(context.company, places);
 
     function targetsOf(item: ContextItem): ContextTargetView[] {
       const named =
@@ -38,7 +44,7 @@ export class GetContextUseCase {
           ? item.targets.ids.flatMap((id): ContextTargetView[] => {
               const lote = lotes.get(id);
 
-              return lote === undefined
+              return lote === undefined || !lote.insideRadius
                 ? []
                 : [
                     {
@@ -51,7 +57,9 @@ export class GetContextUseCase {
           : item.targets.ids.flatMap((id): ContextTargetView[] => {
               const label = placeLabelIn(places, id);
 
-              return label === undefined ? [] : [{ id, name: label, label }];
+              return label === undefined || !radius.admitsPlace(id)
+                ? []
+                : [{ id, name: label, label }];
             });
 
       return named.toSorted((one, other) => collator.compare(one.label, other.label));

@@ -2,9 +2,11 @@ import { Entity, err, Exception, ok, type Result } from "@prumod/shared/model";
 
 export const MAX_CONTEXT_TEXT_LENGTH = 2000;
 
+export const CONTEXT_TEXT_TOO_LONG = "O comentário pode ter no máximo 2 000 caracteres.";
+
 export class InvalidContextText extends Exception("InvalidContextText")<{ message: string }> {
   constructor() {
-    super({ message: "O comentário pode ter no máximo 2 000 caracteres." });
+    super({ message: CONTEXT_TEXT_TOO_LONG });
   }
 }
 

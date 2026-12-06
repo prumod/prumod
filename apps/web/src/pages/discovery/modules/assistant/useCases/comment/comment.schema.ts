@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { MAX_CONTEXT_TEXT_LENGTH } from "../../domain/ContextItem.entity.js";
+import { placeIdSchema } from "../../../../../../shared/modules/discovery/discovery.js";
+import { CONTEXT_TEXT_TOO_LONG, MAX_CONTEXT_TEXT_LENGTH } from "../../domain/ContextItem.entity.js";
 
 export const MAX_COMMENT_TARGETS = 100;
 
@@ -10,8 +11,8 @@ export const MAX_COMMENT_TARGETS = 100;
 export const commentInputSchema = z
   .object({
     loteIds: z.array(z.uuid()).min(1).max(MAX_COMMENT_TARGETS).optional(),
-    placeIds: z.array(z.string().min(1)).min(1).max(MAX_COMMENT_TARGETS).optional(),
-    text: z.string().max(MAX_CONTEXT_TEXT_LENGTH),
+    placeIds: z.array(placeIdSchema).min(1).max(MAX_COMMENT_TARGETS).optional(),
+    text: z.string().max(MAX_CONTEXT_TEXT_LENGTH, { message: CONTEXT_TEXT_TOO_LONG }),
   })
   .strict()
   .refine((input) => (input.loteIds === undefined) !== (input.placeIds === undefined), {
