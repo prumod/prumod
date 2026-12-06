@@ -1,5 +1,8 @@
 import { err, Exception, ok, type Result } from "@prumod/shared/model";
-import type { Company } from "../../../../../../shared/modules/company/company.js";
+import type {
+  Company,
+  CompanyRepository,
+} from "../../../../../../shared/modules/company/company.js";
 import type { ActionCatalogue, ActionContext } from "../../../../../../shared/actions/actions.js";
 import type {
   DiscoveryActionContext,
@@ -41,6 +44,8 @@ export type ConfirmChangesException = ChangeNotPending | ConversationPositionCon
 export type ConfirmChangesDependencies = {
   readonly conversations: ConversationRepository;
   readonly preferences: AssistantPreferenceRepository;
+  /** Where a confirmation reads the company as it is when the change applies. */
+  readonly companies: CompanyRepository;
   readonly catalogue: ActionCatalogue<DiscoveryActionContext<Company>, DiscoveryView>;
   readonly runtime: AssistantRuntime;
   readonly modelInput?: ModelInput;
@@ -160,6 +165,10 @@ export class ConfirmChangesUseCase {
       answered.push(await this.answerStep(tools, step, confirmedByStep.get(step.id) === true));
     }
 
+    // The resumed run reads and limits by the company as the applied changes left it.
+    if (answered.some((each) => each.confirmation === "confirmed"))
+      await this.refreshCompany(tools);
+
     const answers = pending.map((step, index) => describeAnswer(step, answered[index]!));
 
     const finished = await this.loop
@@ -226,6 +235,16 @@ export class ConfirmChangesUseCase {
     });
   }
 
+  /** The company as it is now: another change, or another person's edit, may have altered it. */
+  private async refreshCompany(tools: GuardedTools) {
+    const { companies } = this.dependencies;
+    const current = await companies.get(tools.companyId());
+
+    if (current === undefined) throw new Error("The company of the conversation no longer exists.");
+
+    tools.useCompany(current);
+  }
+
   /** A confirmed change applies now, with its old value read now; a cancelled one stays as asked. */
   private async answerStep(
     tools: GuardedTools,
@@ -242,6 +261,8 @@ export class ConfirmChangesUseCase {
         dataChanges: step.dataChanges ?? [],
       };
     }
+
+    await this.refreshCompany(tools);
 
     const { step: applied }: { step: RecordedStep } = await tools.apply(step.action, step.input);
 

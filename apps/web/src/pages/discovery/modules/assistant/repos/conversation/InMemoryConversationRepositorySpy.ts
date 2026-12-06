@@ -279,7 +279,8 @@ export class InMemoryConversationRepositorySpy
       steps: run.steps.map((step) => {
         const answer = answers.get(step.id);
 
-        return answer === undefined
+        // Only a step still waiting for the person takes an answer, as the Drizzle update's filter.
+        return answer === undefined || step.confirmation !== "pending"
           ? step
           : {
               ...step,

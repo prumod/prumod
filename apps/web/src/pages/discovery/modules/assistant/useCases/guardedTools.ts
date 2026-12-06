@@ -86,7 +86,7 @@ export type GuardedToolsOptions = {
  */
 export class GuardedTools implements ToolExecutor {
   private readonly catalogue: ActionCatalogue<DiscoveryActionContext<Company>, DiscoveryView>;
-  private readonly context: ActionContext<Company>;
+  private context: ActionContext<Company>;
   private currentView: DiscoveryView | undefined;
   private readonly allowedKinds: ReadonlySet<ActionKind>;
   private readonly maxActions: number;
@@ -112,6 +112,19 @@ export class GuardedTools implements ToolExecutor {
     this.actionsBefore = options.actionsRun ?? 0;
     this.subrequestLimit = options.subrequestLimit ?? SUBREQUEST_LIMIT;
     this.subrequestsSpent = options.subrequestsSpent ?? 0;
+  }
+
+  companyId(): string {
+    return this.context.company.id;
+  }
+
+  /**
+   * Replaces the company the actions run for, with its current state: the company a confirmation
+   * finds at apply time, not the one the proposal saw. It counts the read that made it.
+   */
+  useCompany(company: Company): void {
+    this.context = { ...this.context, company };
+    this.subrequestsSpent += 1;
   }
 
   /** The view after the view actions executed so far, or undefined when none was supplied. */

@@ -760,6 +760,7 @@ export function makeConfirmUseCase(
   return new ConfirmChangesUseCase({
     conversations: countedConversations(world),
     preferences: countedPreferences(world),
+    companies: world.store.companies(),
     catalogue: makeCatalogue(world, makeListLotes(world)),
     runtime,
     modelInput: world.modelInput,

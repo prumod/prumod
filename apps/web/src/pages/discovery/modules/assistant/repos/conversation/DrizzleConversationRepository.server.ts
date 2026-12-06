@@ -118,6 +118,15 @@ const pgErrorSchema = z.object({
   message: z.string().optional(),
 });
 
+/** The batch's ownership check divided by zero: the message is not the person's own. */
+function isNotOwnedError(error: Error): boolean {
+  return [error, error.cause].some((candidate) => {
+    const parsed = pgErrorSchema.safeParse(candidate);
+
+    return parsed.success && parsed.data.code === "22012";
+  });
+}
+
 function isPositionConflictError(error: Error): boolean {
   const candidates = [error, error.cause];
 
@@ -651,6 +660,19 @@ export class DrizzleConversationRepository implements ConversationRepository {
     confirmation: SaveConfirmationRecord,
   ): Promise<Result<void, ConversationPositionConflict>> {
     const { run } = confirmation;
+    const { messages, runs } = this.ownedBy(confirmation.companyId, confirmation.ownerUserId);
+
+    // The message must be the person's own. When it is not, this statement divides by zero and
+    // the whole batch rolls back before anything is written.
+    const ownsMessage = this.db
+      .select({ owned: sql<number>`1 / count(*)` })
+      .from(conversationMessageTable)
+      .where(
+        and(
+          eq(conversationMessageTable.id, confirmation.messageId),
+          inArray(conversationMessageTable.id, messages),
+        ),
+      );
 
     const answers = confirmation.answered.map((answer) =>
       this.db
@@ -662,10 +684,17 @@ export class DrizzleConversationRepository implements ConversationRepository {
           effect: answer.effect,
           dataChanges: answer.dataChanges,
         })
-        .where(eq(assistantStepTable.id, answer.stepId)),
+        .where(
+          and(
+            eq(assistantStepTable.id, answer.stepId),
+            eq(assistantStepTable.confirmation, "pending"),
+            inArray(assistantStepTable.runId, runs),
+          ),
+        ),
     );
 
     const statements: [BatchItem<"pg">, ...BatchItem<"pg">[]] = [
+      ownsMessage,
       this.db.insert(assistantRunTable).values({
         id: run.id,
         messageId: confirmation.messageId,
@@ -716,7 +745,7 @@ export class DrizzleConversationRepository implements ConversationRepository {
 
       return ok(undefined);
     } catch (error) {
-      if (error instanceof Error && isPositionConflictError(error)) {
+      if (error instanceof Error && (isPositionConflictError(error) || isNotOwnedError(error))) {
         return err(new ConversationPositionConflict());
       }
 

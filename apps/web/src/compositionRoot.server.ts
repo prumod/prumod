@@ -418,6 +418,7 @@ export function createServices(database: Database, env: AssistantEnvironment, re
       return new ConfirmChangesUseCase({
         conversations,
         preferences,
+        companies,
         catalogue: assistantCatalogue(),
         runtime,
         modelInput: new ModelInput(historyTokenLimit),

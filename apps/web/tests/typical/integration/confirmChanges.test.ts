@@ -1,0 +1,201 @@
+import { describe, expect, it } from "vitest";
+import {
+  ScriptedAssistantRuntime,
+  type AssistantRunOutput,
+  type ScriptedRunHandler,
+} from "../../../src/pages/discovery/modules/assistant/assistant.js";
+import { winterInstant } from "../../support/discoveryWorld.js";
+import {
+  MemoryAssistantStore,
+  answer,
+  askAna,
+  defaultCompany,
+  ensureSeeded,
+  type ConcursoInput,
+} from "../../support/assistantWorld.js";
+import {
+  companyName,
+  confirmedMessage,
+  conversationOf,
+  lastMessageOf,
+  loteOf,
+  type DataWorld,
+} from "../../support/dataChangesWorld.js";
+
+// Typical tests of ConfirmChangesUseCase (#280): the company and the categoria a confirmed change
+// reads are the ones at the moment it applies, not the ones the proposal saw.
+
+const pombal: ConcursoInput = {
+  titulo: "Escola de Pombal",
+  texto: "Anúncio público de Escola de Pombal.",
+  publicationDate: "2026-12-02",
+  distrito: "Leiria",
+  concelho: "Pombal",
+  freguesia: "Todas",
+};
+
+const answersMarker = "Respostas da pessoa";
+
+const isResumed: (request: Parameters<ScriptedRunHandler>[0]) => boolean = (request) =>
+  request.messages.some(
+    (message) => message.role === "user" && message.content.includes(answersMarker),
+  );
+
+function worldWith(concursos: ConcursoInput[], handler: ScriptedRunHandler): DataWorld {
+  const company = defaultCompany();
+
+  return {
+    store: new MemoryAssistantStore(),
+    company,
+    now: winterInstant(2, 12, 10, 0),
+    concursos,
+    seeded: false,
+    runtime: new ScriptedAssistantRuntime(handler),
+    dailyLimit: 20,
+    injectionToolResults: [],
+    externalRequests: 0,
+  };
+}
+
+/** The run ends with what its calls proposed, waiting for the person. */
+function waiting(request: Parameters<ScriptedRunHandler>[0]): AssistantRunOutput {
+  return {
+    outcome: request.tools.hasPendingConfirmation() ? "awaitingConfirmation" : "completed",
+    reply: "",
+    modelMessages: [],
+  };
+}
+
+function done(): AssistantRunOutput {
+  return {
+    outcome: "completed",
+    reply: "Feito.",
+    modelMessages: [{ role: "assistant", content: "Feito." }],
+  };
+}
+
+async function pendingStepIds(world: DataWorld) {
+  const message = await lastMessageOf(world);
+
+  return {
+    stepIds: message.steps.filter((step) => step.confirmation === "pending").map((step) => step.id),
+    position: message.nextRunPosition,
+  };
+}
+
+async function confirmAll(world: DataWorld) {
+  const { stepIds, position } = await pendingStepIds(world);
+
+  await answer(world, stepIds, true, position);
+
+  return confirmedMessage(world);
+}
+
+describe("a confirmed change applies against the data at that moment", () => {
+  it("refuses a lote that the confirmed new radius leaves outside", async () => {
+    const world = worldWith([pombal], async (request) => {
+      if (isResumed(request)) return done();
+
+      const lote = await loteOf(world, "Escola de Pombal", 1);
+
+      await request.tools.call("updateCompanyProfile", { radiusKm: 10 });
+      await request.tools.call("setLoteCategoria", { loteId: lote.id, categoria: "1" });
+
+      return waiting(request);
+    });
+
+    await askAna(world, "reduz o raio para 10 km e muda a categoria do lote");
+
+    const message = await confirmAll(world);
+
+    // result verification
+    expect(
+      message.steps
+        .filter((step) => step.kind === "data")
+        .map(({ action, outcome, reason }) => ({ action, outcome, reason })),
+    ).toEqual([
+      { action: "updateCompanyProfile", outcome: "applied", reason: undefined },
+      { action: "setLoteCategoria", outcome: "refused", reason: "outsideRadius" },
+    ]);
+  });
+
+  it("limits a search after the confirmation to the confirmed new radius", async () => {
+    const world = worldWith([pombal], async (request) => {
+      if (isResumed(request)) {
+        await request.tools.call("searchLotes", { distanceKm: 30 });
+
+        return done();
+      }
+
+      await request.tools.call("updateCompanyProfile", { radiusKm: 10 });
+
+      return waiting(request);
+    });
+
+    await askAna(world, "reduz o raio para 10 km");
+
+    const message = await confirmAll(world);
+
+    const search = message.steps.find((step) => step.action === "searchLotes");
+
+    // result verification
+    expect(search?.outcome).toBe("limited");
+    expect(search?.effect).toContain("10 km");
+  });
+
+  it("reads the old value of a change from the company as it is when the person confirms", async () => {
+    const world = worldWith([], async (request) => {
+      if (isResumed(request)) return done();
+
+      await request.tools.call("updateCompanyProfile", { name: "Prumod Leiria" });
+
+      return waiting(request);
+    });
+
+    await askAna(world, "muda o nome da empresa para Prumod Leiria");
+
+    await ensureSeeded(world);
+
+    const renamed = world.company.updateProfile({ name: "Nome de outra pessoa" });
+
+    if (!renamed.isOk) throw new Error("Expected the rename to be valid.");
+
+    await world.store.companies().save(renamed.value);
+
+    const message = await confirmAll(world);
+
+    const change = message.steps.find((step) => step.action === "updateCompanyProfile");
+
+    // result verification
+    expect(change?.dataChanges.map(({ from, to }) => ({ from, to }))).toEqual([
+      { from: { text: "Nome de outra pessoa" }, to: { text: "Prumod Leiria" } },
+    ]);
+    expect(await companyName(world)).toBe("Prumod Leiria");
+  });
+
+  it("reads the second of two renames from the first one's result", async () => {
+    const world = worldWith([], async (request) => {
+      if (isResumed(request)) return done();
+
+      await request.tools.call("updateCompanyProfile", { name: "Primeiro" });
+      await request.tools.call("updateCompanyProfile", { name: "Segundo" });
+
+      return waiting(request);
+    });
+
+    await askAna(world, "muda o nome duas vezes");
+
+    const message = await confirmAll(world);
+
+    // result verification
+    expect(
+      message.steps
+        .filter((step) => step.action === "updateCompanyProfile")
+        .flatMap((step) => step.dataChanges.map(({ from, to }) => ({ from, to }))),
+    ).toEqual([
+      { from: { text: "Prumod de teste" }, to: { text: "Primeiro" } },
+      { from: { text: "Primeiro" }, to: { text: "Segundo" } },
+    ]);
+    expect((await conversationOf(world)).messages).toHaveLength(1);
+  });
+});
