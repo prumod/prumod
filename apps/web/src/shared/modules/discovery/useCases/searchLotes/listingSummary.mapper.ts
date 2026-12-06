@@ -10,6 +10,7 @@ import {
   prazoText,
   warningLabels,
 } from "../../domain/loteFormat.js";
+import { isValorInverted } from "../../domain/ValorFilter.js";
 import type { SearchLotesInputDto } from "./searchLotes.schema.js";
 
 const MAX_SUMMARY_CONCURSOS = 10;
@@ -45,6 +46,22 @@ function describeDateRange(label: string, range: { readonly from?: string; reado
   return null;
 }
 
+function describeValorRange(range: { readonly min?: number; readonly max?: number }) {
+  if (isValorInverted(range)) {
+    return "filtro de valor não aplicado (mínimo superior ao máximo)";
+  }
+
+  if (range.min !== undefined && range.max !== undefined) {
+    return `valor entre ${formatEuros(range.min * 100)} e ${formatEuros(range.max * 100)}`;
+  }
+
+  if (range.min !== undefined) return `valor desde ${formatEuros(range.min * 100)}`;
+
+  if (range.max !== undefined) return `valor até ${formatEuros(range.max * 100)}`;
+
+  return null;
+}
+
 export type PresentedSearchStep = {
   readonly outcome: "applied" | "limited";
   readonly effect: string;
@@ -76,6 +93,28 @@ export function presentSearchLotesStep(
     const described = describeDateRange("prazo", input.deadline);
 
     if (described !== null) parts.push(described);
+  }
+
+  if (input.valor) {
+    const described = describeValorRange(input.valor);
+
+    if (described !== null) parts.push(described);
+  }
+
+  if (input.entidades !== undefined && input.entidades.length > 0) {
+    parts.push(
+      input.entidades.length === 1
+        ? `entidade ${input.entidades[0]}`
+        : `${input.entidades.length} entidades`,
+    );
+  }
+
+  if (input.categorias !== undefined && input.categorias.length > 0) {
+    parts.push(
+      input.categorias.length === 1
+        ? `categoria ${input.categorias[0]}`
+        : `${input.categorias.length} categorias`,
+    );
   }
 
   if (input.places !== undefined && input.places.length > 0) {

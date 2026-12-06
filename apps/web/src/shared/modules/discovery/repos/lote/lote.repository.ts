@@ -15,12 +15,21 @@ export type Narrowing = {
   readonly deadlineNotBefore: Date | null;
 };
 
+/** Minimal entidade adjudicante record read for keeping chosen entidades with 0 lotes. */
+export type EntidadeReadModel = {
+  readonly id: string;
+  readonly designacao: string;
+};
+
 export interface LoteRepository {
   /**
    * The lotes that may be inside the radius: every lote with a point inside the box, and every
    * lote without a point. It may return more, never fewer; the listing decides.
    */
   findCandidates(narrowing: Narrowing): Promise<CandidateLoteReadModel[]>;
+
+  /** The known entidades among these ids; ids matching no entidade are omitted. */
+  findEntidades(ids: readonly string[]): Promise<EntidadeReadModel[]>;
 
   /** The concurso and every one of its lotes, or null when no concurso has this id. */
   findConcurso(concursoId: string): Promise<ConcursoWithLotesReadModel | null>;

@@ -11,7 +11,13 @@ describe("the text of the table", () => {
     (pointApproximate, text) => {
       // result verification
       const list: LoteList = {
-        filters: { distanceKm: 50, placeIds: [] },
+        filters: {
+          distanceKm: 50,
+          valorApplied: false,
+          entidadeIds: [],
+          categorias: [],
+          placeIds: [],
+        },
         placeTree: {
           id: "pais:todo",
           kind: "todoPais",
@@ -19,6 +25,8 @@ describe("the text of the table", () => {
           lotes: 0,
           children: [],
         },
+        entidadeOptions: [],
+        categoriaOptions: ["porClassificar"],
         count: 1,
         groups: [
           {

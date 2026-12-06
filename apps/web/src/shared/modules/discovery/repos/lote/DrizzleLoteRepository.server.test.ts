@@ -63,6 +63,8 @@ describe("DrizzleLoteRepository's query", () => {
         "categoria_cpv",
         "id",
         "titulo",
+        "entidade_id",
+        "designacao",
         "deadline",
         "intencao_cancelamento",
         "lotes_alterados",

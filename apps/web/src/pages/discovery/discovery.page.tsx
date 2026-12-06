@@ -24,8 +24,18 @@ const route = getRouteApi("/");
 // open in the consulta. The filters, the sort and the consulta are the URL's search. Filters and
 // the sort replace the history entry; opening or closing the consulta adds one, so Back closes it.
 export function DiscoveryPage() {
-  const { distanceKm, publicationDate, deadline, estado, placeIds, sort, consultaId } =
-    route.useSearch();
+  const {
+    distanceKm,
+    publicationDate,
+    deadline,
+    estado,
+    valor,
+    entidadeIds,
+    categorias,
+    placeIds,
+    sort,
+    consultaId,
+  } = route.useSearch();
 
   const navigate = route.useNavigate();
 
@@ -34,6 +44,9 @@ export function DiscoveryPage() {
     publicationDate,
     deadline,
     estado,
+    valor,
+    entidadeIds,
+    categorias,
     placeIds,
     sort,
     consultaId,
@@ -136,6 +149,8 @@ export function DiscoveryPage() {
         <FilterControls
           search={view.search}
           radiusKm={result.data.profile.radiusKm}
+          entidadeOptions={result.data.list.entidadeOptions}
+          categoriaOptions={result.data.list.categoriaOptions}
           onChange={change}
         />
         <PlacesFilter

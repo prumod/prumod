@@ -1,6 +1,19 @@
 import { ok, Value } from "@prumod/shared/model";
-import { defaultSearch, normalisePlaceIds, normaliseEstados } from "./discoverySearch.js";
-import type { DateRange, DiscoverySearch, FilterEstado, Sort } from "./discoverySearch.js";
+import {
+  defaultSearch,
+  normaliseCategorias,
+  normaliseEntidadeIds,
+  normaliseEstados,
+  normalisePlaceIds,
+} from "./discoverySearch.js";
+import type {
+  DateRange,
+  DiscoverySearch,
+  FilterCategoria,
+  FilterEstado,
+  Sort,
+  ValorRange,
+} from "./discoverySearch.js";
 import type { ConcursoOutcome } from "./concurso.js";
 
 /** What a change to the filters says: only the filters it names change. */
@@ -9,6 +22,9 @@ export type FiltersPatch = {
   readonly publicationDate?: DateRange;
   readonly deadline?: DateRange;
   readonly estado?: readonly FilterEstado[];
+  readonly valor?: ValorRange;
+  readonly entidadeIds?: readonly string[];
+  readonly categorias?: readonly FilterCategoria[];
 };
 
 /**
@@ -40,6 +56,9 @@ export const DiscoveryView = {
       publicationDate: patch.publicationDate ?? others.publicationDate,
       deadline: patch.deadline ?? others.deadline,
       estado: normaliseEstados(patch.estado ?? others.estado),
+      valor: patch.valor ?? others.valor,
+      entidadeIds: normaliseEntidadeIds(patch.entidadeIds ?? others.entidadeIds),
+      categorias: normaliseCategorias(patch.categorias ?? others.categorias),
     };
 
     const asked = "distanceKm" in patch ? patch.distanceKm : current;

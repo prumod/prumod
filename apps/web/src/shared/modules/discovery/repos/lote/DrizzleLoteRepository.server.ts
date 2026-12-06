@@ -1,4 +1,4 @@
-import { and, asc, between, eq, gt, gte, isNull, lte, or, sql } from "drizzle-orm";
+import { and, asc, between, eq, gt, gte, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import type { Database } from "@prumod/db";
 import {
   anuncioTable,
@@ -17,7 +17,7 @@ import type {
   ConcursoReadModel,
   ConcursoWithLotesReadModel,
 } from "../../domain/concurso.readModel.js";
-import type { LoteRepository, Narrowing } from "./lote.repository.js";
+import type { EntidadeReadModel, LoteRepository, Narrowing } from "./lote.repository.js";
 
 function placeKindOf(value: string): LotePlaceKind {
   const kind = lotePlaceKinds.find((each) => each === value);
@@ -45,6 +45,8 @@ const candidateColumns = {
   categoriaCpv: loteTable.categoriaCpv,
   concursoId: concursoTable.id,
   titulo: concursoTable.titulo,
+  entidadeId: concursoTable.entidadeId,
+  entidadeDesignacao: entidadeAdjudicanteTable.designacao,
   publicationDate: sql<string>`to_char(${concursoTable.publicationDate}, 'YYYY-MM-DD')`,
   deadline: concursoTable.deadline,
   intencaoCancelamento: concursoTable.intencaoCancelamento,
@@ -66,6 +68,8 @@ type CandidateRecord = {
   categoriaCpv: string | null;
   concursoId: string;
   titulo: string;
+  entidadeId: string;
+  entidadeDesignacao: string;
   publicationDate: string;
   deadline: Date | null;
   intencaoCancelamento: boolean;
@@ -90,6 +94,8 @@ function candidateOf(row: CandidateRecord): CandidateLoteReadModel {
     concurso: {
       id: row.concursoId,
       titulo: row.titulo,
+      entidadeId: row.entidadeId,
+      entidadeDesignacao: row.entidadeDesignacao,
       publicationDate: row.publicationDate,
       deadline: row.deadline,
       intencaoCancelamento: row.intencaoCancelamento,
@@ -98,15 +104,36 @@ function candidateOf(row: CandidateRecord): CandidateLoteReadModel {
   };
 }
 
+function narrowingKey({ box, publicationDate, deadlineNotBefore }: Narrowing): string {
+  return JSON.stringify({
+    box,
+    publicationDate,
+    deadlineNotBefore: deadlineNotBefore === null ? null : deadlineNotBefore.toISOString(),
+  });
+}
+
 /** Reads the lotes with one query that narrows by the box around the company, the publication dates and the prazo. */
 export class DrizzleLoteRepository implements LoteRepository {
+  private readonly cache = new Map<string, readonly CandidateLoteReadModel[]>();
+
   constructor(private readonly db: Database) {}
 
-  async findCandidates({ box, publicationDate, deadlineNotBefore }: Narrowing) {
+  async findCandidates(narrowing: Narrowing) {
+    const key = narrowingKey(narrowing);
+    const cached = this.cache.get(key);
+
+    if (cached !== undefined) return [...cached];
+
+    const { box, publicationDate, deadlineNotBefore } = narrowing;
+
     const rows = await this.db
       .select(candidateColumns)
       .from(loteTable)
       .innerJoin(concursoTable, eq(concursoTable.id, loteTable.concursoId))
+      .innerJoin(
+        entidadeAdjudicanteTable,
+        eq(entidadeAdjudicanteTable.id, concursoTable.entidadeId),
+      )
       .where(
         and(
           or(
@@ -132,7 +159,23 @@ export class DrizzleLoteRepository implements LoteRepository {
         ),
       );
 
-    return rows.map(candidateOf);
+    const candidates = rows.map(candidateOf);
+
+    this.cache.set(key, candidates);
+
+    return [...candidates];
+  }
+
+  async findEntidades(ids: readonly string[]): Promise<EntidadeReadModel[]> {
+    if (ids.length === 0) return [];
+
+    return this.db
+      .select({
+        id: entidadeAdjudicanteTable.id,
+        designacao: entidadeAdjudicanteTable.designacao,
+      })
+      .from(entidadeAdjudicanteTable)
+      .where(inArray(entidadeAdjudicanteTable.id, [...ids]));
   }
 
   async findConcurso(concursoId: string): Promise<ConcursoWithLotesReadModel | null> {
@@ -186,6 +229,10 @@ export class DrizzleLoteRepository implements LoteRepository {
       .select(candidateColumns)
       .from(loteTable)
       .innerJoin(concursoTable, eq(concursoTable.id, loteTable.concursoId))
+      .innerJoin(
+        entidadeAdjudicanteTable,
+        eq(entidadeAdjudicanteTable.id, concursoTable.entidadeId),
+      )
       .where(eq(loteTable.concursoId, concursoId));
 
     return { concurso, lotes: lotes.map(candidateOf) };
