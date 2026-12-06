@@ -65,7 +65,7 @@ function factsOf(panel: ConcursoPanelViewModel) {
 /** The table's «campo» names in the consulta's Portuguese labels of a lote row. */
 const loteFieldOf = {
   obra: (row: ConcursoPanelViewModel["lotes"][number]) => row.obra,
-  categoria: (row: ConcursoPanelViewModel["lotes"][number]) => row.categoria,
+  categoria: (row: ConcursoPanelViewModel["lotes"][number]) => row.categoria.nome,
   "valor anunciado": (row: ConcursoPanelViewModel["lotes"][number]) => row.valor,
   "prazo de execução": (row: ConcursoPanelViewModel["lotes"][number]) => row.prazoExecucao,
   distrito: (row: ConcursoPanelViewModel["lotes"][number]) => row.distrito,

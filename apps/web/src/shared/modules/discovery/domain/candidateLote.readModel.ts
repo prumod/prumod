@@ -12,8 +12,8 @@ export const lotePlaceKinds = [
 
 export type LotePlaceKind = (typeof lotePlaceKinds)[number];
 
-/** A lote as the repository reads it for the listing, with the fields of its concurso. */
-export type CandidateLoteReadModel = {
+/** A lote as the repository reads it for any company: the public collected data, with the fields of its concurso. */
+export type PublicLoteReadModel = {
   readonly id: string;
   readonly numero: number;
   readonly obra: string;
@@ -46,7 +46,19 @@ export type CandidateLoteReadModel = {
   };
 };
 
-/** A lote as the comparison reads it: the listing's fields, and the plataforma of its concurso. */
+/**
+ * A lote as the repository reads it for the listing of one company: the public lote and that
+ * company's manual categoria, if it chose one (design «Concurso and its lotes», Categoria).
+ */
+export type CandidateLoteReadModel = PublicLoteReadModel & {
+  /** The categoria the company chose for this lote; null when it chose none. */
+  readonly categoriaManual: CategoriaId | null;
+};
+
+/**
+ * A lote as the comparison reads it for one company: the listing's fields, with that company's
+ * manual categoria, and the plataforma of its concurso.
+ */
 export type ComparisonLoteReadModel = CandidateLoteReadModel & {
   /** Null when the anúncio names no plataforma. */
   readonly plataforma: string | null;

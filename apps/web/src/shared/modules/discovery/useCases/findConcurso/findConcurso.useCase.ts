@@ -1,5 +1,5 @@
 import type { PlaceCatalogue } from "@prumod/shared/places";
-import type { CandidateLoteReadModel } from "../../domain/candidateLote.readModel.js";
+import type { PublicLoteReadModel } from "../../domain/candidateLote.readModel.js";
 import type {
   ConcursoCandidates,
   InsideCandidate,
@@ -16,7 +16,7 @@ export const MAX_CANDIDATES = 10;
 
 type Nearest = { readonly distanceKm: number; readonly pointApproximate: boolean };
 
-function nearestOf(lotes: readonly CandidateLoteReadModel[], radius: RadiusFilter) {
+function nearestOf(lotes: readonly PublicLoteReadModel[], radius: RadiusFilter) {
   return lotes
     .flatMap((lote): Nearest[] => {
       const distanceKm = radius.distanceKmOf(lote);
@@ -51,7 +51,7 @@ export class FindConcursoUseCase {
     const groups = found.reduce(
       (byConcurso, lote) =>
         byConcurso.set(lote.concurso.id, [...(byConcurso.get(lote.concurso.id) ?? []), lote]),
-      new Map<string, CandidateLoteReadModel[]>(),
+      new Map<string, PublicLoteReadModel[]>(),
     );
 
     const concursos = [...groups.values()].map((group) => ({

@@ -28,10 +28,12 @@ import {
   GetComparisonUseCase,
   GetConcursoUseCase,
   ListLotesUseCase,
+  SetLoteCategoriaUseCase,
   type DiscoveryActionContext,
   type DiscoveryView,
 } from "./shared/modules/discovery/discovery.js";
 import {
+  DrizzleLoteCategoriaRepository,
   DrizzleLoteRepository,
   DrizzleRecolhaRepository,
 } from "./shared/modules/discovery/discovery.server.js";
@@ -362,6 +364,11 @@ export function createServices(database: Database, env: AssistantEnvironment, re
     updateCompanyProfile: new UpdateCompanyProfileUseCase(companies),
     listLotes,
     getConcurso,
+    setLoteCategoria: new SetLoteCategoriaUseCase({
+      lotes,
+      categorias: new DrizzleLoteCategoriaRepository(database),
+      places,
+    }),
     getComparison,
     getConversation: new GetConversationUseCase(conversations),
     get sendMessage() {

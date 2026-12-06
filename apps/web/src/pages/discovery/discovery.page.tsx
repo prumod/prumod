@@ -1,4 +1,4 @@
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getRouteApi } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { AssistantPanel } from "./components/assistantPanel.js";
@@ -22,6 +22,8 @@ import { ComparisonViewModel, comparisonRefusalText } from "./viewModels/compari
 import { LoteTableViewModel } from "./viewModels/loteTable.viewModel.js";
 import { getComparison } from "../../shared/modules/discovery/useCases/getComparison/getComparison.controller.js";
 import { getConcurso } from "../../shared/modules/discovery/useCases/getConcurso/getConcurso.controller.js";
+import { setLoteCategoria } from "../../shared/modules/discovery/useCases/setLoteCategoria/setLoteCategoria.controller.js";
+import type { SetCategoria } from "./components/loteCategoria.js";
 import { listLotes } from "../../shared/modules/discovery/useCases/listLotes/listLotes.controller.js";
 
 const route = getRouteApi("/");
@@ -97,6 +99,23 @@ export function DiscoveryPage() {
   const [refusal, setRefusal] = useState<string | null>(null);
   const [comparisonRefusal, setComparisonRefusal] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const queryClient = useQueryClient();
+
+  // The company's categoria of a lote changes the table, the filter and the consulta alike, so
+  // both reads are fetched again; a refusal shows why, such as a lote outside the radius.
+  const categoria = useMutation({
+    mutationFn: (change: Parameters<SetCategoria>) =>
+      setLoteCategoria({ data: { loteId: change[0], categoria: change[1] } }),
+    onSuccess: async (output) => {
+      setRefusal(output.outcome === "refused" ? output.message : null);
+      await queryClient.invalidateQueries({ queryKey: ["listLotes"] });
+      await queryClient.invalidateQueries({ queryKey: ["getConcurso"] });
+    },
+    onError: () => setRefusal("Não foi possível guardar a categoria do lote."),
+  });
+
+  const setCategoria: SetCategoria = (loteId, next) => categoria.mutate([loteId, next]);
+
   const outcome = consulta.data;
   const comparisonOutcome = comparison.data;
 
@@ -282,6 +301,7 @@ export function DiscoveryPage() {
           <ConcursoConsultaView
             panel={ConcursoPanelViewModel.fromDomain(outcome.concurso)}
             onClose={() => change((latest) => DiscoveryView.closeConcurso(latest))}
+            onSetCategoria={setCategoria}
           />
         ) : null}
         {consultaId !== undefined && consulta.isError ? (
@@ -339,7 +359,12 @@ export function DiscoveryPage() {
             onClear={() => setLoteSelection(SelectionGestures.clear(loteSelection))}
           />
         )}
-        <LoteTableView table={table} onOpen={openConcurso} selection={tableSelection} />
+        <LoteTableView
+          table={table}
+          onOpen={openConcurso}
+          onSetCategoria={setCategoria}
+          selection={tableSelection}
+        />
       </section>
       <AssistantPanel view={view.search} />
     </div>

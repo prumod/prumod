@@ -2,6 +2,7 @@ import { Spy } from "@prumod/shared/model";
 import type {
   CandidateLoteReadModel,
   ComparisonLoteReadModel,
+  PublicLoteReadModel,
 } from "../../domain/candidateLote.readModel.js";
 import type {
   ConcursoReadModel,
@@ -9,32 +10,41 @@ import type {
 } from "../../domain/concurso.readModel.js";
 import { titleHoldsWords } from "../../domain/concursoName.js";
 import type { EntidadeReadModel } from "../../domain/entidade.readModel.js";
+import type { InMemoryLoteCategoriaRepositorySpy } from "../loteCategoria/InMemoryLoteCategoriaRepositorySpy.js";
 import type { LoteRepository, Narrowing } from "./lote.repository.js";
 
-/** Holds the lotes and concursos in memory and narrows nothing: it returns every one, as the contract allows. */
+/**
+ * Holds the lotes and concursos in memory and narrows nothing: it returns every one, as the
+ * contract allows. The manual categorias come from the in-memory categoria repository it shares.
+ */
 export class InMemoryLoteRepositorySpy extends Spy<LoteRepository> implements LoteRepository {
   constructor(
-    private readonly lotes: readonly CandidateLoteReadModel[] = [],
+    private readonly lotes: readonly PublicLoteReadModel[] = [],
     private readonly concursos: readonly ConcursoReadModel[] = [],
+    private readonly categorias?: InMemoryLoteCategoriaRepositorySpy,
   ) {
     super();
   }
 
-  async findCandidates(narrowing: Narrowing) {
-    this.record("findCandidates", narrowing);
-
-    return [...this.lotes];
+  private forCompany(companyId: string, lote: PublicLoteReadModel): CandidateLoteReadModel {
+    return { ...lote, categoriaManual: this.categorias?.categoriaOf(companyId, lote.id) ?? null };
   }
 
-  async findLotes(ids: readonly string[]): Promise<ComparisonLoteReadModel[]> {
-    this.record("findLotes", ids);
+  async findCandidates(companyId: string, narrowing: Narrowing) {
+    this.record("findCandidates", companyId, narrowing);
+
+    return this.lotes.map((lote) => this.forCompany(companyId, lote));
+  }
+
+  async findLotes(companyId: string, ids: readonly string[]): Promise<ComparisonLoteReadModel[]> {
+    this.record("findLotes", companyId, ids);
 
     const wanted = new Set(ids);
 
     return this.lotes
       .filter((lote) => wanted.has(lote.id))
       .map((lote) => ({
-        ...lote,
+        ...this.forCompany(companyId, lote),
         plataforma: this.concursos.find((each) => each.id === lote.concurso.id)?.plataforma ?? null,
       }));
   }
@@ -56,14 +66,17 @@ export class InMemoryLoteRepositorySpy extends Spy<LoteRepository> implements Lo
     return [...found].map(([id, designacao]) => ({ id, designacao }));
   }
 
-  async findByTitleWords(words: readonly string[]) {
+  async findByTitleWords(words: readonly string[]): Promise<PublicLoteReadModel[]> {
     this.record("findByTitleWords", words);
 
     return this.lotes.filter((lote) => titleHoldsWords(lote.concurso.titulo, words));
   }
 
-  async findConcurso(concursoId: string): Promise<ConcursoWithLotesReadModel | null> {
-    this.record("findConcurso", concursoId);
+  async findConcurso(
+    companyId: string,
+    concursoId: string,
+  ): Promise<ConcursoWithLotesReadModel | null> {
+    this.record("findConcurso", companyId, concursoId);
 
     const concurso = this.concursos.find((each) => each.id === concursoId);
 
@@ -71,7 +84,15 @@ export class InMemoryLoteRepositorySpy extends Spy<LoteRepository> implements Lo
 
     return {
       concurso,
-      lotes: this.lotes.filter((lote) => lote.concurso.id === concursoId),
+      lotes: this.lotes
+        .filter((lote) => lote.concurso.id === concursoId)
+        .map((lote) => this.forCompany(companyId, lote)),
     };
+  }
+
+  async findLote(loteId: string): Promise<PublicLoteReadModel | null> {
+    this.record("findLote", loteId);
+
+    return this.lotes.find((lote) => lote.id === loteId) ?? null;
   }
 }

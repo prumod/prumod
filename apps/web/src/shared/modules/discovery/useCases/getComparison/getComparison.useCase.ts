@@ -62,7 +62,7 @@ export class GetComparisonUseCase {
     const { lotes, places } = this.dependencies;
     const radiusKm = context.company.radius;
 
-    const found = await lotes.findLotes(comparison.loteIds);
+    const found = await lotes.findLotes(context.company.id, comparison.loteIds);
     const byId = new Map(found.map((lote) => [lote.id, lote] as const));
 
     const chosen = comparison.loteIds.flatMap((id) => {

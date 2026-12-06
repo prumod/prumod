@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { DrizzleLoteRepository } from "./DrizzleLoteRepository.server.js";
 
 // Typical test (design «Lote listing»: listing columns only, no anúncio text, no provenance): the
-// query selects exactly the columns of CandidateLoteReadModel, so a concurso's texto, which repeats on
+// query selects exactly the columns of CandidateLoteReadModel (the company's manual categoria is the one column of its own table), so a concurso's texto, which repeats on
 // every one of its lotes, and a lote's local_anuncio never leave the database.
 
 type Selected = Record<string, Column | SQL>;
@@ -15,6 +15,7 @@ function recordingDatabase() {
   const query = {
     from: () => query,
     innerJoin: () => query,
+    leftJoin: () => query,
     where: () => query,
     then: (resolve: (rows: never[]) => void) => resolve([]),
   };
@@ -34,8 +35,8 @@ describe("DrizzleLoteRepository's query", () => {
   it("selects only the columns of the listing, never a whole row", async () => {
     const { database, selections } = recordingDatabase();
 
-    // SAFETY: the repository only calls select().from().innerJoin().where() on the database.
-    await new DrizzleLoteRepository(database as never).findCandidates({
+    // SAFETY: the repository only calls select().from().innerJoin().leftJoin().where() on the database.
+    await new DrizzleLoteRepository(database as never).findCandidates("company", {
       box: { minLatitude: 39, maxLatitude: 40, minLongitude: -9, maxLongitude: -8 },
       publicationDate: {},
       deadlineNotBefore: null,
@@ -61,6 +62,7 @@ describe("DrizzleLoteRepository's query", () => {
         "valor_cents",
         "prazo_execucao_dias",
         "categoria_cpv",
+        "categoria",
         "id",
         "titulo",
         "entidade_id",

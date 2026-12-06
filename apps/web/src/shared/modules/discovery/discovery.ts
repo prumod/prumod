@@ -4,7 +4,7 @@ import { POR_CLASSIFICAR, type CategoriaOfCpv } from "@prumod/shared/categorias"
 import type { PlaceCatalogue } from "@prumod/shared/places";
 import { Alvara } from "../company/company.js";
 import type { ActionContext, ActionEntry, Step } from "../../actions/actions.js";
-import type { ListingCompany, SearchArea } from "./domain/searchArea.js";
+import type { CompanyArea, ListingCompany, SearchArea } from "./domain/searchArea.js";
 import { resolveCategoria } from "./domain/categoriaName.js";
 import { resolveEntidade } from "./domain/entidadeName.js";
 import type { EntidadeOption } from "./domain/loteList.js";
@@ -54,7 +54,15 @@ import {
 
 export type { BoundingBox } from "./domain/boundingBox.js";
 
-export type { CandidateLoteReadModel, LotePlaceKind } from "./domain/candidateLote.readModel.js";
+export type {
+  CandidateLoteReadModel,
+  LotePlaceKind,
+  PublicLoteReadModel,
+} from "./domain/candidateLote.readModel.js";
+
+export { categoriaOfLote, cpvCategoriaOf } from "./domain/loteCategoria.js";
+
+export type { CategoriaOrigin, LoteCategoria } from "./domain/loteCategoria.js";
 
 export type { EntidadeReadModel } from "./domain/entidade.readModel.js";
 
@@ -105,7 +113,7 @@ export { ChangeViewUseCase };
 export type { ViewActionContext };
 
 /** Context accepted by discovery catalogue entries: read actions ignore view, view actions read it. */
-export type DiscoveryActionContext<TCompany extends SearchArea = SearchArea> =
+export type DiscoveryActionContext<TCompany extends CompanyArea = CompanyArea> =
   ActionContext<TCompany> & {
     readonly view?: DiscoveryView;
   };
@@ -139,9 +147,26 @@ export {
 
 export { RadiusFilter } from "./domain/RadiusFilter.js";
 
-export type { ListingCompany, SearchArea } from "./domain/searchArea.js";
+export type { CompanyArea, ListingCompany, SearchArea } from "./domain/searchArea.js";
 
 export { InMemoryLoteRepositorySpy } from "./repos/lote/InMemoryLoteRepositorySpy.js";
+
+export { InMemoryLoteCategoriaRepositorySpy } from "./repos/loteCategoria/InMemoryLoteCategoriaRepositorySpy.js";
+
+export type {
+  LoteCategoriaChoice,
+  LoteCategoriaRepository,
+} from "./repos/loteCategoria/loteCategoria.repository.js";
+
+export {
+  setLoteCategoriaInputSchema,
+  type SetLoteCategoriaInputDto,
+} from "./useCases/setLoteCategoria/setLoteCategoria.schema.js";
+
+export {
+  SetLoteCategoriaUseCase,
+  type SetLoteCategoriaOutput,
+} from "./useCases/setLoteCategoria/setLoteCategoria.useCase.js";
 
 export { InMemoryRecolhaRepositorySpy } from "./repos/recolha/InMemoryRecolhaRepositorySpy.js";
 
@@ -245,7 +270,7 @@ function resolvePlaces(
 }
 
 /** A view action changes the view it is given; a caller that offers view actions must give one. */
-function viewContextOf<TCompany extends SearchArea>(
+function viewContextOf<TCompany extends CompanyArea>(
   context: DiscoveryActionContext<TCompany>,
 ): ViewActionContext<TCompany> {
   const { view } = context;
