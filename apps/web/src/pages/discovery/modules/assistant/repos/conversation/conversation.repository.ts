@@ -40,6 +40,11 @@ export type SaveTurnRecord = {
   readonly summary?: { readonly messageId: string; readonly text: string };
   /** Europe/Lisbon calendar day (YYYY-MM-DD) for daily request usage counting. */
   readonly usageDay: string;
+  /**
+   * The end of the claim this request took (`RequestClaim.until`). Saving ends that claim only
+   * while the conversation still holds it, as `releaseRequest` does.
+   */
+  readonly claimUntil: Date;
 };
 
 /** A request's claim on its person's conversation (design «One request at a time per conversation»). */

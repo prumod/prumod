@@ -1,0 +1,85 @@
+import { expect } from "@playwright/test";
+import { createBdd } from "playwright-bdd";
+import { actorFor, ORIGIN } from "./support/actors.js";
+
+const SHOW = { timeout: 30_000 };
+
+const { Given, When, Then } = createBdd();
+
+/**
+ * The cookie that makes the local test Worker's scripted model answer as unavailable for this
+ * browser, with the given reason (`createServices` in apps/web/src/compositionRoot.server.ts).
+ */
+const SCRIPTED_MODEL_UNAVAILABLE_COOKIE = "prumod-test-model-unavailable";
+
+/**
+ * The reason the scripted model gives for each «motivo do modelo».
+ *
+ * RECORD (#268 production checkpoint, decisions.md #268-2): add «limite mensal de gastos com o
+ * modelo esgotado» (spendLimit) and «limite diário de utilização do modelo esgotado» (dailyLimit)
+ * once their recorded provider responses are recognised, then uncomment their rows in
+ * features/assistant/assistant-limits.feature.
+ */
+const unavailableReasons = new Map([["erro do modelo que não se reconhece", "error"]]);
+
+// Preconditions
+
+Given(
+  /^que o modelo do assistente responde com «([^»]+)»$/u,
+  async ({ browser }, motive: string) => {
+    const reason = unavailableReasons.get(motive);
+
+    if (reason === undefined) throw new Error(`No scripted model answer for «${motive}».`);
+
+    // The person of these scenarios; the cookie reaches only her browser.
+    const { context } = await actorFor(browser, "Ana");
+
+    await context.addCookies([
+      { name: SCRIPTED_MODEL_UNAVAILABLE_COOKIE, value: reason, url: ORIGIN },
+    ]);
+  },
+);
+
+// Actions
+
+When(
+  /^(?:a|o) (\p{L}+) pergunta ao assistente «([^»]+)»$/u,
+  async ({ browser }, name: string, text: string) => {
+    const { page } = await actorFor(browser, name);
+    const panel = page.getByRole("region", { name: "Assistente" });
+
+    await panel.getByLabel("Mensagem").fill(text);
+    await panel.getByRole("button", { name: "Enviar" }).click();
+  },
+);
+
+When(/^(?:a|o) (\p{L}+) abre a página de privacidade$/u, async ({ browser }, name: string) => {
+  const { page } = await actorFor(browser, name);
+
+  await page.goto("/privacy");
+});
+
+// Observations
+
+Then(
+  /^(?:a|o) (\p{L}+) vê no painel do assistente «([^»]+)»$/u,
+  async ({ browser }, name: string, text: string) => {
+    const { page } = await actorFor(browser, name);
+    const panel = page.getByRole("region", { name: "Assistente" });
+
+    await expect(panel.getByRole("alert")).toHaveText(text, SHOW);
+  },
+);
+
+Then(
+  /^a página de privacidade indica «([^»]+)» como fornecedor do modelo do assistente$/,
+  async ({ browser }, provider: string) => {
+    const { page } = await actorFor(browser, "Ana");
+    const assistantSection = page.getByRole("heading", { name: "Assistente" }).locator("xpath=..");
+
+    await expect(page.getByRole("heading", { name: "Assistente" })).toBeVisible(SHOW);
+    await expect(assistantSection).toContainText(
+      `o Prumod envia ao ${provider}, o serviço da Cloudflare que executa o modelo de linguagem`,
+    );
+  },
+);

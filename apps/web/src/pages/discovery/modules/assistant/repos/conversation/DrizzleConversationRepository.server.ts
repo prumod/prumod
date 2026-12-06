@@ -530,7 +530,8 @@ export class DrizzleConversationRepository implements ConversationRepository {
         set: {
           companyId: turn.companyId,
           day: turn.usageDay,
-          inFlightUntil: null,
+          // Ends this request's claim only; a later request's claim stays (as releaseRequest).
+          inFlightUntil: sql`CASE WHEN ${assistantUsageTable.inFlightUntil} = ${turn.claimUntil.toISOString()}::timestamptz THEN NULL ELSE ${assistantUsageTable.inFlightUntil} END`,
           requests: sql`CASE WHEN ${assistantUsageTable.day} = ${turn.usageDay}::date THEN ${assistantUsageTable.requests} + 1 ELSE 1 END`,
         },
       });
