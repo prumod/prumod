@@ -8,6 +8,7 @@ import { expect } from "vitest";
 import { z } from "zod";
 import {
   InMemoryContextItemRepositorySpy,
+  InMemoryAlertClientSpy,
   InMemoryConversationRepositorySpy,
   ModelInput,
   ScriptedAssistantRuntime,
@@ -546,6 +547,10 @@ export type World = {
   subrequestLimit?: number;
   /** The controlled model server's request that fails with an overload, counting from 1. */
   overloadedAt?: number;
+  /** Answers every request to the controlled model server in place of its default answers. */
+  controlledResponder?: ScriptedResponder;
+  /** The alerts the requests sent; made by the first request that needs it. */
+  alerts?: InMemoryAlertClientSpy;
 };
 
 /** The sign-in before the use case runs (session, access, company): at most 4 (design «Limits»). */
@@ -716,6 +721,7 @@ export function makeSendUseCase(
   });
 
   return new SendMessageUseCase({
+    alerts: (world.alerts ??= new InMemoryAlertClientSpy()),
     conversations: new CountingConversationRepository(world.store.conversations(), () => {
       world.externalRequests += 1;
     }),
@@ -765,7 +771,10 @@ export async function askNext(world: World, text: string) {
 export async function askThroughControlledAiSdk(world: World, text: string) {
   await ensureSeeded(world);
 
-  const controlled = await startControlledAnthropicServer(world.overloadedAt);
+  const controlled = await startControlledAnthropicServer(
+    world.overloadedAt,
+    world.controlledResponder,
+  );
 
   try {
     // Also verify Workers AI is refused outside the testing and production environments.
@@ -794,7 +803,7 @@ export async function askThroughControlledAiSdk(world: World, text: string) {
     });
 
     world.controlledSeen = {
-      count: controlled.requestCount(),
+      count: controlled.requests.length,
       toolNames: [...controlled.seenToolNames],
       maxTokens: [...controlled.seenMaxTokens],
     };

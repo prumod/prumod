@@ -121,6 +121,10 @@ export {
 
 export { InMemoryConversationRepositorySpy } from "./repos/conversation/InMemoryConversationRepositorySpy.js";
 
+export type { AlertClient, AssistantAlert } from "./domain/assistantAlert.js";
+
+export { InMemoryAlertClientSpy } from "./infra/outgoing/alerts/InMemoryAlertClientSpy.js";
+
 export {
   SCRIPTED_SUMMARY_TEXT,
   ScriptedAssistantRuntime,
