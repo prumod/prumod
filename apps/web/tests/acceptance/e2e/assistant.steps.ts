@@ -1,10 +1,15 @@
 import { expect, type Browser, type Page, type Route } from "@playwright/test";
 import { createBdd, type DataTable } from "playwright-bdd";
+import { z } from "zod";
 import { addSessionCookies, signInWithFakeGoogle } from "../../support/testAuth.js";
 import { concursoId, insertLote } from "./discovery.steps.js";
 import { actorFor, ORIGIN } from "./support/actors.js";
 import { database } from "./support/database.js";
-import { recordRefusalStatus, resetRefusalStatus } from "./support/refusal.js";
+import {
+  lastRefusalCacheControl,
+  recordRefusalStatus,
+  resetRefusalStatus,
+} from "./support/refusal.js";
 
 const SHOW = { timeout: 30_000 };
 
@@ -269,6 +274,66 @@ When(
   },
 );
 
+/** A node of TanStack Start's seroval encoding of a server function's body: an object has its keys `k` and values `v`. */
+type SerovalNode = {
+  t?: number;
+  s?: string | number;
+  p?: { k: string[]; v: SerovalNode[] };
+};
+
+const serovalNodeSchema: z.ZodType<SerovalNode> = z.lazy(() =>
+  z.looseObject({
+    t: z.number().optional(),
+    s: z.union([z.string(), z.number()]).optional(),
+    p: z.looseObject({ k: z.array(z.string()), v: z.array(serovalNodeSchema) }).optional(),
+  }),
+);
+
+const serovalBodySchema = z.looseObject({ t: serovalNodeSchema });
+
+/** Sets the node of `key` among the properties of the node that holds it, wherever it is nested. */
+function setProperty(node: SerovalNode, key: string, value: SerovalNode): boolean {
+  const at = node.p?.k.indexOf(key) ?? -1;
+
+  if (node.p !== undefined && at !== -1) {
+    node.p.v[at] = value;
+
+    return true;
+  }
+
+  return (node.p?.v ?? []).some((child) => setProperty(child, key, value));
+}
+
+/** The learned request with a distance in its view that no filter admits: what a forged client sends. */
+function withForgedDistance(postData: string): string {
+  const body = serovalBodySchema.parse(JSON.parse(postData));
+
+  // A number node of the encoding, as the node of `position` shows.
+  if (!setProperty(body.t, "distanceKm", { t: 0, s: 999_999 })) {
+    throw new Error(`The learned request has no distanceKm: ${postData}`);
+  }
+
+  return JSON.stringify(body);
+}
+
+When(
+  /^(?:a|o) (\p{L}+) envia ao assistente diretamente ao servidor um pedido com a distância 999999 na vista$/u,
+  async ({ browser, request }, name) => {
+    const actor = await actorFor(browser, name);
+
+    sendMessageRequest ??= await learnSendMessageRequest(browser, request);
+
+    const response = await actor.context.request.post(sendMessageRequest.url, {
+      headers: { ...sendMessageRequest.headers, origin: ORIGIN },
+      data: withForgedDistance(sendMessageRequest.postData),
+      maxRedirects: 0,
+    });
+
+    recordRefusalStatus(response.status(), response.headers()["cache-control"]);
+    await response.dispose();
+  },
+);
+
 // Observations
 
 Then(
@@ -280,6 +345,10 @@ Then(
     await expect(panel.getByRole("alert")).toHaveText(notice, SHOW);
   },
 );
+
+Then(/^a resposta do servidor não pode ficar em cache$/, async ({}) => {
+  expect(lastRefusalCacheControl()).toContain("no-store");
+});
 
 Then(/^a conversa no painel do assistente continua vazia$/, async ({ browser }) => {
   const { page } = await actorFor(browser, "Ana");

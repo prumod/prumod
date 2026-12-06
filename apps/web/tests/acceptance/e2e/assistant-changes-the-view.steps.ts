@@ -14,12 +14,16 @@ let releaseHeldRequest: (() => void) | undefined;
 
 Before(() => {
   releaseHeldRequest = undefined;
+  historyLengthBefore = undefined;
 });
 
 After(() => {
   releaseHeldRequest?.();
   releaseHeldRequest = undefined;
 });
+
+/** How many entries the browser's history had when the scenario noted it. */
+let historyLengthBefore: number | undefined;
 
 function panelOf(page: Page) {
   return page.getByRole("region", { name: "Assistente" });
@@ -182,6 +186,29 @@ When(/^o servidor responde ao pedido d(?:a|o) (\p{L}+)$/u, async ({ browser }, n
   );
 });
 
+Given(
+  /^(?:a|o) (\p{L}+) anotou quantas entradas tem o histórico do navegador$/u,
+  async ({ browser }, name) => {
+    const { page } = await actorFor(browser, name);
+
+    historyLengthBefore = await page.evaluate(() => history.length);
+  },
+);
+
+When(
+  /^(?:a|o) (\p{L}+) envia ao assistente o pedido «([^»]+)» e espera pela resposta$/u,
+  async ({ browser }, name, text) => {
+    const { page } = await actorFor(browser, name);
+    const answered = (await panelOf(page).getByRole("list", { name: "Passos dados" }).count()) + 1;
+
+    await send(page, text);
+    await expect(panelOf(page).getByRole("list", { name: "Passos dados" })).toHaveCount(
+      answered,
+      SHOW,
+    );
+  },
+);
+
 When(
   /^(?:a|o) (\p{L}+) clica em «Mostrar o resultado do assistente»$/u,
   async ({ browser }, name) => {
@@ -202,6 +229,16 @@ Then(
       effect,
       SHOW,
     );
+  },
+);
+
+Then(
+  /^o histórico do navegador d(?:a|o) (\p{L}+) tem as mesmas entradas de antes$/u,
+  async ({ browser }, name) => {
+    const { page } = await actorFor(browser, name);
+
+    expect(historyLengthBefore).toBeDefined();
+    expect(await page.evaluate(() => history.length)).toBe(historyLengthBefore);
   },
 );
 

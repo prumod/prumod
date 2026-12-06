@@ -316,6 +316,21 @@ Funcionalidade: O assistente muda o que é mostrado na tabela
     E o servidor responde ao pedido da Ana
     Então a Ana continua no perfil da empresa, sem filtros no endereço
 
+  Cenário: Os filtros e a ordem que o assistente aplica substituem a entrada do histórico, e Voltar atrás não os desfaz
+    Dado que o Prumod tem os concursos:
+      | concurso                    | distrito | concelho | freguesia                                 |
+      | Escola Básica de Marrazes   | Leiria   | Leiria   | União das freguesias de Marrazes e Barosa |
+      | Mercado Municipal de Pombal | Leiria   | Pombal   | Todas                                     |
+    E que a Ana tem o e-mail verificado "ana@exemplo.test" e o acesso aprovado
+    E a Ana tem sessão iniciada
+    E a Ana abriu a descoberta
+    E a Ana anotou quantas entradas tem o histórico do navegador
+    Quando a Ana envia ao assistente o pedido «ordena por prazo de entrega» e espera pela resposta
+    E a Ana envia ao assistente o pedido «mostra só os concursos até 30 km» e espera pela resposta
+    Então a Ana vê a descoberta ordenada por prazo de entrega
+    E a Ana vê o filtro de distância em 30 km
+    E o histórico do navegador da Ana tem as mesmas entradas de antes
+
   Cenário: Voltar atrás fecha a comparação que o assistente abriu e mantém os filtros
     Dado que o Prumod tem os concursos, cada um com o lote 1 em Leiria, Leiria, Marrazes e Barosa:
       | concurso                  |

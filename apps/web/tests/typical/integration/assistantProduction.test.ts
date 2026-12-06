@@ -781,7 +781,11 @@ describe("the subrequest budget of a view action", () => {
     entidadeIds: [forgedEntidade],
   });
 
-  function guardOver(lotes: InMemoryLoteRepositorySpy, recolhas: InMemoryRecolhaRepositorySpy) {
+  function guardOver(
+    lotes: InMemoryLoteRepositorySpy,
+    recolhas: InMemoryRecolhaRepositorySpy,
+    view: DiscoveryView = dearView,
+  ) {
     const listLotes = new ListLotesUseCase({ lotes, recolhas, places });
 
     return new GuardedTools({
@@ -791,7 +795,7 @@ describe("the subrequest budget of a view action", () => {
         getConcurso: new GetConcursoUseCase({ lotes, places }),
       }),
       context,
-      view: dearView,
+      view,
       allowedKinds: ["read", "view"],
     });
   }
@@ -821,6 +825,37 @@ describe("the subrequest budget of a view action", () => {
 
     // result verification
     expect(tools.subrequests()).toBeGreaterThanOrEqual(made);
+  });
+
+  it.each([
+    [
+      "closeConcurso",
+      (found: PublicLoteReadModel[]) => DiscoveryView.openConcurso(dearView, found[0]!.concurso.id),
+      {},
+    ],
+    [
+      "closeComparison",
+      (found: PublicLoteReadModel[]) =>
+        DiscoveryView.withComparison(
+          dearView,
+          found.map((lote) => lote.id),
+        ),
+      {},
+    ],
+    ["clearSelection", () => dearView, { target: "lotes" }],
+    ["openScreen", () => dearView, { screen: "empresa" }],
+  ])("makes no query for «%s», which only changes the view", async (name, viewOf, input) => {
+    const candidates = toCandidateLotes(concursos(2));
+    const lotes = new InMemoryLoteRepositorySpy(candidates);
+    const recolhas = new InMemoryRecolhaRepositorySpy([]);
+    const tools = guardOver(lotes, recolhas, viewOf(candidates));
+
+    const { step } = await tools.call(name, input);
+
+    // result verification
+    expect(step.outcome).toBe("applied");
+    expect(lotes.calls).toHaveLength(0);
+    expect(recolhas.calls).toHaveLength(0);
   });
 
   it("never lets ten setFilters calls make more subrequests than the guard counted", async () => {

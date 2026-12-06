@@ -148,6 +148,13 @@ Funcionalidade: O assistente lê o resultado das ações sobre o que é mostrado
     Então o pedido é recusado como inválido
     E o assistente não chega a pesquisar nem a alterar nada
 
+  Cenário: O servidor recusa com o código 400 e sem cache um pedido com uma vista forjada
+    Dado que a Ana tem o e-mail verificado "ana@exemplo.test" e o acesso aprovado
+    E a Ana tem sessão iniciada
+    Quando a Ana envia ao assistente diretamente ao servidor um pedido com a distância 999999 na vista
+    Então o servidor recusa o pedido com o código 400
+    E a resposta do servidor não pode ficar em cache
+
   @backend
   Cenário: O assistente não abre um concurso que não existe
     Dado que são 10:00 de 22/10/2026, hora de Lisboa
