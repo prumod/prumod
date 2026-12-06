@@ -17,7 +17,7 @@ import type { AnuncioSeed, LoteStore, PlaceSeed } from "../../support/discoveryW
 import { deadlineOf } from "../../support/filters.js";
 import { centsOf, fields, isoDate, kilometres } from "../../support/tables.js";
 
-// High-value tests: GetConcursoUseCase and the presenters through their entry points, with a real
+// High-value tests: GetConcursoUseCase and the view models through their entry points, with a real
 // RadiusFilter and PlaceCatalogue. Every scenario runs on both adapters of LoteRepository: the
 // in-memory one, and the Drizzle one on the disposable database, read as cairn_web. The browser
 // suite binds the scenarios that have no @backend tag.

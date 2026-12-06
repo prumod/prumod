@@ -25,7 +25,7 @@ export type UpdateCompanyProfileOutputDto = {
   readonly message: string;
 };
 
-function toFormData(company: Company): CompanyProfileViewModel {
+function toViewModel(company: Company): CompanyProfileViewModel {
   return {
     name: company.name,
     morada: company.morada,
@@ -43,7 +43,7 @@ export const getCompanyProfile = createServerFn({ method: "GET" }).handler(
   async (): Promise<CompanyProfileViewModel> => {
     const context = await approvedContext();
 
-    return toFormData(context.company);
+    return toViewModel(context.company);
   },
 );
 
@@ -68,7 +68,7 @@ export const updateCompanyProfile = createServerFn({ method: "POST" })
       throw refused(400, result.step.effect);
 
     return {
-      profile: toFormData(result.company),
+      profile: toViewModel(result.company),
       outcome: result.step.outcome,
       reason: result.step.reason,
       message: result.step.effect,
