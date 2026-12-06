@@ -6,13 +6,10 @@ import { z } from "zod";
 import { feature } from "../../../../../features/discovery/filter-by-valor-entidade-categoria.feature";
 import { LoteTableViewModel } from "../../../src/pages/discovery/viewModels/loteTable.viewModel.js";
 import { ActionCatalogue } from "../../../src/shared/actions/actions.js";
-import type {
-  ActionContext,
-  ActionInputPayload,
-  Step,
-} from "../../../src/shared/actions/actions.js";
+import type { ActionInputPayload, Step } from "../../../src/shared/actions/actions.js";
 import { Alvara, Company } from "../../../src/shared/modules/company/company.js";
 import {
+  ChangeViewUseCase,
   DiscoveryView,
   InMemoryRecolhaRepositorySpy,
   ListLotesUseCase,
@@ -20,7 +17,10 @@ import {
   discoveryActions,
   discoverySearchSchema,
 } from "../../../src/shared/modules/discovery/discovery.js";
-import type { LoteList } from "../../../src/shared/modules/discovery/discovery.js";
+import type {
+  DiscoveryActionContext,
+  LoteList,
+} from "../../../src/shared/modules/discovery/discovery.js";
 import {
   DatabaseLoteStore,
   DiscoveryWorld,
@@ -247,8 +247,8 @@ function bind(createStore: () => Promise<LoteStore>) {
       places,
     });
 
-    const catalogue = new ActionCatalogue<ActionContext<Company>>(
-      discoveryActions<Company>(listLotes, places),
+    const catalogue = new ActionCatalogue<DiscoveryActionContext<Company>, DiscoveryView>(
+      discoveryActions<Company>(listLotes, places, new ChangeViewUseCase({ listLotes })),
     );
 
     return catalogue.call(

@@ -1,4 +1,7 @@
 import { Button } from "@ui-sdk/react/button";
+import { useEffect, useRef } from "react";
+import type { KeyboardEvent, MouseEvent } from "react";
+import type { Modifiers } from "./selection/SelectionGestures.js";
 import type {
   LoteTableViewModel,
   RecolhaNoticeViewModel,
@@ -40,22 +43,84 @@ function RecolhaNoticeView({ notice }: { notice: RecolhaNoticeViewModel }) {
   );
 }
 
+/** What the table needs to show and change the lote selection; the page holds the state. */
+export type TableSelection = {
+  readonly selected: ReadonlySet<string>;
+  readonly focus: string | null;
+  readonly collapsed: ReadonlySet<string>;
+  onClick(loteId: string, modifiers: Modifiers): void;
+  onFocus(loteId: string): void;
+  /** A key pressed on a lote row; true when it was a selection key, so the browser does nothing else. */
+  onKey(key: string, modifiers: Modifiers): boolean;
+  onDoubleClick(concursoId: string): void;
+  onToggleGroup(concursoId: string): void;
+};
+
+function modifiersOf(event: KeyboardEvent | MouseEvent): Modifiers {
+  return { ctrl: event.ctrlKey || event.metaKey, shift: event.shiftKey };
+}
+
+const rowTone = {
+  selected: "bg-accent-soft shadow-[inset_3px_0_0_var(--color-accent)]",
+  idle: "hover:bg-panel2",
+};
+
 // One table: each concurso is a group with its estado and prazo de entrega, then its lotes. The
-// group's «Consultar» button opens the concurso in the consulta.
+// group's «Consultar» button opens the concurso in the consulta. A lote row is selected like a file
+// (PRD story 24); a group with several lotes can be collapsed. The selection keys act only on a
+// lote row with the focus, so they never reach a text field.
 export function LoteTableView({
   table,
   onOpen,
+  selection,
 }: {
   table: LoteTableViewModel;
   onOpen: (concursoId: string) => void;
+  selection: TableSelection;
 }) {
+  const tableRef = useRef<HTMLTableElement>(null);
+  const { focus } = selection;
+
+  // The keyboard moves the focus in the selection; the browser's focus follows it while it is in
+  // the table, so the arrows never pull it from a field elsewhere.
+  useEffect(() => {
+    const element = tableRef.current;
+
+    if (focus === null || element === null || !element.contains(document.activeElement)) return;
+
+    element.querySelector<HTMLElement>(`tr[data-lote-id="${focus}"]`)?.focus();
+  }, [focus]);
+
+  const visible = table.groups
+    .filter((group) => !selection.collapsed.has(group.concursoId))
+    .flatMap((group) => group.lotes.map((lote) => lote.id));
+
+  const tabStop = focus !== null && visible.includes(focus) ? focus : (visible[0] ?? null);
+
+  function handleKeyDown(event: KeyboardEvent<HTMLTableElement>) {
+    if (
+      !(event.target instanceof HTMLTableRowElement) ||
+      event.target.dataset["loteId"] === undefined
+    )
+      return;
+
+    if (selection.onKey(event.key, modifiersOf(event))) event.preventDefault();
+  }
+
   return (
     <>
       {table.recolha === null ? null : <RecolhaNoticeView notice={table.recolha} />}
       {table.empty === null ? null : <p>{table.empty}</p>}
       {table.groups.length === 0 ? null : (
         <div className="overflow-x-auto">
-          <table className="min-w-full rounded-lg border border-line bg-panel text-sm">
+          <table
+            ref={tableRef}
+            role="grid"
+            aria-label="Lotes"
+            aria-multiselectable="true"
+            onKeyDown={handleKeyDown}
+            className="min-w-full rounded-lg border border-line bg-panel text-sm"
+          >
             <thead>
               <tr>
                 {columns.map((column) => (
@@ -69,46 +134,82 @@ export function LoteTableView({
                 ))}
               </tr>
             </thead>
-            {table.groups.map((group) => (
-              <tbody key={group.concursoId} aria-label={group.titulo}>
-                <tr className="bg-panel2">
-                  <th scope="rowgroup" colSpan={columns.length}>
-                    <span className="flex flex-wrap items-baseline justify-between gap-x-4">
-                      <span className="font-semibold">{group.titulo}</span>
-                      <span className="flex flex-wrap items-center gap-x-4 text-xs text-muted">
-                        <span>{group.estado}</span>
-                        <span>{group.prazo}</span>
-                        <Button
-                          aria-label={`Consultar o concurso «${group.titulo}»`}
-                          onClick={() => onOpen(group.concursoId)}
-                        >
-                          Consultar
-                        </Button>
-                      </span>
-                    </span>
-                  </th>
-                </tr>
-                {group.lotes.map((lote) => (
-                  <tr key={lote.numero}>
-                    <td className="tabular-nums">{lote.numero}</td>
-                    <td>
-                      {lote.obra}
-                      {lote.avisos.map((aviso) => (
-                        <span key={aviso} className="block text-xs text-amber">
-                          ⚠ {aviso}
+            {table.groups.map((group) => {
+              const collapsed = selection.collapsed.has(group.concursoId);
+
+              return (
+                <tbody key={group.concursoId} aria-label={group.titulo}>
+                  <tr className="bg-panel2">
+                    <th scope="rowgroup" colSpan={columns.length}>
+                      <span className="flex flex-wrap items-baseline justify-between gap-x-4">
+                        <span className="flex items-baseline gap-2">
+                          {group.lotes.length > 1 ? (
+                            <Button
+                              aria-label={`${collapsed ? "Expandir" : "Recolher"} o grupo «${group.titulo}»`}
+                              aria-expanded={!collapsed}
+                              onClick={() => selection.onToggleGroup(group.concursoId)}
+                              className="m-0 w-5 rounded-[5px] border-0 bg-transparent p-0 text-muted hover:bg-panel"
+                            >
+                              {collapsed ? "▸" : "▾"}
+                            </Button>
+                          ) : null}
+                          <span className="font-semibold">{group.titulo}</span>
                         </span>
-                      ))}
-                    </td>
-                    <td>{lote.categoria}</td>
-                    <td className="whitespace-nowrap tabular-nums">{lote.valor}</td>
-                    <td className="whitespace-nowrap">{lote.distrito}</td>
-                    <td className="whitespace-nowrap">{lote.concelho}</td>
-                    <td>{lote.freguesia}</td>
-                    <td className="whitespace-nowrap tabular-nums">{lote.distancia}</td>
+                        <span className="flex flex-wrap items-center gap-x-4 text-xs text-muted">
+                          <span>{group.estado}</span>
+                          <span>{group.prazo}</span>
+                          <Button
+                            aria-label={`Consultar o concurso «${group.titulo}»`}
+                            onClick={() => onOpen(group.concursoId)}
+                          >
+                            Consultar
+                          </Button>
+                        </span>
+                      </span>
+                    </th>
                   </tr>
-                ))}
-              </tbody>
-            ))}
+                  {collapsed
+                    ? null
+                    : group.lotes.map((lote) => {
+                        const selected = selection.selected.has(lote.id);
+
+                        return (
+                          <tr
+                            key={lote.numero}
+                            data-lote-id={lote.id}
+                            aria-label={`Lote ${lote.numero} de «${group.titulo}»`}
+                            aria-selected={selected}
+                            tabIndex={lote.id === tabStop ? 0 : -1}
+                            className={`cursor-default select-none ${selected ? rowTone.selected : rowTone.idle}`}
+                            onMouseDown={(event) => {
+                              // Shift+click selects a range of rows, not the text between them.
+                              if (event.shiftKey) event.preventDefault();
+                            }}
+                            onClick={(event) => selection.onClick(lote.id, modifiersOf(event))}
+                            onDoubleClick={() => selection.onDoubleClick(group.concursoId)}
+                            onFocus={() => selection.onFocus(lote.id)}
+                          >
+                            <td className="tabular-nums">{lote.numero}</td>
+                            <td>
+                              {lote.obra}
+                              {lote.avisos.map((aviso) => (
+                                <span key={aviso} className="block text-xs text-amber">
+                                  ⚠ {aviso}
+                                </span>
+                              ))}
+                            </td>
+                            <td>{lote.categoria}</td>
+                            <td className="whitespace-nowrap tabular-nums">{lote.valor}</td>
+                            <td className="whitespace-nowrap">{lote.distrito}</td>
+                            <td className="whitespace-nowrap">{lote.concelho}</td>
+                            <td>{lote.freguesia}</td>
+                            <td className="whitespace-nowrap tabular-nums">{lote.distancia}</td>
+                          </tr>
+                        );
+                      })}
+                </tbody>
+              );
+            })}
           </table>
         </div>
       )}

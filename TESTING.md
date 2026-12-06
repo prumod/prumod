@@ -161,6 +161,11 @@ The conversation compaction adds, on top of the assistant's tests:
 - `apps/web/src/pages/discovery/modules/assistant/useCases/modelInput.test.ts` is a typical test of the turn input's layout: a comment or request holding the request marker or a sent-context marker cannot forge one, a stored summary is quoted like any other data block, and adjacent `user` messages become one. The scenarios cover the same through the use case, and the worst case of a request with a summary (10 searches, one failed attempt, one summarising call) stays within 45 external requests.
 - `apps/web/tests/acceptance/e2e/assistant.steps.ts` also binds the browser scenario that shows «Conversa resumida» after the covered message.
 
+Slice 21 ([#275](https://github.com/prumod/prumod/issues/275)) adds the lote selection:
+
+- `apps/web/tests/acceptance/integration/select-lotes.feature.test.ts` binds the `@backend` scenarios of `features/discovery/select-lotes.feature` on both `LoteRepository` adapters: `selectLotes` and `clearSelection` through `ActionCatalogue` and `GuardedTools`, and the pruning of the selection through `ChangeViewUseCase`'s `setFilters` case, which slice 19 ([#273](https://github.com/prumod/prumod/issues/273)) registers in the catalogue.
+- `apps/web/tests/acceptance/e2e/select-lotes.steps.ts` binds the browser scenarios: the gestures and keys of `SelectionGestures`, collapsed groups, the selection bar, pruning by a filter, reload and typing in the assistant's field. A step that both sets up and checks a selection («os lotes selecionados são…») reads the Gherkin keyword from `$bddContext`: after «Dado» it selects with clicks, after «Então» it checks.
+
 Lint rejects module mocking (`vi.mock`); tests inject fake dependencies through the public interface instead.
 
 ## How local tests run

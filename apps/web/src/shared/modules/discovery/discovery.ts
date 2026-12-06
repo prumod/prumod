@@ -11,6 +11,17 @@ import type { EntidadeOption } from "./domain/loteList.js";
 import { PlaceNameIndex } from "./domain/placeName.js";
 import { placeTreeOf } from "./domain/placeTree.js";
 import { RadiusFilter } from "./domain/RadiusFilter.js";
+import type { DiscoveryView } from "./domain/DiscoveryView.value.js";
+import {
+  ChangeViewUseCase,
+  type ViewActionContext,
+} from "./useCases/changeView/changeView.useCase.js";
+import {
+  clearSelectionInputSchema,
+  selectLotesInputSchema,
+  type ClearSelectionInputDto,
+  type SelectLotesInputDto,
+} from "./useCases/changeView/changeView.schema.js";
 import type { ListLotesUseCase } from "./useCases/listLotes/listLotes.useCase.js";
 import {
   presentListingSummary,
@@ -83,7 +94,17 @@ export type {
 
 export { DiscoveryView } from "./domain/DiscoveryView.value.js";
 
-export type { FiltersPatch } from "./domain/DiscoveryView.value.js";
+export type { FiltersPatch, SelectionMode } from "./domain/DiscoveryView.value.js";
+
+export { ChangeViewUseCase };
+
+export type { ViewActionContext };
+
+/** Context accepted by discovery catalogue entries: read actions ignore view, view actions read it. */
+export type DiscoveryActionContext<TCompany extends SearchArea = SearchArea> =
+  ActionContext<TCompany> & {
+    readonly view?: DiscoveryView;
+  };
 
 export type { Estado } from "./domain/estado.js";
 
@@ -205,6 +226,17 @@ function resolvePlaces(
   return { placeIds };
 }
 
+/** A view action changes the view it is given; a caller that offers view actions must give one. */
+function viewContextOf<TCompany extends SearchArea>(
+  context: DiscoveryActionContext<TCompany>,
+): ViewActionContext<TCompany> {
+  const { view } = context;
+
+  if (view === undefined) throw new Error("A view action was called without the current view.");
+
+  return { ...context, view };
+}
+
 function resolveCategorias(
   names: readonly string[],
   company: ListingCompany,
@@ -296,12 +328,17 @@ function refusalCallResult(input: SearchLotesInputDto, refusal: FilterRefusal) {
   };
 }
 
-/** Registers the discovery module's read actions for the shared ActionCatalogue. */
+/** Registers the discovery module's read and view actions for the shared ActionCatalogue. */
 export function discoveryActions<TCompany extends ListingCompany = ListingCompany>(
   listLotes: ListLotesUseCase,
   places: PlaceCatalogue,
-): readonly ActionEntry<ActionContext<TCompany>, unknown>[] {
-  const entry: ActionEntry<ActionContext<TCompany>, SearchLotesInputDto> = {
+  changeView: ChangeViewUseCase,
+): readonly ActionEntry<DiscoveryActionContext<TCompany>, unknown, DiscoveryView>[] {
+  const searchEntry: ActionEntry<
+    DiscoveryActionContext<TCompany>,
+    SearchLotesInputDto,
+    DiscoveryView
+  > = {
     name: "searchLotes",
     kind: "read",
     description:
@@ -364,8 +401,53 @@ export function discoveryActions<TCompany extends ListingCompany = ListingCompan
     },
   };
 
-  // SAFETY: ActionCatalogue validates raw input with entry.inputSchema before invoking execute or call.
-  return [entry as ActionEntry<ActionContext<TCompany>, unknown>];
+  const selectLotesEntry: ActionEntry<
+    DiscoveryActionContext<TCompany>,
+    SelectLotesInputDto,
+    DiscoveryView
+  > = {
+    name: "selectLotes",
+    kind: "view",
+    description:
+      "Altera a seleção de lotes listados na tabela em modo substituir (replace), acrescentar (add) ou retirar (remove). Recusa se algum lote não estiver listado.",
+    inputSchema: selectLotesInputSchema,
+    async execute(context, input) {
+      const { step } = await this.call!(context, input);
+
+      return step;
+    },
+    async call(context, input) {
+      return changeView.execute(viewContextOf(context), { name: "selectLotes", input });
+    },
+  };
+
+  const clearSelectionEntry: ActionEntry<
+    DiscoveryActionContext<TCompany>,
+    ClearSelectionInputDto,
+    DiscoveryView
+  > = {
+    name: "clearSelection",
+    kind: "view",
+    description: "Limpa a seleção de lotes (lotes) ou a seleção de locais (places).",
+    inputSchema: clearSelectionInputSchema,
+    async execute(context, input) {
+      const { step } = await this.call!(context, input);
+
+      return step;
+    },
+    async call(context, input) {
+      return changeView.execute(viewContextOf(context), { name: "clearSelection", input });
+    },
+  };
+
+  return [
+    // SAFETY: ActionCatalogue validates raw input with entry.inputSchema before invoking execute or call.
+    searchEntry as ActionEntry<DiscoveryActionContext<TCompany>, unknown, DiscoveryView>,
+    // SAFETY: ActionCatalogue validates raw input with entry.inputSchema before invoking execute or call.
+    selectLotesEntry as ActionEntry<DiscoveryActionContext<TCompany>, unknown, DiscoveryView>,
+    // SAFETY: ActionCatalogue validates raw input with entry.inputSchema before invoking execute or call.
+    clearSelectionEntry as ActionEntry<DiscoveryActionContext<TCompany>, unknown, DiscoveryView>,
+  ];
 }
 
 /**
