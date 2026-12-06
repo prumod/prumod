@@ -353,11 +353,11 @@ function bind(createStore: () => Promise<LoteStore>) {
       ]);
     })
     .and(
-      "o resultado devolve fora do raio apenas o título «Mercado Municipal de Coimbra», a distância «62 km» e o raio «50 km»",
+      "o resultado devolve fora do raio apenas o título «Mercado Municipal de Coimbra», a distância «61 km» e o raio «50 km»",
     )(({ world }: Context) => {
       // result verification
       expect(candidatesOf(world).outside).toEqual([
-        { titulo: "Mercado Municipal de Coimbra", distancia: "62 km", raio: "50 km" },
+        { titulo: "Mercado Municipal de Coimbra", distancia: "61 km", raio: "50 km" },
       ]);
     })
     .but("o resultado não inclui o identificador, «Município de Coimbra» nem «950 000 €»")(

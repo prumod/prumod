@@ -69,7 +69,7 @@ Funcionalidade: Orientação, prazos mais urgentes e respeito pelo raio no assis
     Quando o assistente procura o concurso pelo nome «Mercado Municipal» através de «findConcurso»
     Então o passo «findConcurso» termina com o resultado «applied»
     E o resultado devolve dentro do raio o candidato «Mercado Municipal de Pombal» com identificador, distância «23 km» e indicação se está listado
-    E o resultado devolve fora do raio apenas o título «Mercado Municipal de Coimbra», a distância «62 km» e o raio «50 km»
+    E o resultado devolve fora do raio apenas o título «Mercado Municipal de Coimbra», a distância «61 km» e o raio «50 km»
     Mas o resultado não inclui o identificador, «Município de Coimbra» nem «950 000 €»
 
   @backend

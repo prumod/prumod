@@ -203,40 +203,53 @@ export class DrizzleLoteRepository implements LoteRepository {
       .where(inArray(entidadeAdjudicanteTable.id, [...ids]));
   }
 
+  /** One `db.batch`, so a concurso costs one subrequest, as a tool call of the assistant is budgeted. */
   async findConcurso(concursoId: string): Promise<ConcursoWithLotesReadModel | null> {
-    const [header] = await this.db
-      .select({
-        id: concursoTable.id,
-        titulo: concursoTable.titulo,
-        entidade: entidadeAdjudicanteTable.designacao,
-        plataforma: concursoTable.plataforma,
-        publicationDate: sql<string>`to_char(${concursoTable.publicationDate}, 'YYYY-MM-DD')`,
-        deadline: concursoTable.deadline,
-        alterado: concursoTable.alterado,
-        intencaoCancelamento: concursoTable.intencaoCancelamento,
-        lotesAlterados: concursoTable.lotesAlterados,
-      })
-      .from(concursoTable)
-      .innerJoin(
-        entidadeAdjudicanteTable,
-        eq(entidadeAdjudicanteTable.id, concursoTable.entidadeId),
-      )
-      .where(eq(concursoTable.id, concursoId));
+    const [headers, anuncios, lotes] = await this.db.batch([
+      this.db
+        .select({
+          id: concursoTable.id,
+          titulo: concursoTable.titulo,
+          entidade: entidadeAdjudicanteTable.designacao,
+          plataforma: concursoTable.plataforma,
+          publicationDate: sql<string>`to_char(${concursoTable.publicationDate}, 'YYYY-MM-DD')`,
+          deadline: concursoTable.deadline,
+          alterado: concursoTable.alterado,
+          intencaoCancelamento: concursoTable.intencaoCancelamento,
+          lotesAlterados: concursoTable.lotesAlterados,
+        })
+        .from(concursoTable)
+        .innerJoin(
+          entidadeAdjudicanteTable,
+          eq(entidadeAdjudicanteTable.id, concursoTable.entidadeId),
+        )
+        .where(eq(concursoTable.id, concursoId)),
+      this.db
+        .select({
+          numero: anuncioTable.numero,
+          publicationDate: sql<string>`to_char(${anuncioTable.publicationDate}, 'YYYY-MM-DD')`,
+          link: anuncioTable.link,
+          altersAnuncioId: anuncioTable.altersAnuncioId,
+          motivo: anuncioTable.motivo,
+          descricaoAlteracoes: anuncioTable.descricaoAlteracoes,
+        })
+        .from(anuncioTable)
+        .where(eq(anuncioTable.concursoId, concursoId))
+        .orderBy(asc(anuncioTable.publicationDate), asc(anuncioTable.identificacao)),
+      this.db
+        .select(candidateColumns)
+        .from(loteTable)
+        .innerJoin(concursoTable, eq(concursoTable.id, loteTable.concursoId))
+        .innerJoin(
+          entidadeAdjudicanteTable,
+          eq(entidadeAdjudicanteTable.id, concursoTable.entidadeId),
+        )
+        .where(eq(loteTable.concursoId, concursoId)),
+    ]);
+
+    const [header] = headers;
 
     if (header === undefined) return null;
-
-    const anuncios = await this.db
-      .select({
-        numero: anuncioTable.numero,
-        publicationDate: sql<string>`to_char(${anuncioTable.publicationDate}, 'YYYY-MM-DD')`,
-        link: anuncioTable.link,
-        altersAnuncioId: anuncioTable.altersAnuncioId,
-        motivo: anuncioTable.motivo,
-        descricaoAlteracoes: anuncioTable.descricaoAlteracoes,
-      })
-      .from(anuncioTable)
-      .where(eq(anuncioTable.concursoId, concursoId))
-      .orderBy(asc(anuncioTable.publicationDate), asc(anuncioTable.identificacao));
 
     const concurso: ConcursoReadModel = {
       ...header,
@@ -249,16 +262,6 @@ export class DrizzleLoteRepository implements LoteRepository {
         descricaoAlteracoes: row.descricaoAlteracoes,
       })),
     };
-
-    const lotes = await this.db
-      .select(candidateColumns)
-      .from(loteTable)
-      .innerJoin(concursoTable, eq(concursoTable.id, loteTable.concursoId))
-      .innerJoin(
-        entidadeAdjudicanteTable,
-        eq(entidadeAdjudicanteTable.id, concursoTable.entidadeId),
-      )
-      .where(eq(loteTable.concursoId, concursoId));
 
     return { concurso, lotes: lotes.map(candidateOf) };
   }

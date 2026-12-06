@@ -182,7 +182,7 @@ function formatFindReply(rawResult: ActionInputPayload, name: string): string {
 
   const outsideLines = outside.map(
     (candidate) =>
-      `«${candidate.titulo}» está a ${candidate.distancia} e o raio da empresa é ${candidate.raio}.`,
+      `«${candidate.titulo}» está fora do raio de pesquisa: está a ${candidate.distancia} e o raio da empresa é ${candidate.raio}.`,
   );
 
   const insideLines = inside.map((candidate) => `• ${candidate.titulo} (${candidate.distancia})`);

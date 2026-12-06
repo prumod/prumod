@@ -136,6 +136,11 @@ Slice 08 ([#262](https://github.com/prumod/prumod/issues/262)) adds the read-onl
 - `apps/web/src/pages/discovery/modules/assistant/repos/conversation/conversation.repository.contract.test.ts` runs the shared contract test on both `ConversationRepository` adapters (`InMemoryConversationRepositorySpy` and `DrizzleConversationRepository` as `cairn_web`).
 - `apps/web/tests/acceptance/e2e/assistant.steps.ts` binds the browser scenarios for the assistant panel: empty state, working «a trabalhar…», reply with steps before text, persistence across reload, and 401/403/foreign-Origin refusals.
 
+Slice 13 ([#267](https://github.com/prumod/prumod/issues/267)) adds the assistant's guidance tests:
+
+- `apps/web/tests/acceptance/integration/assistant-guidance.feature.test.ts` binds the `@backend` scenarios of `features/assistant/assistant-guidance.feature` on both `LoteRepository` adapters (in-memory, and Drizzle read as `cairn_web`), through `GuardedTools` (tool calls) and `SendMessageUseCase` with `ScriptedAssistantRuntime` (requests). The conversation is in memory: no guidance rule depends on how it is stored. `apps/web/tests/support/guidanceWorld.ts` is its world.
+- `apps/web/tests/acceptance/e2e/assistant-guidance.steps.ts` binds the browser scenarios: the suggested requests before the first request, their disappearance after it, and a radius refusal with its step.
+
 Slice 07 ([#261](https://github.com/prumod/prumod/issues/261)) adds the recolha messages:
 
 - `apps/web/tests/acceptance/integration/recolha-messages.feature.test.ts` binds the `@backend` scenarios of `features/recolha/recolha-messages.feature` on both adapters: `InMemoryRecolhaRepositorySpy` and `DrizzleRecolhaRepository` (read as `cairn_web`), each with the lote repository of its pair.
