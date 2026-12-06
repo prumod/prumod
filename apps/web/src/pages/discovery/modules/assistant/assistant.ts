@@ -37,8 +37,6 @@ export type { LoadedConversationReadModel } from "./domain/loadedConversation.re
 
 export { ConversationPositionConflict } from "./domain/exceptions/conversationPositionConflict.exception.js";
 
-export type { LoadedConversationReadModel } from "./domain/loadedConversation.readModel.js";
-
 export { GuardedTools, type GuardedToolsOptions } from "./useCases/guardedTools.js";
 
 export {
