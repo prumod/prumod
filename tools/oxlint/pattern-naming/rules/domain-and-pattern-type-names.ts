@@ -122,6 +122,39 @@ export const domainAndPatternTypeNamesRule = defineRule({
     },
   },
   createOnce(context) {
+    // A named class expression (`const adapter = class SqlCompanyRepository …`) follows the same rule.
+    const checkClass = (node: ESTree.Class) => {
+      if (!node.id) return;
+
+      const name = node.id.name;
+
+      if (isEntityOrExceptionBase(node.superClass) && FORBIDDEN_DOMAIN_SUFFIX.test(name)) {
+        context.report({
+          node: node.id,
+          messageId: "forbiddenDomainSuffix",
+          data: { name },
+        });
+      }
+
+      for (const heritage of node.implements ?? []) {
+        const iface = implementedInterfaceName(heritage);
+
+        if (!iface) continue;
+
+        for (const pattern of IMPLEMENTED_PATTERNS) {
+          if (!iface.endsWith(pattern)) continue;
+
+          if (!name.endsWith(pattern) && !name.endsWith(`${pattern}Spy`)) {
+            context.report({
+              node: node.id,
+              messageId: "missingImplementationSuffix",
+              data: { name, iface, pattern },
+            });
+          }
+        }
+      }
+    };
+
     return {
       Program(node) {
         const suffix = filePatternSuffix(context.filename);
@@ -153,37 +186,8 @@ export const domainAndPatternTypeNamesRule = defineRule({
           });
         }
       },
-      ClassDeclaration(node) {
-        if (!node.id) return;
-
-        const name = node.id.name;
-
-        if (isEntityOrExceptionBase(node.superClass) && FORBIDDEN_DOMAIN_SUFFIX.test(name)) {
-          context.report({
-            node: node.id,
-            messageId: "forbiddenDomainSuffix",
-            data: { name },
-          });
-        }
-
-        for (const heritage of node.implements ?? []) {
-          const iface = implementedInterfaceName(heritage);
-
-          if (!iface) continue;
-
-          for (const pattern of IMPLEMENTED_PATTERNS) {
-            if (!iface.endsWith(pattern)) continue;
-
-            if (!name.endsWith(pattern) && !name.endsWith(`${pattern}Spy`)) {
-              context.report({
-                node: node.id,
-                messageId: "missingImplementationSuffix",
-                data: { name, iface, pattern },
-              });
-            }
-          }
-        }
-      },
+      ClassDeclaration: checkClass,
+      ClassExpression: checkClass,
     };
   },
 });
