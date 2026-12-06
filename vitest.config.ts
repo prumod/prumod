@@ -12,6 +12,7 @@ export default defineConfig({
       "apps/web/src/**/*.{spec,test}.{ts,tsx}",
       "apps/collector/src/**/*.{spec,test}.ts",
       "apps/collector/tests/**/*.{spec,test}.ts",
+      "apps/backup/tests/**/*.{spec,test}.ts",
       "packages/*/src/**/*.{spec,test}.{ts,tsx}",
       "packages/*/scripts/**/*.{spec,test}.ts",
       "apps/web/tests/{acceptance,typical}/integration/**/*.{spec,test}.{ts,tsx}",
