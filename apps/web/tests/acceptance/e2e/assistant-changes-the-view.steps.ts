@@ -84,6 +84,32 @@ Given(
 );
 
 Given(
+  /^(?:a|o) (\p{L}+) enviou ao assistente o pedido «([^»]+)» e o filtro de distância mostra (\d+) km$/u,
+  async ({ browser }, name, text, km) => {
+    const { page } = await actorFor(browser, name);
+
+    await send(page, text);
+    await waitForTheReply(page);
+    await expect(page.getByRole("slider", { name: /Distância até/ })).toHaveValue(String(km), SHOW);
+  },
+);
+
+Given(
+  /^(?:a|o) (\p{L}+) enviou ao assistente o pedido «([^»]+)» e a comparação mostra os (\d+) lotes$/u,
+  async ({ browser }, name, text, count) => {
+    const { page } = await actorFor(browser, name);
+
+    await send(page, text);
+    await waitForTheReply(page);
+    await expect(
+      page
+        .getByRole("region", { name: "Comparação", exact: true })
+        .getByRole("heading", { name: `Comparação de ${count} lotes` }),
+    ).toBeVisible(SHOW);
+  },
+);
+
+Given(
   /^(?:a|o) (\p{L}+) enviou ao assistente o pedido «([^»]+)» e a consulta mostra o concurso «([^»]+)»$/u,
   async ({ browser }, name, text, titulo) => {
     const { page } = await actorFor(browser, name);

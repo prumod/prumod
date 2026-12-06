@@ -139,3 +139,30 @@ Funcionalidade: O assistente lê o resultado das ações sobre o que é mostrado
       | comparação    | 5000 lotes iguais        |
     Então o pedido é recusado como inválido
     E o assistente não chega a pesquisar nem a alterar nada
+
+  @backend
+  Cenário: O assistente não abre um concurso que não existe
+    Dado que são 10:00 de 22/10/2026, hora de Lisboa
+    E que o Prumod tem o concurso «Mercado Municipal de Pombal» com o lote 1 em Leiria, Pombal, Todas
+    Quando o assistente abre um concurso com um identificador que nenhum concurso tem através de «openConcurso»
+    Então o passo «openConcurso» é recusado com o motivo «notFound»
+    E a vista devolvida não tem nenhum concurso aberto
+
+  @backend
+  Cenário: Alterar um filtro mantém o concurso em consulta
+    Dado que são 10:00 de 22/10/2026, hora de Lisboa
+    E que o Prumod tem o concurso «Mercado Municipal de Pombal» com o lote 1 em Leiria, Pombal, Todas
+    E que a vista atual tem aberto o concurso «Mercado Municipal de Pombal»
+    Quando o assistente filtra a tabela por «setFilters» com a distância de 10 km
+    Então a vista devolvida tem aberto o concurso «Mercado Municipal de Pombal»
+
+  @backend
+  Cenário: Alterar um filtro fecha a comparação aberta
+    Dado que são 10:00 de 22/10/2026, hora de Lisboa
+    E que o Prumod tem os concursos, cada um com o lote 1 em Leiria, Leiria, Marrazes e Barosa:
+      | concurso                  |
+      | Escola Básica de Marrazes |
+      | Pavilhão Desportivo       |
+    E que a vista atual tem aberta a comparação do lote 1 de «Escola Básica de Marrazes» e do lote 1 de «Pavilhão Desportivo»
+    Quando o assistente ordena a tabela por «setSort» com o prazo de entrega e depois filtra por «setFilters» com a distância de 10 km
+    Então a vista devolvida não tem nenhuma comparação aberta

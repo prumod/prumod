@@ -315,3 +315,31 @@ Funcionalidade: O assistente muda o que é mostrado na tabela
     Quando a Ana vai para o perfil da empresa antes de o servidor responder ao pedido
     E o servidor responde ao pedido da Ana
     Então a Ana continua no perfil da empresa, sem filtros no endereço
+
+  Cenário: Voltar atrás fecha a comparação que o assistente abriu e mantém os filtros
+    Dado que o Prumod tem os concursos, cada um com o lote 1 em Leiria, Leiria, Marrazes e Barosa:
+      | concurso                  |
+      | Escola Básica de Marrazes |
+      | Pavilhão Desportivo       |
+    E que a Ana tem o e-mail verificado "ana@exemplo.test" e o acesso aprovado
+    E a Ana tem sessão iniciada
+    E a Ana abriu a descoberta
+    E a Ana enviou ao assistente o pedido «mostra só os concursos até 30 km» e o filtro de distância mostra 30 km
+    E a Ana enviou ao assistente o pedido «compara a Escola e o Pavilhão» e a comparação mostra os 2 lotes
+    Quando a Ana volta atrás no navegador
+    Então a comparação fecha-se
+    E a Ana vê o filtro de distância em 30 km
+
+  Cenário: Voltar atrás depois de o assistente filtrar e abrir um concurso fecha só o concurso
+    Dado que o Prumod tem os concursos:
+      | concurso                    | distrito | concelho | freguesia                                 |
+      | Escola Básica de Marrazes   | Leiria   | Leiria   | União das freguesias de Marrazes e Barosa |
+      | Mercado Municipal de Pombal | Leiria   | Pombal   | Todas                                     |
+    E que a Ana tem o e-mail verificado "ana@exemplo.test" e o acesso aprovado
+    E a Ana tem sessão iniciada
+    E a Ana abriu a descoberta
+    E a Ana enviou ao assistente o pedido «mostra só os concursos até 10 km» e o filtro de distância mostra 10 km
+    E a Ana enviou ao assistente o pedido «abre o mercado de Pombal» e a consulta mostra o concurso «Mercado Municipal de Pombal»
+    Quando a Ana volta atrás no navegador
+    Então a consulta não está aberta
+    E a Ana vê o filtro de distância em 10 km

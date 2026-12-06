@@ -395,6 +395,82 @@ function bind(createStore: () => Promise<LoteStore>) {
       // state verification
       expect(world.runtime.calls).toHaveLength(0);
     })
+    .scenario("O assistente não abre um concurso que não existe")
+    .given("que são 10:00 de 22/10/2026, hora de Lisboa")(at10On22October)
+    .and(
+      "que o Prumod tem o concurso «Mercado Municipal de Pombal» com o lote 1 em Leiria, Pombal, Todas",
+    )(({ world }: Context) => {
+      addConcursoAt(world, "Mercado Municipal de Pombal", pombal);
+    })
+    .when(
+      "o assistente abre um concurso com um identificador que nenhum concurso tem através de «openConcurso»",
+    )(async ({ world }: Context) => {
+      await world.callTool("openConcurso", { concursoId: crypto.randomUUID() });
+    })
+    .then("o passo «openConcurso» é recusado com o motivo «notFound»")(({ world }: Context) => {
+      // result verification
+      expect(world.step?.outcome).toBe("refused");
+      expect(world.step?.reason).toBe("notFound");
+    })
+    .and("a vista devolvida não tem nenhum concurso aberto")(({ world }: Context) => {
+      // state verification
+      expect(viewOf(world).search.consultaId).toBeUndefined();
+    })
+    .scenario("Alterar um filtro mantém o concurso em consulta")
+    .given("que são 10:00 de 22/10/2026, hora de Lisboa")(at10On22October)
+    .and(
+      "que o Prumod tem o concurso «Mercado Municipal de Pombal» com o lote 1 em Leiria, Pombal, Todas",
+    )(({ world }: Context) => {
+      addConcursoAt(world, "Mercado Municipal de Pombal", pombal);
+    })
+    .and("que a vista atual tem aberto o concurso «Mercado Municipal de Pombal»")(
+      ({ world }: Context) => {
+        world.discovery.view = DiscoveryView.openConcurso(
+          world.discovery.view,
+          world.discovery.idOf("Mercado Municipal de Pombal"),
+        );
+      },
+    )
+    .when("o assistente filtra a tabela por «setFilters» com a distância de 10 km")(
+      async ({ world }: Context) => {
+        await world.callTool("setFilters", { distanceKm: 10 });
+      },
+    )
+    .then("a vista devolvida tem aberto o concurso «Mercado Municipal de Pombal»")(
+      ({ world }: Context) => {
+        // state verification
+        expect(viewOf(world).search.consultaId).toBe(
+          world.discovery.idOf("Mercado Municipal de Pombal"),
+        );
+      },
+    )
+    .scenario("Alterar um filtro fecha a comparação aberta")
+    .given("que são 10:00 de 22/10/2026, hora de Lisboa")(at10On22October)
+    .and(
+      "que o Prumod tem os concursos, cada um com o lote 1 em Leiria, Leiria, Marrazes e Barosa:",
+    )(({ world }: Context, { table }: { table: Rows }) => {
+      addConcursosAt(world, table, marrazes);
+    })
+    .and(
+      "que a vista atual tem aberta a comparação do lote 1 de «Escola Básica de Marrazes» e do lote 1 de «Pavilhão Desportivo»",
+    )(({ world }: Context) => {
+      world.discovery.view = DiscoveryView.withComparison(
+        world.discovery.view,
+        loteIdsOf(world, ["Escola Básica de Marrazes", "Pavilhão Desportivo"]),
+      );
+    })
+    .when(
+      "o assistente ordena a tabela por «setSort» com o prazo de entrega e depois filtra por «setFilters» com a distância de 10 km",
+    )(async ({ world }: Context) => {
+      await world.callTools([
+        { name: "setSort", input: { sort: "deadline" } },
+        { name: "setFilters", input: { distanceKm: 10 } },
+      ]);
+    })
+    .then("a vista devolvida não tem nenhuma comparação aberta")(({ world }: Context) => {
+      // state verification
+      expect(viewOf(world).search.comparisonLoteIds).toBeUndefined();
+    })
     .run({ includeTags: ["@backend"] });
 }
 
