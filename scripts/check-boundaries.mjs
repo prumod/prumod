@@ -5,6 +5,8 @@ import { fileURLToPath } from "node:url";
 process.chdir(fileURLToPath(new URL("../", import.meta.url)));
 
 const paths = [
+  "apps/backup/src",
+  "apps/backup/tests",
   "apps/collector/src",
   "apps/collector/tests",
   "apps/web/src",
