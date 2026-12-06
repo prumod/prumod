@@ -1,3 +1,4 @@
+import { Spy } from "@prumod/shared/model";
 import type { WriteBatch, WriteBatches } from "../../../domain/writeBatch.unitOfWork";
 
 /** An in-memory store a batch can put back as it was when one of the batch's writes fails. */
@@ -33,8 +34,10 @@ export class InMemoryWriteBatch implements WriteBatch {
   }
 }
 
-export class InMemoryWriteBatches implements WriteBatches {
+export class InMemoryWriteBatchesSpy extends Spy<WriteBatches> implements WriteBatches {
   open() {
+    this.record("open");
+
     return new InMemoryWriteBatch();
   }
 }

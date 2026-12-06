@@ -12,7 +12,7 @@ import {
   SearchRadius,
 } from "../../../src/shared/modules/company/company.js";
 import type { CompanyRepository } from "../../../src/shared/modules/company/company.js";
-import { InMemoryCompanyRepository } from "../../../src/shared/modules/company/company.js";
+import { InMemoryCompanyRepositorySpy } from "../../../src/shared/modules/company/company.js";
 import {
   companyAlvaraTable,
   companyTable,
@@ -34,10 +34,10 @@ interface CompanyStore {
 }
 
 class InMemoryCompanyStore implements CompanyStore {
-  private repo = new InMemoryCompanyRepository();
+  private repo = new InMemoryCompanyRepositorySpy();
 
   async reset(companies: readonly Company[]) {
-    this.repo = new InMemoryCompanyRepository(companies);
+    this.repo = new InMemoryCompanyRepositorySpy(companies);
   }
 
   repository() {

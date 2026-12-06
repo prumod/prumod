@@ -6,7 +6,7 @@ import { PlaceCatalogue } from "@prumod/shared/places";
 import { expect } from "vitest";
 import { z } from "zod";
 import {
-  InMemoryConversationRepository,
+  InMemoryConversationRepositorySpy,
   ModelInput,
   ScriptedAssistantRuntime,
   SendMessageUseCase,
@@ -20,8 +20,8 @@ import {
   DrizzleConversationRepository,
 } from "../../src/pages/discovery/modules/assistant/assistant.server.js";
 import {
-  InMemoryLoteRepository,
-  InMemoryRecolhaRepository,
+  InMemoryLoteRepositorySpy,
+  InMemoryRecolhaRepositorySpy,
   ListLotesUseCase,
   defaultSearch,
   type CandidateLoteReadModel,
@@ -40,7 +40,7 @@ import {
   SearchRadius,
   type CompanyRepository,
 } from "../../src/shared/modules/company/company.js";
-import { InMemoryCompanyRepository } from "../../src/shared/modules/company/company.js";
+import { InMemoryCompanyRepositorySpy } from "../../src/shared/modules/company/company.js";
 import {
   companyAlvaraTable,
   companyTable,
@@ -150,14 +150,14 @@ export function toCandidateLotes(concursos: readonly ConcursoInput[]): Candidate
 }
 
 export class InMemoryAssistantStore implements AssistantStore {
-  private loteRepo = new InMemoryLoteRepository([]);
-  private companyRepo = new InMemoryCompanyRepository();
-  private conversationRepo = new InMemoryConversationRepository();
+  private loteRepo = new InMemoryLoteRepositorySpy([]);
+  private companyRepo = new InMemoryCompanyRepositorySpy();
+  private conversationRepo = new InMemoryConversationRepositorySpy();
 
   async reset(company: Company, concursos: readonly ConcursoInput[]) {
-    this.loteRepo = new InMemoryLoteRepository(toCandidateLotes(concursos));
-    this.companyRepo = new InMemoryCompanyRepository([company]);
-    this.conversationRepo = new InMemoryConversationRepository();
+    this.loteRepo = new InMemoryLoteRepositorySpy(toCandidateLotes(concursos));
+    this.companyRepo = new InMemoryCompanyRepositorySpy([company]);
+    this.conversationRepo = new InMemoryConversationRepositorySpy();
   }
 
   async setDailyUsage(companyId: string, userId: string, day: string, requests: number) {
@@ -169,7 +169,7 @@ export class InMemoryAssistantStore implements AssistantStore {
   }
 
   recolhas() {
-    return new InMemoryRecolhaRepository([]);
+    return new InMemoryRecolhaRepositorySpy([]);
   }
 
   companies() {

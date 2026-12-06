@@ -2,8 +2,8 @@ import { PlaceCatalogue } from "@prumod/shared/places";
 import { describe, expect, it } from "vitest";
 import type { CandidateLoteReadModel } from "../../domain/candidateLote.readModel.js";
 import { defaultSearch } from "../../domain/discoverySearch.js";
-import { InMemoryLoteRepository } from "../../repos/lote/InMemoryLoteRepository.js";
-import { InMemoryRecolhaRepository } from "../../repos/recolha/InMemoryRecolhaRepository.js";
+import { InMemoryLoteRepositorySpy } from "../../repos/lote/InMemoryLoteRepositorySpy.js";
+import { InMemoryRecolhaRepositorySpy } from "../../repos/recolha/InMemoryRecolhaRepositorySpy.js";
 import { ListLotesUseCase } from "./listLotes.useCase.js";
 
 // Typical test of the pure pass (design «Lote listing», CPU): 10 000 lotes are listed in a time
@@ -34,8 +34,8 @@ describe("ListLotesUseCase over 10 000 lotes", () => {
     }));
 
     const useCase = new ListLotesUseCase({
-      lotes: new InMemoryLoteRepository(lotes),
-      recolhas: new InMemoryRecolhaRepository([]),
+      lotes: new InMemoryLoteRepositorySpy(lotes),
+      recolhas: new InMemoryRecolhaRepositorySpy([]),
       places: PlaceCatalogue.caop2025(),
     });
 

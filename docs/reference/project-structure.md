@@ -58,7 +58,7 @@ Every module, in the web app (`shared/modules/<m>/`, `pages/<page>/modules/<m>/`
     <name>.repository.ts            # the interface
     Drizzle<Name>Repository.server.ts
     Drizzle<Name>Mapper.server.ts   # only when 2+ files share a row <-> domain transformation
-    InMemory<Name>Repository.ts
+    InMemory<Name>RepositorySpy.ts
     <name>.repository.contract.test.ts
   infra/
     incoming/<transport>/           # infra that receives data, such as the HTTP request context
@@ -75,7 +75,7 @@ Every module, in the web app (`shared/modules/<m>/`, `pages/<page>/modules/<m>/`
 
 Examples: `shared/modules/access/` (`domain/Access.entity.ts`, `domain/SignedInPerson.ts`, `repos/access/`, `infra/incoming/http/context.server.ts`, `infra/outgoing/drizzle/accessTable.server.ts`, and the `getMyAccess`, `listPeople` and `changeAccess` use cases); `shared/modules/company/` (`domain/Company.entity.ts` and its value objects, `repos/company/`, `infra/outgoing/drizzle/companyTable.server.ts`, the seed in `infra/outgoing/seed/`, and `useCases/updateCompanyProfile/` with `companyActions.ts`); `shared/modules/discovery/` (the filters `DeadlineFilter.ts`, `DistanceFilter.ts`, `EstadoFilter.ts`, `PlaceFilter.ts`, `PublicationDateFilter.ts`, `RadiusFilter.ts` and the values `Distance.value.ts`, `DiscoveryView.value.ts` in `domain/`, `repos/lote/`, `repos/recolha/`, the `listLotes` and `getConcurso` use cases, and `useCases/searchLotes/` with the search schema and the listing summary); `pages/discovery/modules/assistant/` (`domain/conversation.types.ts`, `repos/conversation/`, `infra/outgoing/assistantRuntime/` with `assistant.runtime.ts`, `AiSdkAssistantRuntime.server.ts` and `ScriptedAssistantRuntime.ts`, and `infra/outgoing/drizzle/conversationTable.server.ts`). In the assistant, `ConversationRepository.discardFrom` is the persistence step of Reverter and «Nova conversa»; the summary goes with its message. The summary is the `conversation_summary` table, one row per conversation, which `cairn_web` cannot DELETE ([#313](https://github.com/prumod/prumod/pull/313)).
 
-The collector drops the `.server` suffix (it has no client bundle): `repos/concurso/DrizzleConcursoRepository.ts`. Its `infra/outgoing/` holds `anuncioSource/` (`anuncio.source.ts`, `DiarioDaRepublicaSource.ts`, `FixtureAnuncioSource.ts`, `feed.ts`, `anuncioText.ts`), `writeBatch/` (`NeonWriteBatches.ts`, `InMemoryWriteBatches.ts`) and `drizzle/` (`feedCursorTable.ts`, `cpvTableStateTable.ts`, `unappliedMigrations.ts`). One abstraction stays outside its adapters' folder: the collector's `WriteBatch` and `WriteBatches` in `domain/writeBatch.unitOfWork.ts`, because the repository interfaces reference them.
+The collector drops the `.server` suffix (it has no client bundle): `repos/concurso/DrizzleConcursoRepository.ts`. Its `infra/outgoing/` holds `anuncioSource/` (`anuncio.source.ts`, `DiarioDaRepublicaSource.ts`, `FixtureAnuncioSource.ts`, `feed.ts`, `anuncioText.ts`), `writeBatch/` (`NeonWriteBatches.ts`, `InMemoryWriteBatchesSpy.ts`) and `drizzle/` (`feedCursorTable.ts`, `cpvTableStateTable.ts`, `unappliedMigrations.ts`). One abstraction stays outside its adapters' folder: the collector's `WriteBatch` and `WriteBatches` in `domain/writeBatch.unitOfWork.ts`, because the repository interfaces reference them.
 
 ## Maintaining structure checks
 

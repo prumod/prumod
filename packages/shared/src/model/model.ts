@@ -8,3 +8,5 @@ export { Value } from "./value";
 export { err, ok, Result } from "@primitivestack/core";
 
 export { ValueObject } from "./internal/valueObject";
+
+export { Spy } from "./internal/spy";

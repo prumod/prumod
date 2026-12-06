@@ -57,7 +57,7 @@ export {
   type SendMessageResult,
 } from "./useCases/sendMessage/sendMessage.useCase.js";
 
-export { InMemoryConversationRepository } from "./repos/conversation/InMemoryConversationRepository.js";
+export { InMemoryConversationRepositorySpy } from "./repos/conversation/InMemoryConversationRepositorySpy.js";
 
 export {
   SCRIPTED_SUMMARY_TEXT,

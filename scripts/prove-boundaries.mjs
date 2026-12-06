@@ -288,7 +288,7 @@ try {
   write("apps/web/src/shared/actions/actions.ts", "export const value = 1;\n");
   write(`${shared}/domain/entity.ts`, "export const value = 1;\n");
   const webRepo = `${shared}/repos/one/one.repository.ts`;
-  const webFake = `${shared}/repos/one/InMemoryOneRepository.ts`;
+  const webFake = `${shared}/repos/one/InMemoryOneRepositorySpy.ts`;
   const webDrizzle = `${shared}/repos/one/DrizzleOneRepository.server.ts`;
   write(webRepo, importing(webRepo, `${shared}/domain/entity.ts`));
   write(webFake, importing(webFake, webRepo));

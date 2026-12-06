@@ -19,8 +19,8 @@ import {
 import {
   DiscoveryView,
   GetConcursoUseCase,
-  InMemoryLoteRepository,
-  InMemoryRecolhaRepository,
+  InMemoryLoteRepositorySpy,
+  InMemoryRecolhaRepositorySpy,
   ListLotesUseCase,
 } from "../../src/shared/modules/discovery/discovery.js";
 import type {
@@ -112,11 +112,11 @@ export class InMemoryLoteStore implements LoteStore {
   }
 
   repository() {
-    return new InMemoryLoteRepository(this.lotes, this.concursos);
+    return new InMemoryLoteRepositorySpy(this.lotes, this.concursos);
   }
 
   recolhaRepository() {
-    return new InMemoryRecolhaRepository(this.recolhas);
+    return new InMemoryRecolhaRepositorySpy(this.recolhas);
   }
 
   async close() {}

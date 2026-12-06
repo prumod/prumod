@@ -1,3 +1,4 @@
+import { Spy } from "@prumod/shared/model";
 import type {
   ConversationRepository,
   RequestClaim,
@@ -30,7 +31,10 @@ type StoredUsage = {
  * In-memory ConversationRepository matching DrizzleConversationRepository's private scoping,
  * atomic batch semantics, unique position enforcement, request claim, and daily Lisbon usage counter.
  */
-export class InMemoryConversationRepository implements ConversationRepository {
+export class InMemoryConversationRepositorySpy
+  extends Spy<ConversationRepository>
+  implements ConversationRepository
+{
   private readonly conversations = new Map<string, StoredConversation>();
   private readonly usage = new Map<string, StoredUsage>();
 
@@ -49,6 +53,8 @@ export class InMemoryConversationRepository implements ConversationRepository {
     ownerUserId: string,
     todayLisbon: string,
   ): Promise<LoadedConversation> {
+    this.record("load", companyId, ownerUserId, todayLisbon);
+
     const conversation = this.findByOwner(companyId, ownerUserId);
     const usageRow = this.usage.get(ownerUserId);
 
@@ -95,6 +101,8 @@ export class InMemoryConversationRepository implements ConversationRepository {
   }
 
   async history(companyId: string, ownerUserId: string): Promise<ConversationHistoryReadModel> {
+    this.record("history", companyId, ownerUserId);
+
     const conversation = this.findByOwner(companyId, ownerUserId);
     const sorted = [...(conversation?.messages ?? [])].sort((a, b) => a.position - b.position);
     const last = sorted[sorted.length - 1];
@@ -122,6 +130,8 @@ export class InMemoryConversationRepository implements ConversationRepository {
   }
 
   async claimRequest(claim: RequestClaim): Promise<boolean> {
+    this.record("claimRequest", claim);
+
     const usage = this.usage.get(claim.ownerUserId);
 
     if (usage === undefined) {
@@ -143,6 +153,8 @@ export class InMemoryConversationRepository implements ConversationRepository {
   }
 
   async releaseRequest(companyId: string, ownerUserId: string, until: Date): Promise<void> {
+    this.record("releaseRequest", companyId, ownerUserId, until);
+
     const usage = this.usage.get(ownerUserId);
 
     if (usage?.companyId === companyId && usage.inFlightUntil?.getTime() === until.getTime())
@@ -150,6 +162,8 @@ export class InMemoryConversationRepository implements ConversationRepository {
   }
 
   async saveTurn(turn: SaveTurnRecord): Promise<void> {
+    this.record("saveTurn", turn);
+
     const existingForOwner = this.findByOwner(turn.companyId, turn.ownerUserId);
 
     if (turn.createConversation && existingForOwner !== undefined) {
@@ -222,6 +236,8 @@ export class InMemoryConversationRepository implements ConversationRepository {
   }
 
   async discardFrom(companyId: string, ownerUserId: string, fromPosition: number): Promise<void> {
+    this.record("discardFrom", companyId, ownerUserId, fromPosition);
+
     const conversation = this.findByOwner(companyId, ownerUserId);
 
     if (conversation === undefined) return;

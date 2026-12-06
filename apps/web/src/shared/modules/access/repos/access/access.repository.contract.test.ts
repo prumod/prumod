@@ -6,7 +6,7 @@ import { companyTable } from "../../../company/company.server.js";
 import { Access } from "../../domain/Access.entity.js";
 import type { AccessRepository } from "./access.repository.js";
 import { DrizzleAccessRepository } from "./DrizzleAccessRepository.server.js";
-import { InMemoryAccessRepository } from "./InMemoryAccessRepository.js";
+import { InMemoryAccessRepositorySpy } from "./InMemoryAccessRepositorySpy.js";
 
 // The one kept non-scenario test: both adapters must honour the same behaviour.
 type Harness = {
@@ -103,7 +103,7 @@ function contract(name: string, createHarness: () => Promise<Harness>) {
 
 contract("In-memory", async () => {
   const companyId = randomUUID();
-  const repository = new InMemoryAccessRepository(companyId);
+  const repository = new InMemoryAccessRepositorySpy(companyId);
 
   return {
     repository,

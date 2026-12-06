@@ -1,3 +1,4 @@
+import { Spy } from "@prumod/shared/model";
 import type {
   Recolha,
   RecolhaItem,
@@ -5,28 +6,39 @@ import type {
   RecolhaRepository,
 } from "./recolha.repository";
 import type { WriteBatch } from "../../domain/writeBatch.unitOfWork";
-import { inMemoryBatch } from "../../infra/outgoing/writeBatch/InMemoryWriteBatches";
-import type { Restorable } from "../../infra/outgoing/writeBatch/InMemoryWriteBatches";
+import { inMemoryBatch } from "../../infra/outgoing/writeBatch/InMemoryWriteBatchesSpy";
+import type { Restorable } from "../../infra/outgoing/writeBatch/InMemoryWriteBatchesSpy";
 
-export class InMemoryRecolhaRepository implements RecolhaRepository, Restorable {
+export class InMemoryRecolhaRepositorySpy
+  extends Spy<RecolhaRepository>
+  implements RecolhaRepository, Restorable
+{
   private readonly recolhas = new Map<string, Recolha>();
   private readonly items = new Map<string, RecolhaItem>();
 
   async find(publicationDate: string) {
+    this.record("find", publicationDate);
+
     return this.recolhas.get(publicationDate);
   }
 
   async findItem(fonte: "dr", identificacao: string) {
+    this.record("findItem", fonte, identificacao);
+
     return this.items.get(`${fonte}|${identificacao}`);
   }
 
   async countItems(publicationDate: string, status: RecolhaItemStatus) {
+    this.record("countItems", publicationDate, status);
+
     return [...this.items.values()].filter(
       (item) => item.publicationDate === publicationDate && item.status === status,
     ).length;
   }
 
   async porLerReasons(publicationDate: string) {
+    this.record("porLerReasons", publicationDate);
+
     const reasons = new Set<string | null>();
 
     for (const item of this.items.values())
@@ -37,6 +49,8 @@ export class InMemoryRecolhaRepository implements RecolhaRepository, Restorable 
   }
 
   start(publicationDate: string, at: Date, batch: WriteBatch) {
+    this.record("start", publicationDate, at, batch);
+
     inMemoryBatch(batch).add(this, () => {
       const existing = this.recolhas.get(publicationDate);
 
@@ -51,6 +65,8 @@ export class InMemoryRecolhaRepository implements RecolhaRepository, Restorable 
   }
 
   saveItem(item: RecolhaItem, batch: WriteBatch) {
+    this.record("saveItem", item, batch);
+
     inMemoryBatch(batch).add(this, () => {
       if (!this.recolhas.has(item.publicationDate))
         throw new Error("No recolha row for " + item.publicationDate + ".");
@@ -60,6 +76,8 @@ export class InMemoryRecolhaRepository implements RecolhaRepository, Restorable 
   }
 
   recordRun(recolha: Omit<Recolha, "closedAt">, batch: WriteBatch) {
+    this.record("recordRun", recolha, batch);
+
     inMemoryBatch(batch).add(this, () => {
       const closedAt = this.recolhas.get(recolha.publicationDate)?.closedAt ?? null;
 
@@ -68,6 +86,8 @@ export class InMemoryRecolhaRepository implements RecolhaRepository, Restorable 
   }
 
   closeBefore(publicationDate: string, at: Date, batch: WriteBatch) {
+    this.record("closeBefore", publicationDate, at, batch);
+
     inMemoryBatch(batch).add(this, () => {
       for (const recolha of this.recolhas.values())
         if (recolha.publicationDate < publicationDate && recolha.closedAt === null)

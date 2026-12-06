@@ -79,9 +79,9 @@ export { RadiusFilter } from "./domain/RadiusFilter.js";
 
 export type { SearchArea } from "./domain/searchArea.js";
 
-export { InMemoryLoteRepository } from "./repos/lote/InMemoryLoteRepository.js";
+export { InMemoryLoteRepositorySpy } from "./repos/lote/InMemoryLoteRepositorySpy.js";
 
-export { InMemoryRecolhaRepository } from "./repos/recolha/InMemoryRecolhaRepository.js";
+export { InMemoryRecolhaRepositorySpy } from "./repos/recolha/InMemoryRecolhaRepositorySpy.js";
 
 export type { RecolhaReadModel } from "./domain/recolha.readModel.js";
 

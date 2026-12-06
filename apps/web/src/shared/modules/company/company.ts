@@ -19,7 +19,7 @@ export { CompanyLocation } from "./domain/CompanyLocation.value.js";
 
 export { SearchRadius } from "./domain/SearchRadius.value.js";
 
-export { InMemoryCompanyRepository } from "./repos/company/InMemoryCompanyRepository.js";
+export { InMemoryCompanyRepositorySpy } from "./repos/company/InMemoryCompanyRepositorySpy.js";
 
 export { companyActions } from "./useCases/updateCompanyProfile/companyActions.js";
 

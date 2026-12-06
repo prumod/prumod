@@ -4,9 +4,9 @@ import {
   CollectAnunciosUseCase,
   FixedClock,
   FixtureAnuncioSource,
-  InMemoryConcursoRepository,
-  InMemoryRecolhaRepository,
-  InMemoryWriteBatches,
+  InMemoryConcursoRepositorySpy,
+  InMemoryRecolhaRepositorySpy,
+  InMemoryWriteBatchesSpy,
   lisbonDate,
   recolhaState,
   runRecolha,
@@ -18,8 +18,8 @@ import { idIncmOf } from "./anuncios";
 export class RecolhaWorld {
   readonly clock = new FixedClock(new Date("2026-12-02T10:25:00Z"));
   readonly source = new FixtureAnuncioSource("2026-12-02");
-  readonly concursos = new InMemoryConcursoRepository();
-  readonly recolhas = new InMemoryRecolhaRepository();
+  readonly concursos = new InMemoryConcursoRepositorySpy();
+  readonly recolhas = new InMemoryRecolhaRepositorySpy();
   readonly log: string[] = [];
   readonly places = PlaceCatalogue.caop2025();
 
@@ -27,7 +27,7 @@ export class RecolhaWorld {
     source: this.source,
     concursos: this.concursos,
     recolhas: this.recolhas,
-    batches: new InMemoryWriteBatches(),
+    batches: new InMemoryWriteBatchesSpy(),
     places: this.places,
     clock: this.clock,
     newId: randomUUID,

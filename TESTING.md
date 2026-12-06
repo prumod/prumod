@@ -116,7 +116,7 @@ Slice 05 ([#259](https://github.com/prumod/prumod/issues/259)) adds the discover
 
 Slice 11 ([#265](https://github.com/prumod/prumod/issues/265)) adds the company profile tests:
 
-- `apps/web/tests/acceptance/integration/update-the-company-profile.feature.test.ts` binds the `@backend` scenarios of `features/company/update-the-company-profile.feature` on both `CompanyRepository` adapters (`InMemoryCompanyRepository` and `DrizzleCompanyRepository` as `cairn_web`), including `ActionCatalogue` registration and company scoping.
+- `apps/web/tests/acceptance/integration/update-the-company-profile.feature.test.ts` binds the `@backend` scenarios of `features/company/update-the-company-profile.feature` on both `CompanyRepository` adapters (`InMemoryCompanyRepositorySpy` and `DrizzleCompanyRepository` as `cairn_web`), including `ActionCatalogue` registration and company scoping.
 - `apps/web/tests/acceptance/e2e/company.steps.ts` binds the browser scenarios of the same feature (form display without editable location, radius reduction/expansion updating discovery immediately, and 401/403/foreign-Origin refusals).
 
 Slice 06 ([#260](https://github.com/prumod/prumod/issues/260)) adds the filter and sort tests:
@@ -128,12 +128,12 @@ Slice 06 ([#260](https://github.com/prumod/prumod/issues/260)) adds the filter a
 Slice 08 ([#262](https://github.com/prumod/prumod/issues/262)) adds the read-only assistant tests:
 
 - `apps/web/tests/acceptance/integration/ask-the-assistant.feature.test.ts` binds all `@backend` scenarios of `features/assistant/ask-the-assistant.feature` on both repository adapters (in-memory, and Drizzle on the disposable database as `cairn_web`), including `AiSdkAssistantRuntime` against a local controlled Anthropic Messages API server.
-- `apps/web/src/pages/discovery/modules/assistant/repos/conversation/conversation.repository.contract.test.ts` runs the shared contract test on both `ConversationRepository` adapters (`InMemoryConversationRepository` and `DrizzleConversationRepository` as `cairn_web`).
+- `apps/web/src/pages/discovery/modules/assistant/repos/conversation/conversation.repository.contract.test.ts` runs the shared contract test on both `ConversationRepository` adapters (`InMemoryConversationRepositorySpy` and `DrizzleConversationRepository` as `cairn_web`).
 - `apps/web/tests/acceptance/e2e/assistant.steps.ts` binds the browser scenarios for the assistant panel: empty state, working «a trabalhar…», reply with steps before text, persistence across reload, and 401/403/foreign-Origin refusals.
 
 Slice 07 ([#261](https://github.com/prumod/prumod/issues/261)) adds the recolha messages:
 
-- `apps/web/tests/acceptance/integration/recolha-messages.feature.test.ts` binds the `@backend` scenarios of `features/recolha/recolha-messages.feature` on both adapters: `InMemoryRecolhaRepository` and `DrizzleRecolhaRepository` (read as `cairn_web`), each with the lote repository of its pair.
+- `apps/web/tests/acceptance/integration/recolha-messages.feature.test.ts` binds the `@backend` scenarios of `features/recolha/recolha-messages.feature` on both adapters: `InMemoryRecolhaRepositorySpy` and `DrizzleRecolhaRepository` (read as `cairn_web`), each with the lote repository of its pair.
 - `apps/web/tests/acceptance/e2e/recolha-messages.steps.ts` binds the browser scenarios of the same feature.
 - `recolhaState` moved from the collector to `packages/shared/src/recolha/recolha.ts`; the collector's tests and the web listing both use it.
 

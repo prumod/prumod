@@ -39,11 +39,11 @@ export { DrizzleRecolhaRepository } from "./repos/recolha/DrizzleRecolhaReposito
 
 export { NeonWriteBatches } from "./infra/outgoing/writeBatch/NeonWriteBatches";
 
-export { InMemoryConcursoRepository } from "./repos/concurso/InMemoryConcursoRepository";
+export { InMemoryConcursoRepositorySpy } from "./repos/concurso/InMemoryConcursoRepositorySpy";
 
-export { InMemoryRecolhaRepository } from "./repos/recolha/InMemoryRecolhaRepository";
+export { InMemoryRecolhaRepositorySpy } from "./repos/recolha/InMemoryRecolhaRepositorySpy";
 
-export { InMemoryWriteBatches } from "./infra/outgoing/writeBatch/InMemoryWriteBatches";
+export { InMemoryWriteBatchesSpy } from "./infra/outgoing/writeBatch/InMemoryWriteBatchesSpy";
 
 export type { CollectionResult } from "./domain/collectionRun";
 

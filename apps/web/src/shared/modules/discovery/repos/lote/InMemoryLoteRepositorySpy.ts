@@ -1,3 +1,4 @@
+import { Spy } from "@prumod/shared/model";
 import type { CandidateLoteReadModel } from "../../domain/candidateLote.readModel.js";
 import type {
   ConcursoReadModel,
@@ -6,17 +7,23 @@ import type {
 import type { LoteRepository, Narrowing } from "./lote.repository.js";
 
 /** Holds the lotes and concursos in memory and narrows nothing: it returns every one, as the contract allows. */
-export class InMemoryLoteRepository implements LoteRepository {
+export class InMemoryLoteRepositorySpy extends Spy<LoteRepository> implements LoteRepository {
   constructor(
     private readonly lotes: readonly CandidateLoteReadModel[] = [],
     private readonly concursos: readonly ConcursoReadModel[] = [],
-  ) {}
+  ) {
+    super();
+  }
 
-  async findCandidates(_narrowing: Narrowing) {
+  async findCandidates(narrowing: Narrowing) {
+    this.record("findCandidates", narrowing);
+
     return [...this.lotes];
   }
 
   async findConcurso(concursoId: string): Promise<ConcursoWithLotesReadModel | null> {
+    this.record("findConcurso", concursoId);
+
     const concurso = this.concursos.find((each) => each.id === concursoId);
 
     if (concurso === undefined) return null;

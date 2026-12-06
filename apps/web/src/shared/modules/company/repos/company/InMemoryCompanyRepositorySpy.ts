@@ -1,10 +1,16 @@
+import { Spy } from "@prumod/shared/model";
 import { Company, type CompanyProfileUpdate } from "../../domain/Company.entity.js";
 import type { CompanyRepository } from "./company.repository.js";
 
-export class InMemoryCompanyRepository implements CompanyRepository {
+export class InMemoryCompanyRepositorySpy
+  extends Spy<CompanyRepository>
+  implements CompanyRepository
+{
   private readonly companies = new Map<string, Company>();
 
   constructor(companies: readonly Company[] = []) {
+    super();
+
     for (const company of companies) this.companies.set(company.id, company);
   }
 
@@ -14,14 +20,22 @@ export class InMemoryCompanyRepository implements CompanyRepository {
   }
 
   async get(id: string) {
+    this.record("get", id);
+
     return this.companies.get(id);
   }
 
   async exists() {
+    this.record("exists");
+
     return this.companies.size > 0;
   }
 
-  async save({ company, changes }: CompanyProfileUpdate) {
+  async save(update: CompanyProfileUpdate) {
+    this.record("save", update);
+
+    const { company, changes } = update;
+
     if (changes.length === 0) return;
 
     const existing = this.companies.get(company.id);

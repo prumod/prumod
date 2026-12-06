@@ -1,10 +1,11 @@
+import { Spy } from "@prumod/shared/model";
 import type { Concurso } from "../../domain/Concurso.entity";
 import type { ConcursoRepository } from "./concurso.repository";
 import type { EntidadeAdjudicante, EntidadeKey } from "../../domain/entidadeAdjudicante";
 import { WriteConflict, WriteRejected } from "../../domain/writeBatch.unitOfWork";
 import type { WriteBatch } from "../../domain/writeBatch.unitOfWork";
-import { inMemoryBatch } from "../../infra/outgoing/writeBatch/InMemoryWriteBatches";
-import type { Restorable } from "../../infra/outgoing/writeBatch/InMemoryWriteBatches";
+import { inMemoryBatch } from "../../infra/outgoing/writeBatch/InMemoryWriteBatchesSpy";
+import type { Restorable } from "../../infra/outgoing/writeBatch/InMemoryWriteBatchesSpy";
 
 /** The SQLSTATE PostgreSQL gives the first value of `concurso` its columns cannot hold, if any. */
 function rejectedBy(concurso: Concurso): string | null {
@@ -20,7 +21,10 @@ function rejectedBy(concurso: Concurso): string | null {
   return null;
 }
 
-export class InMemoryConcursoRepository implements ConcursoRepository, Restorable {
+export class InMemoryConcursoRepositorySpy
+  extends Spy<ConcursoRepository>
+  implements ConcursoRepository, Restorable
+{
   private readonly stored = new Map<string, Concurso>();
   private readonly entidades = new Map<string, EntidadeAdjudicante>();
   private lostConnection: Error | null = null;
@@ -31,10 +35,14 @@ export class InMemoryConcursoRepository implements ConcursoRepository, Restorabl
   }
 
   async findByAnuncio(fonte: "dr", identificacao: string) {
+    this.record("findByAnuncio", fonte, identificacao);
+
     return [...this.stored.values()].find((concurso) => concurso.hasAnuncio(fonte, identificacao));
   }
 
   async findEntidade(key: EntidadeKey) {
+    this.record("findEntidade", key);
+
     return [...this.entidades.values()].find((entidade) =>
       key.nipc === null
         ? entidade.nipc === null && entidade.designacaoNormalizada === key.designacaoNormalizada
@@ -43,6 +51,8 @@ export class InMemoryConcursoRepository implements ConcursoRepository, Restorabl
   }
 
   saveNew(concurso: Concurso, batch: WriteBatch) {
+    this.record("saveNew", concurso, batch);
+
     inMemoryBatch(batch).add(this, () => {
       if (this.lostConnection !== null) throw this.lostConnection;
 

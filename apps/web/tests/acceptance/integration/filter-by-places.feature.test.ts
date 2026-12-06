@@ -4,7 +4,7 @@ import { PlaceCatalogue } from "@prumod/shared/places";
 import { z } from "zod";
 import {
   discoveryActions,
-  InMemoryRecolhaRepository,
+  InMemoryRecolhaRepositorySpy,
   ListLotesUseCase,
   pathTo,
 } from "../../../src/shared/modules/discovery/discovery.js";
@@ -156,7 +156,7 @@ function bind(createStore: () => Promise<LoteStore>) {
 
     const listLotes = new ListLotesUseCase({
       lotes: requireStore().repository(),
-      recolhas: new InMemoryRecolhaRepository([]),
+      recolhas: new InMemoryRecolhaRepositorySpy([]),
       places,
     });
 

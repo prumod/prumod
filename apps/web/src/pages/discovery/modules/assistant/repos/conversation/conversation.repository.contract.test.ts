@@ -8,11 +8,11 @@ import {
 import { defaultSearch } from "../../../../../../shared/modules/discovery/discovery.js";
 import type { ConversationRepository, SaveTurnRecord } from "./conversation.repository.js";
 import { ConversationPositionConflictError } from "../../domain/conversation.types.js";
-import { InMemoryConversationRepository } from "./InMemoryConversationRepository.js";
+import { InMemoryConversationRepositorySpy } from "./InMemoryConversationRepositorySpy.js";
 import { DrizzleConversationRepository } from "./DrizzleConversationRepository.server.js";
 
 // Shared contract test for both ConversationRepository adapters (design «Seams», A28, A3, R3):
-// runs against InMemoryConversationRepository and DrizzleConversationRepository as cairn_web.
+// runs against InMemoryConversationRepositorySpy and DrizzleConversationRepository as cairn_web.
 
 interface ConversationFixture {
   companyA: string;
@@ -30,7 +30,7 @@ interface ConversationFixture {
 }
 
 function createInMemoryFixture(): ConversationFixture {
-  let repo = new InMemoryConversationRepository();
+  let repo = new InMemoryConversationRepositorySpy();
 
   return {
     companyA: randomUUID(),
@@ -41,7 +41,7 @@ function createInMemoryFixture(): ConversationFixture {
       return repo;
     },
     async reset() {
-      repo = new InMemoryConversationRepository();
+      repo = new InMemoryConversationRepositorySpy();
     },
     async removeUser(userId) {
       repo.anonymizeOwner(userId);
@@ -497,7 +497,7 @@ function describeContract(name: string, createFixture: () => Promise<Conversatio
   });
 }
 
-describeContract("InMemoryConversationRepository contract", async () => createInMemoryFixture());
+describeContract("InMemoryConversationRepositorySpy contract", async () => createInMemoryFixture());
 
 describeContract("DrizzleConversationRepository contract", createDrizzleFixture);
 

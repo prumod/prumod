@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createDisposableDatabase } from "../../../../../../tests/support/disposableDatabase.js";
 import { Alvara, Company, CompanyLocation, SearchRadius } from "../../company.js";
 import type { CompanyRepository } from "../../company.js";
-import { InMemoryCompanyRepository } from "../../company.js";
+import { InMemoryCompanyRepositorySpy } from "../../company.js";
 import {
   companyAlvaraTable,
   companyTable,
@@ -202,7 +202,7 @@ function contract(name: string, createHarness: () => Promise<Harness>) {
 }
 
 contract("In-memory", async () => {
-  const repository = new InMemoryCompanyRepository();
+  const repository = new InMemoryCompanyRepositorySpy();
 
   return {
     repository,

@@ -10,9 +10,9 @@ import { entidadeKey } from "../../domain/entidadeAdjudicante";
 import type { ParsedLote } from "../../domain/anuncio";
 import { WriteConflict, WriteRejected } from "../../domain/writeBatch.unitOfWork";
 import type { WriteBatches } from "../../domain/writeBatch.unitOfWork";
-import { InMemoryConcursoRepository } from "./InMemoryConcursoRepository";
+import { InMemoryConcursoRepositorySpy } from "./InMemoryConcursoRepositorySpy";
 import { DrizzleConcursoRepository } from "./DrizzleConcursoRepository";
-import { InMemoryWriteBatches } from "../../infra/outgoing/writeBatch/InMemoryWriteBatches";
+import { InMemoryWriteBatchesSpy } from "../../infra/outgoing/writeBatch/InMemoryWriteBatchesSpy";
 import { NeonWriteBatches } from "../../infra/outgoing/writeBatch/NeonWriteBatches";
 
 // The shared contract of the ConcursoRepository and WriteBatch pairs: the in-memory adapters must
@@ -165,8 +165,8 @@ function contract(name: string, createHarness: () => Promise<Harness>) {
 }
 
 contract("In-memory", async () => ({
-  repository: new InMemoryConcursoRepository(),
-  batches: new InMemoryWriteBatches(),
+  repository: new InMemoryConcursoRepositorySpy(),
+  batches: new InMemoryWriteBatchesSpy(),
   close: async () => {},
 }));
 
