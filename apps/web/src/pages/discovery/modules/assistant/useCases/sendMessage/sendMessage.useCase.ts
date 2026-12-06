@@ -3,6 +3,8 @@ import type { Company } from "../../../../../../shared/modules/company/company.j
 import type { ActionCatalogue, ActionContext } from "../../../../../../shared/actions/actions.js";
 import {
   lisbonDate,
+  type DiscoveryActionContext,
+  type DiscoveryView,
   type ListLotesUseCase,
 } from "../../../../../../shared/modules/discovery/discovery.js";
 import type { AssistantRuntime } from "../../infra/outgoing/assistantRuntime/assistant.runtime.js";
@@ -77,7 +79,7 @@ export type SendMessageException =
 export type SendMessageDependencies = {
   readonly conversations: ConversationRepository;
   readonly listLotes: ListLotesUseCase;
-  readonly catalogue: ActionCatalogue<ActionContext<Company>>;
+  readonly catalogue: ActionCatalogue<DiscoveryActionContext<Company>, DiscoveryView>;
   readonly runtime: AssistantRuntime;
   readonly modelInput?: ModelInput;
   readonly dailyLimit?: number;

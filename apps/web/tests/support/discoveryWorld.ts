@@ -403,6 +403,7 @@ export class DiscoveryWorld {
   private readonly concursos = new Map<string, ConcursoSeed>();
   private readonly recolhas = new Map<string, RecolhaRun>();
   private readonly ids = new Map<string, string>();
+  private readonly loteIds = new Map<string, string>();
 
   /** What the person has chosen to see; the Given steps that name a filter or a sort change it. */
   view = DiscoveryView.initial();
@@ -460,6 +461,16 @@ export class DiscoveryWorld {
     return found;
   }
 
+  /** Stable UUID for one seeded lote, shared between Given setup and persisted queries. */
+  loteIdOf(concurso: string, numero = 1): string {
+    const key = `${concurso}#${numero}`;
+    const found = this.loteIds.get(key) ?? randomUUID();
+
+    this.loteIds.set(key, found);
+
+    return found;
+  }
+
   private concursoRecords(): ConcursoReadModel[] {
     return [...this.concursos].map(([titulo, seed]) => ({
       id: this.idOf(titulo),
@@ -493,7 +504,7 @@ export class DiscoveryWorld {
       const concurso = titulos.get(seed.concurso)!;
 
       return {
-        id: randomUUID(),
+        id: this.loteIdOf(seed.concurso, seed.numero),
         numero: seed.numero,
         obra: seed.obra,
         ...resolve(seed.place, this.company),
@@ -520,14 +531,23 @@ export class DiscoveryWorld {
     return this.store.repository();
   }
 
-  async list(): Promise<LoteList> {
+  async listLotesUseCase(): Promise<ListLotesUseCase> {
     const lotes = await this.persist();
 
     return new ListLotesUseCase({
       lotes,
       recolhas: this.store.recolhaRepository(),
       places,
-    }).execute({ company: this.company, now: this.now }, DiscoveryView.listing(this.view));
+    });
+  }
+
+  async list(): Promise<LoteList> {
+    const listLotes = await this.listLotesUseCase();
+
+    return listLotes.execute(
+      { company: this.company, now: this.now },
+      DiscoveryView.listing(this.view),
+    );
   }
 
   /** The consulta of a concurso, as the server answers it. */

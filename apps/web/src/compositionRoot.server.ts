@@ -18,15 +18,18 @@ import {
 } from "./pages/discovery/modules/assistant/assistant.server.js";
 import { companyActions, UpdateCompanyProfileUseCase } from "./shared/modules/company/company.js";
 import {
+  ChangeViewUseCase,
   discoveryActions,
   GetConcursoUseCase,
   ListLotesUseCase,
+  type DiscoveryActionContext,
+  type DiscoveryView,
 } from "./shared/modules/discovery/discovery.js";
 import {
   DrizzleLoteRepository,
   DrizzleRecolhaRepository,
 } from "./shared/modules/discovery/discovery.server.js";
-import { ActionCatalogue, type ActionContext } from "./shared/actions/actions.js";
+import { ActionCatalogue } from "./shared/actions/actions.js";
 import type { Company, CompanyRepository } from "./shared/modules/company/company.js";
 import { DrizzleCompanyRepository } from "./shared/modules/company/company.server.js";
 
@@ -217,10 +220,14 @@ export function createActionCatalogue(companies: CompanyRepository, listLotes?: 
   const updateCompanyProfile = new UpdateCompanyProfileUseCase(companies);
 
   const discovery = listLotes
-    ? discoveryActions<Company>(listLotes, PlaceCatalogue.caop2025())
+    ? discoveryActions<Company>(
+        listLotes,
+        PlaceCatalogue.caop2025(),
+        new ChangeViewUseCase({ listLotes }),
+      )
     : [];
 
-  return new ActionCatalogue<ActionContext<Company>>([
+  return new ActionCatalogue<DiscoveryActionContext<Company>, DiscoveryView>([
     ...discovery,
     ...companyActions(updateCompanyProfile),
   ]);

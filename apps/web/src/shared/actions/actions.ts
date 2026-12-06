@@ -66,20 +66,24 @@ export type Step = {
   readonly dataChanges?: readonly DataChange[];
 };
 
-/** Result returned by an action call: the recorded step plus structured data for the model. */
-export type ActionCallResult = {
+/** Result returned by an action call: the recorded step, structured data for the model, and any updated view. */
+export type ActionCallResult<TView = never> = {
   readonly step: Step;
   readonly result: ActionInputPayload;
+  readonly view?: TView;
 };
 
 /** One registered entry in the action catalogue. */
-export type ActionEntry<TContext = ActionContext, TInput = unknown> = {
+export type ActionEntry<TContext = ActionContext, TInput = unknown, TView = never> = {
   readonly name: string;
   readonly kind: ActionKind;
   readonly description: string;
   readonly inputSchema: z.ZodType<TInput>;
   execute(context: TContext, input: TInput): Promise<Step> | Step;
-  call?(context: TContext, input: TInput): Promise<ActionCallResult> | ActionCallResult;
+  call?(
+    context: TContext,
+    input: TInput,
+  ): Promise<ActionCallResult<TView>> | ActionCallResult<TView>;
 };
 
 export type ActionInputValue =
@@ -97,10 +101,10 @@ export type ActionInputPayload = { readonly [key: string]: ActionInputValue };
  * Single registry of actions shared by pages and the assistant's GuardedTools
  * (design «Action catalogue», growth guardrail 4).
  */
-export class ActionCatalogue<TContext = ActionContext> {
-  private readonly entries = new Map<string, ActionEntry<TContext, unknown>>();
+export class ActionCatalogue<TContext = ActionContext, TView = never> {
+  private readonly entries = new Map<string, ActionEntry<TContext, unknown, TView>>();
 
-  constructor(entries: readonly ActionEntry<TContext, unknown>[] = []) {
+  constructor(entries: readonly ActionEntry<TContext, unknown, TView>[] = []) {
     for (const entry of entries) {
       if (this.entries.has(entry.name))
         throw new Error(`Duplicate action in catalogue: ${entry.name}`);
@@ -109,11 +113,11 @@ export class ActionCatalogue<TContext = ActionContext> {
     }
   }
 
-  get(name: string): ActionEntry<TContext, unknown> | undefined {
+  get(name: string): ActionEntry<TContext, unknown, TView> | undefined {
     return this.entries.get(name);
   }
 
-  list(): readonly ActionEntry<TContext, unknown>[] {
+  list(): readonly ActionEntry<TContext, unknown, TView>[] {
     return [...this.entries.values()];
   }
 
@@ -127,7 +131,7 @@ export class ActionCatalogue<TContext = ActionContext> {
     name: string,
     context: TContext,
     rawInput: ActionInputPayload,
-  ): Promise<ActionCallResult> {
+  ): Promise<ActionCallResult<TView>> {
     const entry = this.entries.get(name);
 
     if (!entry) {
