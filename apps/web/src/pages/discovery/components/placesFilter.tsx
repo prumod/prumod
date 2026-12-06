@@ -1,4 +1,6 @@
+import { Toolbar, ToolbarButton } from "@ui-sdk/react/toolbar";
 import { useState } from "react";
+import { CommentedMark } from "./context/commentedMark.js";
 import {
   isPlaceChecked,
   leafCountOf,
@@ -14,10 +16,16 @@ export type PlacesFilterProps = {
   applied: readonly string[];
   /** What the person has ticked, not yet applied; it changes no lote. */
   selection: readonly string[];
+  /** The places that one of the person's comments refers to. */
+  commented: ReadonlySet<string>;
   onToggle: (placeId: string) => void;
   onApply: () => void;
+  onComment: () => void;
   onRemove: () => void;
 };
+
+const placeBarButton =
+  "m-0 cursor-pointer rounded-[7px] border border-line bg-panel2 px-[7px] py-0.5 text-xs text-fg hover:border-accent disabled:cursor-not-allowed disabled:text-muted";
 
 const formatLotes = (count: number) => `${count} ${count === 1 ? "lote" : "lotes"}`;
 
@@ -36,9 +44,10 @@ function PlaceRows(props: {
   parent?: PlaceNode;
   tree: PlaceNode;
   selection: readonly string[];
+  commented: ReadonlySet<string>;
   onToggle: (placeId: string) => void;
 }) {
-  const { node, parent, tree, selection, onToggle } = props;
+  const { node, parent, tree, selection, commented, onToggle } = props;
 
   return (
     <li>
@@ -53,7 +62,10 @@ function PlaceRows(props: {
           checked={isPlaceChecked(tree, selection, node.id)}
           onChange={() => onToggle(node.id)}
         />
-        <span>{node.name}</span>
+        <span>
+          {node.name}
+          {commented.has(node.id) ? <CommentedMark /> : null}
+        </span>
         <span className="ml-auto text-xs whitespace-nowrap tabular-nums">{countTextOf(node)}</span>
       </div>
       {node.children.length > 0 && (
@@ -65,6 +77,7 @@ function PlaceRows(props: {
               parent={node}
               tree={tree}
               selection={selection}
+              commented={commented}
               onToggle={onToggle}
             />
           ))}
@@ -81,7 +94,7 @@ function PlaceRows(props: {
  */
 export function PlacesFilter(props: PlacesFilterProps) {
   const [open, setOpen] = useState(false);
-  const { tree, applied, selection, onToggle, onApply, onRemove } = props;
+  const { tree, applied, selection, commented, onToggle, onApply, onComment, onRemove } = props;
 
   const names = applied.flatMap((id) => {
     const path = pathTo(tree, id);
@@ -132,19 +145,34 @@ export function PlacesFilter(props: PlacesFilterProps) {
         >
           <div className="max-h-96 overflow-y-auto">
             <ul className="grid list-none gap-0.5 text-xs">
-              <PlaceRows node={tree} tree={tree} selection={selection} onToggle={onToggle} />
+              <PlaceRows
+                node={tree}
+                tree={tree}
+                selection={selection}
+                commented={commented}
+                onToggle={onToggle}
+              />
             </ul>
           </div>
-          <div>
-            <button
-              type="button"
+          <Toolbar
+            aria-label="Seleção de locais"
+            className="flex flex-wrap items-center gap-1.5 text-xs"
+          >
+            <ToolbarButton
               disabled={selection.length === 0}
-              className="cursor-pointer rounded-[7px] border border-line bg-panel2 px-[7px] py-0.5 text-xs text-fg hover:border-accent disabled:cursor-not-allowed disabled:text-muted"
+              className={placeBarButton}
+              onClick={onComment}
+            >
+              Comentar
+            </ToolbarButton>
+            <ToolbarButton
+              disabled={selection.length === 0}
+              className={placeBarButton}
               onClick={onApply}
             >
               Filtrar por estes locais
-            </button>
-          </div>
+            </ToolbarButton>
+          </Toolbar>
         </div>
       )}
     </section>

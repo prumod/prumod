@@ -1,0 +1,49 @@
+import { createServerFn } from "@tanstack/react-start";
+import { ENV } from "../../../../../../env.server.js";
+import {
+  createAccessContextRepositories,
+  createServices,
+} from "../../../../../../compositionRoot.server.js";
+import { getRuntime } from "../../../../../../runtime.server.js";
+import {
+  accessRefusalResponse,
+  approvedContext,
+} from "../../../../../../shared/modules/access/access.server.js";
+import { contextItemRefusalResponse } from "../contextItemResponse.js";
+import {
+  editContextItemInputSchema,
+  type EditContextItemInputDto,
+} from "./editContextItem.schema.js";
+
+/** The person changes the text of one of their unsent comments. */
+export const editContextItem = createServerFn({ method: "POST" })
+  .validator((raw: EditContextItemInputDto) => raw)
+  .handler(async ({ data }): Promise<void> => {
+    const runtime = getRuntime();
+
+    const context = await approvedContext(runtime, createAccessContextRepositories(runtime.db), {
+      write: true,
+    });
+
+    if (!context.isOk) throw accessRefusalResponse(context.error);
+
+    const parsed = editContextItemInputSchema.safeParse(data);
+
+    if (!parsed.success) {
+      throw Response.json(
+        { error: parsed.error.issues[0]?.message ?? "O comentário é inválido." },
+        { status: 400, headers: { "Cache-Control": "no-store" } },
+      );
+    }
+
+    const result = await createServices(context.value.database, ENV).editContextItem.execute(
+      {
+        company: context.value.company,
+        actor: { kind: "person", userId: context.value.user.id },
+        now: new Date(),
+      },
+      parsed.data,
+    );
+
+    if (!result.isOk) throw contextItemRefusalResponse(result.error);
+  });

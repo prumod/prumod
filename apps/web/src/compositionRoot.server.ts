@@ -5,6 +5,12 @@ import { createWorkersAI, type WorkersAISettings } from "workers-ai-provider";
 import { z } from "zod";
 import {
   ConfirmChangesUseCase,
+  ClearUnsentContextUseCase,
+  CommentUseCase,
+  contextActions,
+  DeleteContextItemUseCase,
+  EditContextItemUseCase,
+  GetContextUseCase,
   GetConversationUseCase,
   ModelInput,
   ScriptedAssistantRuntime,
@@ -18,6 +24,7 @@ import {
 import {
   AiSdkAssistantRuntime,
   DrizzleAssistantPreferenceRepository,
+  DrizzleContextItemRepository,
   type AiSdkModelSettings,
   DrizzleConversationRepository,
   PostHogAlertClient,
@@ -28,6 +35,7 @@ import {
   concursoActions,
   discoveryActions,
   FindConcursoUseCase,
+  FindLotesUseCase,
   GetComparisonUseCase,
   GetConcursoUseCase,
   ListLotesUseCase,
@@ -318,7 +326,11 @@ export function createAlertClient(env: AssistantEnvironment) {
  * Builds the web app's ActionCatalogue from its feature action registrations
  * (design «Action catalogue», «Module map»).
  */
-export function createActionCatalogue(companies: CompanyRepository, reads?: DiscoveryReads) {
+export function createActionCatalogue(
+  companies: CompanyRepository,
+  reads?: DiscoveryReads,
+  comment?: CommentUseCase,
+) {
   const updateCompanyProfile = new UpdateCompanyProfileUseCase(companies);
 
   const discovery = reads
@@ -336,6 +348,7 @@ export function createActionCatalogue(companies: CompanyRepository, reads?: Disc
   return new ActionCatalogue<DiscoveryActionContext<Company>, DiscoveryView>([
     ...discovery,
     ...concursoReads,
+    ...(comment ? contextActions(comment) : []),
     ...companyActions(updateCompanyProfile),
     ...(reads?.setLoteCategoria ? loteCategoriaActions<Company>(reads.setLoteCategoria) : []),
   ]);
@@ -371,10 +384,12 @@ export function createServices(database: Database, env: AssistantEnvironment, re
   const recolhas = new DrizzleRecolhaRepository(database);
   const conversations = new DrizzleConversationRepository(database);
   const preferences = new DrizzleAssistantPreferenceRepository(database);
+  const contexts = new DrizzleContextItemRepository(database);
   const listLotes = new ListLotesUseCase({ lotes, recolhas, places });
   const getComparison = new GetComparisonUseCase({ lotes, places });
   const getConcurso = new GetConcursoUseCase({ lotes, places });
   const findConcurso = new FindConcursoUseCase({ lotes, places, listLotes });
+  const findLotes = new FindLotesUseCase({ lotes, places });
 
   const setLoteCategoria = new SetLoteCategoriaUseCase({
     lotes,
@@ -398,6 +413,11 @@ export function createServices(database: Database, env: AssistantEnvironment, re
     getComparison,
     getConversation: new GetConversationUseCase(conversations, preferences),
     setAssistantMode: new SetAssistantModeUseCase(preferences),
+    comment: new CommentUseCase({ contexts, findLotes, places, newId: () => crypto.randomUUID() }),
+    getContext: new GetContextUseCase({ contexts, findLotes, places }),
+    editContextItem: new EditContextItemUseCase(contexts),
+    deleteContextItem: new DeleteContextItemUseCase(contexts),
+    clearUnsentContext: new ClearUnsentContextUseCase(contexts),
     get sendMessage() {
       const { runtime, dailyLimit, historyTokenLimit } = createAssistantRuntime(env, request);
 

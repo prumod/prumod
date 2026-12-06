@@ -3,6 +3,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { createDb } from "@prumod/db";
 import { concursoTable, entidadeAdjudicanteTable, loteTable } from "@prumod/db/schema/concursos";
 import type { CategoriaId } from "@prumod/shared/categorias";
+import { eq } from "drizzle-orm";
 import { PlaceCatalogue } from "@prumod/shared/places";
 import { expect } from "vitest";
 import { z } from "zod";
@@ -10,6 +11,7 @@ import {
   ConfirmChangesUseCase,
   type ConfirmChangesOutcome,
   InMemoryAssistantPreferenceRepositorySpy,
+  InMemoryContextItemRepositorySpy,
   InMemoryAlertClientSpy,
   InMemoryConversationRepositorySpy,
   ModelInput,
@@ -17,6 +19,7 @@ import {
   SendMessageUseCase,
   type AssistantPreferenceRepository,
   type AssistantRuntime,
+  type ContextItemRepository,
   type ConversationRepository,
   type ConversationView,
   type SendMessageOutcome,
@@ -24,6 +27,7 @@ import {
 import {
   assistantUsageTable,
   DrizzleAssistantPreferenceRepository,
+  DrizzleContextItemRepository,
   DrizzleConversationRepository,
 } from "../../src/pages/discovery/modules/assistant/assistant.server.js";
 import {
@@ -86,12 +90,15 @@ export type ConcursoInput = {
 export interface AssistantStore {
   reset(company: Company, concursos: readonly ConcursoInput[]): Promise<void>;
   setDailyUsage(companyId: string, userId: string, day: string, requests: number): Promise<void>;
+  /** An alteração of the concurso: it keeps its lotes and takes another title. */
+  renameConcurso(titulo: string, novoTitulo: string): Promise<void>;
   lotes(): LoteRepository;
   recolhas(): RecolhaRepository;
   companies(): CompanyRepository;
   conversations(): ConversationRepository;
   preferences(): AssistantPreferenceRepository;
   categorias(): LoteCategoriaRepository;
+  contexts(): ContextItemRepository;
   close(): Promise<void>;
 }
 
@@ -175,17 +182,26 @@ export class MemoryAssistantStore implements AssistantStore {
   private companyRepo = new InMemoryCompanyRepositorySpy();
   private conversationRepo = new InMemoryConversationRepositorySpy();
   private preferenceRepo = new InMemoryAssistantPreferenceRepositorySpy();
+  private contextRepo = new InMemoryContextItemRepositorySpy();
+  private candidates: readonly PublicLoteReadModel[] = [];
+
+  async renameConcurso(titulo: string, novoTitulo: string) {
+    this.candidates = this.candidates.map((lote) =>
+      lote.concurso.titulo === titulo
+        ? { ...lote, concurso: { ...lote.concurso, titulo: novoTitulo } }
+        : lote,
+    );
+    this.loteRepo = new InMemoryLoteRepositorySpy(this.candidates, [], this.categoriaRepo);
+  }
 
   async reset(company: Company, concursos: readonly ConcursoInput[]) {
+    this.candidates = toCandidateLotes(concursos);
     this.categoriaRepo = new InMemoryLoteCategoriaRepositorySpy();
-    this.loteRepo = new InMemoryLoteRepositorySpy(
-      toCandidateLotes(concursos),
-      [],
-      this.categoriaRepo,
-    );
+    this.loteRepo = new InMemoryLoteRepositorySpy(this.candidates, [], this.categoriaRepo);
     this.companyRepo = new InMemoryCompanyRepositorySpy([company]);
     this.conversationRepo = new InMemoryConversationRepositorySpy();
     this.preferenceRepo = new InMemoryAssistantPreferenceRepositorySpy();
+    this.contextRepo = new InMemoryContextItemRepositorySpy();
   }
 
   async setDailyUsage(companyId: string, userId: string, day: string, requests: number) {
@@ -214,6 +230,10 @@ export class MemoryAssistantStore implements AssistantStore {
 
   categorias() {
     return this.categoriaRepo;
+  }
+
+  contexts() {
+    return this.contextRepo;
   }
 
   async close() {}
@@ -321,6 +341,13 @@ export class DatabaseAssistantStore implements AssistantStore {
       });
   }
 
+  async renameConcurso(titulo: string, novoTitulo: string) {
+    await this.database.db
+      .update(concursoTable)
+      .set({ titulo: novoTitulo })
+      .where(eq(concursoTable.titulo, titulo));
+  }
+
   lotes() {
     return new DrizzleLoteRepository(this.webDb);
   }
@@ -343,6 +370,10 @@ export class DatabaseAssistantStore implements AssistantStore {
 
   categorias() {
     return new DrizzleLoteCategoriaRepository(this.webDb);
+  }
+
+  contexts() {
+    return new DrizzleContextItemRepository(this.webDb);
   }
 
   close() {
