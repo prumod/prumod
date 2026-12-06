@@ -332,6 +332,24 @@ function describeContract(name: string, createFixture: () => Promise<ContextItem
       expect(found?.targets).toEqual(item.targets);
     });
 
+    it("makes the person the author of an assistant's comment that they edit", async () => {
+      const repo = fixture.repository();
+      const item = commentOf(fixture, ana(), { author: "assistant" });
+
+      await repo.add(item);
+
+      const edited = item.edit("Corrigido pela Ana", T1);
+
+      if (!edited.isOk) throw new Error(edited.error.message);
+
+      await repo.save(edited.value);
+
+      const found = await repo.find(fixture.companyA, fixture.userA, item.id);
+
+      expect(found?.author).toBe("person");
+      expect(found?.text).toBe("Corrigido pela Ana");
+    });
+
     it("does not let a save of another person change the item", async () => {
       const repo = fixture.repository();
       const item = commentOf(fixture, ana());

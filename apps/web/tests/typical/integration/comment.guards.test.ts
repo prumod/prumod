@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   CommentUseCase,
+  EditContextItemUseCase,
   GetContextUseCase,
   contextItemRefusalResponse,
   type ContextView,
@@ -216,7 +217,8 @@ function bind(createStore: () => Promise<AssistantStore>) {
 
       expect(loteRefusal.message).not.toContain(unknownLote);
       expect(placeRefusal.message).not.toContain("ZZ99");
-      expect(JSON.stringify(contextItemRefusalResponse(placeRefusal))).not.toContain("ZZ99");
+      expect(await contextItemRefusalResponse(placeRefusal).text()).not.toContain("ZZ99");
+      expect(await contextItemRefusalResponse(loteRefusal).text()).not.toContain(unknownLote);
     });
   });
 
@@ -242,6 +244,32 @@ function bind(createStore: () => Promise<AssistantStore>) {
       expect(
         (await contexts.unsentOf(world.company.id, ANA_ID)).map((item) => item.author).sort(),
       ).toEqual(["assistant", "person"]);
+    });
+
+    it("becomes the person when the person edits the assistant's comment", async () => {
+      const world = newWorld();
+
+      await ensureSeeded(world);
+
+      const { comment, contexts } = services(world);
+
+      const byAssistant = await comment.execute(
+        { ...contextFor(world), actor: { kind: "assistant", userId: ANA_ID } },
+        { placeIds: [placeIdOf(LEIRIA)], text: "Vale a pena ver" },
+      );
+
+      if (!byAssistant.isOk) throw new Error(byAssistant.error.message);
+
+      const edited = await new EditContextItemUseCase(contexts).execute(contextFor(world), {
+        id: byAssistant.value.id,
+        text: "Corrigido pela Ana",
+      });
+
+      expect(edited.isOk && edited.value.author).toBe("person");
+
+      expect((await contexts.find(world.company.id, ANA_ID, byAssistant.value.id))?.author).toBe(
+        "person",
+      );
     });
   });
 

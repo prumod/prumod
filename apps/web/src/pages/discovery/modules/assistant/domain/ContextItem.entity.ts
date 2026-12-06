@@ -70,7 +70,10 @@ export class ContextItem extends Entity {
     );
   }
 
-  /** The same comment with another text: its targets and its creation time stay. */
+  /**
+   * The same comment with another text: its targets and its creation time stay. Only the person
+   * edits, so an edited comment is the person's, even when the assistant wrote it.
+   */
   edit(text: string, now: Date): Result<ContextItem, InvalidContextText> {
     const checked = checkText(text);
 
@@ -81,7 +84,7 @@ export class ContextItem extends Entity {
         this.id,
         this.companyId,
         this.ownerUserId,
-        this.author,
+        "person",
         checked.value,
         this.targets,
         this.createdAt,

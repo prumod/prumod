@@ -69,7 +69,7 @@ export class DrizzleContextItemRepository implements ContextItemRepository {
     await this.db.batch([
       this.db
         .update(contextItemTable)
-        .set({ text: item.text, updatedAt: item.updatedAt })
+        .set({ author: item.author, text: item.text, updatedAt: item.updatedAt })
         .where(this.owned(item.companyId, item.ownerUserId, item.id)),
     ]);
   }
