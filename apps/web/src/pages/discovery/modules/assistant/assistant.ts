@@ -78,6 +78,8 @@ export {
 
 export { ContextItemNotFound } from "./domain/exceptions/contextItemNotFound.exception.js";
 
+export { ContextItemSent } from "./domain/exceptions/contextItemSent.exception.js";
+
 export { ExcerptNotInField } from "./domain/exceptions/excerptNotInField.exception.js";
 
 export type {

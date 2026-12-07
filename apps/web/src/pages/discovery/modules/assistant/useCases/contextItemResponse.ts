@@ -2,6 +2,7 @@ import type { InvalidCitationExcerpt } from "../domain/Citation.value.js";
 import type { InvalidCitationTarget } from "../domain/CitationSource.value.js";
 import type { InvalidContextText } from "../domain/ContextItem.entity.js";
 import type { ContextItemNotFound } from "../domain/exceptions/contextItemNotFound.exception.js";
+import type { ContextItemSent } from "../domain/exceptions/contextItemSent.exception.js";
 import type { ExcerptNotInField } from "../domain/exceptions/excerptNotInField.exception.js";
 import type { CitationOutsideRadius, CitationTargetNotFound } from "./cite/cite.useCase.js";
 import type {
@@ -11,6 +12,7 @@ import type {
 
 type ContextItemRefusal =
   | ContextItemNotFound
+  | ContextItemSent
   | InvalidContextText
   | InvalidCitationExcerpt
   | InvalidCitationTarget
@@ -27,6 +29,8 @@ type ContextItemRefusal =
 export function contextItemRefusalResponse(refusal: ContextItemRefusal) {
   const status = refusal.match({
     ContextItemNotFound: () => 404,
+    // A comment that went with a message is no longer the person's to change: a conflict.
+    ContextItemSent: () => 409,
     CommentTargetNotFound: () => 404,
     CitationTargetNotFound: () => 404,
     CommentTargetOutsideRadius: () => 403,
