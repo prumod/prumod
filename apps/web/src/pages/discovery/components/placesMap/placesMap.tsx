@@ -40,13 +40,24 @@ function radiusOf(marker: PlaceMarkerViewModel, width: number) {
   return share * width;
 }
 
+/**
+ * The edge label is written beside its marker only when that marker is selected or the map is
+ * zoomed to at least 2×: at the view that opens, several of them would overlap. The same text is
+ * always the marker's name and its hover title.
+ */
+function showsEdgeLabel(marker: PlaceMarkerViewModel, zoom: number) {
+  return marker.edgeLabel !== null && (marker.selected || zoom >= 2);
+}
+
 function MarkerView({
   marker,
   width,
+  zoom,
   onToggle,
 }: {
   marker: PlaceMarkerViewModel;
   width: number;
+  zoom: number;
   onToggle: (placeId: string) => void;
 }) {
   const radius = radiusOf(marker, width);
@@ -74,17 +85,19 @@ function MarkerView({
         vectorEffect="non-scaling-stroke"
         strokeDasharray={marker.empty ? "3 3" : undefined}
       />
-      {marker.edgeLabel === null ? null : (
+      {showsEdgeLabel(marker, zoom) ? (
         <text
           x={marker.x + radius + width * 0.01}
           y={marker.y + width * 0.01}
           fontSize={width * 0.028}
-          className="fill-muted"
+          className="fill-muted stroke-canvas"
+          strokeWidth={width * 0.006}
+          paintOrder="stroke"
           pointerEvents="none"
         >
           {marker.edgeLabel}
         </text>
-      )}
+      ) : null}
     </g>
   );
 }
@@ -267,7 +280,13 @@ export function PlacesMap({
           />
         </g>
         {map.markers.map((marker) => (
-          <MarkerView key={marker.id} marker={marker} width={width} onToggle={onToggle} />
+          <MarkerView
+            key={marker.id}
+            marker={marker}
+            width={width}
+            zoom={zoom}
+            onToggle={onToggle}
+          />
         ))}
       </svg>
       {outlineFailed ? (
