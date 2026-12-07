@@ -11,6 +11,7 @@ const paths = [
   "apps/collector/tests",
   "apps/web/src",
   "apps/web/tests",
+  "apps/web/evals",
   "packages/db/src",
   "packages/ui/src",
   "packages/infra/alchemy.run.ts",

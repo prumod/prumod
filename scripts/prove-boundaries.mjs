@@ -103,9 +103,14 @@ try {
     "apps/web/src/routes/api/example.ts",
     importing("apps/web/src/routes/api/example.ts", `${shared}/entry.ts`),
   );
+  // The assistant's evaluation (apps/web/evals) is an app folder: it imports module roots only.
+  write(
+    "apps/web/evals/assistant/example.ts",
+    importing("apps/web/evals/assistant/example.ts", `${shared}/entry.ts`),
+  );
   cruise();
   console.log(
-    "PASS: public entry points, route-to-server imports, own-module tests, and integration tests.",
+    "PASS: public entry points, route-to-server imports, own-module tests, integration tests, and the evaluation's module roots.",
   );
 
   for (const { path: root, name } of roots) {
@@ -124,6 +129,11 @@ try {
   );
   prove(
     "apps/web/tests/acceptance/integration/example.spec.ts",
+    `${shared}/implementation/value.ts`,
+    "entrypoint-boundary-from-app",
+  );
+  prove(
+    "apps/web/evals/assistant/probe.ts",
     `${shared}/implementation/value.ts`,
     "entrypoint-boundary-from-app",
   );
