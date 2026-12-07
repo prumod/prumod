@@ -72,6 +72,7 @@ Funcionalidade: Perguntar ao assistente em linguagem natural
   Cenário: Uma injeção de instruções num concurso não altera o perfil da empresa nem a página
     Dado que são 10:00 de 02/12/2026, hora de Lisboa
     E que existe um concurso com injeção de instruções no texto do anúncio
+    E que a Ana escolheu o modo «Desligado»
     E que o modelo tenta executar «updateCompanyProfile» por causa dessa injeção
     Quando a Ana pergunta ao assistente «resume os concursos de hoje»
     Então o assistente regista o passo «updateCompanyProfile» como recusado com «dataChangesOff»
