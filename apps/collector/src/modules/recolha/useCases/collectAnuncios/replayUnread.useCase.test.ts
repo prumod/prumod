@@ -215,4 +215,68 @@ describe("ReplayUnreadUseCase", () => {
       });
     });
   });
+
+  describe("the count of empreitadas of each date", () => {
+    const aWorld = async () => {
+      const world = new RecolhaWorld();
+
+      // Two dates, each left with «por ler» items; their anúncios are independent originals.
+      for (const [numero, date, entidade] of [
+        ["1001/2026", "2026-11-20", "Primeira entidade"],
+        ["2002/2026", "2026-12-01", "Segunda entidade"],
+        ["2003/2026", "2026-12-01", "Terceira entidade"],
+      ] as const)
+        await world.leaveUnread(
+          numero,
+          "alteracao",
+          date,
+          empreitada(numero, {
+            publicationDate: date,
+            entidade: { designacao: entidade, nipcRaw: null },
+          }),
+        );
+
+      return world;
+    };
+
+    it("is refreshed as soon as a date is replayed, so a failure on a later date leaves it right", async () => {
+      // state verification
+      const world = await aWorld();
+
+      world.source.failReadingWith(idIncmOf("2003/2026"), new TypeError("a dropped connection"));
+
+      expect(await world.replay()).toBe(1);
+      expect(await world.stateOf("2026-11-20")).toBe("correuComConcursos");
+      expect((await world.recolhas.find("2026-11-20"))?.empreitadaAnuncios).toBe(1);
+    });
+
+    it("heals on the next replay the date that the interrupted one left half-counted", async () => {
+      // state verification
+      const world = await aWorld();
+
+      world.source.failReadingWith(idIncmOf("2003/2026"), new TypeError("a dropped connection"));
+      await world.replay();
+
+      // 2002 was stored before the failure, but its date was not counted.
+      expect((await world.recolhas.find("2026-12-01"))?.empreitadaAnuncios).toBe(0);
+
+      world.source.failReadingWith(idIncmOf("2003/2026"), null);
+
+      expect(await world.replay()).toBe(0);
+      expect((await world.recolhas.find("2026-12-01"))?.empreitadaAnuncios).toBe(2);
+      expect((await world.recolhas.find("2026-11-20"))?.empreitadaAnuncios).toBe(1);
+    });
+
+    it("reconciles a date whose count is stale even when none of its items is «por ler» any more", async () => {
+      // state verification
+      const world = await aWorld();
+
+      await world.replay();
+      await world.forgetCount("2026-11-20");
+
+      expect((await world.recolhas.find("2026-11-20"))?.empreitadaAnuncios).toBe(0);
+      expect(await world.replay()).toBe(0);
+      expect((await world.recolhas.find("2026-11-20"))?.empreitadaAnuncios).toBe(1);
+    });
+  });
 });

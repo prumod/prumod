@@ -117,6 +117,15 @@ export class RecolhaWorld {
     return batch.commit();
   }
 
+  /** Puts a date's count of empreitadas back to 0, as an interrupted replay leaves it. */
+  async forgetCount(publicationDate: string) {
+    const recolha = (await this.recolhas.find(publicationDate))!;
+    const batch = this.batches.open();
+
+    this.recolhas.recordRun({ ...recolha, empreitadaAnuncios: 0 }, batch);
+    await batch.commit();
+  }
+
   /** The replay of the «por ler» items, as the job runs it: the exit code. */
   async replay() {
     return runReplay(

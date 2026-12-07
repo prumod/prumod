@@ -48,6 +48,23 @@ export class InMemoryRecolhaRepositorySpy
     return [...reasons];
   }
 
+  async staleCountDates() {
+    this.record("staleCountDates");
+
+    const empreitadas = (date: string) =>
+      [...this.items.values()].filter(
+        (item) => item.publicationDate === date && item.status === "empreitada",
+      ).length;
+
+    return [...this.recolhas.values()]
+      .flatMap((recolha) =>
+        recolha.empreitadaAnuncios === empreitadas(recolha.publicationDate)
+          ? []
+          : [recolha.publicationDate],
+      )
+      .sort();
+  }
+
   async listPorLer() {
     this.record("listPorLer");
 

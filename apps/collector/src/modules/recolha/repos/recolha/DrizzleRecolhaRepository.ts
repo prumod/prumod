@@ -80,6 +80,21 @@ export class DrizzleRecolhaRepository implements RecolhaRepository {
     return rows.map((row) => row.lastError);
   }
 
+  async staleCountDates() {
+    const rows = await this.db
+      .select({ date: recolhaTable.publicationDate })
+      .from(recolhaTable)
+      .where(
+        sql`${recolhaTable.empreitadaAnuncios} <> (
+          select count(*) from ${recolhaItemTable}
+          where ${recolhaItemTable.publicationDate} = ${recolhaTable.publicationDate}
+            and ${recolhaItemTable.status} = 'empreitada')`,
+      )
+      .orderBy(asc(recolhaTable.publicationDate));
+
+    return rows.map((row) => row.date);
+  }
+
   async listPorLer() {
     const rows = await this.db
       .select()

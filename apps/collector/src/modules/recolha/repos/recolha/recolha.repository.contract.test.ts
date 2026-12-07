@@ -80,6 +80,37 @@ function contract(name: string, createHarness: () => Promise<Harness>) {
       ]);
     });
 
+    it("lists the dates whose count of empreitadas differs from their empreitada items", async () => {
+      await inBatch(harness, (batch) => {
+        for (const [date, count] of [
+          ["2026-12-01", 1],
+          ["2026-12-02", 0],
+          ["2026-12-03", 2],
+        ] as const)
+          harness.repository.recordRun(
+            {
+              publicationDate: date,
+              lastOutcome: "ok",
+              lastRunAt: morning,
+              empreitadaAnuncios: count,
+            },
+            batch,
+          );
+
+        harness.repository.saveItem(
+          item("419901001", { status: "empreitada", publicationDate: "2026-12-01" }),
+          batch,
+        );
+        harness.repository.saveItem(
+          item("419903001", { status: "empreitada", publicationDate: "2026-12-03" }),
+          batch,
+        );
+        harness.repository.saveItem(item("419902001", { publicationDate: "2026-12-02" }), batch);
+      });
+
+      expect(await harness.repository.staleCountDates()).toEqual(["2026-12-03"]);
+    });
+
     it("starts a date as a failed run, and marks an existing run failed until it records its outcome, keeping its count", async () => {
       await inBatch(harness, (batch) => harness.repository.start("2026-12-02", morning, batch));
 

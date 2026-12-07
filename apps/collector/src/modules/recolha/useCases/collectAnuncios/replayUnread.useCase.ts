@@ -33,7 +33,8 @@ export type ReplayException = ReplayAnuncioUnavailable | ReplayAnuncioStillUnrea
  * Reads again every «por ler» item the recolha stored, whatever its date, oldest first, and stores
  * it as the hourly run does: an alteração joins its concurso and an empreitada opens one. Each
  * date's count of empreitadas is refreshed, so its state reads as it would have; its last outcome
- * stays as it was. The result is ok only when no item is left «por ler».
+ * stays as it was; a date counted wrongly by an interrupted replay is counted again at the start.
+ * The result is ok only when no item is left «por ler».
  */
 export class ReplayUnreadUseCase {
   private readonly store: AnuncioStore;
@@ -55,21 +56,29 @@ export class ReplayUnreadUseCase {
 
   async execute(): Promise<Result<{ readonly replayed: number }, ReplayException>> {
     const { source, recolhas } = this.dependencies;
+
+    // A replay that stopped halfway may have stored items without counting their date.
+    await this.refreshCounts(await recolhas.staleCountDates());
+
     const items = await recolhas.listPorLer();
     let unavailable = 0;
 
-    for (const previous of items) {
-      const item = {
-        identificacao: previous.identificacao,
-        link: previous.link,
-        publicationDate: previous.publicationDate,
-      };
+    // The items come oldest first, so a date's items are together: count each date as soon as its
+    // items are stored, and a later failure leaves the earlier dates right.
+    for (const date of [...new Set(items.map((item) => item.publicationDate))]) {
+      for (const previous of items.filter((item) => item.publicationDate === date)) {
+        const item = {
+          identificacao: previous.identificacao,
+          link: previous.link,
+          publicationDate: previous.publicationDate,
+        };
 
-      if ((await this.store.store(item, await source.read(item), previous)) === "unavailable")
-        unavailable += 1;
+        if ((await this.store.store(item, await source.read(item), previous)) === "unavailable")
+          unavailable += 1;
+      }
+
+      await this.refreshCounts([date]);
     }
-
-    await this.refreshCounts([...new Set(items.map((item) => item.publicationDate))]);
 
     if (unavailable > 0) return err(new ReplayAnuncioUnavailable());
 
