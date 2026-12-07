@@ -89,6 +89,7 @@ function bind(createStore: () => Promise<LoteStore>) {
         // result verification
         expect(world.step?.outcome).toBe("refused");
         expect(world.step?.reason).toBe("outsideRadius");
+        expect(world.step?.effect).toContain("Local fora do raio de pesquisa");
       },
     )
     .and("a vista devolvida não filtra por locais")(({ world }: Context) => {

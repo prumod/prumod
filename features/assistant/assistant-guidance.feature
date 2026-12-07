@@ -111,7 +111,7 @@ Funcionalidade: Orientação, prazos mais urgentes e respeito pelo raio no assis
     Dado que são 10:00 de 22/10/2026, hora de Lisboa
     Quando a Ana pergunta ao assistente «qual é a melhor obra para nós?»
     Então a resposta do assistente diz que não sabe fazer isso
-    E a resposta do assistente lista apenas o que sabe fazer nesta fatia (pesquisar lotes, encontrar concursos pelo nome, consultar concursos dentro do raio, filtrar, ordenar, abrir e fechar concursos, comparar e selecionar lotes, abrir os ecrãs e alterar o perfil da empresa e a categoria de um lote)
+    E a resposta do assistente lista apenas o que sabe fazer nesta fatia (pesquisar lotes, encontrar concursos pelo nome, consultar concursos dentro do raio de pesquisa, filtrar, ordenar, abrir e fechar concursos, comparar e selecionar lotes, abrir os ecrãs e alterar o perfil da empresa e a categoria de um lote)
 
   @backend
   Cenário: Quando só sabe fazer parte do pedido, o assistente executa essa parte e diz o que não fez

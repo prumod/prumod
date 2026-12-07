@@ -113,7 +113,7 @@ function bind(createStore: () => Promise<LoteStore>) {
     })
     .and("a resposta do assistente diz que o raio da empresa é 50 km")(({ world }: Context) => {
       // result verification
-      expect(replyOf(world)).toContain("raio de 50 km");
+      expect(replyOf(world)).toContain("raio de pesquisa de 50 km");
     })
     .scenario("O assistente filtra por valor, entidade adjudicante e categoria como a pessoa")
     .given("que são 10:00 de 22/10/2026, hora de Lisboa")(at10On22October)

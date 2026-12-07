@@ -80,7 +80,7 @@ export function presentSetFiltersEffect(
   if (input.distanceKm !== undefined && input.distanceKm > companyRadiusKm)
     return {
       outcome: "limited",
-      effect: `Filtrar lotes (limitado ao raio de ${companyRadiusKm} km)`,
+      effect: `Filtrar lotes (limitado ao raio de pesquisa de ${companyRadiusKm} km)`,
     };
 
   return { outcome: "applied", effect: "Filtrar lotes" };

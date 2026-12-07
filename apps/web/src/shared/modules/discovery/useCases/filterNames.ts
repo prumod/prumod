@@ -56,7 +56,9 @@ export function resolvePlaces(
       }
 
       case "outsideRadius":
-        return { refusal: { reason: "outsideRadius", effect: `Local fora do raio: ${name}.` } };
+        return {
+          refusal: { reason: "outsideRadius", effect: `Local fora do raio de pesquisa: ${name}.` },
+        };
       case "unknown":
         return { refusal: { reason: "invalidInput", effect: `Local desconhecido: ${name}.` } };
     }
@@ -125,8 +127,8 @@ export function resolveEntidades(
       case "unknown": {
         const available =
           match.offered.length === 0
-            ? "Não há entidades oferecidas com os filtros atuais."
-            : `Entidades oferecidas: ${match.offered.map((option) => option.designacao).join("; ")}.`;
+            ? "Não há entidades adjudicantes oferecidas com os filtros atuais."
+            : `Entidades adjudicantes oferecidas: ${match.offered.map((option) => option.designacao).join("; ")}.`;
 
         return {
           refusal: {
