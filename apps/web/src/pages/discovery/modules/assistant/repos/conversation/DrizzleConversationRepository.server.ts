@@ -31,6 +31,8 @@ import type {
 import { ConversationPositionConflict } from "../../domain/exceptions/conversationPositionConflict.exception.js";
 import type { ConversationHistoryReadModel } from "../../domain/conversationHistory.readModel.js";
 import type { LoadedConversationReadModel } from "../../domain/loadedConversation.readModel.js";
+import { contextItemTable } from "../../infra/outgoing/drizzle/contextItemTable.server.js";
+import { contextItemInserts } from "../contextItem/DrizzleContextItemRepository.server.js";
 import {
   assistantRunTable,
   assistantStepTable,
@@ -607,6 +609,28 @@ export class DrizzleConversationRepository implements ConversationRepository {
     }
 
     statements.push(insertMessage, insertRun);
+
+    // After the message: the items reference it. The sent items are the person's unsent ones, so
+    // a race that sent one first leaves it with its earlier message.
+    const contextItems = turn.contextItems ?? { added: [], sentIds: [] };
+
+    statements.push(...contextItems.added.flatMap((item) => contextItemInserts(this.db, item)));
+
+    if (contextItems.sentIds.length > 0) {
+      statements.push(
+        this.db
+          .update(contextItemTable)
+          .set({ sentWithMessageId: turn.message.id })
+          .where(
+            and(
+              eq(contextItemTable.companyId, turn.companyId),
+              eq(contextItemTable.ownerUserId, turn.ownerUserId),
+              isNull(contextItemTable.sentWithMessageId),
+              inArray(contextItemTable.id, [...contextItems.sentIds]),
+            ),
+          ),
+      );
+    }
 
     if (turn.steps.length > 0) {
       statements.push(

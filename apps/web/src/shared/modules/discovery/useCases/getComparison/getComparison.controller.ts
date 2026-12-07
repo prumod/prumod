@@ -1,4 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
+import { setResponseStatus } from "@tanstack/react-start/server";
 import { accessRefusalResponse, approvedContext } from "../../../access/access.server.js";
 import {
   createAccessContextRepositories,
@@ -7,6 +8,7 @@ import {
 import { getRuntime } from "../../../../../runtime.server.js";
 import { ENV } from "../../../../../env.server.js";
 import { LoteComparison } from "../../domain/LoteComparison.value.js";
+import { comparisonStatusOf } from "../../infra/incoming/http/refusalStatus.js";
 import type { ComparisonOutcome } from "./getComparison.useCase.js";
 import { getComparisonInputSchema } from "./getComparison.schema.js";
 
@@ -25,11 +27,14 @@ export const getComparison = createServerFn({ method: "GET" })
       LoteComparison.make(data.loteIds),
     );
 
-    // A refusal is data the page shows (outcome «refused» with the reason), not an HTTP error.
+    // A refusal sets its HTTP status and returns its typed body. The page branches on outcome, so
+    // the query resolves with the refusal rather than failing and retrying.
     return result.match({
       ok: (lotes): ComparisonOutcome => ({ outcome: "shown", lotes }),
-      err: (exception): ComparisonOutcome =>
-        exception.match({
+      err: (exception): ComparisonOutcome => {
+        setResponseStatus(comparisonStatusOf(exception));
+
+        return exception.match({
           ComparisonLoteNotFound: (e): ComparisonOutcome => ({
             outcome: "refused",
             reason: "notFound",
@@ -40,6 +45,7 @@ export const getComparison = createServerFn({ method: "GET" })
             reason: "outsideRadius",
             radiusKm: e.radiusKm,
           }),
-        }),
+        });
+      },
     });
   });

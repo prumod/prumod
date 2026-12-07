@@ -2,7 +2,6 @@ import { afterAll, beforeAll, describe, expect } from "vitest";
 import { feature } from "../../../../../features/assistant/assistant-limits.feature";
 import {
   AssistantUnavailable,
-  GetConversationUseCase,
   ScriptedAssistantRuntime,
 } from "../../../src/pages/discovery/modules/assistant/assistant.js";
 import { DiscoveryView, viewDtoOf } from "../../../src/shared/modules/discovery/discovery.js";
@@ -21,6 +20,7 @@ import {
   defaultCompany,
   ensureSeeded,
   makeSendUseCase,
+  getConversationOf,
 } from "../../support/assistantWorld.js";
 import {
   answersEverySearchThenCountsThem,
@@ -68,12 +68,7 @@ function bind(createStore: () => Promise<AssistantStore>) {
   };
 
   const conversationOfAna = async (world: World) =>
-    (
-      await new GetConversationUseCase(
-        world.store.conversations(),
-        world.store.preferences(),
-      ).execute(contextFor(world, ANA_ID))
-    ).getOrThrow();
+    (await getConversationOf(world).execute(contextFor(world, ANA_ID))).getOrThrow();
 
   const askAs = async (world: World, userId: string, text: string) => {
     await ensureSeeded(world);

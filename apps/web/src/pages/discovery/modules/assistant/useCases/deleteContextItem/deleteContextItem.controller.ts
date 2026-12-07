@@ -9,7 +9,8 @@ import {
   accessRefusalResponse,
   approvedContext,
 } from "../../../../../../shared/modules/access/access.server.js";
-import { contextItemRefusalResponse } from "../contextItemResponse.js";
+import { HttpStatus } from "../../../../../../shared/api/httpStatus.js";
+import { contextItemRefusalResponse } from "../../infra/incoming/http/contextItemResponse.js";
 import {
   deleteContextItemInputSchema,
   type DeleteContextItemInputDto,
@@ -32,7 +33,7 @@ export const deleteContextItem = createServerFn({ method: "POST" })
     if (!parsed.success) {
       throw Response.json(
         { error: "O comentário é inválido." },
-        { status: 400, headers: { "Cache-Control": "no-store" } },
+        { status: HttpStatus.BadRequest, headers: { "Cache-Control": "no-store" } },
       );
     }
 

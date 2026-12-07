@@ -68,6 +68,7 @@ describe("DrizzleLoteRepository's query", () => {
         "entidade_id",
         "designacao",
         "deadline",
+        "alterado",
         "intencao_cancelamento",
         "lotes_alterados",
       ].toSorted(),

@@ -30,9 +30,11 @@ const subcategoriaById = new Map<string, Subcategoria>(
   subcategorias.map((subcategoria) => [subcategoria.id, subcategoria]),
 );
 
-const categoriaByCpvPrefix = new Map<string, CategoriaOfCpv>(
-  cpvPrefixTable.map((row) => [row.prefix, row.categoria]),
-);
+function categoriaByPrefix(table: readonly CpvPrefixEntry[]) {
+  return new Map<string, CategoriaOfCpv>(table.map((row) => [row.prefix, row.categoria]));
+}
+
+const categoriaByCpvPrefix = categoriaByPrefix(cpvPrefixTable);
 
 /** The subcategoria with this code (for example «2.10»), or undefined when annex I lists none. */
 export function findSubcategoria(code: string): Subcategoria | undefined {
@@ -42,13 +44,18 @@ export function findSubcategoria(code: string): Subcategoria | undefined {
 /**
  * The categoria of the lote's main CPV («Vocabulário Principal»), by the longest prefix in the
  * table; the check digit after a hyphen is ignored. A CPV that no prefix matches is
- * «Por classificar»: the rule never guesses.
+ * «Por classificar»: the rule never guesses. A `table` other than the fixed one is for the collector,
+ * which reads a lote's categoria again when the table changes.
  */
-export function categoriaOfCpv(cpv: string): CategoriaOfCpv {
+export function categoriaOfCpv(
+  cpv: string,
+  table: readonly CpvPrefixEntry[] = cpvPrefixTable,
+): CategoriaOfCpv {
   const digits = cpv.trim().split("-")[0] ?? "";
+  const byPrefix = table === cpvPrefixTable ? categoriaByCpvPrefix : categoriaByPrefix(table);
 
   for (let length = Math.min(digits.length, 8); length > 0; length -= 1) {
-    const categoria = categoriaByCpvPrefix.get(digits.slice(0, length));
+    const categoria = byPrefix.get(digits.slice(0, length));
 
     if (categoria !== undefined) return categoria;
   }

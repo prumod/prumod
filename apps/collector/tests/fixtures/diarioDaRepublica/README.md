@@ -14,7 +14,9 @@ The names and posts of the anúncios' authors (section 28) are replaced with
 | `419979006.txt` | 28525/2026 | Empreitada with «Distrito: Todos»                                    |
 | `419978993.txt` | 28532/2026 | Empreitada in Lisboa; a freguesia written «Freguesia de X - Lisboa»  |
 | `419978900.txt` | 28450/2026 | Empreitada with three places in section 9; a designação on two lines |
+| `419964514.txt` | 15608/2026 | Original of 17369/2026: an empreitada with two lotes                 |
 | `419966402.txt` | 17369/2026 | Alteração of an empreitada with two lotes                            |
+| `419974319.txt` | 24618/2026 | Original of 26672/2026: an empreitada without lotes                  |
 | `419976827.txt` | 26672/2026 | Alteração of an empreitada                                           |
 | `419978781.txt` | 28535/2026 | Aquisição de Serviços                                                |
 | `419978871.txt` | 28448/2026 | Alteração of an Aquisição de Serviços                                |

@@ -9,6 +9,7 @@ import {
   accessRefusalResponse,
   approvedContext,
 } from "../../../../../../shared/modules/access/access.server.js";
+import { HttpStatus } from "../../../../../../shared/api/httpStatus.js";
 import type { AssistantMode } from "../../domain/assistantMode.js";
 import {
   setAssistantModeInputSchema,
@@ -32,7 +33,7 @@ export const setAssistantMode = createServerFn({ method: "POST" })
     if (!parsed.success) {
       throw Response.json(
         { error: parsed.error.issues[0]?.message ?? "Modo inválido." },
-        { status: 400, headers: { "Cache-Control": "no-store" } },
+        { status: HttpStatus.BadRequest, headers: { "Cache-Control": "no-store" } },
       );
     }
 

@@ -457,14 +457,32 @@ export function createServices(database: Database, env: AssistantEnvironment, re
     places,
   });
 
+  const comment = new CommentUseCase({
+    contexts,
+    findLotes,
+    places,
+    newId: () => crypto.randomUUID(),
+  });
+
+  const getContext = new GetContextUseCase({
+    contexts,
+    findLotes,
+    places,
+    concursos: getCitableConcurso,
+  });
+
   const assistantCatalogue = () =>
-    createActionCatalogue(companies, {
-      listLotes,
-      getComparison,
-      getConcurso,
-      findConcurso,
-      setLoteCategoria,
-    });
+    createActionCatalogue(
+      companies,
+      {
+        listLotes,
+        getComparison,
+        getConcurso,
+        findConcurso,
+        setLoteCategoria,
+      },
+      { comment, cite },
+    );
 
   return {
     updateCompanyProfile: new UpdateCompanyProfileUseCase(companies),
@@ -472,16 +490,16 @@ export function createServices(database: Database, env: AssistantEnvironment, re
     getConcurso,
     setLoteCategoria,
     getComparison,
-    getConversation: new GetConversationUseCase(conversations, preferences),
-    setAssistantMode: new SetAssistantModeUseCase(preferences),
-    comment: new CommentUseCase({ contexts, findLotes, places, newId: () => crypto.randomUUID() }),
-    cite,
-    getContext: new GetContextUseCase({
+    getConversation: new GetConversationUseCase({
+      conversations,
+      preferences,
       contexts,
-      findLotes,
-      places,
-      concursos: getCitableConcurso,
+      contextViews: getContext,
     }),
+    setAssistantMode: new SetAssistantModeUseCase(preferences),
+    comment,
+    cite,
+    getContext,
     editContextItem: new EditContextItemUseCase(contexts),
     deleteContextItem: new DeleteContextItemUseCase(contexts),
     clearUnsentContext: new ClearUnsentContextUseCase(contexts),
@@ -491,6 +509,9 @@ export function createServices(database: Database, env: AssistantEnvironment, re
       return new SendMessageUseCase({
         conversations,
         preferences,
+        contexts,
+        comment,
+        contextViews: getContext,
         alerts: createAlertClient(env),
         listLotes,
         catalogue: assistantCatalogue(),

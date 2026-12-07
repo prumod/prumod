@@ -23,6 +23,7 @@ import { stepViewOf } from "../conversationView.js";
 import { storedDataChangesOf } from "../storedDataChanges.js";
 import { GuardedTools, SUBREQUEST_LIMIT } from "../guardedTools.js";
 import { describeAnswer, ModelInput } from "../modelInput.js";
+import { storedSteps } from "../storedHistory.js";
 import type { SendMessageReply } from "../sendMessage/sendMessage.useCase.js";
 import type { ConfirmChangesInputDto } from "./confirmChanges.schema.js";
 
@@ -189,7 +190,7 @@ export class ConfirmChangesUseCase {
       .catch(() => ({
         outcome: "unavailable" as const,
         reply: UNAVAILABLE_REPLY,
-        steps: tools.steps(),
+        steps: storedSteps(tools.steps()),
         modelMessages: [],
       }));
 

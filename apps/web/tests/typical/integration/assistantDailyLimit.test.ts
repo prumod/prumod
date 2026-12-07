@@ -18,7 +18,12 @@ import {
   DiscoveryView,
   viewDtoOf,
 } from "../../../src/shared/modules/discovery/discovery.js";
-import { ANA_ID, defaultCompany, places } from "../../support/assistantWorld.js";
+import {
+  ANA_ID,
+  contextDependencies,
+  defaultCompany,
+  places,
+} from "../../support/assistantWorld.js";
 
 // Typical test of the assistant's daily request limit in Lisbon summer time (#268): the
 // acceptance scenario «O limite diário recomeça à meia-noite de Lisboa» runs in December, when
@@ -41,6 +46,7 @@ async function askAfterTwentyOnSecondOfJuly(now: Date) {
   });
 
   return new SendMessageUseCase({
+    ...contextDependencies(lotes),
     conversations,
     preferences: new InMemoryAssistantPreferenceRepositorySpy(),
     alerts: new InMemoryAlertClientSpy(),

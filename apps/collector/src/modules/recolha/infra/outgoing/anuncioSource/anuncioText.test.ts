@@ -12,6 +12,7 @@ import {
   NoLotes,
   NulCharacter,
   parseAnuncioText,
+  SelfAlteration,
   unreadableReason,
   type ParsedAnuncioText,
   type Unreadable,
@@ -205,6 +206,32 @@ describe("parseAnuncioText", () => {
     });
   });
 
+  it("reads the motivo and the description of an alteração, joining a description that wraps", () => {
+    // result verification
+    const anuncio = empreitada("419966402");
+
+    expect(anuncio.motivo).toBe("Correção pelo eSender");
+    expect(anuncio.descricaoAlteracoes).toBe(
+      "Modificação do prazo para a apresentação de propostas e retificação da data da decisão de contratar, constante do ponto 3 do Programa do Procedimento, em consequência da correção de um erro de escrita identificado naquele documento.",
+    );
+    expect(empreitada("419976827").motivo).toBe("Correção pelo adquirente");
+    expect(empreitada("419976827").descricaoAlteracoes).toBe(
+      "Modificação do prazo para a apresentação de propostas",
+    );
+  });
+
+  it.each(["419964514", "419974319"])(
+    "reads the original anúncio %s without a motivo or a description",
+    (id) => {
+      // result verification
+      const anuncio = empreitada(id);
+
+      expect(anuncio.alters).toBeNull();
+      expect(anuncio.motivo).toBeNull();
+      expect(anuncio.descricaoAlteracoes).toBeNull();
+    },
+  );
+
   it.each(["419978781", "419978871"])(
     "reads %s, an Aquisição de Serviços, as another contract",
     (id) => {
@@ -303,6 +330,13 @@ describe("parseAnuncioText", () => {
         "invalidDate",
       );
     });
+  });
+
+  it("refuses, as unreadable, an alteração that names itself as the anúncio it alters", () => {
+    // result verification
+    const text = edited("419966402", ["com o ID 419964514", "com o ID 419966402"]);
+
+    expectUnreadable(readText(text, "419966402"), SelfAlteration, "selfAlteration");
   });
 
   it("refuses, as unreadable, an anúncio with lotes whose lotes it cannot find", () => {

@@ -39,6 +39,7 @@ const pombal: PublicLoteReadModel = {
     entidadeDesignacao: "Município de Pombal",
     publicationDate: "2026-12-02",
     deadline: null,
+    alterado: false,
     intencaoCancelamento: false,
     lotesAlterados: false,
   },

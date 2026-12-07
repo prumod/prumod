@@ -165,6 +165,7 @@ export function LoteTableView({
                         </span>
                         <span className="flex flex-wrap items-center gap-x-4 text-xs text-muted">
                           <span>{group.estado}</span>
+                          {group.alterado ? <span className="text-amber">Alterado</span> : null}
                           <span>{group.prazo}</span>
                           <Button
                             aria-label={`Consultar o concurso «${group.titulo}»`}

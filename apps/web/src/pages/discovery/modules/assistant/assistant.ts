@@ -78,6 +78,8 @@ export {
 
 export { ContextItemNotFound } from "./domain/exceptions/contextItemNotFound.exception.js";
 
+export { ContextItemSent } from "./domain/exceptions/contextItemSent.exception.js";
+
 export { ExcerptNotInField } from "./domain/exceptions/excerptNotInField.exception.js";
 
 export type {
@@ -101,13 +103,13 @@ export type { ContextItemRepository } from "./repos/contextItem/contextItem.repo
 
 export { InMemoryContextItemRepositorySpy } from "./repos/contextItem/InMemoryContextItemRepositorySpy.js";
 
-export { contextItemRefusalResponse } from "./useCases/contextItemResponse.js";
+export { contextItemRefusalResponse } from "./infra/incoming/http/contextItemResponse.js";
 
 export {
   commentInputSchema,
   MAX_COMMENT_TARGETS,
   type CommentInputDto,
-} from "./useCases/comment/comment.schema.js";
+} from "./useCases/commentInput.js";
 
 export {
   CommentTargetNotFound,
@@ -163,7 +165,7 @@ export {
   type ConfirmChangesInputDto,
 } from "./useCases/confirmChanges/confirmChanges.schema.js";
 
-export { confirmChangesStatusOf } from "./useCases/confirmChanges/confirmChangesStatus.js";
+export { confirmChangesStatusOf } from "./infra/incoming/http/refusalStatus.js";
 
 export { SetAssistantModeUseCase } from "./useCases/setAssistantMode/setAssistantMode.useCase.js";
 
@@ -179,8 +181,10 @@ export { DATA_CHANGES_OFF_EFFECT } from "./useCases/guardedTools.js";
 export { GetConversationUseCase } from "./useCases/getConversation/getConversation.useCase.js";
 
 export {
+  MAX_ATTACHED_ITEMS,
   MAX_MESSAGE_LENGTH,
-  sendMessageInputSchema,
+  parseSendMessageInput,
+  TOO_MANY_ATTACHED_ITEMS,
   type SendMessageInputDto,
 } from "./useCases/sendMessage/sendMessage.schema.js";
 

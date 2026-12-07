@@ -1,10 +1,12 @@
-// Rebuilds src/places/internal/caop2025.json from DGT's CAOP2025 downloads.
+// Rebuilds src/places/internal/caop2025.json and src/places/internal/caop2025.topo.json from DGT's
+// CAOP2025 downloads.
 //
 //   bun run import:caop        (from the repository root; runs `node scripts/importCaop.ts` here)
 //
 // It downloads the three zips into packages/shared/.cache/caop2025 (about 140 MB, kept for the
 // next run), refuses any zip whose SHA-256 differs from sources.ts, reads the GeoPackages, and
-// writes the catalogue. The output is the same on every run for the same files. See README.md.
+// writes the catalogue and the simplified outline of every concelho. The output is the same on
+// every run for the same files. See README.md.
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
@@ -20,13 +22,16 @@ import type {
   RegionCode,
 } from "./caop/catalogueData.ts";
 import { parseGeoPackageGeometry, representativePoint, toWgs84 } from "./caop/geometry.ts";
-import type { Anchor } from "./caop/geometry.ts";
+import type { Anchor, MultiPolygon } from "./caop/geometry.ts";
+import { outlineOf, serializeOutline } from "./caop/outline.ts";
+import type { ConcelhoOutline } from "./caop/outline.ts";
 import { caopDownloads } from "./caop/sources.ts";
 import type { CaopLayer } from "./caop/sources.ts";
 
 const packageRoot = fileURLToPath(new URL("../", import.meta.url));
 const cacheDirectory = `${packageRoot}.cache/caop2025`;
 const outputPath = `${packageRoot}src/places/internal/caop2025.json`;
+const outlinePath = `${packageRoot}src/places/internal/caop2025.topo.json`;
 
 const regionNuts1 = {
   RAA: "Região Autónoma dos Açores",
@@ -100,7 +105,14 @@ function pointOf(geom: Uint8Array, epsg: number, anchor?: Anchor) {
   return { projected, latitude, longitude };
 }
 
-function readLayer(path: string, layer: CaopLayer, raw: RawCaop) {
+/** The polygons of a projected geometry, in WGS84, the way GeoJSON stores a MultiPolygon. */
+function polygonsOf(polygons: MultiPolygon, epsg: number): ConcelhoOutline["coordinates"] {
+  return polygons.map((polygon) =>
+    polygon.map((ring) => ring.map(([x, y]) => toWgs84(epsg, x, y))),
+  );
+}
+
+function readLayer(path: string, layer: CaopLayer, raw: RawCaop, outlines: ConcelhoOutline[]) {
   const database = new DatabaseSync(path, { readOnly: true });
   const prefix = layer.tablePrefix;
   const rows = (sql: string) => database.prepare(sql).all();
@@ -137,6 +149,12 @@ function readLayer(path: string, layer: CaopLayer, raw: RawCaop) {
     checkRegion(row.nuts1);
 
     const { projected, latitude, longitude } = pointOf(row.geom, epsg);
+
+    outlines.push({
+      code: row.dtmn,
+      distrito: layer.region ?? row.dtmn.slice(0, 2),
+      coordinates: polygonsOf(parseGeoPackageGeometry(row.geom), epsg),
+    });
 
     const concelho: RawConcelho = {
       code: row.dtmn,
@@ -184,13 +202,14 @@ async function main() {
   mkdirSync(cacheDirectory, { recursive: true });
 
   const raw: RawCaop = { distritos: [], concelhos: [], freguesias: [] };
+  const outlines: ConcelhoOutline[] = [];
 
   for (const download of caopDownloads) {
     const zip = await downloadChecked(download.url, download.sha256);
 
     for (const layer of download.layers) {
       console.log(`Reading ${layer.gpkg}`);
-      readLayer(extractGeoPackage(zip, layer), layer, raw);
+      readLayer(extractGeoPackage(zip, layer), layer, raw, outlines);
     }
   }
 
@@ -204,6 +223,9 @@ async function main() {
     `Wrote ${data.distritos.length} distritos, ${data.concelhos.length} concelhos and ` +
       `${data.freguesias.length} freguesias to ${outputPath}`,
   );
+
+  writeFileSync(outlinePath, serializeOutline(outlineOf(outlines)));
+  console.log(`Wrote the outline of ${outlines.length} concelhos to ${outlinePath}`);
 }
 
 await main();

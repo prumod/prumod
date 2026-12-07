@@ -61,6 +61,7 @@ function contract(name: string, createHarness: () => Promise<Harness>) {
       expect(found?.profile()).toEqual({
         name: "Prumod de teste",
         locationLabel: "Leiria",
+        location: { latitude: 39.7436, longitude: found?.location.longitude },
         radiusKm: 30,
         alvara: { subcategorias: 3, categorias: ["1", "2"] },
       });

@@ -243,8 +243,9 @@ function bind(createStore: () => Promise<AssistantStore>) {
       const { comment, contexts } = services(world);
       const input = { placeIds: [placeIdOf(LEIRIA)], text: "Vale a pena ver" };
 
+      // The assistant's items go to its request's batch; here the batch writes straight to the store.
       const byAssistant = await comment.execute(
-        { ...contextFor(world), actor: { kind: "assistant", userId: ANA_ID } },
+        { ...contextFor(world), actor: { kind: "assistant", userId: ANA_ID }, unsent: contexts },
         input,
       );
 
@@ -265,8 +266,9 @@ function bind(createStore: () => Promise<AssistantStore>) {
 
       const { comment, contexts } = services(world);
 
+      // The assistant's items go to its request's batch; here the batch writes straight to the store.
       const byAssistant = await comment.execute(
-        { ...contextFor(world), actor: { kind: "assistant", userId: ANA_ID } },
+        { ...contextFor(world), actor: { kind: "assistant", userId: ANA_ID }, unsent: contexts },
         { placeIds: [placeIdOf(LEIRIA)], text: "Vale a pena ver" },
       );
 

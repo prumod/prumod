@@ -54,7 +54,12 @@ function ContextItemRow({
       className="rounded-md border border-line bg-panel2 px-2.5 py-2 text-xs"
     >
       <div className="flex items-baseline justify-between gap-2">
-        <span className="font-semibold">{item.heading}</span>
+        <span className="flex items-baseline gap-2">
+          <span className="font-semibold">{item.heading}</span>
+          {item.authorLabel === null ? null : (
+            <span className="rounded border border-line px-1 text-muted">{item.authorLabel}</span>
+          )}
+        </span>
         <span className="flex items-baseline gap-2 text-muted">
           {item.kind === "comment" ? item.count : null}
           <Menu

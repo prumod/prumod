@@ -1,7 +1,12 @@
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
 import { composeCollector } from "./compositionRoot";
-import { collectionFailedEvent, runRecolha, SystemClock } from "./modules/recolha/recolha";
+import {
+  collectionFailedEvent,
+  runRecolha,
+  runReplay,
+  SystemClock,
+} from "./modules/recolha/recolha";
 import type { Clock } from "./modules/recolha/recolha";
 
 const environment = z.object({
@@ -14,6 +19,9 @@ const environment = z.object({
     .default(fileURLToPath(new URL("../../../packages/db/migrations", import.meta.url))),
 });
 
+/** What the job does: the hourly run, or the replay of the «por ler» items (`bun run replay`). */
+export type Job = "collect" | "replay";
+
 /**
  * One hourly run: refuse to write against a database that lacks a migration of this checkout
  * (schemaBehind), then collect. Returns the exit code; a failure logs `collection_failed`. It never
@@ -23,6 +31,7 @@ const environment = z.object({
 export async function main(
   env: Readonly<Record<string, string | undefined>>,
   io: { log: (line: string) => void; clock: Clock },
+  job: Job = "collect",
 ): Promise<number> {
   try {
     const config = environment.parse(env);
@@ -43,7 +52,9 @@ export async function main(
       return 1;
     }
 
-    return await runRecolha(collector.collect, io.log);
+    return job === "replay"
+      ? await runReplay(collector.replay, io.log)
+      : await runRecolha(collector.collect, io.log);
   } catch (error) {
     io.log(collectionFailedEvent("unexpected", error instanceof Error ? error : null));
 
@@ -61,5 +72,12 @@ if (import.meta.main) {
       process.exit(1);
     });
 
-  process.exitCode = await main(process.env, { log, clock: new SystemClock() });
+  const [, , job = "collect", ...unexpected] = process.argv;
+
+  if ((job !== "collect" && job !== "replay") || unexpected.length > 0) {
+    log(collectionFailedEvent("unexpected"));
+    process.exit(1);
+  }
+
+  process.exitCode = await main(process.env, { log, clock: new SystemClock() }, job);
 }

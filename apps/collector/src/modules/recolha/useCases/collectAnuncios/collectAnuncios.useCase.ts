@@ -1,21 +1,17 @@
 import { err, Exception, ok, type Result } from "@prumod/shared/model";
 import type { PlaceCatalogue } from "@prumod/shared/places";
-import type { ParsedAnuncio } from "../../domain/anuncio";
 import { FeedUnavailable } from "../../infra/outgoing/anuncioSource/anuncio.source";
 import type { AnuncioSource, FeedItem } from "../../infra/outgoing/anuncioSource/anuncio.source";
 import type { Clock } from "../../domain/clock";
+import type { CpvTable } from "../../domain/cpvTable";
 import { lisbonDate } from "../../domain/clock";
 import { CollectionRun } from "../../domain/collectionRun";
 import type { CollectionOutcome, CollectionRunFailureReason } from "../../domain/collectionRun";
-import { Concurso } from "../../domain/Concurso.entity";
 import type { ConcursoRepository } from "../../repos/concurso/concurso.repository";
-import { entidadeKey } from "../../domain/entidadeAdjudicante";
-import type {
-  RecolhaItem,
-  RecolhaItemStatus,
-  RecolhaRepository,
-} from "../../repos/recolha/recolha.repository";
-import { WriteConflict, WriteRejected } from "../../domain/writeBatch.unitOfWork";
+import type { CpvTableStateRepository } from "../../repos/cpvTableState/cpvTableState.repository";
+import { AnuncioStore } from "./anuncioStore";
+import { CategoriaRecomputeService } from "./categoriaRecompute";
+import type { RecolhaRepository } from "../../repos/recolha/recolha.repository";
 import type { WriteBatches } from "../../domain/writeBatch.unitOfWork";
 
 /** A run that could not list the feed: the next run reads it again. */
@@ -73,11 +69,17 @@ export class CollectAnunciosUseCase {
       concursos: ConcursoRepository;
       recolhas: RecolhaRepository;
       batches: WriteBatches;
+      cpvState: CpvTableStateRepository;
       places: PlaceCatalogue;
+      cpvTable: CpvTable;
       clock: Clock;
       newId: () => string;
     },
-  ) {}
+  ) {
+    this.store = new AnuncioStore(dependencies);
+  }
+
+  private readonly store: AnuncioStore;
 
   /** One run as a result: the publication date of the feed it stored, or why the run failed. */
   async execute(): Promise<Result<{ readonly publicationDate: string }, CollectionRunException>> {
@@ -103,6 +105,10 @@ export class CollectAnunciosUseCase {
       recolhas.start(today, startedAt, marking);
       await marking.commit();
     }
+
+    // The first work of a run, after the date reads «falhou»: a changed CPV table gives the lotes
+    // their categorias again before anything new is stored.
+    await new CategoriaRecomputeService(this.dependencies).run();
 
     const started = CollectionRun.start(today);
     let listing;
@@ -192,101 +198,7 @@ export class CollectAnunciosUseCase {
   }
 
   /** Reads and stores one item; "unavailable" when the source could not fetch it this time. */
-  private async collect(item: FeedItem): Promise<"collected" | "unavailable"> {
-    const { source, places } = this.dependencies;
-    const read = await source.read(item);
-
-    switch (read.kind) {
-      case "unavailable":
-        return "unavailable";
-      case "outroContrato":
-        await this.record(item, "outroContrato", null);
-        break;
-      case "unreadable":
-        await this.record(item, "porLer", read.reason);
-        break;
-      case "empreitada": {
-        const reason = Concurso.notMergedYet(read.anuncio, places);
-
-        if (reason !== null) await this.record(item, "porLer", reason);
-        else await this.open(item, read.anuncio);
-        break;
-      }
-    }
-
-    return "collected";
-  }
-
-  private async open(item: FeedItem, anuncio: ParsedAnuncio) {
-    const { concursos, places, clock, newId, batches } = this.dependencies;
-    const known = await concursos.findByAnuncio("dr", anuncio.identificacao);
-
-    if (known !== undefined) {
-      known.applyAnuncio(anuncio);
-
-      return this.record(item, "empreitada", null);
-    }
-
-    const key = entidadeKey(anuncio.entidade.designacao, anuncio.entidade.nipcRaw);
-    const existing = await concursos.findEntidade(key);
-
-    const concurso = Concurso.fromFirstAnuncio(anuncio, {
-      entidade: { ...key, id: existing?.id ?? newId() },
-      places,
-      collectedAt: clock.now(),
-      newId,
-    });
-
-    const batch = batches.open();
-
-    concursos.saveNew(concurso, batch);
-    this.dependencies.recolhas.saveItem(this.itemRecord(item, "empreitada", null), batch);
-
-    try {
-      await batch.commit();
-    } catch (error) {
-      if (error instanceof WriteRejected)
-        // Only the SQLSTATE: the stored reason never quotes the anúncio.
-        return this.record(item, "porLer", "writeRejected " + error.sqlState);
-
-      if (!(error instanceof WriteConflict)) throw error;
-
-      // Another run stored this anúncio first: it is collected. Any other conflict fails the run,
-      // and the next run reads the item again.
-      const stored = await concursos.findByAnuncio("dr", anuncio.identificacao);
-
-      if (stored === undefined) throw error;
-
-      stored.applyAnuncio(anuncio);
-
-      return this.record(item, "empreitada", null);
-    }
-  }
-
-  private async record(item: FeedItem, status: RecolhaItemStatus, lastError: string | null) {
-    const batch = this.dependencies.batches.open();
-
-    this.dependencies.recolhas.saveItem(this.itemRecord(item, status, lastError), batch);
-    await batch.commit();
-  }
-
-  private itemRecord(
-    item: FeedItem,
-    status: RecolhaItemStatus,
-    lastError: string | null,
-  ): RecolhaItem {
-    const now = this.dependencies.clock.now();
-
-    return {
-      fonte: "dr",
-      identificacao: item.identificacao,
-      publicationDate: item.publicationDate,
-      link: item.link,
-      status,
-      attempts: 1,
-      lastError,
-      firstSeenAt: now,
-      lastAttemptAt: now,
-    };
+  private async collect(item: FeedItem) {
+    return this.store.store(item, await this.dependencies.source.read(item));
   }
 }

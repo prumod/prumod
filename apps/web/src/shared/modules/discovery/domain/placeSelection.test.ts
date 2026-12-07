@@ -3,7 +3,7 @@ import type { PlaceNode } from "./loteList.js";
 import { containsPlace, isPlaceChecked, prunePlaces, togglePlace } from "./placeSelection.js";
 
 function place(id: string, kind: PlaceNode["kind"], children: PlaceNode[] = []): PlaceNode {
-  return { id, kind, name: id, lotes: 0, children };
+  return { id, kind, name: id, lotes: 0, children, marker: null };
 }
 
 // «Todo o país» → distrito 10 (its «Todo o distrito», concelho 1009 with two freguesias) and

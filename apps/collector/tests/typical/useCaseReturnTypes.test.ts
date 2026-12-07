@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { Exception, ok } from "@prumod/shared/model";
 import type { Result } from "@prumod/shared/model";
-import type { CollectAnunciosUseCase } from "../../src/modules/recolha/recolha";
+import type {
+  CollectAnunciosUseCase,
+  ReplayUnreadUseCase,
+} from "../../src/modules/recolha/recolha";
 
 type ExecuteReturn<UseCase> = UseCase extends { execute(...args: never[]): infer Returned }
   ? Returned
@@ -27,6 +30,7 @@ type AssertUseCaseReturn<UseCase> = [ExecuteReturn<UseCase>] extends [never]
       : { readonly decision: 8; readonly invalidReturn: ExecuteReturn<UseCase> };
 
 const _collectAnuncios: AssertUseCaseReturn<CollectAnunciosUseCase> = true;
+const _replayUnread: AssertUseCaseReturn<ReplayUnreadUseCase> = true;
 
 class PlainValueUseCase {
   async execute(): Promise<{ readonly outcome: string }> {
@@ -86,6 +90,7 @@ describe("Decision 8: collector use case return types", () => {
   it("verifies the collector's use case returns a Result at compile time", () => {
     expect([
       _collectAnuncios,
+      _replayUnread,
       _badPlainValue,
       _badSyncResult,
       _badTaggedError,

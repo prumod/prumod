@@ -4,7 +4,7 @@ import { presentCite } from "./useCases/cite/cite.mapper.js";
 import { citeInputSchema, type CiteInputDto } from "./useCases/cite/cite.schema.js";
 import type { CiteUseCase } from "./useCases/cite/cite.useCase.js";
 import { presentComment } from "./useCases/comment/comment.mapper.js";
-import { commentInputSchema, type CommentInputDto } from "./useCases/comment/comment.schema.js";
+import { commentInputSchema, type CommentInputDto } from "./useCases/commentInput.js";
 import type { CommentUseCase } from "./useCases/comment/comment.useCase.js";
 
 /** Registers the context actions for the shared ActionCatalogue: `comment` and `cite`. */

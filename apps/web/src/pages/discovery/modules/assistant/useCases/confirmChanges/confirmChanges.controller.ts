@@ -10,9 +10,10 @@ import {
   accessRefusalResponse,
   approvedContext,
 } from "../../../../../../shared/modules/access/access.server.js";
+import { HttpStatus, type HttpStatusCode } from "../../../../../../shared/api/httpStatus.js";
 import type { ConversationMessageView } from "../../domain/conversation.js";
 import { confirmChangesInputSchema, type ConfirmChangesInputDto } from "./confirmChanges.schema.js";
-import { confirmChangesStatusOf } from "./confirmChangesStatus.js";
+import { confirmChangesStatusOf } from "../../infra/incoming/http/refusalStatus.js";
 
 export type ConfirmChangesOutputDto = {
   readonly message: ConversationMessageView;
@@ -21,7 +22,7 @@ export type ConfirmChangesOutputDto = {
 };
 
 /** The person's answers to the pending data changes of the last message; the request then continues. */
-function refusal(status: number, error: string) {
+function refusal(status: HttpStatusCode, error: string) {
   return Response.json({ error }, { status, headers: { "Cache-Control": "no-store" } });
 }
 
@@ -41,7 +42,7 @@ export const confirmChanges = createServerFn({ method: "POST" })
     if (!parsed.success) {
       throw Response.json(
         { error: parsed.error.issues[0]?.message ?? "Resposta inválida." },
-        { status: 400, headers: { "Cache-Control": "no-store" } },
+        { status: HttpStatus.BadRequest, headers: { "Cache-Control": "no-store" } },
       );
     }
 

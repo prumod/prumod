@@ -6,18 +6,29 @@ const SHOW = { timeout: 30_000 };
 // The CAOP2025 codes of the concelhos that the browser scenarios name. The browser steps spell out
 // the few places they use instead of importing the catalogue (its JSON does not load in Node).
 const concelhoCodes = new Map([
+  ["Figueira da Foz", "0605"],
   ["Leiria", "1009"],
   ["Pombal", "1015"],
 ]);
 
-/** The element of a concelho's row in the location tree, by the concelho's name. */
-export function concelhoRow(page: Page, concelho: string) {
+/** The concelho's code, which the map's markers and rows carry as data attributes. */
+export function codeOf(concelho: string) {
   const code = concelhoCodes.get(concelho);
 
   if (code === undefined)
     throw new Error("The browser scenarios do not name the concelho " + concelho);
 
-  return page.locator(`[data-place-id="${code}"]`);
+  return code;
+}
+
+/** The map's marker of a concelho, by the concelho's name. */
+export function markerOf(page: Page, concelho: string) {
+  return page.locator(`[data-map-marker="${codeOf(concelho)}"]`);
+}
+
+/** The element of a concelho's row in the location tree, by the concelho's name. */
+export function concelhoRow(page: Page, concelho: string) {
+  return page.locator(`[data-place-id="${codeOf(concelho)}"]`);
 }
 
 /** Opens the location filter's panel, unless it is open already. */
