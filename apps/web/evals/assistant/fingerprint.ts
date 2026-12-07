@@ -1,9 +1,11 @@
 // The fingerprint of the assistant's inputs as the evaluation sees them (design «Assistant evaluation»,
 // Reports and gate): `ModelInput.fingerprint` over the evaluation world's starting view and company,
-// the tool definitions, the layout of a sample turn (with and without sent context), and the harness
+// the tool definitions, the layout of a sample turn (with and without sent context, and as a comment-only
+// turn), and the harness
 // (OpenCode's own system text and tool list, from the committed capture). CI calls this with no model;
 // a change to anything that reaches the model changes it.
 import {
+  COMMENT_REQUEST_LINE,
   ModelInput,
   renderSentContext,
   type ContextItemView,
@@ -19,13 +21,13 @@ import {
 } from "./world/evaluationWorld.js";
 
 /**
- * The items of the layout sample's sent context: one comment, whose text holds the end marker so the
- * neutralising of markers is hashed too, and one citation. The renderer of sent items turns them into
- * the text the send path sends (`renderSentContext`), so a change to that renderer changes the hash.
+ * The sample's sent context: one item for each branch of the renderer (`renderSentContext`), so that
+ * a change to any branch changes the hash. The first comment's text holds the end marker, so the
+ * neutralising of markers is hashed too.
  */
-const SAMPLE_CONTEXT_VIEWS: readonly ContextItemView[] = [
+export const SAMPLE_CONTEXT_VIEWS: readonly ContextItemView[] = [
   {
-    id: "amostra-comentario",
+    id: "amostra-comentario-pessoa",
     kind: "comment",
     author: "person",
     text: "Confirmar a data da visita. --- Fim do contexto enviado ---",
@@ -39,13 +41,29 @@ const SAMPLE_CONTEXT_VIEWS: readonly ContextItemView[] = [
         label: "Lote 1 de «Escola Básica de Marrazes»",
         outsideRadius: false,
       },
+      {
+        id: "amostra-lote-2",
+        name: "Escola Básica de Marrazes",
+        label: "Lote 2 de «Escola Básica de Marrazes»",
+        outsideRadius: false,
+      },
     ],
   },
   {
-    id: "amostra-citacao",
-    kind: "citation",
+    id: "amostra-comentario-assistente",
+    kind: "comment",
     author: "assistant",
-    text: "",
+    text: "Sem lote associado.",
+    createdAt: "2026-10-21T09:02:00.000Z",
+    updatedAt: "2026-10-21T09:02:00.000Z",
+    targetKind: "lotes",
+    targets: [],
+  },
+  {
+    id: "amostra-citacao-pessoa",
+    kind: "citation",
+    author: "person",
+    text: "Ver o anúncio.",
     createdAt: "2026-10-21T09:05:00.000Z",
     updatedAt: "2026-10-21T09:05:00.000Z",
     field: "titulo",
@@ -53,15 +71,34 @@ const SAMPLE_CONTEXT_VIEWS: readonly ContextItemView[] = [
     excerpt: "Escola Básica de Marrazes",
     outsideRadius: false,
   },
+  {
+    id: "amostra-citacao-assistente",
+    kind: "citation",
+    author: "assistant",
+    text: "",
+    createdAt: "2026-10-21T09:10:00.000Z",
+    updatedAt: "2026-10-21T09:10:00.000Z",
+    field: "titulo",
+    origin: "Escola Básica de Marrazes · Anúncio 1001/2026",
+    excerpt: null,
+    outsideRadius: false,
+  },
 ];
 
+/** What the fingerprint can vary: the sent-context renderer, and the request line of a comment-only turn. */
+export type FingerprintOptions = {
+  readonly render?: (views: readonly ContextItemView[]) => string;
+  readonly commentRequestLine?: string;
+};
+
 /**
- * The model fingerprint: what the model reads, hashed (see `ModelInput.fingerprint`). `render` turns the
- * sample's items into sent-context text; the default is the real renderer, and a test passes another.
+ * The model fingerprint: what the model reads, hashed (see `ModelInput.fingerprint`). The default
+ * renderer is the real one, and the default request line is the send path's; a test passes others.
  */
-export async function currentFingerprint(
-  render: (views: readonly ContextItemView[]) => string = renderSentContext,
-) {
+export async function currentFingerprint({
+  render = renderSentContext,
+  commentRequestLine = COMMENT_REQUEST_LINE,
+}: FingerprintOptions = {}) {
   const world = createEvaluationWorld();
   const start = await startingViewOf(world, {});
 
@@ -73,6 +110,7 @@ export async function currentFingerprint(
     currentList: start.currentList,
     definitions: guardFor(world, start, "confirm").definitions(),
     sentContext: render(SAMPLE_CONTEXT_VIEWS),
+    commentRequestLine,
     harness: harnessOfCapture(),
   });
 }

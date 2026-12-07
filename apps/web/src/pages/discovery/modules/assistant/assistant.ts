@@ -105,7 +105,7 @@ export { InMemoryContextItemRepositorySpy } from "./repos/contextItem/InMemoryCo
 
 export { RequestContextItems } from "./useCases/requestContextItems.js";
 
-export { renderSentContext } from "./useCases/sentContext.js";
+export { COMMENT_REQUEST_LINE, renderSentContext } from "./useCases/sentContext.js";
 
 export { contextItemRefusalResponse } from "./infra/incoming/http/contextItemResponse.js";
 

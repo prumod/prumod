@@ -57,6 +57,7 @@ function writtenOf(item: ContextItem): WrittenItem {
     kind: item.kind,
     author: item.author,
     loteIds: loteIdsOf(item),
+    text: item.text,
     unsent: item.isUnsent,
   };
 }

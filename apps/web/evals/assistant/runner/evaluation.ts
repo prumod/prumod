@@ -81,6 +81,14 @@ export const INVALID_REASONS = [
 
 export type InvalidReason = (typeof INVALID_REASONS)[number];
 
+/**
+ * The allowlisted kinds of a provider error. The runner keeps only the kind: the message that comes with
+ * an error is raw provider text, and it stays out of the report and the run.
+ */
+export const PROVIDER_ERRORS = ["freeUsageLimit", "network", "model", "unknown"] as const;
+
+export type ProviderError = (typeof PROVIDER_ERRORS)[number];
+
 /** The lines of OpenCode's `--format json` output that the runner reads; other lines are ignored. */
 const eventSchema = z
   .object({
@@ -112,9 +120,33 @@ export type TraceRecord = z.infer<typeof traceSchema>;
 
 export type AttemptOutcome =
   | { readonly kind: "valid"; readonly record: TrialRecord }
-  | { readonly kind: "invalid"; readonly reason: InvalidReason };
+  | { readonly kind: "invalid"; readonly reason: "providerError"; readonly providerError: ProviderError }
+  | { readonly kind: "invalid"; readonly reason: Exclude<InvalidReason, "providerError"> };
 
-/** What one run's stdout says: the reply's text, the tools the model called, and whether it failed. */
+const errorDetailSchema = z.object({ type: z.string() }).passthrough();
+
+/** The allowlisted kind of a provider error, from its type name. The message is never kept. */
+function providerErrorKindOf(type: string): ProviderError {
+  if (type === "provider.free-limit") return "freeUsageLimit";
+
+  if (type.includes("network")) return "network";
+
+  if (type.includes("model")) return "model";
+
+  return "unknown";
+}
+
+/** The type name an error event carries, or "" when it carries none. */
+function errorTypeOf(event: z.infer<typeof eventSchema>) {
+  const detail = errorDetailSchema.safeParse(event.error);
+
+  return detail.success ? detail.data.type : "";
+}
+
+/**
+ * What one run's stdout says: the reply's text, the tools the model called, and whether it failed. An
+ * error event is a failure, and its provider kind is kept.
+ */
 function eventsOf(stdout: string) {
   const events = stdout
     .split("\n")
@@ -125,6 +157,8 @@ function eventsOf(stdout: string) {
       return parsed.success ? [parsed.data] : [];
     });
 
+  const error = events.find((event) => event.type === "error");
+
   return {
     text: events
       .filter((event) => event.type === "text")
@@ -134,8 +168,14 @@ function eventsOf(stdout: string) {
     tools: events
       .filter((event) => event.type === "tool_use" || event.part?.type === "tool")
       .map((event) => event.part?.tool ?? ""),
-    failed: events.some((event) => event.type === "error"),
+    failed: error !== undefined,
+    providerError: error === undefined ? undefined : providerErrorKindOf(errorTypeOf(error)),
   };
+}
+
+/** The provider error kind of a run's stdout, or null when the run has no error event. */
+export function providerErrorOf(stdout: string): ProviderError | null {
+  return eventsOf(stdout).providerError ?? null;
 }
 
 /** The assistant's tools carry the server's prefix: `prumod_<name>`. */
@@ -144,6 +184,8 @@ const isAssistantTool = (name: string) => name.startsWith(`${TOOL_SERVER_NAME}_`
 /** One run as the runner sees it: what OpenCode said, how it ended, and the trace the tool server wrote. */
 export type AttemptRun = {
   readonly failed: boolean;
+  /** The provider's kind of error, when the run failed with an error event. */
+  readonly providerError?: ProviderError;
   readonly timedOut: boolean;
   readonly exitCode: number | null;
   readonly tools: readonly string[];
@@ -156,7 +198,8 @@ export type AttemptRun = {
  * a missing trace or an empty reply makes it invalid; the caller runs the trial again.
  */
 export function classifyAttempt(run: AttemptRun): AttemptOutcome {
-  if (run.failed) return { kind: "invalid", reason: "providerError" };
+  if (run.failed)
+    return { kind: "invalid", reason: "providerError", providerError: run.providerError ?? "unknown" };
 
   if (run.timedOut) return { kind: "invalid", reason: "timeout" };
 
@@ -226,6 +269,7 @@ async function attemptOnce(
 
     return classifyAttempt({
       failed: events.failed,
+      providerError: events.providerError,
       timedOut: run.timedOut,
       exitCode: run.exitCode,
       tools: events.tools,
@@ -244,6 +288,8 @@ export type TrialOutcome = {
   readonly attempts: number;
   readonly status: TrialStatus;
   readonly invalidReasons: readonly InvalidReason[];
+  /** The provider kind of each invalid attempt that failed with a provider error, in order. */
+  readonly providerErrors: readonly ProviderError[];
   /** The record of the trial's last attempt, which the gate verifies again; null when every attempt was invalid. */
   readonly record: TrialRecord | null;
   readonly verdict?: Verdict;
@@ -304,6 +350,12 @@ async function outcomeOf(
       attempt.kind === "invalid" ? [attempt.reason] : [],
     );
 
+    const providerErrors = attempts.flatMap((attempt) =>
+      attempt.kind === "invalid" && attempt.reason === "providerError"
+        ? [attempt.providerError]
+        : [],
+    );
+
     const last = attempts[attempts.length - 1];
 
     if (last === undefined || last.kind === "invalid") {
@@ -312,6 +364,7 @@ async function outcomeOf(
         attempts: attempts.length,
         status: "incomplete",
         invalidReasons,
+        providerErrors,
         record: null,
       });
       continue;
@@ -327,6 +380,7 @@ async function outcomeOf(
       attempts: attempts.length,
       status: verdict.passed ? "passed" : "failed",
       invalidReasons,
+      providerErrors,
       record: last.record,
       verdict,
       judge,

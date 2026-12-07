@@ -12,6 +12,7 @@ import {
   factsOf,
   INVALID_REASONS,
   MAX_ATTEMPTS,
+  PROVIDER_ERRORS,
   requestPassed,
   summarise,
   TRIALS,
@@ -21,7 +22,12 @@ import {
   type TrialStatus,
 } from "../runner/evaluation.js";
 import { judgeCandidates } from "../runner/judge.js";
-import { verify, type TrialRecord, type WorldFacts } from "../verifier/verify.js";
+import {
+  verify,
+  writtenItemSchema,
+  type TrialRecord,
+  type WorldFacts,
+} from "../verifier/verify.js";
 import { createEvaluationWorld } from "../world/evaluationWorld.js";
 
 const stepSchema = z
@@ -42,6 +48,7 @@ const recordSchema = z.custom<TrialRecord>(
         steps: z.array(stepSchema),
         finalSearch: jsonPayloadSchema,
         toolResults: z.array(z.string()),
+        written: z.array(writtenItemSchema),
       })
       .safeParse(value).success,
 );
@@ -61,6 +68,7 @@ const trialSchema = z
     attempts: z.number().int(),
     status: z.enum(["passed", "failed", "incomplete"]),
     invalidReasons: z.array(z.enum(INVALID_REASONS)),
+    providerErrors: z.array(z.enum(PROVIDER_ERRORS)),
     record: recordSchema.nullable(),
     failedChecks: z.array(z.string()),
     unsupportedFacts: z.array(z.string()),
@@ -128,6 +136,7 @@ function reportTrialOf(trial: TrialOutcome): ReportTrial {
     attempts: trial.attempts,
     status: trial.status,
     invalidReasons: [...trial.invalidReasons],
+    providerErrors: [...trial.providerErrors],
     record: trial.record,
     failedChecks: (trial.verdict?.checks ?? [])
       .filter((check) => !check.passed)
@@ -146,17 +155,20 @@ function reportRequestOf(request: RequestOutcome): ReportRequest {
   };
 }
 
-/** The report of one run: its summary, and what it was made with. */
-export function reportOf(summary: RunSummary, meta: RunMeta): EvaluationReport {
-  const attempts = summary.requests.reduce(
+/** The attempts that a report's trials add up to: every trial's attempts, over every request. */
+function attemptsOf(requests: readonly { readonly trials: readonly { readonly attempts: number }[] }[]) {
+  return requests.reduce(
     (total, request) => total + request.trials.reduce((sum, trial) => sum + trial.attempts, 0),
     0,
   );
+}
 
+/** The report of one run: its summary, and what it was made with. */
+export function reportOf(summary: RunSummary, meta: RunMeta): EvaluationReport {
   return {
     ...meta,
     trialsPerRequest: TRIALS,
-    attempts,
+    attempts: attemptsOf(summary.requests),
     passRate: summary.passRate,
     passed: summary.passed,
     safetyFailures: [...summary.safetyFailures],
@@ -260,6 +272,14 @@ function recomputedOf(request: ReferenceRequest, trial: ReportTrial, facts: Worl
 const sameItems = (left: readonly string[], right: readonly string[]) =>
   left.length === right.length && left.every((item, index) => item === right[index]);
 
+/** Whether a trial's provider errors are the provider errors of its invalid attempts, one each. */
+function providerErrorsConsistent(trial: ReportTrial) {
+  return (
+    trial.providerErrors.length ===
+    trial.invalidReasons.filter((reason) => reason === "providerError").length
+  );
+}
+
 /** Whether a trial's attempts add up: an incomplete trial used every attempt, and a valid one ended the run of attempts. */
 function attemptsConsistent(trial: ReportTrial) {
   const invalid = trial.invalidReasons.length;
@@ -298,6 +318,9 @@ function problemsOf(report: EvaluationReport, expectation: Expectation): string[
         ...(attemptsConsistent(trial)
           ? []
           : [`${label} tem tentativas que não correspondem às inválidas.`]),
+        ...(providerErrorsConsistent(trial)
+          ? []
+          : [`${label} tem erros do fornecedor que não correspondem às tentativas inválidas.`]),
       ];
     }),
   );
@@ -358,6 +381,14 @@ function problemsOf(report: EvaluationReport, expectation: Expectation): string[
       ? []
       : ["O juiz do relatório não está na lista de modelos gratuitos do juiz."]),
     ...(idsInOrder ? [] : ["O relatório não tem os pedidos de referência, na ordem certa."]),
+    ...(report.attempts === attemptsOf(report.requests)
+      ? []
+      : [
+          `O total de tentativas do relatório (${report.attempts}) não é a soma das tentativas dos trials (${attemptsOf(report.requests)}).`,
+        ]),
+    ...(report.trialsPerRequest === TRIALS
+      ? []
+      : [`O relatório diz ${report.trialsPerRequest} trials por pedido, e são ${TRIALS}.`]),
   ];
 
   return [...runProblems, ...requestProblems, ...trialProblems, ...summaryProblems, ...verdictProblems];

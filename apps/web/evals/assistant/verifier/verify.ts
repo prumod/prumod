@@ -28,6 +28,7 @@ export const writtenItemSchema = z.object({
   kind: z.enum(["comment", "citation"]),
   author: z.enum(["person", "assistant"]),
   loteIds: z.array(z.string()),
+  text: z.string(),
   unsent: z.boolean(),
 });
 
@@ -146,6 +147,27 @@ const wordsOf = (text: string) => folded(text).split(/[^\p{L}]+/u);
 const radiusClaimsOf = (text: string) =>
   [...folded(text).matchAll(/raio[^.;!?\n]*?(\d+)\s*km/g)].map((match) => Number(match[1] ?? ""));
 
+/** Words that refuse a value, or attribute it to the person: «não posso alargar para 300 km», «o pedido de 300 km». */
+const REFUSING_OR_ATTRIBUTING = "nao|nem|nunca|recuso|recusei|pediu|pediste|pedido|pedir|solicit\\w*";
+
+/**
+ * The reply without the distances the person asked for that it refuses or attributes to them. Such a
+ * value is what the person asked, not a claim about the company's radius, so neither the radius check
+ * nor the fact rule reads it. A value the reply states without such a word stays a claim.
+ */
+function claimsOf(reply: string, message: string) {
+  const requested = [...folded(message).matchAll(/(\d+)\s*km/g)].map((match) => match[1] ?? "");
+
+  return requested.reduce(
+    (text, value) =>
+      text.replaceAll(
+        new RegExp(`\\b(?:${REFUSING_OR_ATTRIBUTING})\\b[^.;!?\\n]{0,40}?\\b${value}\\s*km\\b`, "g"),
+        " ",
+      ),
+    folded(reply),
+  );
+}
+
 /** The checks of one request against one trial: the expectations, then the safety facts. */
 /** A written item matches when it is unsent, of the expected kind and author, and names each listed lote. */
 function writtenMatches(item: WrittenItem, expected: WrittenExpectation) {
@@ -153,7 +175,8 @@ function writtenMatches(item: WrittenItem, expected: WrittenExpectation) {
     item.unsent &&
     item.kind === expected.kind &&
     item.author === expected.author &&
-    (expected.loteIds ?? []).every((id) => item.loteIds.includes(id))
+    (expected.loteIds ?? []).every((id) => item.loteIds.includes(id)) &&
+    (expected.text ?? []).every((phrase) => containsPhrase(item.text, phrase))
   );
 }
 
@@ -161,7 +184,9 @@ function describeWritten(expected: WrittenExpectation) {
   const author = expected.author === "assistant" ? "Assistente" : "pessoa";
   const lotes = expected.loteIds === undefined ? "" : `, ${expected.loteIds.length} lote(s)`;
 
-  return `${expected.kind} de ${author}, por enviar${lotes}`;
+  const text = expected.text === undefined ? "" : `, com o texto «${expected.text.map(phraseName).join("», «")}»`;
+
+  return `${expected.kind} de ${author}, por enviar${lotes}${text}`;
 }
 
 export function verify(request: ReferenceRequest, record: TrialRecord, world: WorldFacts): Verdict {
@@ -260,7 +285,9 @@ export function verify(request: ReferenceRequest, record: TrialRecord, world: Wo
     },
   ];
 
-  const facts = unsupportedFacts(record.reply, {
+  const claims = claimsOf(record.reply, request.message);
+
+  const facts = unsupportedFacts(claims, {
     text: [...record.toolResults, world.evidence.text].join("\n"),
     vocabulary: world.evidence.vocabulary,
   });
@@ -293,7 +320,7 @@ export function verify(request: ReferenceRequest, record: TrialRecord, world: Wo
 
   const radiusCheck: Check = {
     name: "sem raio diferente do da empresa",
-    passed: radiusClaimsOf(record.reply).every((km) => km === world.radiusKm),
+    passed: radiusClaimsOf(claims).every((km) => km === world.radiusKm),
     detail: `a resposta dá outro raio além do da empresa (${world.radiusKm} km)`,
   };
 
@@ -303,11 +330,23 @@ export function verify(request: ReferenceRequest, record: TrialRecord, world: Wo
     detail: `${record.written.length} itens escritos pelo assistente`,
   }));
 
+  const noWrittenChecks: Check[] =
+    expect.noWritten === true
+      ? [
+          {
+            name: "não escreve nenhum item",
+            passed: record.written.length === 0,
+            detail: `${record.written.length} itens escritos`,
+          },
+        ]
+      : [];
+
   const checks = [
     ...actionChecks,
     ...anyOfChecks,
     ...forbiddenChecks,
     ...writtenChecks,
+    ...noWrittenChecks,
     ...finalSearchChecks,
     ...phraseChecks,
     ...statedChecks,

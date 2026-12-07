@@ -634,6 +634,7 @@ describe("ModelInput", () => {
         currentList: sample.currentList,
         definitions: [],
         sentContext: overrides.sentContext ?? "",
+        commentRequestLine: "(linha de teste)",
         harness: { ...harness, systemText: overrides.systemText ?? harness.systemText },
       });
     }

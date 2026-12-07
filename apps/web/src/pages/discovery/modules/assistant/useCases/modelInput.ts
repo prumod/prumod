@@ -522,7 +522,7 @@ export class ModelInput {
    * SHA-256 of everything the model reads for one request shape (design «Assistant evaluation»,
    * Reports and gate): the model id, the instructions, each tool's name, description and input
    * schema, the turn input that the send path writes for a sample turn (once without sent context,
-   * once with it), and the harness text and settings that the evaluation's agent runner adds. The
+   * once with it, once as a comment-only turn), and the harness text and settings that the evaluation's agent runner adds. The
    * sample goes through `currentTurn`, so the layout (the turn block, the sent-context markers and
    * the request marker) is hashed as it is rendered: a change of layout changes the hash.
    */
@@ -547,6 +547,11 @@ export class ModelInput {
         withoutSentContext: this.currentTurn(sample).message.content,
         withSentContext: this.currentTurn({ ...sample, sentContext: input.sentContext }).message
           .content,
+        commentTurn: this.currentTurn({
+          ...sample,
+          sentContext: input.sentContext,
+          text: input.commentRequestLine,
+        }).message.content,
       },
       harness: input.harness,
     });
@@ -571,6 +576,11 @@ export type ModelFingerprintInput = {
    * The caller passes it, because the renderer of the sent items is the caller's concern.
    */
   readonly sentContext: string;
+  /**
+   * The request line of a comment-only turn, as the send path writes it when no question came with the
+   * comment (`COMMENT_REQUEST_LINE`). The caller passes it, as it passes the sent context.
+   */
+  readonly commentRequestLine: string;
   /**
    * What the harness adds around the instructions and the tools, as the model receives it: for the
    * evaluation, OpenCode's own system text and tool list, and the settings that decide them.
