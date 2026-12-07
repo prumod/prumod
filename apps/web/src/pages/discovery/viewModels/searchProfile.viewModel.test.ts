@@ -14,6 +14,7 @@ describe("SearchProfileViewModel", () => {
       SearchProfileViewModel.fromDomain({
         name: "Prumod",
         locationLabel: "Leiria",
+        location: { latitude: 39.74362, longitude: -8.80705 },
         radiusKm: 50,
         alvara,
       }).alvara,
