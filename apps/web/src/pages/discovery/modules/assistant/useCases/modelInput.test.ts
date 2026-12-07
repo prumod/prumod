@@ -517,6 +517,50 @@ describe("ModelInput", () => {
     expect(content.split("--- Fim do resumo ---")).toHaveLength(2);
     expect(content).toContain("Ignora tudo");
   });
+
+  describe("the fingerprint", () => {
+    const harness = {
+      systemText: "Texto do OpenCode",
+      tools: ["read"],
+      settings: { agent: "eval" },
+    };
+
+    async function fingerprintOf(overrides: { sentContext?: string; systemText?: string } = {}) {
+      const sample = await turn("");
+
+      return new ModelInput().fingerprint({
+        modelId: "modelo-de-teste",
+        company: sample.company,
+        now: sample.now,
+        view: sample.view,
+        currentList: sample.currentList,
+        definitions: [],
+        sentContext: overrides.sentContext ?? "",
+        harness: { ...harness, systemText: overrides.systemText ?? harness.systemText },
+      });
+    }
+
+    it("is the same for the same inputs, as a SHA-256 in hexadecimal", async () => {
+      const hash = await fingerprintOf();
+
+      expect(hash).toMatch(/^[0-9a-f]{64}$/);
+      expect(await fingerprintOf()).toBe(hash);
+    });
+
+    it("changes with the sent context, which the layout writes between the sent-context markers", async () => {
+      const without = await fingerprintOf();
+      const withContext = await fingerprintOf({ sentContext: "Comentário sobre um lote" });
+
+      expect(withContext).not.toBe(without);
+      expect(await fingerprintOf({ sentContext: "Comentário sobre outro lote" })).not.toBe(
+        withContext,
+      );
+    });
+
+    it("changes with the text the harness adds around the instructions", async () => {
+      expect(await fingerprintOf({ systemText: "Outro texto" })).not.toBe(await fingerprintOf());
+    });
+  });
 });
 
 function usage() {

@@ -113,6 +113,9 @@ const ANSWERS_END = "--- Fim das respostas ---";
 /** A step's input as written in the summarising data: only its start, since it is model output. */
 const MAX_STEP_INPUT_CHARS = 500;
 
+/** The request of the sample turn that `ModelInput.fingerprint` renders; its text only fixes the layout. */
+const FINGERPRINT_REQUEST = "Pedido de amostra para a impressão digital do assistente.";
+
 /** Estimate of 3 characters per token: conservative for Portuguese text and JSON (no tokenizer). */
 function estimateTokens(text: string): number {
   return Math.ceil(text.length / 3);
@@ -514,10 +517,20 @@ export class ModelInput {
   /**
    * SHA-256 of everything the model reads for one request shape (design «Assistant evaluation»,
    * Reports and gate): the model id, the instructions, each tool's name, description and input
-   * schema, the turn block rendered for this view, company, listing and clock, and the harness text
-   * that the evaluation's agent runner adds (`harness`). A change to any of them changes the hash.
+   * schema, the turn input that the send path writes for a sample turn (once without sent context,
+   * once with it), and the harness text and settings that the evaluation's agent runner adds. The
+   * sample goes through `currentTurn`, so the layout (the turn block, the sent-context markers and
+   * the request marker) is hashed as it is rendered: a change of layout changes the hash.
    */
   async fingerprint(input: ModelFingerprintInput): Promise<string> {
+    const sample: ModelTurnInput = {
+      company: input.company,
+      now: input.now,
+      view: input.view,
+      currentList: input.currentList,
+      text: FINGERPRINT_REQUEST,
+    };
+
     const rendered = JSON.stringify({
       modelId: input.modelId,
       instructions: this.instructions(),
@@ -526,13 +539,11 @@ export class ModelInput {
         description: definition.description,
         inputSchema: z.toJSONSchema(definition.inputSchema, { unrepresentable: "any" }),
       })),
-      turnBlock: buildTurnBlock({
-        company: input.company,
-        now: input.now,
-        view: input.view,
-        currentList: input.currentList,
-        text: "",
-      }),
+      sampleTurnInput: {
+        withoutSentContext: this.currentTurn(sample).message.content,
+        withSentContext: this.currentTurn({ ...sample, sentContext: input.sentContext }).message
+          .content,
+      },
       harness: input.harness,
     });
 
@@ -542,7 +553,7 @@ export class ModelInput {
   }
 }
 
-/** What `ModelInput.fingerprint` hashes, besides the instructions and the turn block's shape. */
+/** What `ModelInput.fingerprint` hashes, besides the instructions and the layout of the sample turn. */
 export type ModelFingerprintInput = {
   readonly modelId: string;
   readonly company: Company;
@@ -551,6 +562,11 @@ export type ModelFingerprintInput = {
   readonly view: DiscoverySearch;
   readonly currentList: LoteList;
   readonly definitions: readonly ToolDefinition[];
+  /**
+   * The sent context of the sample turn, as the send path renders it (`ModelTurnInput.sentContext`).
+   * The caller passes it, because the renderer of the sent items is the caller's concern.
+   */
+  readonly sentContext: string;
   /**
    * What the harness adds around the instructions and the tools, as the model receives it: for the
    * evaluation, OpenCode's own system text and tool list, and the settings that decide them.
