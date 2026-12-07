@@ -379,7 +379,7 @@ export function discoveryActions<TCompany extends ListingCompany = ListingCompan
             categorias: resolvedCategorias.value,
           }),
         )
-      ).getOrThrow();
+      ).match({ ok: (value) => value, err: (error: never) => error });
 
       let list = baseList;
 
@@ -397,7 +397,7 @@ export function discoveryActions<TCompany extends ListingCompany = ListingCompan
               categorias: resolvedCategorias.value,
             }),
           )
-        ).getOrThrow();
+        ).match({ ok: (value) => value, err: (error: never) => error });
       }
 
       const presented = presentSearchLotesStep(input, list, context.company.radius);
@@ -620,7 +620,7 @@ export function concursoActions<TCompany extends ListingCompany = ListingCompany
           input.name,
           context.view === undefined ? undefined : DiscoveryView.listing(context.view),
         )
-      ).getOrThrow();
+      ).match({ ok: (value) => value, err: (error: never) => error });
 
       return {
         step: {

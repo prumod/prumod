@@ -99,7 +99,7 @@ export class CommentUseCase {
 
     const { found, unknown } = (
       await this.dependencies.findLotes.execute(context, targets.ids)
-    ).getOrThrow();
+    ).match({ ok: (value) => value, err: (error: never) => error });
 
     if (unknown.length > 0) return new CommentTargetNotFound("lotes", unknown.length);
 

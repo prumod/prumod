@@ -236,7 +236,7 @@ export class SendMessageUseCase {
         { company: context.company, now: context.now },
         DiscoveryView.listing(sent),
       )
-    ).getOrThrow();
+    ).match({ ok: (value) => value, err: (error: never) => error });
 
     // The wire is the browser's word: a lote the table does not list, or a place outside the
     // radius, is no selection (PRD rule 2), so no view action ever works on one.

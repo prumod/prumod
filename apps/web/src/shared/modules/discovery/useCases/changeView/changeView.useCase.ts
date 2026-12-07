@@ -189,7 +189,7 @@ export class ChangeViewUseCase {
       DiscoveryView.listing(view),
     );
 
-    return result.getOrThrow();
+    return result.match({ ok: (value) => value, err: (error: never) => error });
   }
 
   /** What one action did, before the common end. */

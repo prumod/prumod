@@ -73,7 +73,7 @@ export class FindConcursoUseCase {
         ? new Set<string>()
         : new Set(
             (await listLotes.execute(context, listing))
-              .getOrThrow()
+              .match({ ok: (value) => value, err: (error: never) => error })
               .groups.map((each) => each.concursoId),
           );
 
