@@ -1,7 +1,6 @@
 import type { CategoriaId } from "@prumod/shared/categorias";
 import {
   ChangeNotPending,
-  GetConversationUseCase,
   ScriptedAssistantRuntime,
   SetAssistantModeUseCase,
   type AssistantMode,
@@ -11,7 +10,15 @@ import {
   type ConversationView,
   type ScriptedRunHandler,
 } from "../../src/pages/discovery/modules/assistant/assistant.js";
-import { ANA_ID, answer, askAna, contextFor, ensureSeeded, type World } from "./assistantWorld.js";
+import {
+  ANA_ID,
+  answer,
+  askAna,
+  contextFor,
+  ensureSeeded,
+  getConversationOf,
+  type World,
+} from "./assistantWorld.js";
 
 // The world of the assistant's data-change scenarios (features/assistant/assistant-data-changes.feature):
 // the assistant world, and what the person does with a pending change.
@@ -27,10 +34,7 @@ export const ORIGINAL_NAME = "Prumod de teste";
 export async function conversationOf(world: World, userId = ANA_ID): Promise<ConversationView> {
   await ensureSeeded(world);
 
-  const result = await new GetConversationUseCase(
-    world.store.conversations(),
-    world.store.preferences(),
-  ).execute(contextFor(world, userId));
+  const result = await getConversationOf(world).execute(contextFor(world, userId));
 
   return result.getOrThrow();
 }

@@ -443,7 +443,12 @@ export function createServices(database: Database, env: AssistantEnvironment, re
     getConcurso,
     setLoteCategoria,
     getComparison,
-    getConversation: new GetConversationUseCase(conversations, preferences),
+    getConversation: new GetConversationUseCase({
+      conversations,
+      preferences,
+      contexts,
+      contextViews: getContext,
+    }),
     setAssistantMode: new SetAssistantModeUseCase(preferences),
     comment,
     cite,

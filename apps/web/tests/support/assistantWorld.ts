@@ -17,6 +17,7 @@ import {
   CommentUseCase,
   ConfirmChangesUseCase,
   GetContextUseCase,
+  GetConversationUseCase,
   type ConfirmChangesOutcome,
   InMemoryAssistantPreferenceRepositorySpy,
   InMemoryContextItemRepositorySpy,
@@ -53,6 +54,7 @@ import {
   type LoteRepository,
   type RecolhaRepository,
   DiscoveryView,
+  defaultSearch,
   viewDtoOf,
 } from "../../src/shared/modules/discovery/discovery.js";
 import {
@@ -1066,6 +1068,25 @@ export function makeSendUseCase(
     dailyLimit: world.dailyLimit,
     subrequestLimit: world.subrequestLimit,
   });
+}
+
+/** The conversation read of the world, as the composition builds it: the messages with their sent context. */
+export function getConversationOf(world: World) {
+  return new GetConversationUseCase({
+    conversations: world.store.conversations(),
+    preferences: world.store.preferences(),
+    contexts: world.store.contexts(),
+    contextViews: makeGetContext(world),
+  });
+}
+
+/** The listing of the world's default search, as the page reads it: the seeded concursos are in it. */
+export async function listingOf(world: World) {
+  await ensureSeeded(world);
+
+  return (
+    await makeListLotes(world).execute({ company: world.company, now: world.now }, defaultSearch)
+  ).getOrThrow();
 }
 
 export function contextFor(world: World, userId = ANA_ID): ActionContext<Company> {

@@ -7,6 +7,9 @@ import {
   type Screen,
 } from "../../../shared/modules/discovery/discovery.js";
 import type {
+  CommentItemView,
+  ContextItemView,
+  ContextView,
   ConversationMessageView,
   ConversationStepView,
   ConversationView,
@@ -20,7 +23,7 @@ import {
 } from "../modules/assistant/useCases/sendMessage/sendMessage.controller.js";
 import { answersToSend, changesWhatIsShown, supersededPending } from "./assistantAnswers.js";
 import { contextOperations } from "./context/contextOperations.js";
-import { ContextList } from "./context/contextList.js";
+import { ContextList, contextQueryKey } from "./context/contextList.js";
 import { SuggestedRequests } from "./suggestedRequests.js";
 
 const stepOutcomeTone = {
@@ -158,25 +161,106 @@ function SummaryNote() {
   );
 }
 
+/** A comment message's label: «Comentário sobre “…”», with the names of what the comment refers to. */
+function commentLabel(comment: CommentItemView) {
+  return `Comentário sobre “${comment.targets.map((target) => target.name).join(", ")}”`;
+}
+
+/** The comments and citations that a request carried, as the conversation lists them under it. */
+function SentItems({ items }: { readonly items: readonly ContextItemView[] }) {
+  return (
+    <ul
+      aria-label="Contexto enviado com o pedido"
+      data-sent-with-request
+      className="m-0 flex list-none flex-col gap-1 p-0"
+    >
+      {items.map((item) => (
+        <li
+          key={item.id}
+          data-sent-item
+          className="rounded-[7px] border border-line bg-panel px-2 py-1.5 text-xs text-fg"
+        >
+          {item.kind === "comment"
+            ? `Comentário sobre ${item.targets.map((target) => target.label).join(", ")}: «${item.text}»`
+            : `Citação (${item.origin}): «${item.excerpt ?? "sem excerto"}»`}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** The comment message opened on the page: its text and the lotes or places it refers to. */
+function CommentViewer({
+  comment,
+  onClose,
+}: {
+  readonly comment: CommentItemView;
+  readonly onClose: () => void;
+}) {
+  return (
+    <section
+      role="dialog"
+      aria-label="Comentário enviado"
+      className="flex flex-col gap-2 border-t border-line bg-panel2 p-3 text-xs text-fg"
+    >
+      <h3 className="m-0 text-xs font-semibold">Comentário enviado</h3>
+      <p className="m-0 whitespace-pre-wrap break-words">{comment.text}</p>
+      <ul className="m-0 flex list-none flex-col gap-0.5 p-0 text-muted">
+        {comment.targets.map((target) => (
+          <li key={target.id}>{target.label}</li>
+        ))}
+      </ul>
+      <button
+        type="button"
+        className="m-0 cursor-pointer self-end rounded-[7px] border border-line bg-panel px-3 py-1 text-xs text-fg hover:border-accent"
+        onClick={onClose}
+      >
+        Fechar
+      </button>
+    </section>
+  );
+}
+
 function MessageTurn({
   message,
+  sent,
   answers,
   disabled,
   onAnswer,
+  onOpenComment,
 }: {
   readonly message: ConversationMessageView;
+  /** The context items that went with this message. */
+  readonly sent: readonly ContextItemView[];
   readonly answers: ReadonlyMap<string, boolean>;
   readonly disabled: boolean;
   readonly onAnswer: (stepId: string, confirmed: boolean) => void;
+  readonly onOpenComment: (comment: CommentItemView) => void;
 }) {
   // While changes wait for the person, the question is drawn with them, not as the reply.
   const waiting = message.outcome === "awaitingConfirmation";
 
+  const comment =
+    message.kind === "comment"
+      ? sent.find((item): item is CommentItemView => item.kind === "comment")
+      : undefined;
+
   return (
     <div className="flex flex-col gap-2" data-turn-position={message.position}>
+      {comment === undefined ? null : (
+        <button
+          type="button"
+          data-comment-message
+          className="m-0 max-w-[85%] cursor-pointer self-end rounded-[10px] rounded-br-[3px] border border-accent bg-panel px-2.5 py-1.5 text-left text-xs font-medium text-fg"
+          onClick={() => onOpenComment(comment)}
+        >
+          {commentLabel(comment)}
+        </button>
+      )}
       <div className="max-w-[85%] self-end rounded-[10px] rounded-br-[3px] bg-accent px-2.5 py-2 text-xs whitespace-pre-wrap break-words text-onaccent">
         {message.text}
       </div>
+      {message.kind === "request" && sent.length > 0 ? <SentItems items={sent} /> : null}
       <div className="self-stretch rounded-[10px] rounded-bl-[3px] border border-line bg-panel2 px-2.5 py-2 text-xs text-fg">
         <StepList steps={message.steps} answers={answers} disabled={disabled} onAnswer={onAnswer} />
         {waiting ? null : <div className="whitespace-pre-wrap break-words">{message.reply}</div>}
@@ -236,6 +320,8 @@ export function AssistantPanel({
   const [notice, setNotice] = useState<string | null>(null);
   const [pendingText, setPendingText] = useState<string | null>(null);
   const [answers, setAnswers] = useState<ReadonlyMap<string, boolean>>(new Map());
+  // The comment message the person opened on the page; it changes nothing else.
+  const [opened, setOpened] = useState<CommentItemView | null>(null);
 
   const conversation = useQuery({
     queryKey: ["assistantConversation"],
@@ -243,10 +329,16 @@ export function AssistantPanel({
   });
 
   const send = useMutation({
-    mutationFn: async (payload: { text: string; position: number; sent: DiscoveryView }) =>
+    mutationFn: async (payload: {
+      text: string;
+      position: number;
+      sent: DiscoveryView;
+      itemIds: readonly string[];
+    }) =>
       sendMessage({
         data: {
           text: payload.text,
+          itemIds: [...payload.itemIds],
           view: viewDtoOf(payload.sent),
           position: payload.position,
         },
@@ -275,6 +367,7 @@ export function AssistantPanel({
         setAnswers(new Map());
         queryClient.setQueryData<ConversationView>(["assistantConversation"], (previous) => ({
           messages: [...supersededPending(previous?.messages ?? []), response.message],
+          sent: previous?.sent ?? [],
           nextPosition: response.nextPosition,
           summarizedThrough: response.summarizedThrough,
           mode: previous?.mode ?? "confirm",
@@ -285,6 +378,12 @@ export function AssistantPanel({
 
       setDraft(variables.text);
       setNotice(response.message);
+    },
+    // Whatever the reply, the unsent list and the conversation are read again: the reply's cache
+    // entry does not carry the items the request sent with it, so the server's copy is the one kept.
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: contextQueryKey });
+      void queryClient.invalidateQueries({ queryKey: ["assistantConversation"] });
     },
     onError: (error, variables) => {
       setPendingText(null);
@@ -330,6 +429,7 @@ export function AssistantPanel({
         messages: (previous?.messages ?? []).map((each) =>
           each.id === response.message.id ? response.message : each,
         ),
+        sent: previous?.sent ?? [],
         nextPosition: response.nextPosition,
         summarizedThrough: response.summarizedThrough,
         mode: previous?.mode ?? "confirm",
@@ -357,6 +457,11 @@ export function AssistantPanel({
   const nextPosition = conversation.data?.nextPosition ?? 1;
   const summarizedThrough = conversation.data?.summarizedThrough ?? null;
 
+  // The items each message carried, by message: a request's attached context, or a comment message's comment.
+  const sentByMessage = new Map(
+    (conversation.data?.sent ?? []).map((group) => [group.messageId, group.items] as const),
+  );
+
   function answer(message: ConversationMessageView, stepId: string, confirmed: boolean) {
     const next = new Map(answers).set(stepId, confirmed);
     const pending = message.steps.filter((step) => step.confirmation === "pending");
@@ -381,7 +486,15 @@ export function AssistantPanel({
     setOfferedResult(null);
     setPendingText(trimmed);
     setDraft("");
-    send.mutate({ text: trimmed, position: nextPosition, sent: view });
+    // The request carries the unsent items the person sees in the list above the conversation.
+    const itemIds = queryClient.getQueryData<ContextView>(contextQueryKey)?.items ?? [];
+
+    send.mutate({
+      text: trimmed,
+      position: nextPosition,
+      sent: view,
+      itemIds: itemIds.map((item) => item.id),
+    });
   }
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -412,6 +525,8 @@ export function AssistantPanel({
 
       <ContextList operations={contextOperations} />
 
+      {opened === null ? null : <CommentViewer comment={opened} onClose={() => setOpened(null)} />}
+
       <div
         role="log"
         aria-label="Conversa"
@@ -436,9 +551,11 @@ export function AssistantPanel({
           <Fragment key={message.id}>
             <MessageTurn
               message={message}
+              sent={sentByMessage.get(message.id) ?? []}
               answers={answers}
               disabled={isWorking}
               onAnswer={(stepId, confirmed) => answer(message, stepId, confirmed)}
+              onOpenComment={setOpened}
             />
             {message.position === summarizedThrough ? <SummaryNote /> : null}
           </Fragment>

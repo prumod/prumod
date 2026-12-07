@@ -1,3 +1,4 @@
+import type { SentContextView } from "./contextView.js";
 import type {
   ActionInputPayload,
   ActionKind,
@@ -163,6 +164,8 @@ export type ConversationMessageView = {
 /** Client-facing conversation payload returned by getConversation. */
 export type ConversationView = {
   readonly messages: readonly ConversationMessageView[];
+  /** The context items that went with each message, with the lotes and places they name. */
+  readonly sent: readonly SentContextView[];
   readonly nextPosition: number;
   /** Position of the last message the conversation's summary covers; the panel shows «Conversa resumida» after it. */
   readonly summarizedThrough: number | null;

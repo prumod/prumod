@@ -3,7 +3,6 @@ import { afterAll, beforeAll, describe, expect } from "vitest";
 import { feature } from "../../../../../features/assistant/summarise-the-conversation.feature";
 import {
   AssistantUnavailable,
-  GetConversationUseCase,
   ModelInput,
   SCRIPTED_SUMMARY_TEXT,
   ScriptedAssistantRuntime,
@@ -28,6 +27,7 @@ import {
   contextFor,
   defaultCompany,
   ensureSeeded,
+  getConversationOf,
 } from "../../support/assistantWorld.js";
 
 // High-value acceptance tests binding all @backend scenarios of features/assistant/summarise-the-conversation.feature
@@ -591,10 +591,7 @@ function bind(createStore: () => Promise<AssistantStore>) {
     })
     .then("a conversa da Ana tem 9 mensagens e não tem resumo")(async (world: World) => {
       const conversation = (
-        await new GetConversationUseCase(
-          world.store.conversations(),
-          world.store.preferences(),
-        ).execute(contextFor(world, ANA_ID))
+        await getConversationOf(world).execute(contextFor(world, ANA_ID))
       ).getOrThrow();
 
       // state verification
@@ -658,10 +655,7 @@ function bind(createStore: () => Promise<AssistantStore>) {
     .then("a conversa da Ana tem 18 mensagens e o resumo fica guardado com o pedido 16")(
       async (world: World) => {
         const conversation = (
-          await new GetConversationUseCase(
-            world.store.conversations(),
-            world.store.preferences(),
-          ).execute(contextFor(world, ANA_ID))
+          await getConversationOf(world).execute(contextFor(world, ANA_ID))
         ).getOrThrow();
 
         // state verification
@@ -687,10 +681,7 @@ function bind(createStore: () => Promise<AssistantStore>) {
     })
     .then("a conversa da Ana tem 0 mensagens e não tem resumo")(async (world: World) => {
       const conversation = (
-        await new GetConversationUseCase(
-          world.store.conversations(),
-          world.store.preferences(),
-        ).execute(contextFor(world, ANA_ID))
+        await getConversationOf(world).execute(contextFor(world, ANA_ID))
       ).getOrThrow();
 
       // state verification
@@ -730,10 +721,7 @@ function bind(createStore: () => Promise<AssistantStore>) {
     })
     .and("a conversa da Ana tem 20 mensagens e não tem resumo")(async (world: World) => {
       const conversation = (
-        await new GetConversationUseCase(
-          world.store.conversations(),
-          world.store.preferences(),
-        ).execute(contextFor(world, ANA_ID))
+        await getConversationOf(world).execute(contextFor(world, ANA_ID))
       ).getOrThrow();
 
       // state verification

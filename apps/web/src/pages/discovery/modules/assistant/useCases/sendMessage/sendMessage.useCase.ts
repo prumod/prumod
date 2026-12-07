@@ -28,7 +28,7 @@ import { ConversationPositionConflict } from "../../domain/exceptions/conversati
 import { GuardedTools, SUBREQUEST_LIMIT } from "../guardedTools.js";
 import { ModelInput } from "../modelInput.js";
 import { RequestContextItems } from "../requestContextItems.js";
-import { renderSentContext } from "../sentContext.js";
+import { COMMENT_REQUEST_LINE, renderSentContext } from "../sentContext.js";
 import type { CommentUseCase, CommentException } from "../comment/comment.useCase.js";
 import type { GetContextUseCase } from "../getContext/getContext.useCase.js";
 import {
@@ -157,7 +157,10 @@ export type SendMessageOutcome = Result<SendMessageReply, SendMessageException>;
  */
 type TurnPlan = {
   readonly kind: "request" | "comment";
+  /** The message's text, as the page shows it (a comment message's text is its comment). */
   readonly text: string;
+  /** The request line the model reads: the person's question, or the comment message's fixed line. */
+  readonly requestLine: string;
   readonly sentContext: string;
   readonly sentIds: readonly string[];
   readonly added: readonly ContextItem[];
@@ -314,7 +317,7 @@ export class SendMessageUseCase {
           now: context.now,
           view: view.search,
           currentList,
-          text: plan.text,
+          text: plan.requestLine,
           sentContext: plan.sentContext,
         },
         tools,
@@ -449,6 +452,7 @@ export class SendMessageUseCase {
       return ok({
         kind: "comment",
         text: input.comment.text,
+        requestLine: COMMENT_REQUEST_LINE,
         sentContext: renderSentContext(views),
         sentIds: [],
         added: [item],
@@ -462,6 +466,7 @@ export class SendMessageUseCase {
       return ok({
         kind: "request",
         text: input.text,
+        requestLine: input.text,
         sentContext: "",
         sentIds: [],
         added: [],
@@ -483,6 +488,7 @@ export class SendMessageUseCase {
     return ok({
       kind: "request",
       text: input.text,
+      requestLine: input.text,
       sentContext: renderSentContext(views),
       sentIds: attached.map((item) => item.id),
       added: [],

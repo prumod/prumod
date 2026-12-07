@@ -2,22 +2,53 @@ import { ok, type Result } from "@prumod/shared/model";
 import type { Company } from "../../../../../../shared/modules/company/company.js";
 import type { ActionContext } from "../../../../../../shared/actions/actions.js";
 import type { AssistantPreferenceRepository } from "../../repos/assistantPreference/assistantPreference.repository.js";
-import type { ConversationRepository } from "../../repos/conversation/conversation.repository.js";
+import type { ContextItemRepository } from "../../repos/contextItem/contextItem.repository.js";
 import type { ConversationMessageView, ConversationView } from "../../domain/conversation.js";
+import type { SentContextView } from "../../domain/contextView.js";
+import type { ConversationRepository } from "../../repos/conversation/conversation.repository.js";
+import type { GetContextUseCase } from "../getContext/getContext.useCase.js";
 import { stepViewOf } from "../conversationView.js";
 
-/** Loads the signed-in person's private conversation in their company, with their mode. */
+/**
+ * Loads the signed-in person's private conversation in their company, with their mode, and the
+ * comments and citations that went with each message, named as the page names them (a lote outside
+ * the radius shows only its concurso's title, its distance and the radius).
+ */
 export class GetConversationUseCase {
   constructor(
-    private readonly conversations: ConversationRepository,
-    private readonly preferences: AssistantPreferenceRepository,
+    private readonly dependencies: {
+      conversations: ConversationRepository;
+      preferences: AssistantPreferenceRepository;
+      contexts: ContextItemRepository;
+      contextViews: GetContextUseCase;
+    },
   ) {}
 
   async execute(context: ActionContext<Company>): Promise<Result<ConversationView>> {
-    const [loaded, mode] = await Promise.all([
-      this.conversations.history(context.company.id, context.actor.userId),
-      this.preferences.modeOf(context.company.id, context.actor.userId),
+    const { conversations, preferences, contexts, contextViews } = this.dependencies;
+
+    const [loaded, mode, sent] = await Promise.all([
+      conversations.history(context.company.id, context.actor.userId),
+      preferences.modeOf(context.company.id, context.actor.userId),
+      contexts.sentOf(context.company.id, context.actor.userId),
     ]);
+
+    const views = await contextViews.viewsOf(context, sent);
+
+    // Each sent item with its view, in the order the items were listed: the views keep that order.
+    const pairs = sent.flatMap((item, index) => {
+      const view = views.at(index);
+
+      return item.sentWithMessageId === null || view === undefined
+        ? []
+        : [{ messageId: item.sentWithMessageId, view }];
+    });
+
+    const sentContext: SentContextView[] = loaded.messages.flatMap((message) => {
+      const items = pairs.filter((pair) => pair.messageId === message.id).map((pair) => pair.view);
+
+      return items.length === 0 ? [] : [{ messageId: message.id, items }];
+    });
 
     const messages: ConversationMessageView[] = loaded.messages.map((message) => {
       const latestRun = message.runs.at(-1);
@@ -38,6 +69,7 @@ export class GetConversationUseCase {
 
     return ok({
       messages,
+      sent: sentContext,
       nextPosition: loaded.nextPosition,
       summarizedThrough: loaded.summarizedThrough,
       mode,

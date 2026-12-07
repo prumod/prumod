@@ -10,6 +10,7 @@ import type { ViewChange } from "./components/filterControls.js";
 import { CommentBox } from "./components/context/commentBox.js";
 import { contextQueryKey } from "./components/context/contextList.js";
 import { refusalMessage } from "./components/context/refusalMessage.js";
+import { sendCommentToAssistant } from "./components/assistantCommentSend.js";
 import { PlacesFilter } from "./components/placesFilter.js";
 import { SearchProfileHeader } from "./components/searchProfile.js";
 import { LoteTableView } from "./components/loteTable.js";
@@ -288,6 +289,25 @@ export function DiscoveryPage() {
     return place === undefined ? id : placeLabelOf(place, path?.at(-2));
   });
 
+  /** «Enviar ao assistente» with the box's comment: the comment goes to the assistant on its own. */
+  async function sendComment(target: Commenting, text: string) {
+    const input =
+      target === "lotes"
+        ? { loteIds: [...loteSelection.loteIds], text }
+        : { placeIds: [...ticked], text };
+
+    await sendCommentToAssistant(queryClient, shown, input).catch(
+      async (refusal: Error | Response) => {
+        throw await refusalMessage(refusal, "Não foi possível enviar o comentário.");
+      },
+    );
+
+    if (target === "lotes") setLoteSelection(SelectionGestures.clear(loteSelection));
+    else setSelection([]);
+
+    setCommenting(null);
+  }
+
   async function saveComment(target: Commenting, text: string) {
     const input =
       target === "lotes"
@@ -475,6 +495,7 @@ export function DiscoveryPage() {
             title={commenting === "lotes" ? "Comentar lotes" : "Comentar locais"}
             about={commenting === "lotes" ? selectedLoteLabels : tickedPlaceLabels}
             initialText=""
+            sendToAssistant={(text) => sendComment(commenting, text)}
             onSave={(text) => saveComment(commenting, text)}
             onCancel={() => setCommenting(null)}
           />

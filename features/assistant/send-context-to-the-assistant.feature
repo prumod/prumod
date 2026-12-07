@@ -100,7 +100,7 @@ Funcionalidade: Enviar comentários e citações ao assistente
     Quando a Ana clica em «Comentar» na barra de seleção
     Então a caixa do comentário tem «Enviar ao assistente» desmarcada
     Quando a Ana escreve «compara estes dois», marca «Enviar ao assistente» e clica em «Guardar»
-    Então a conversa mostra a mensagem «Comentário sobre “Escola, Pavilhão”» com o texto «compara estes dois»
+    Então a conversa mostra a mensagem «Comentário sobre “Escola Básica de Marrazes, Pavilhão Desportivo”» com o texto «compara estes dois»
     E o comentário «Estas interessam, mas a equipa está ocupada até dezembro» continua por enviar
 
   Cenário: Clicar na mensagem de um comentário enviado abre esse comentário sem mudar a seleção
@@ -114,7 +114,7 @@ Funcionalidade: Enviar comentários e citações ao assistente
     E a Ana abriu a descoberta
     E que a Ana enviou o comentário «compara estes dois» sobre o lote 1 de «Escola Básica de Marrazes» e o lote 1 de «Pavilhão Desportivo»
     E a seleção de lotes atual tem o lote 1 de «Requalificação do Moinho»
-    Quando a Ana clica na mensagem «Comentário sobre “Escola, Pavilhão”»
+    Quando a Ana clica na mensagem «Comentário sobre “Escola Básica de Marrazes, Pavilhão Desportivo”»
     Então a página mostra o comentário «compara estes dois» com os lotes «Escola Básica de Marrazes» e «Pavilhão Desportivo»
     E a seleção de lotes continua só com o lote 1 de «Requalificação do Moinho»
 
