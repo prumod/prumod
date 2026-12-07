@@ -3,6 +3,7 @@ import type { ActionContext } from "../../../../../../shared/actions/actions.js"
 import type { Company } from "../../../../../../shared/modules/company/company.js";
 import { ConversationPositionConflict } from "../../domain/exceptions/conversationPositionConflict.exception.js";
 import type { ConversationRepository } from "../../repos/conversation/conversation.repository.js";
+import { withRequestClaim } from "../requestClaim.js";
 
 export type RevertException = ConversationPositionConflict;
 
@@ -11,12 +12,20 @@ export type RevertException = ConversationPositionConflict;
  * `position` and every message after it are deleted with their replies, and the items that went
  * with them return to unsent or are deleted (see `ConversationRepository.discardFrom`). The
  * message's text goes back to the request field. It names a message of the person's own
- * conversation only, so a forged position finds nothing of another person's.
+ * conversation only, so a forged position finds nothing of another person's. It takes the
+ * request claim first: while a send or a confirmation holds the conversation, it is refused.
  */
 export class RevertUseCase {
   constructor(private readonly conversations: ConversationRepository) {}
 
   async execute(
+    context: ActionContext<Company>,
+    input: { readonly position: number },
+  ): Promise<Result<{ readonly text: string }, RevertException>> {
+    return withRequestClaim(this.conversations, context, () => this.revert(context, input));
+  }
+
+  private async revert(
     context: ActionContext<Company>,
     input: { readonly position: number },
   ): Promise<Result<{ readonly text: string }, RevertException>> {

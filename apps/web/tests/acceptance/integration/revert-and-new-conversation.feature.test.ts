@@ -1,9 +1,10 @@
 import { randomUUID } from "node:crypto";
-import { afterAll, beforeAll, describe, expect } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { feature } from "../../../../../features/assistant/revert-and-new-conversation.feature";
 import {
   confirmChangesStatusOf,
   ContextItem,
+  ConversationPositionConflict,
   DailyRequestLimitReached,
   NewConversationUseCase,
   RevertUseCase,
@@ -296,6 +297,21 @@ async function startNewConversation(world: World, owner = ANA_ID) {
   ).getOrThrow();
 }
 
+/** The world of the scenarios: the Lisbon office, the company's concursos and no request yet. */
+function worldOf(store: AssistantStore): World {
+  return {
+    store,
+    company: defaultCompany(),
+    now: winterInstant(2, 12, 10, 0),
+    concursos: CONCURSOS,
+    seeded: false,
+    runtime: new ScriptedAssistantRuntime(),
+    dailyLimit: 20,
+    injectionToolResults: [],
+    externalRequests: 0,
+  };
+}
+
 function bind(createStore: () => Promise<AssistantStore>) {
   let store: AssistantStore | undefined;
 
@@ -313,17 +329,7 @@ function bind(createStore: () => Promise<AssistantStore>) {
       (): World => {
         if (store === undefined) throw new Error("Assistant store was not initialized.");
 
-        return {
-          store,
-          company: defaultCompany(),
-          now: winterInstant(2, 12, 10, 0),
-          concursos: CONCURSOS,
-          seeded: false,
-          runtime: new ScriptedAssistantRuntime(),
-          dailyLimit: 20,
-          injectionToolResults: [],
-          externalRequests: 0,
-        };
+        return worldOf(store);
       },
     )
     .scenario(
@@ -681,4 +687,172 @@ describe("In-memory assistant repositories", () => {
 
 describe("Drizzle assistant repositories (cairn_web)", () => {
   bind(() => DatabaseAssistantStore.create());
+});
+
+// The request claim of Reverter and «Nova conversa» (design «One request at a time per conversation»):
+// a send or a confirmation in flight holds the person's conversation, so both actions are refused
+// while it does, and each ends its own claim when it finishes, also when its work fails.
+
+const CLAIM_MS = 3 * 60_000;
+
+/** The claim a request takes on the person's conversation at the world's moment. */
+function claimOf(world: World, owner: string) {
+  return {
+    companyId: world.company.id,
+    ownerUserId: owner,
+    usageDay: "2026-12-02",
+    now: world.now,
+    until: new Date(world.now.getTime() + CLAIM_MS),
+  };
+}
+
+/** A request in flight: the claim a send takes first and holds until it saves or releases it. */
+async function holdClaim(world: World, owner: string) {
+  // setup check: the claim is taken before the action is refused
+  expect(await world.store.conversations().claimRequest(claimOf(world, owner))).toBe(true);
+}
+
+function bindClaims(createStore: () => Promise<AssistantStore>) {
+  let store: AssistantStore | undefined;
+
+  beforeAll(async () => {
+    store = await createStore();
+  });
+
+  afterAll(async () => {
+    await store?.close();
+  });
+
+  function freshWorld(): World {
+    if (store === undefined) throw new Error("Assistant store was not initialized.");
+
+    return worldOf(store);
+  }
+
+  async function twoPastRequests(world: World) {
+    declareRequest(world, ANA_ID, "pedido 1");
+    declareRequest(world, ANA_ID, "pedido 2");
+    await writePast(world, ANA_ID);
+  }
+
+  it("Reverter is refused while a request holds the conversation, and deletes nothing", async () => {
+    const world = freshWorld();
+
+    await twoPastRequests(world);
+    await holdClaim(world, ANA_ID);
+
+    const result = await new RevertUseCase(world.store.conversations()).execute(
+      contextFor(world, ANA_ID),
+      { position: 2 },
+    );
+
+    // result verification: the page is told that the conversation changed
+    if (result.isOk) throw new Error("A refused action returned ok.");
+
+    expect(result.error).toBeInstanceOf(ConversationPositionConflict);
+
+    // state verification: no message is deleted
+    expect(await messagesOf(world, ANA_ID)).toHaveLength(2);
+  });
+
+  it("«Nova conversa» is refused while a request holds the conversation, and deletes nothing", async () => {
+    const world = freshWorld();
+
+    await twoPastRequests(world);
+    await holdClaim(world, ANA_ID);
+
+    const result = await new NewConversationUseCase(world.store.conversations()).execute(
+      contextFor(world, ANA_ID),
+    );
+
+    // result verification: the page is told that the conversation changed
+    if (result.isOk) throw new Error("A refused action returned ok.");
+
+    expect(result.error).toBeInstanceOf(ConversationPositionConflict);
+
+    // state verification: the conversation is kept
+    expect(await messagesOf(world, ANA_ID)).toHaveLength(2);
+  });
+
+  it("Reverter ends its own claim, so a later request can take the conversation", async () => {
+    const world = freshWorld();
+
+    await twoPastRequests(world);
+
+    (
+      await new RevertUseCase(world.store.conversations()).execute(contextFor(world, ANA_ID), {
+        position: 2,
+      })
+    ).getOrThrow();
+
+    // state verification: a later request takes the free claim
+    expect(await world.store.conversations().claimRequest(claimOf(world, ANA_ID))).toBe(true);
+  });
+
+  it("«Nova conversa» ends its own claim, so a later request can take the conversation", async () => {
+    const world = freshWorld();
+
+    await twoPastRequests(world);
+
+    (
+      await new NewConversationUseCase(world.store.conversations()).execute(
+        contextFor(world, ANA_ID),
+      )
+    ).getOrThrow();
+
+    // state verification: a later request takes the free claim
+    expect(await world.store.conversations().claimRequest(claimOf(world, ANA_ID))).toBe(true);
+  });
+
+  it("Reverter ends its claim when its work fails, and deletes nothing", async () => {
+    const world = freshWorld();
+
+    await twoPastRequests(world);
+
+    const repo = world.store.conversations();
+
+    const failure = vi
+      .spyOn(repo, "discardFrom")
+      .mockRejectedValueOnce(new Error("the database failed"));
+
+    await expect(
+      new RevertUseCase(repo).execute(contextFor(world, ANA_ID), { position: 2 }),
+    ).rejects.toThrow("the database failed");
+
+    failure.mockRestore();
+
+    // state verification: the claim is free again, and no message is deleted
+    expect(await world.store.conversations().claimRequest(claimOf(world, ANA_ID))).toBe(true);
+    expect(await messagesOf(world, ANA_ID)).toHaveLength(2);
+  });
+
+  it("«Nova conversa» ends its claim when its work fails, and deletes nothing", async () => {
+    const world = freshWorld();
+
+    await twoPastRequests(world);
+
+    const repo = world.store.conversations();
+
+    const failure = vi
+      .spyOn(repo, "discardConversation")
+      .mockRejectedValueOnce(new Error("the database failed"));
+
+    await expect(
+      new NewConversationUseCase(repo).execute(contextFor(world, ANA_ID)),
+    ).rejects.toThrow("the database failed");
+
+    failure.mockRestore();
+
+    // state verification: the claim is free again, and the conversation is kept
+    expect(await world.store.conversations().claimRequest(claimOf(world, ANA_ID))).toBe(true);
+    expect(await messagesOf(world, ANA_ID)).toHaveLength(2);
+  });
+}
+
+describe("In-memory assistant repositories: the request claim", () => {
+  bindClaims(async () => new MemoryAssistantStore());
+});
+
+describe("Drizzle assistant repositories (cairn_web): the request claim", () => {
+  bindClaims(() => DatabaseAssistantStore.create());
 });

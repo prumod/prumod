@@ -483,7 +483,12 @@ export function AssistantPanel({
       void queryClient.invalidateQueries({ queryKey: contextQueryKey });
       void queryClient.invalidateQueries({ queryKey: ["assistantConversation"] });
     },
-    onError: () => setNotice("Não foi possível começar uma nova conversa."),
+    onError: (error) =>
+      setNotice(
+        error instanceof Response && error.status === 409
+          ? "A conversa foi atualizada por outro pedido. Tente novamente."
+          : "Não foi possível começar uma nova conversa.",
+      ),
   });
 
   const isWorking =

@@ -1,5 +1,6 @@
 import { HttpStatus, type HttpStatusCode } from "../../../../../../../shared/api/httpStatus.js";
 import type { ConfirmChangesException } from "../../../useCases/confirmChanges/confirmChanges.useCase.js";
+import type { NewConversationException } from "../../../useCases/newConversation/newConversation.useCase.js";
 import type { RevertException } from "../../../useCases/revert/revert.useCase.js";
 import type { SendMessageException } from "../../../useCases/sendMessage/sendMessage.useCase.js";
 import { contextItemStatusOf } from "./contextItemResponse.js";
@@ -41,6 +42,16 @@ export function confirmChangesStatusOf(refusal: ConfirmChangesException): HttpSt
  * conversation again (design «Assistant loop», A30).
  */
 export function revertStatusOf(refusal: RevertException): HttpStatusCode {
+  return refusal.match({
+    ConversationPositionConflict: () => HttpStatus.Conflict,
+  });
+}
+
+/**
+ * The HTTP status of a refused «Nova conversa»: a send or a confirmation holds the conversation, so
+ * the page reads the conversation again once it ends (design «One request at a time per conversation»).
+ */
+export function newConversationStatusOf(refusal: NewConversationException): HttpStatusCode {
   return refusal.match({
     ConversationPositionConflict: () => HttpStatus.Conflict,
   });
