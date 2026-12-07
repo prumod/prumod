@@ -43,17 +43,19 @@ describe("ListLotesUseCase over 10 000 lotes", () => {
 
     const started = performance.now();
 
-    const list = await useCase.execute(
-      {
-        company: {
-          id: "company",
-          location: { latitude: 39.7436, longitude: -8.8071 },
-          radius: 50,
+    const list = (
+      await useCase.execute(
+        {
+          company: {
+            id: "company",
+            location: { latitude: 39.7436, longitude: -8.8071 },
+            radius: 50,
+          },
+          now: new Date("2026-12-02T10:00:00Z"),
         },
-        now: new Date("2026-12-02T10:00:00Z"),
-      },
-      defaultSearch,
-    );
+        defaultSearch,
+      )
+    ).getOrThrow();
 
     // result verification
     expect(list.count).toBeGreaterThan(0);

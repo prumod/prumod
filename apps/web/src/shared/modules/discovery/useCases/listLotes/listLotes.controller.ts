@@ -21,10 +21,13 @@ export const listLotes = createServerFn({ method: "GET" })
 
     if (!context.isOk) throw accessRefusalResponse(context.error);
 
-    const list = await createServices(context.value.database, ENV).listLotes.execute(
+    const result = await createServices(context.value.database, ENV).listLotes.execute(
       { company: context.value.company, now: new Date() },
       data,
     );
 
-    return { profile: context.value.company.profile(), list };
+    return {
+      profile: context.value.company.profile(),
+      list: result.match({ ok: (list) => list, err: (error: never) => error }),
+    };
   });

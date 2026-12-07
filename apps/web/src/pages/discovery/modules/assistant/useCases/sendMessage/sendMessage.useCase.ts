@@ -231,10 +231,12 @@ export class SendMessageUseCase {
       context.actor.userId,
     );
 
-    const currentList = await this.dependencies.listLotes.execute(
-      { company: context.company, now: context.now },
-      DiscoveryView.listing(sent),
-    );
+    const currentList = (
+      await this.dependencies.listLotes.execute(
+        { company: context.company, now: context.now },
+        DiscoveryView.listing(sent),
+      )
+    ).getOrThrow();
 
     // The wire is the browser's word: a lote the table does not list, or a place outside the
     // radius, is no selection (PRD rule 2), so no view action ever works on one.

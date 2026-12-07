@@ -356,13 +356,15 @@ export function discoveryActions<TCompany extends ListingCompany = ListingCompan
 
       const listingContext = { company: context.company, now: context.now };
 
-      const baseList = await listLotes.execute(
-        listingContext,
-        toDiscoverySearch(input, {
-          placeIds: resolvedPlaces.placeIds,
-          categorias: resolvedCategorias.categorias,
-        }),
-      );
+      const baseList = (
+        await listLotes.execute(
+          listingContext,
+          toDiscoverySearch(input, {
+            placeIds: resolvedPlaces.placeIds,
+            categorias: resolvedCategorias.categorias,
+          }),
+        )
+      ).getOrThrow();
 
       let list = baseList;
 
@@ -372,14 +374,16 @@ export function discoveryActions<TCompany extends ListingCompany = ListingCompan
         if ("refusal" in resolvedEntidades)
           return refusalCallResult(input, resolvedEntidades.refusal);
 
-        list = await listLotes.execute(
-          listingContext,
-          toDiscoverySearch(input, {
-            placeIds: resolvedPlaces.placeIds,
-            entidadeIds: resolvedEntidades.entidadeIds,
-            categorias: resolvedCategorias.categorias,
-          }),
-        );
+        list = (
+          await listLotes.execute(
+            listingContext,
+            toDiscoverySearch(input, {
+              placeIds: resolvedPlaces.placeIds,
+              entidadeIds: resolvedEntidades.entidadeIds,
+              categorias: resolvedCategorias.categorias,
+            }),
+          )
+        ).getOrThrow();
       }
 
       const presented = presentSearchLotesStep(input, list, context.company.radius);
@@ -596,11 +600,13 @@ export function concursoActions<TCompany extends ListingCompany = ListingCompany
     },
     async call(context, input) {
       // «Listado» is read against the view the person sees, when the caller has one.
-      const found = await findConcurso.execute(
-        context,
-        input.name,
-        context.view === undefined ? undefined : DiscoveryView.listing(context.view),
-      );
+      const found = (
+        await findConcurso.execute(
+          context,
+          input.name,
+          context.view === undefined ? undefined : DiscoveryView.listing(context.view),
+        )
+      ).getOrThrow();
 
       return {
         step: {

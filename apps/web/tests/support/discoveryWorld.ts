@@ -682,7 +682,9 @@ export class DiscoveryWorld {
   async list(company: Company = this.company): Promise<LoteList> {
     const listLotes = await this.listLotesUseCase();
 
-    return listLotes.execute({ company, now: this.now }, DiscoveryView.listing(this.view));
+    return (
+      await listLotes.execute({ company, now: this.now }, DiscoveryView.listing(this.view))
+    ).getOrThrow();
   }
 
   /** The company's lote in the listing, with the categoria it sees and the origin of it. */

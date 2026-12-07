@@ -73,7 +73,7 @@ export class GetContextUseCase {
       ),
     ];
 
-    const { found } = await findLotes.execute(context, loteIds);
+    const { found } = (await findLotes.execute(context, loteIds)).getOrThrow();
     const lotes = new Map(found.map((lote) => [lote.id, lote]));
     const radius = new RadiusFilter(context.company, places);
 

@@ -1,3 +1,4 @@
+import { ok, type Result } from "@prumod/shared/model";
 import type { PlaceCatalogue } from "@prumod/shared/places";
 import { RadiusFilter } from "../../domain/RadiusFilter.js";
 import type { LoteRepository } from "../../repos/lote/lote.repository.js";
@@ -26,7 +27,7 @@ export type LotesFound = {
 export class FindLotesUseCase {
   constructor(private readonly dependencies: { lotes: LoteRepository; places: PlaceCatalogue }) {}
 
-  async execute(context: ListLotesContext, ids: readonly string[]): Promise<LotesFound> {
+  async execute(context: ListLotesContext, ids: readonly string[]): Promise<Result<LotesFound>> {
     const { lotes, places } = this.dependencies;
     const radius = new RadiusFilter(context.company, places);
     const read = await lotes.findLotes(context.company.id, ids);
@@ -41,6 +42,6 @@ export class FindLotesUseCase {
 
     const known = new Set(found.map((lote) => lote.id));
 
-    return { found, unknown: ids.filter((id) => !known.has(id)) };
+    return ok({ found, unknown: ids.filter((id) => !known.has(id)) });
   }
 }

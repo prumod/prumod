@@ -113,14 +113,16 @@ export class ChangeViewUseCase {
     );
   }
 
-  private listingOf<TCompany extends CompanyArea>(
+  private async listingOf<TCompany extends CompanyArea>(
     context: ViewActionContext<TCompany>,
     view: DiscoveryView,
   ): Promise<LoteList> {
-    return this.dependencies.listLotes.execute(
+    const result = await this.dependencies.listLotes.execute(
       { company: context.company, now: context.now },
       DiscoveryView.listing(view),
     );
+
+    return result.getOrThrow();
   }
 
   /** What one action did, before the common end. */
@@ -364,10 +366,12 @@ export class ChangeViewUseCase {
     context: ViewActionContext<TCompany>,
     input: SelectLotesInputDto,
   ): Promise<ChangeViewOutput> {
-    const list = await this.dependencies.listLotes.execute(
-      { company: context.company, now: context.now },
-      DiscoveryView.listing(context.view),
-    );
+    const list = (
+      await this.dependencies.listLotes.execute(
+        { company: context.company, now: context.now },
+        DiscoveryView.listing(context.view),
+      )
+    ).getOrThrow();
 
     const listed = new Set(listedLoteIdsOf(list));
     const unlisted = [...new Set(input.loteIds.filter((id) => !listed.has(id)))];

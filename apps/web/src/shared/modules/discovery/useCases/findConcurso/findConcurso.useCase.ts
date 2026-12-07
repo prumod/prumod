@@ -1,3 +1,4 @@
+import { ok, type Result } from "@prumod/shared/model";
 import type { PlaceCatalogue } from "@prumod/shared/places";
 import type { PublicLoteReadModel } from "../../domain/candidateLote.readModel.js";
 import type {
@@ -48,7 +49,7 @@ export class FindConcursoUseCase {
     context: ListLotesContext,
     name: string,
     listing: Omit<DiscoverySearch, "consultaId" | "comparisonLoteIds"> = defaultSearch,
-  ): Promise<ConcursoCandidates> {
+  ): Promise<Result<ConcursoCandidates>> {
     const { lotes, places, listLotes } = this.dependencies;
     const radius = new RadiusFilter(context.company, places);
     const found = await lotes.findByTitleWords(nameWords(name));
@@ -71,7 +72,9 @@ export class FindConcursoUseCase {
       insideConcursos.length === 0
         ? new Set<string>()
         : new Set(
-            (await listLotes.execute(context, listing)).groups.map((each) => each.concursoId),
+            (await listLotes.execute(context, listing))
+              .getOrThrow()
+              .groups.map((each) => each.concursoId),
           );
 
     const inside = insideConcursos
@@ -107,6 +110,6 @@ export class FindConcursoUseCase {
       )
       .slice(0, MAX_CANDIDATES);
 
-    return { radiusKm: context.company.radius, inside, outside };
+    return ok({ radiusKm: context.company.radius, inside, outside });
   }
 }

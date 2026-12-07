@@ -36,11 +36,13 @@ const company = new Company(
 const now = new Date("2026-12-02T10:00:00Z");
 
 async function turn(text: string, sentContext?: string): Promise<ModelTurnInput> {
-  const currentList = await new ListLotesUseCase({
-    lotes: new InMemoryLoteRepositorySpy([]),
-    recolhas: new InMemoryRecolhaRepositorySpy([]),
-    places: PlaceCatalogue.caop2025(),
-  }).execute({ company, now }, defaultSearch);
+  const currentList = (
+    await new ListLotesUseCase({
+      lotes: new InMemoryLoteRepositorySpy([]),
+      recolhas: new InMemoryRecolhaRepositorySpy([]),
+      places: PlaceCatalogue.caop2025(),
+    }).execute({ company, now }, defaultSearch)
+  ).getOrThrow();
 
   return { company, now, view: defaultSearch, currentList, text, sentContext };
 }

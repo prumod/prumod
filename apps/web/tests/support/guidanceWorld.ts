@@ -196,10 +196,12 @@ export class GuidanceWorld {
     const { lotes, recolhas } = await this.discovery.repositories();
     const listLotes = new ListLotesUseCase({ lotes, recolhas, places });
 
-    const list = await listLotes.execute(
-      { company: this.discovery.company, now: this.discovery.now },
-      DiscoveryView.listing(view),
-    );
+    const list = (
+      await listLotes.execute(
+        { company: this.discovery.company, now: this.discovery.now },
+        DiscoveryView.listing(view),
+      )
+    ).getOrThrow();
 
     return list.groups.map((group) => group.titulo);
   }

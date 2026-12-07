@@ -592,8 +592,13 @@ function bind(createStore: () => Promise<AssistantStore>) {
           "deadline",
         ).search;
 
-        const listA = await listLotes.execute({ company: world.company, now: world.now }, viewA);
-        const listB = await listLotes.execute({ company: world.company, now: world.now }, viewB);
+        const listA = (
+          await listLotes.execute({ company: world.company, now: world.now }, viewA)
+        ).getOrThrow();
+
+        const listB = (
+          await listLotes.execute({ company: world.company, now: world.now }, viewB)
+        ).getOrThrow();
 
         const toolsA = new GuardedTools({ catalogue, context: contextFor(world) });
         const toolsB = new GuardedTools({ catalogue, context: contextFor(world) });

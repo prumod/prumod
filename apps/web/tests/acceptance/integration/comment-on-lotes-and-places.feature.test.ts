@@ -99,10 +99,9 @@ function targetsOfItem(item: ContextItem) {
 async function loteIdOf(world: CommentWorld, titulo: string, numero = 1) {
   await ensureSeeded(world);
 
-  const list = await makeListLotes(world).execute(
-    { company: world.company, now: world.now },
-    defaultSearch,
-  );
+  const list = (
+    await makeListLotes(world).execute({ company: world.company, now: world.now }, defaultSearch)
+  ).getOrThrow();
 
   const lote = list.groups
     .find((group) => group.titulo === titulo)
