@@ -45,5 +45,10 @@ export const deleteContextItem = createServerFn({ method: "POST" })
       parsed.data,
     );
 
-    if (!result.isOk) throw contextItemRefusalResponse(result.error);
+    return result.match({
+      ok: () => undefined,
+      err: (exception) => {
+        throw contextItemRefusalResponse(exception);
+      },
+    });
   });

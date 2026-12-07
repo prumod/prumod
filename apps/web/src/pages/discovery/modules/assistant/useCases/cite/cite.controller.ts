@@ -48,7 +48,10 @@ export const cite = createServerFn({ method: "POST" })
       parsed.data,
     );
 
-    if (!result.isOk) throw contextItemRefusalResponse(result.error);
-
-    return { citationId: result.value.id };
+    return result.match({
+      ok: (item) => ({ citationId: item.id }),
+      err: (exception) => {
+        throw contextItemRefusalResponse(exception);
+      },
+    });
   });
