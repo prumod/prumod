@@ -1,0 +1,11 @@
+{
+  "model": "opencode/nemotron-3.5-lightning-free",
+  "fallbacks": [
+    "opencode/hy4-flash-free",
+    "opencode/mimo-v2.6-flash-free",
+    "opencode/flint-40b-free"
+  ],
+  "threshold": 0.9,
+  "gating": false,
+  "calibrated": false
+}
