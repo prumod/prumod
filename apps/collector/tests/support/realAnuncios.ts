@@ -7,6 +7,8 @@ import type { ParsedAnuncio } from "../../src/modules/recolha/recolha";
 
 /** The anúncios the committed fixtures hold, by IdIncm, with the date the Diário published each. */
 export const realAnuncios = {
+  /** An empreitada with three places in section 9: its lote reads «Vários locais». */
+  tresLocais: { identificacao: "419978900", numero: "28450/2026", publicationDate: "2026-12-02" },
   /** An empreitada with two lotes; its prazo ends 08-07-2026 23:59. */
   moldeDeMeãs: { identificacao: "419964514", numero: "15608/2026", publicationDate: "2026-06-17" },
   /** Its alteração: the same two lotes, the prazo moved to 13-07-2026 23:59. */
@@ -45,4 +47,33 @@ export function parsedReal(anuncio: RealAnuncio): ParsedAnuncio {
   if (parsed.kind !== "empreitada") throw new Error(anuncio.numero + " is not an empreitada");
 
   return parsed.anuncio;
+}
+
+/** What an alteração prints about the anúncio it alters. */
+export type Altered = { readonly numero: string; readonly publicationDate: string };
+
+/**
+ * The text of a committed real anúncio under another number, so a controlled Diário da República
+ * can serve it as the anúncio of that number. An alteração also names the anúncio it alters; the
+ * IdIncm follows the number as the fixture source and the controlled server build it.
+ */
+export function realTextAs(
+  anuncio: RealAnuncio,
+  numero: string,
+  idIncm: string,
+  altered?: Altered & { readonly idIncm: string },
+) {
+  const text = realTextOf(anuncio)
+    .replaceAll(
+      `Anúncio de procedimento n.º ${anuncio.numero}`,
+      `Anúncio de procedimento n.º ${numero}`,
+    )
+    .replaceAll(anuncio.identificacao, idIncm);
+
+  if (altered === undefined) return text;
+
+  return text.replace(
+    /^Alteração do Anúncio de procedimento n\.º \S+, de \d{4}-\d{2}-\d{2}, com o ID \d+/m,
+    `Alteração do Anúncio de procedimento n.º ${altered.numero}, de ${altered.publicationDate}, com o ID ${altered.idIncm}`,
+  );
 }

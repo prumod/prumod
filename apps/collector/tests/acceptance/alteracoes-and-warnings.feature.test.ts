@@ -802,4 +802,65 @@ feature
       categoriaNamed("Edifícios e património construído"),
     );
   })
+  .scenario(
+    "A repetição de anúncios por ler lê e junta os anúncios pendentes até não restar nenhum por ler",
+  )
+  .given(
+    "que a recolha de 01/12/2026 guardou o concurso do anúncio 1001/2026 e deixou por ler os anúncios 2002/2026 (alteração a 1001/2026) e 28460/2026 (lote com vários locais)",
+  )(async ({ world }: World) => {
+    await world.holds([moinho("1001/2026", "2026-11-25")], earlierRun);
+    await world.leaveUnread(
+      "2002/2026",
+      "alteracao",
+      "2026-12-01",
+      moinho("2002/2026", "2026-12-01", { alters: altering("1001/2026", "2026-11-25") }),
+    );
+    await world.leaveUnread(
+      "28460/2026",
+      "variosLocais",
+      "2026-12-01",
+      empreitada("28460/2026", {
+        publicationDate: "2026-12-01",
+        lotes: [
+          lote({
+            locais: [
+              {
+                distrito: "Setúbal",
+                concelho: "Alcácer do Sal",
+                freguesia: "Freguesia de Santa Susana",
+              },
+              {
+                distrito: "Setúbal",
+                concelho: "Alcácer do Sal",
+                freguesia: "Freguesia de Alcácer do Sal (Santiago)",
+              },
+            ],
+          }),
+        ],
+      }),
+    );
+  })
+  .when("corre a repetição dos anúncios por ler")(async ({ world }: World) => {
+    // state verification
+    expect(await world.replay()).toBe(0);
+  })
+  .then("o concurso do anúncio 1001/2026 fica marcado como «Alterado» com o anúncio 2002/2026")(
+    async ({ world }: World) => {
+      const concurso = await world.concursoWith("1001/2026");
+
+      expect(concurso?.props.alterado).toBe(true);
+      expect(concurso?.hasAnuncio("dr", idIncmOf("2002/2026"))).toBe(true);
+      expect(world.concursos.all()).toHaveLength(2);
+    },
+  )
+  .and("o Prumod tem o concurso do anúncio 28460/2026 com ⚠ «Vários locais»")(
+    async ({ world }: World) => {
+      const concurso = await world.concursoWith("28460/2026");
+
+      expect(avisosOf(concurso!, loteOf(concurso!, 1))).toEqual(["Vários locais"]);
+    },
+  )
+  .and("não resta nenhum anúncio por ler")(async ({ world }: World) => {
+    expect(await world.recolhas.listPorLer()).toEqual([]);
+  })
   .run();

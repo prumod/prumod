@@ -13,7 +13,9 @@ import {
   InMemoryWriteBatchesSpy,
   lisbonDate,
   recolhaState,
+  ReplayUnreadUseCase,
   runRecolha,
+  runReplay,
 } from "../../src/modules/recolha/recolha";
 import type { AnuncioRead, ParsedAnuncio, RecolhaState } from "../../src/modules/recolha/recolha";
 import { idIncmOf } from "./anuncios";
@@ -81,6 +83,55 @@ export class RecolhaWorld {
     await batch.commit();
 
     return concurso;
+  }
+
+  /**
+   * An item an earlier recolha stored as «por ler» for `reason`, with the anúncio the Diário would
+   * give if it were read again.
+   */
+  leaveUnread(numero: string, reason: string, publicationDate: string, anuncio: ParsedAnuncio) {
+    const identificacao = idIncmOf(numero);
+    const at = new Date(publicationDate + "T10:00:00Z");
+    const batch = this.batches.open();
+
+    this.recolhas.recordRun(
+      { publicationDate, lastOutcome: "ok", lastRunAt: at, empreitadaAnuncios: 0 },
+      batch,
+    );
+    this.recolhas.saveItem(
+      {
+        fonte: "dr",
+        identificacao,
+        publicationDate,
+        link: `https://files.diariodarepublica.pt/cp_hora/fixture/${identificacao}.pdf`,
+        status: "porLer",
+        attempts: 1,
+        lastError: reason,
+        firstSeenAt: at,
+        lastAttemptAt: at,
+      },
+      batch,
+    );
+    this.source.publish(identificacao, { kind: "empreitada", anuncio });
+
+    return batch.commit();
+  }
+
+  /** The replay of the «por ler» items, as the job runs it: the exit code. */
+  async replay() {
+    return runReplay(
+      new ReplayUnreadUseCase({
+        source: this.source,
+        concursos: this.concursos,
+        recolhas: this.recolhas,
+        batches: this.batches,
+        places: this.places,
+        cpvTable: this.cpvTable,
+        clock: this.clock,
+        newId: randomUUID,
+      }),
+      (line) => this.log.push(line),
+    );
   }
 
   publish(numero: string, read: AnuncioRead) {

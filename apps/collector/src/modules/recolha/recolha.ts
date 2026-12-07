@@ -71,6 +71,10 @@ export { CollectAnunciosUseCase } from "./useCases/collectAnuncios/collectAnunci
 
 export { runRecolha } from "./useCases/collectAnuncios/runRecolha";
 
+export { ReplayUnreadUseCase } from "./useCases/collectAnuncios/replayUnread.useCase";
+
+export { runReplay } from "./useCases/collectAnuncios/runReplay";
+
 export type { CollectionFailureReason } from "./domain/collectionFailed";
 
 export { collectionFailedEvent, collectionFailureReasons } from "./domain/collectionFailed";

@@ -48,6 +48,18 @@ export class InMemoryRecolhaRepositorySpy
     return [...reasons];
   }
 
+  async listPorLer() {
+    this.record("listPorLer");
+
+    return [...this.items.values()]
+      .filter((item) => item.status === "porLer")
+      .sort(
+        (one, other) =>
+          one.publicationDate.localeCompare(other.publicationDate) ||
+          one.identificacao.localeCompare(other.identificacao, "en", { numeric: true }),
+      );
+  }
+
   start(publicationDate: string, at: Date, batch: WriteBatch) {
     this.record("start", publicationDate, at, batch);
 

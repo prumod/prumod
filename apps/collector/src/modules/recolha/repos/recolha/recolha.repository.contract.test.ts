@@ -49,6 +49,37 @@ function contract(name: string, createHarness: () => Promise<Harness>) {
       await harness.close();
     });
 
+    it("lists every «por ler» item of every date, oldest first, and no other item", async () => {
+      await inBatch(harness, (batch) => {
+        for (const date of ["2026-12-01", "2026-12-02"])
+          harness.repository.recordRun(
+            { publicationDate: date, lastOutcome: "ok", lastRunAt: morning, empreitadaAnuncios: 0 },
+            batch,
+          );
+
+        harness.repository.saveItem(
+          item("419928460", { status: "porLer", lastError: "alteracao" }),
+          batch,
+        );
+        harness.repository.saveItem(
+          item("419999999", { status: "porLer", publicationDate: "2026-12-01" }),
+          batch,
+        );
+        harness.repository.saveItem(
+          item("419902002", { status: "porLer", publicationDate: "2026-12-01" }),
+          batch,
+        );
+        harness.repository.saveItem(item("419928443"), batch);
+        harness.repository.saveItem(item("419928444", { status: "empreitada" }), batch);
+      });
+
+      expect((await harness.repository.listPorLer()).map((each) => each.identificacao)).toEqual([
+        "419902002",
+        "419999999",
+        "419928460",
+      ]);
+    });
+
     it("starts a date as a failed run, and marks an existing run failed until it records its outcome, keeping its count", async () => {
       await inBatch(harness, (batch) => harness.repository.start("2026-12-02", morning, batch));
 

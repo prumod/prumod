@@ -147,3 +147,11 @@ Funcionalidade: Alterações de anúncios, lotes com avisos e repetição de an�
     Quando a recolha de 02/12/2026 corre
     Então o lote 1 do concurso «Obra de teste» passa a ter a categoria do CPV «Edifícios e património construído»
 
+
+  @backend @system
+  Cenário: A repetição de anúncios por ler lê e junta os anúncios pendentes até não restar nenhum por ler
+    Dado que a recolha de 01/12/2026 guardou o concurso do anúncio 1001/2026 e deixou por ler os anúncios 2002/2026 (alteração a 1001/2026) e 28460/2026 (lote com vários locais)
+    Quando corre a repetição dos anúncios por ler
+    Então o concurso do anúncio 1001/2026 fica marcado como «Alterado» com o anúncio 2002/2026
+    E o Prumod tem o concurso do anúncio 28460/2026 com ⚠ «Vários locais»
+    E não resta nenhum anúncio por ler

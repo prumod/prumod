@@ -1,6 +1,5 @@
 import { err, Exception, ok, type Result } from "@prumod/shared/model";
 import type { PlaceCatalogue } from "@prumod/shared/places";
-import type { ParsedAnuncio } from "../../domain/anuncio";
 import { FeedUnavailable } from "../../infra/outgoing/anuncioSource/anuncio.source";
 import type { AnuncioSource, FeedItem } from "../../infra/outgoing/anuncioSource/anuncio.source";
 import type { Clock } from "../../domain/clock";
@@ -8,17 +7,11 @@ import type { CpvTable } from "../../domain/cpvTable";
 import { lisbonDate } from "../../domain/clock";
 import { CollectionRun } from "../../domain/collectionRun";
 import type { CollectionOutcome, CollectionRunFailureReason } from "../../domain/collectionRun";
-import { Concurso } from "../../domain/Concurso.entity";
 import type { ConcursoRepository } from "../../repos/concurso/concurso.repository";
 import type { CpvTableStateRepository } from "../../repos/cpvTableState/cpvTableState.repository";
+import { AnuncioStore } from "./anuncioStore";
 import { CategoriaRecomputeService } from "./categoriaRecompute";
-import { entidadeKey } from "../../domain/entidadeAdjudicante";
-import type {
-  RecolhaItem,
-  RecolhaItemStatus,
-  RecolhaRepository,
-} from "../../repos/recolha/recolha.repository";
-import { WriteConflict, WriteRejected } from "../../domain/writeBatch.unitOfWork";
+import type { RecolhaRepository } from "../../repos/recolha/recolha.repository";
 import type { WriteBatches } from "../../domain/writeBatch.unitOfWork";
 
 /** A run that could not list the feed: the next run reads it again. */
@@ -82,7 +75,11 @@ export class CollectAnunciosUseCase {
       clock: Clock;
       newId: () => string;
     },
-  ) {}
+  ) {
+    this.store = new AnuncioStore(dependencies);
+  }
+
+  private readonly store: AnuncioStore;
 
   /** One run as a result: the publication date of the feed it stored, or why the run failed. */
   async execute(): Promise<Result<{ readonly publicationDate: string }, CollectionRunException>> {
@@ -201,136 +198,7 @@ export class CollectAnunciosUseCase {
   }
 
   /** Reads and stores one item; "unavailable" when the source could not fetch it this time. */
-  private async collect(item: FeedItem): Promise<"collected" | "unavailable"> {
-    const read = await this.dependencies.source.read(item);
-
-    switch (read.kind) {
-      case "unavailable":
-        return "unavailable";
-      case "outroContrato":
-        await this.record(item, "outroContrato", null);
-        break;
-      case "unreadable":
-        await this.record(item, "porLer", read.reason);
-        break;
-      case "empreitada":
-        await this.store(item, read.anuncio);
-        break;
-    }
-
-    return "collected";
-  }
-
-  /** The concurso that holds this anúncio, or the anúncio it alters. */
-  private async locate(anuncio: ParsedAnuncio) {
-    const { concursos } = this.dependencies;
-
-    return (
-      (await concursos.findByAnuncio("dr", anuncio.identificacao)) ??
-      (anuncio.alters === null
-        ? undefined
-        : await concursos.findByAnuncio("dr", anuncio.alters.identificacao))
-    );
-  }
-
-  private joiningContext() {
-    const { places, cpvTable, clock, newId } = this.dependencies;
-
-    return { places, cpvTable, collectedAt: clock.now(), newId };
-  }
-
-  /** Joins the anúncio to its concurso, or opens one: every empreitada anúncio is merged. */
-  private async store(item: FeedItem, anuncio: ParsedAnuncio) {
-    const known = await this.locate(anuncio);
-
-    return known === undefined ? this.open(item, anuncio) : this.join(item, anuncio, known);
-  }
-
-  private async join(item: FeedItem, anuncio: ParsedAnuncio, known: Concurso) {
-    const { concursos, recolhas, batches } = this.dependencies;
-    const joined = known.applyAnuncio(anuncio, this.joiningContext());
-
-    if (joined === known) return this.record(item, "empreitada", null);
-
-    const batch = batches.open();
-
-    concursos.save(joined, batch);
-    recolhas.saveItem(this.itemRecord(item, "empreitada", null), batch);
-
-    // A conflict here means another run changed the concurso: it fails this run, which reads the
-    // item again next time.
-    try {
-      await batch.commit();
-    } catch (error) {
-      if (error instanceof WriteRejected) return this.setAside(item, error);
-
-      throw error;
-    }
-  }
-
-  private async open(item: FeedItem, anuncio: ParsedAnuncio) {
-    const { concursos, newId, batches, recolhas } = this.dependencies;
-    const key = entidadeKey(anuncio.entidade.designacao, anuncio.entidade.nipcRaw);
-    const existing = await concursos.findEntidade(key);
-
-    const concurso = Concurso.fromFirstAnuncio(anuncio, {
-      ...this.joiningContext(),
-      entidade: { ...key, id: existing?.id ?? newId() },
-    });
-
-    const batch = batches.open();
-
-    concursos.saveNew(concurso, batch);
-    recolhas.saveItem(this.itemRecord(item, "empreitada", null), batch);
-
-    try {
-      await batch.commit();
-    } catch (error) {
-      if (error instanceof WriteRejected) return this.setAside(item, error);
-
-      if (!(error instanceof WriteConflict)) throw error;
-
-      // Another run stored this anúncio first: it is collected. Any other conflict fails the run,
-      // and the next run reads the item again.
-      const stored = await this.locate(anuncio);
-
-      if (stored === undefined || stored.applyAnuncio(anuncio, this.joiningContext()) !== stored)
-        throw error;
-
-      return this.record(item, "empreitada", null);
-    }
-  }
-
-  /** The database refused the anúncio's data: it stays «por ler» and the run goes on. */
-  private setAside(item: FeedItem, error: WriteRejected) {
-    // Only the SQLSTATE: the stored reason never quotes the anúncio.
-    return this.record(item, "porLer", "writeRejected " + error.sqlState);
-  }
-
-  private async record(item: FeedItem, status: RecolhaItemStatus, lastError: string | null) {
-    const batch = this.dependencies.batches.open();
-
-    this.dependencies.recolhas.saveItem(this.itemRecord(item, status, lastError), batch);
-    await batch.commit();
-  }
-
-  private itemRecord(
-    item: FeedItem,
-    status: RecolhaItemStatus,
-    lastError: string | null,
-  ): RecolhaItem {
-    const now = this.dependencies.clock.now();
-
-    return {
-      fonte: "dr",
-      identificacao: item.identificacao,
-      publicationDate: item.publicationDate,
-      link: item.link,
-      status,
-      attempts: 1,
-      lastError,
-      firstSeenAt: now,
-      lastAttemptAt: now,
-    };
+  private async collect(item: FeedItem) {
+    return this.store.store(item, await this.dependencies.source.read(item));
   }
 }
