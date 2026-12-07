@@ -157,6 +157,7 @@ export type {
   ListedLote,
   LoteList,
   LoteWarning,
+  PlaceMarker,
   RecolhaDate,
   PlaceNode,
 } from "./domain/loteList.js";

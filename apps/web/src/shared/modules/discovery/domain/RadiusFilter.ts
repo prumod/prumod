@@ -38,7 +38,7 @@ export class RadiusFilter implements LoteFilter {
         return (
           lote.latitude === null ||
           lote.longitude === null ||
-          this.isInside({ latitude: lote.latitude, longitude: lote.longitude })
+          this.admitsPoint({ latitude: lote.latitude, longitude: lote.longitude })
         );
     }
   }
@@ -69,7 +69,7 @@ export class RadiusFilter implements LoteFilter {
       case "freguesiaPorIdentificar": {
         const point = this.places.pointOf(place.id);
 
-        return point !== undefined && this.isInside(point);
+        return point !== undefined && this.admitsPoint(point);
       }
     }
   }
@@ -86,7 +86,8 @@ export class RadiusFilter implements LoteFilter {
     );
   }
 
-  private isInside(point: { latitude: number; longitude: number }) {
+  /** Whether a point is inside the radius, by the rule that judges a lote with a point. */
+  admitsPoint(point: { latitude: number; longitude: number }): boolean {
     return Distance.rounded(Distance.between(this.area.location, point)) <= this.area.radius;
   }
 
@@ -95,7 +96,7 @@ export class RadiusFilter implements LoteFilter {
 
     if (known !== undefined) return known;
 
-    const inside = this.places.distritoPoints(distritoCode).some((point) => this.isInside(point));
+    const inside = this.places.distritoPoints(distritoCode).some((point) => this.admitsPoint(point));
 
     this.distritosInside.set(distritoCode, inside);
 

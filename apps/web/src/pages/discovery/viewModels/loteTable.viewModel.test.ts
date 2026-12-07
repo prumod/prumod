@@ -24,6 +24,7 @@ describe("the text of the table", () => {
           name: "Todo o país",
           lotes: 0,
           children: [],
+          marker: null,
         },
         entidadeOptions: [],
         categoriaOptions: ["porClassificar"],
