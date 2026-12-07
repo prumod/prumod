@@ -110,6 +110,15 @@ Given(
                NULL, '1')`,
       [randomUUID(), id, titulo + " (lote 1)"],
     );
+
+    // Every concurso has its anúncio: the consulta lists it.
+    await database().query(
+      `INSERT INTO anuncio (id, concurso_id, fonte, identificacao, numero, publication_date, link,
+                            collected_at, is_current)
+       VALUES ($1, $2, 'dr', '419901001', '1001/2026', '2026-12-02',
+               'https://diariodarepublica.pt/dr/detalhe/1001-2026', '2026-12-02T10:00:00Z', true)`,
+      [randomUUID(), id],
+    );
   },
 );
 
