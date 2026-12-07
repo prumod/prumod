@@ -20,10 +20,12 @@ export const getConversation = createServerFn({ method: "GET" }).handler(
 
     const services = createServices(context.value.database, ENV);
 
-    return services.getConversation.execute({
+    const result = await services.getConversation.execute({
       company: context.value.company,
       actor: { kind: "person", userId: context.value.user.id },
       now: new Date(),
     });
+
+    return result.match({ ok: (view) => view, err: (error: never) => error });
   },
 );

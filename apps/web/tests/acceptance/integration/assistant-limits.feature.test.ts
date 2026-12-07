@@ -67,10 +67,13 @@ function bind(createStore: () => Promise<AssistantStore>) {
     return world.lastResult.error.message;
   };
 
-  const conversationOfAna = (world: World) =>
-    new GetConversationUseCase(world.store.conversations(), world.store.preferences()).execute(
-      contextFor(world, ANA_ID),
-    );
+  const conversationOfAna = async (world: World) =>
+    (
+      await new GetConversationUseCase(
+        world.store.conversations(),
+        world.store.preferences(),
+      ).execute(contextFor(world, ANA_ID))
+    ).getOrThrow();
 
   const askAs = async (world: World, userId: string, text: string) => {
     await ensureSeeded(world);

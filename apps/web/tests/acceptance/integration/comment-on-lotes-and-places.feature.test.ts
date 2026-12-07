@@ -291,7 +291,9 @@ function bind(createStore: () => Promise<AssistantStore>) {
       async (world: CommentWorld) => {
         await ensureSeeded(world);
 
-        world.brunoContext = await services(world).getContext.execute(contextFor(world, BRUNO_ID));
+        world.brunoContext = (
+          await services(world).getContext.execute(contextFor(world, BRUNO_ID))
+        ).getOrThrow();
       },
     )
     .then("o Bruno não tem comentários")((world: CommentWorld) => {

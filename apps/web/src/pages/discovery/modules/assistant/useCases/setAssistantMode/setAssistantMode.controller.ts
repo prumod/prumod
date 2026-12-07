@@ -36,7 +36,7 @@ export const setAssistantMode = createServerFn({ method: "POST" })
       );
     }
 
-    return createServices(context.value.database, ENV).setAssistantMode.execute(
+    const result = await createServices(context.value.database, ENV).setAssistantMode.execute(
       {
         company: context.value.company,
         actor: { kind: "person", userId: context.value.user.id },
@@ -44,4 +44,6 @@ export const setAssistantMode = createServerFn({ method: "POST" })
       },
       parsed.data,
     );
+
+    return result.match({ ok: (mode) => mode, err: (error: never) => error });
   });

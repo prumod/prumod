@@ -27,9 +27,12 @@ export const ORIGINAL_NAME = "Prumod de teste";
 export async function conversationOf(world: World, userId = ANA_ID): Promise<ConversationView> {
   await ensureSeeded(world);
 
-  return new GetConversationUseCase(world.store.conversations(), world.store.preferences()).execute(
-    contextFor(world, userId),
-  );
+  const result = await new GetConversationUseCase(
+    world.store.conversations(),
+    world.store.preferences(),
+  ).execute(contextFor(world, userId));
+
+  return result.getOrThrow();
 }
 
 export async function lastMessageOf(world: World, userId = ANA_ID) {

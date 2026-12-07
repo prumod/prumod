@@ -50,18 +50,18 @@ export type ApprovedContext = {
   readonly database: Database;
 };
 
-const statusByRefusal: Record<ApprovedRefusal["_tag"], 401 | 403> = {
-  Unauthenticated: 401,
-  OriginNotAllowed: 403,
-  AccessNotApproved: 403,
-  AdministratorRequired: 403,
-};
-
 /** Maps a context refusal exception to the HTTP Response that TanStack Start returns when thrown. */
 export function accessRefusalResponse(refusal: ApprovedRefusal): Response {
+  const status = refusal.match({
+    Unauthenticated: () => 401,
+    OriginNotAllowed: () => 403,
+    AccessNotApproved: () => 403,
+    AdministratorRequired: () => 403,
+  });
+
   return Response.json(
     { error: refusal.message },
-    { status: statusByRefusal[refusal._tag], headers: { "Cache-Control": "no-store" } },
+    { status, headers: { "Cache-Control": "no-store" } },
   );
 }
 

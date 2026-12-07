@@ -20,25 +20,25 @@ type ContextItemRefusal =
   | CitationTargetNotFound
   | CitationOutsideRadius;
 
-const statusOf: Record<ContextItemRefusal["_tag"], number> = {
-  ContextItemNotFound: 404,
-  CommentTargetNotFound: 404,
-  CitationTargetNotFound: 404,
-  CommentTargetOutsideRadius: 403,
-  CitationOutsideRadius: 403,
-  InvalidContextText: 400,
-  InvalidCitationExcerpt: 400,
-  InvalidCitationTarget: 400,
-  ExcerptNotInField: 400,
-};
-
 /**
  * The HTTP answer for a refused comment, citation, edit or delete. An item that is not the
  * person's reads as unknown (404), the same answer as one that never existed.
  */
 export function contextItemRefusalResponse(refusal: ContextItemRefusal) {
+  const status = refusal.match({
+    ContextItemNotFound: () => 404,
+    CommentTargetNotFound: () => 404,
+    CitationTargetNotFound: () => 404,
+    CommentTargetOutsideRadius: () => 403,
+    CitationOutsideRadius: () => 403,
+    InvalidContextText: () => 400,
+    InvalidCitationExcerpt: () => 400,
+    InvalidCitationTarget: () => 400,
+    ExcerptNotInField: () => 400,
+  });
+
   return Response.json(
     { error: refusal.message },
-    { status: statusOf[refusal._tag], headers: { "Cache-Control": "no-store" } },
+    { status, headers: { "Cache-Control": "no-store" } },
   );
 }

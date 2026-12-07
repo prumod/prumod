@@ -9,14 +9,16 @@ import type { ContextItem } from "../../domain/ContextItem.entity.js";
 import type { CiteInputDto } from "./cite.schema.js";
 import type { CiteException } from "./cite.useCase.js";
 
-const refusalReasons: Record<CiteException["_tag"], RefusalReason> = {
-  CitationTargetNotFound: "notFound",
-  CitationOutsideRadius: "outsideRadius",
-  ExcerptNotInField: "excerptNotInField",
-  InvalidCitationExcerpt: "invalidInput",
-  InvalidCitationTarget: "invalidInput",
-  InvalidContextText: "invalidInput",
-};
+function reasonOf(exception: CiteException): RefusalReason {
+  return exception.match({
+    CitationTargetNotFound: (): RefusalReason => "notFound",
+    CitationOutsideRadius: (): RefusalReason => "outsideRadius",
+    ExcerptNotInField: (): RefusalReason => "excerptNotInField",
+    InvalidCitationExcerpt: (): RefusalReason => "invalidInput",
+    InvalidCitationTarget: (): RefusalReason => "invalidInput",
+    InvalidContextText: (): RefusalReason => "invalidInput",
+  });
+}
 
 /** Writes the Portuguese step and the model's result for the outcome of a `cite` call. */
 export function presentCite(
@@ -24,7 +26,7 @@ export function presentCite(
   outcome: Result<ContextItem, CiteException>,
 ): ActionCallOutput {
   if (!outcome.isOk) {
-    const reason = refusalReasons[outcome.error._tag];
+    const reason = reasonOf(outcome.error);
 
     const step: Step = {
       action: "cite",

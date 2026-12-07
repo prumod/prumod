@@ -223,10 +223,12 @@ function bind(createStore: () => Promise<AssistantStore>) {
       expect(world.runtime.calls).toHaveLength(0);
     })
     .and("a conversa da Ana continua vazia")(async (world: World) => {
-      const conversation = await new GetConversationUseCase(
-        world.store.conversations(),
-        world.store.preferences(),
-      ).execute(contextFor(world, ANA_ID));
+      const conversation = (
+        await new GetConversationUseCase(
+          world.store.conversations(),
+          world.store.preferences(),
+        ).execute(contextFor(world, ANA_ID))
+      ).getOrThrow();
 
       // state verification
       expect(conversation.messages).toHaveLength(0);
@@ -400,20 +402,24 @@ function bind(createStore: () => Promise<AssistantStore>) {
       expect(world.lastResult?.isOk).toBe(true);
     })
     .when("o Bruno consulta a sua conversa com o assistente")(async (world: World) => {
-      world.brunoConversation = await new GetConversationUseCase(
-        world.store.conversations(),
-        world.store.preferences(),
-      ).execute(contextFor(world, BRUNO_ID));
+      world.brunoConversation = (
+        await new GetConversationUseCase(
+          world.store.conversations(),
+          world.store.preferences(),
+        ).execute(contextFor(world, BRUNO_ID))
+      ).getOrThrow();
     })
     .then("a conversa do Bruno está vazia")((world: World) => {
       // state verification
       expect(world.brunoConversation?.messages).toHaveLength(0);
     })
     .but("a conversa da Ana mantém 1 mensagem")(async (world: World) => {
-      const ana = await new GetConversationUseCase(
-        world.store.conversations(),
-        world.store.preferences(),
-      ).execute(contextFor(world, ANA_ID));
+      const ana = (
+        await new GetConversationUseCase(
+          world.store.conversations(),
+          world.store.preferences(),
+        ).execute(contextFor(world, ANA_ID))
+      ).getOrThrow();
 
       // state verification
       expect(ana.messages).toHaveLength(1);
@@ -438,10 +444,12 @@ function bind(createStore: () => Promise<AssistantStore>) {
       }
     })
     .and("a conversa da Ana mantém 1 mensagem")(async (world: World) => {
-      const ana = await new GetConversationUseCase(
-        world.store.conversations(),
-        world.store.preferences(),
-      ).execute(contextFor(world, ANA_ID));
+      const ana = (
+        await new GetConversationUseCase(
+          world.store.conversations(),
+          world.store.preferences(),
+        ).execute(contextFor(world, ANA_ID))
+      ).getOrThrow();
 
       // state verification
       expect(ana.messages).toHaveLength(1);
@@ -480,10 +488,12 @@ function bind(createStore: () => Promise<AssistantStore>) {
       expect(outcomes).toEqual(["ConversationPositionConflict", "replied"]);
     })
     .and("a conversa da Ana mantém 1 mensagem")(async (world: World) => {
-      const ana = await new GetConversationUseCase(
-        world.store.conversations(),
-        world.store.preferences(),
-      ).execute(contextFor(world, ANA_ID));
+      const ana = (
+        await new GetConversationUseCase(
+          world.store.conversations(),
+          world.store.preferences(),
+        ).execute(contextFor(world, ANA_ID))
+      ).getOrThrow();
 
       // state verification
       expect(ana.messages).toHaveLength(1);
@@ -553,10 +563,12 @@ function bind(createStore: () => Promise<AssistantStore>) {
       }
     })
     .and("a conversa da Ana continua vazia")(async (world: World) => {
-      const ana = await new GetConversationUseCase(
-        world.store.conversations(),
-        world.store.preferences(),
-      ).execute(contextFor(world, ANA_ID));
+      const ana = (
+        await new GetConversationUseCase(
+          world.store.conversations(),
+          world.store.preferences(),
+        ).execute(contextFor(world, ANA_ID))
+      ).getOrThrow();
 
       // state verification
       expect(ana.messages).toHaveLength(0);
@@ -691,10 +703,12 @@ function bind(createStore: () => Promise<AssistantStore>) {
       expect(world.runtime.calls).toHaveLength(0);
     })
     .and("a conversa da Ana continua vazia")(async (world: World) => {
-      const ana = await new GetConversationUseCase(
-        world.store.conversations(),
-        world.store.preferences(),
-      ).execute(contextFor(world, ANA_ID));
+      const ana = (
+        await new GetConversationUseCase(
+          world.store.conversations(),
+          world.store.preferences(),
+        ).execute(contextFor(world, ANA_ID))
+      ).getOrThrow();
 
       // state verification
       expect(ana.messages).toHaveLength(0);
@@ -781,10 +795,12 @@ function bind(createStore: () => Promise<AssistantStore>) {
       expect(world.lastResult.value.message.reply).toBe("Pesquisei o que foi possível.");
     })
     .and("a conversa da Ana mantém 1 mensagem")(async (world: World) => {
-      const ana = await new GetConversationUseCase(
-        world.store.conversations(),
-        world.store.preferences(),
-      ).execute(contextFor(world, ANA_ID));
+      const ana = (
+        await new GetConversationUseCase(
+          world.store.conversations(),
+          world.store.preferences(),
+        ).execute(contextFor(world, ANA_ID))
+      ).getOrThrow();
 
       // state verification
       expect(ana.messages).toHaveLength(1);
@@ -873,10 +889,12 @@ function bind(createStore: () => Promise<AssistantStore>) {
       expect(world.lastResult.value.message.reply).toContain("Mercado Municipal de Pombal");
     })
     .and("a conversa da Ana mantém 1 mensagem")(async (world: World) => {
-      const ana = await new GetConversationUseCase(
-        world.store.conversations(),
-        world.store.preferences(),
-      ).execute(contextFor(world, ANA_ID));
+      const ana = (
+        await new GetConversationUseCase(
+          world.store.conversations(),
+          world.store.preferences(),
+        ).execute(contextFor(world, ANA_ID))
+      ).getOrThrow();
 
       // state verification
       expect(ana.messages).toHaveLength(1);

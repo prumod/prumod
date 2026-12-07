@@ -189,7 +189,7 @@ async function loteIdOf(world: CiteWorld, titulo: string, numero = 1) {
 async function citationsOf(world: CiteWorld, userId = ANA_ID): Promise<CitationItemView[]> {
   await ensureSeeded(world);
 
-  const view = await services(world).getContext.execute(contextFor(world, userId));
+  const view = (await services(world).getContext.execute(contextFor(world, userId))).getOrThrow();
 
   return view.items.flatMap((item) => (item.kind === "citation" ? [item] : []));
 }
@@ -520,7 +520,9 @@ function bind(createStore: () => Promise<AssistantStore>) {
     .when("o Bruno consulta o seu contexto por enviar")(async (world: CiteWorld) => {
       await ensureSeeded(world);
 
-      world.brunoContext = await services(world).getContext.execute(contextFor(world, BRUNO_ID));
+      world.brunoContext = (
+        await services(world).getContext.execute(contextFor(world, BRUNO_ID))
+      ).getOrThrow();
     })
     .then("o Bruno não vê a citação")((world: CiteWorld) => {
       // result verification

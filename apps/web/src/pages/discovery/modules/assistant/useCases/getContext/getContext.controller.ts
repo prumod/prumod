@@ -19,10 +19,12 @@ export const getContext = createServerFn({ method: "GET" }).handler(
 
     if (!context.isOk) throw accessRefusalResponse(context.error);
 
-    return createServices(context.value.database, ENV).getContext.execute({
+    const result = await createServices(context.value.database, ENV).getContext.execute({
       company: context.value.company,
       actor: { kind: "person", userId: context.value.user.id },
       now: new Date(),
     });
+
+    return result.match({ ok: (view) => view, err: (error: never) => error });
   },
 );

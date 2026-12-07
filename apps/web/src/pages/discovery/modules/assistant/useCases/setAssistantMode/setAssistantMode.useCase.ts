@@ -1,3 +1,4 @@
+import { ok, type Result } from "@prumod/shared/model";
 import type { Company } from "../../../../../../shared/modules/company/company.js";
 import type { ActionContext } from "../../../../../../shared/actions/actions.js";
 import type { AssistantMode } from "../../domain/assistantMode.js";
@@ -14,9 +15,9 @@ export class SetAssistantModeUseCase {
   async execute(
     context: ActionContext<Company>,
     input: SetAssistantModeInputDto,
-  ): Promise<AssistantMode> {
+  ): Promise<Result<AssistantMode>> {
     await this.preferences.setMode(context.company.id, context.actor.userId, input.mode);
 
-    return input.mode;
+    return ok(input.mode);
   }
 }

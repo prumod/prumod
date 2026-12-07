@@ -1,3 +1,4 @@
+import { ok, type Result } from "@prumod/shared/model";
 import type { Company } from "../../../../../../shared/modules/company/company.js";
 import type { ActionContext } from "../../../../../../shared/actions/actions.js";
 import type { AssistantPreferenceRepository } from "../../repos/assistantPreference/assistantPreference.repository.js";
@@ -12,7 +13,7 @@ export class GetConversationUseCase {
     private readonly preferences: AssistantPreferenceRepository,
   ) {}
 
-  async execute(context: ActionContext<Company>): Promise<ConversationView> {
+  async execute(context: ActionContext<Company>): Promise<Result<ConversationView>> {
     const [loaded, mode] = await Promise.all([
       this.conversations.history(context.company.id, context.actor.userId),
       this.preferences.modeOf(context.company.id, context.actor.userId),
@@ -35,11 +36,11 @@ export class GetConversationUseCase {
       };
     });
 
-    return {
+    return ok({
       messages,
       nextPosition: loaded.nextPosition,
       summarizedThrough: loaded.summarizedThrough,
       mode,
-    };
+    });
   }
 }

@@ -1,3 +1,4 @@
+import { ok, type Result } from "@prumod/shared/model";
 import type { PlaceCatalogue } from "@prumod/shared/places";
 import type { ActionContext } from "../../../../../../shared/actions/actions.js";
 import type { Company } from "../../../../../../shared/modules/company/company.js";
@@ -56,7 +57,7 @@ export class GetContextUseCase {
     },
   ) {}
 
-  async execute(context: ActionContext<Company>): Promise<ContextView> {
+  async execute(context: ActionContext<Company>): Promise<Result<ContextView>> {
     const { contexts, findLotes, places, concursos } = this.dependencies;
     const items = await contexts.unsentOf(context.company.id, context.actor.userId);
 
@@ -165,7 +166,7 @@ export class GetContextUseCase {
       return commentView;
     });
 
-    return {
+    return ok({
       items: views,
       marks: {
         loteIds: [
@@ -185,7 +186,7 @@ export class GetContextUseCase {
           ),
         ],
       },
-    };
+    });
   }
 }
 
