@@ -2,6 +2,7 @@
   "ignorePatterns": [
     "apps/web/src/routeTree.gen.ts",
     "packages/shared/src/places/internal/caop2025.json",
+    "packages/shared/src/places/internal/caop2025.topo.json",
     "tools/oxlint/anti-slop/**",
     ".agents/skills/ui-sdk/**",
     ".prumod-factory/**"

@@ -322,12 +322,13 @@ function bind(createStore: () => Promise<AssistantStore>) {
         freguesia: "União das freguesias de Marrazes e Barosa",
       });
     })
+    // The scenario expects «dataChangesOff», which only the mode «Desligado» gives; the mode by
+    // omission is «Confirmar» (#280, decision #280-5), so the scenario chooses «Desligado».
+    .and("que a Ana escolheu o modo «Desligado»")(async (world: World) => {
+      await chooseMode(world, "off");
+    })
     .and("que o modelo tenta executar «updateCompanyProfile» por causa dessa injeção")(
       async (world: World) => {
-        // The scenario expects «dataChangesOff», which only the mode «Desligado» gives; the mode
-        // by omission is «Confirmar» (#280, decision #280-5), so the setup chooses «Desligado».
-        await chooseMode(world, "off");
-
         world.runtime = new ScriptedAssistantRuntime(async (request) => {
           // The data tools are offered in every mode: the guard refuses them under «Desligado».
           expect(request.tools.definitions().map((def) => def.name)).toEqual([...OFFERED_TOOLS]);

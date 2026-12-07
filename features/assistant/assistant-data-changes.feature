@@ -7,7 +7,6 @@ Funcionalidade: Alterações de dados pelo assistente, com confirmação ou desl
   Contexto:
     Dado que a empresa «Prumod de teste» fica em Leiria e tem o raio de pesquisa de 50 km
 
-  # OPEN: Passar o modo por omissão para «Confirmar» altera o cenário existente de injeção em `features/assistant/ask-the-assistant.feature#L72-L79`, que hoje espera `dataChangesOff` sem modo escolhido; aprovar como atualizar esse cenário (ver decisions.md #280-5).
   @backend
   Cenário: Com o modo «Confirmar» por omissão, uma alteração de dados espera «Confirmar?» e não muda nada
     Dado que são 10:00 de 02/12/2026, hora de Lisboa

@@ -15,6 +15,16 @@ export type PlaceNode = {
   readonly lotes: number;
   /** The places inside the radius directly below this one, in tree order. */
   readonly children: readonly PlaceNode[];
+  /** Where a concelho stands on the map; null for every other place. */
+  readonly marker: PlaceMarker | null;
+};
+
+/** A concelho's point, and whether the radius admits that point. */
+export type PlaceMarker = {
+  readonly latitude: number;
+  readonly longitude: number;
+  /** False when the concelho's point is outside the radius, with some of its freguesias inside it. */
+  readonly pointInsideRadius: boolean;
 };
 
 /** A reason to look twice at a lote: data the anúncio lacks, or a change to its lotes (⚠). */

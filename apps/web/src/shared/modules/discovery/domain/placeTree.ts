@@ -11,7 +11,7 @@ import type { RadiusFilter } from "./RadiusFilter.js";
  */
 export function placeTreeOf(
   places: PlaceCatalogue,
-  radius: Pick<RadiusFilter, "admitsPlace">,
+  radius: Pick<RadiusFilter, "admitsPlace" | "admitsPoint">,
   lotesByPlace: ReadonlyMap<string, number>,
 ): PlaceNode {
   const [todoPais] = places.roots();
@@ -26,12 +26,13 @@ export function placeTreeOf(
     name: todoPais.name,
     lotes: lotesByPlace.get(todoPais.id) ?? 0,
     children,
+    marker: null,
   };
 }
 
 function placeChildren(
   places: PlaceCatalogue,
-  radius: Pick<RadiusFilter, "admitsPlace">,
+  radius: Pick<RadiusFilter, "admitsPlace" | "admitsPoint">,
   lotesByPlace: ReadonlyMap<string, number>,
   parent: Place,
 ): PlaceNode[] {
@@ -50,11 +51,11 @@ function placeChildren(
 
 function nodeOf(
   places: PlaceCatalogue,
-  radius: Pick<RadiusFilter, "admitsPlace">,
+  radius: Pick<RadiusFilter, "admitsPlace" | "admitsPoint">,
   lotesByPlace: ReadonlyMap<string, number>,
   place: Place,
 ): PlaceNode | undefined {
-  if (place.kind === "distrito" || place.kind === "concelho") {
+  if (place.kind === "distrito") {
     const children = placeChildren(places, radius, lotesByPlace, place);
 
     if (children.length === 0) return undefined;
@@ -65,6 +66,27 @@ function nodeOf(
       name: place.name,
       lotes: children.reduce((sum, child) => sum + child.lotes, 0),
       children,
+      marker: null,
+    };
+  }
+
+  if (place.kind === "concelho") {
+    const children = placeChildren(places, radius, lotesByPlace, place);
+    const point = places.pointOf(place.id);
+
+    if (children.length === 0 || point === undefined) return undefined;
+
+    return {
+      id: place.id,
+      kind: place.kind,
+      name: place.name,
+      lotes: children.reduce((sum, child) => sum + child.lotes, 0),
+      children,
+      marker: {
+        latitude: point.latitude,
+        longitude: point.longitude,
+        pointInsideRadius: radius.admitsPoint(point),
+      },
     };
   }
 
@@ -76,6 +98,7 @@ function nodeOf(
     name: place.name,
     lotes: lotesByPlace.get(place.id) ?? 0,
     children: [],
+    marker: null,
   };
 }
 
