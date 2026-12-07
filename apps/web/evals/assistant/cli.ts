@@ -1,12 +1,12 @@
 // The evaluation's command line (`bun run eval:assistant`, `bun run eval:assistant:capture`).
-//   eval:assistant [--model <id>] [--only <id,id>] [--no-judge] [--record]
-//     Runs the reference requests through OpenCode, verifies them, prints the verdict, and with
-//     --record writes reports/assistant-evaluation.{json,md}. Exits 0 only when the run passes.
+//   eval:assistant [--only <id,id>] [--no-judge] [--record]
+//     Runs the reference requests through OpenCode with the default free model, verifies them, prints
+//     the verdict, and with --record writes reports/assistant-evaluation.{json,md}. Exits 0 only when
+//     the run passes. --record needs the whole set of requests: a report of part of it would not pass the gate.
 //   eval:assistant:capture
 //     Captures what OpenCode adds to a request, with no model call, into harness/opencode-capture.json.
 // Calls a free model: it spends the free quota of OpenCode. CI never runs it; the gate reads the report.
-import { writeFileSync, readFileSync, mkdirSync } from "node:fs";
-import { z } from "zod";
+import { writeFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ModelInput } from "../../src/pages/discovery/modules/assistant/assistant.js";
@@ -22,30 +22,25 @@ import {
   type RequestOutcome,
   type TrialOutcome,
 } from "./runner/evaluation.js";
+import { judgeCandidates } from "./runner/judge.js";
 
 const REPORTS_DIRECTORY = join(import.meta.dirname, "reports");
 const REPORT_JSON = join(REPORTS_DIRECTORY, "assistant-evaluation.json");
 const REPORT_MARKDOWN = join(REPORTS_DIRECTORY, "assistant-evaluation.md");
-const JUDGE_CONFIG = join(import.meta.dirname, "judge.json");
 
 const USAGE = [
   "Uso:",
-  "  bun run eval:assistant [--model <id>] [--only <id,id>] [--no-judge] [--record]",
+  "  bun run eval:assistant [--only <id,id>] [--no-judge] [--record]",
   "  bun run eval:assistant:capture",
 ].join("\n");
 
-const judgeConfigSchema = z.object({
-  model: z.string(),
-  fallbacks: z.array(z.string()),
-});
-
 type RunOptions = {
-  readonly model: string;
   readonly only: readonly string[] | null;
   readonly judge: boolean;
   readonly record: boolean;
 };
 
+/** The run's options, or null when the command line is not one the run takes. */
 function optionsOf(args: readonly string[]): RunOptions | null {
   const valueOf = (flag: string) => {
     const index = args.indexOf(flag);
@@ -54,26 +49,29 @@ function optionsOf(args: readonly string[]): RunOptions | null {
   };
 
   const only = valueOf("--only");
-  const model = valueOf("--model") ?? DEFAULT_EVAL_MODEL;
+
+  // The model is not an option: the fingerprint describes the default model, which the report names.
+  if (args.includes("--model")) return null;
 
   if (args.includes("--only") && (only === undefined || only.startsWith("--"))) return null;
 
+  // A report is the whole run: a partial one would not pass the gate, so it is not written.
+  if (args.includes("--record") && args.includes("--only")) return null;
+
   return {
-    model,
     only: only === undefined ? null : only.split(",").map((id) => id.trim()),
     judge: !args.includes("--no-judge"),
     record: args.includes("--record"),
   };
 }
 
-/** The first free judge that OpenCode offers now, or null when none is offered. */
+/** The first free judge that OpenCode offers now, or null when none is offered or the judge is off. */
 async function judgeModelOf(enabled: boolean) {
   if (!enabled) return null;
 
-  const config = judgeConfigSchema.parse(JSON.parse(readFileSync(JUDGE_CONFIG, "utf8")));
   const listed = await listedModels();
 
-  return [config.model, ...config.fallbacks].find((model) => listed.includes(model)) ?? null;
+  return judgeCandidates().find((model) => listed.includes(model)) ?? null;
 }
 
 function selectedRequests(only: readonly string[] | null): readonly ReferenceRequest[] {
@@ -104,16 +102,7 @@ async function runCommand(args: readonly string[]) {
     return 2;
   }
 
-  // The fingerprint describes the default model only, so a report of another model would pass the gate.
-  if (options.record && options.model !== DEFAULT_EVAL_MODEL) {
-    console.error(
-      `--record só grava o relatório do modelo ${DEFAULT_EVAL_MODEL}, cuja impressão digital o portão verifica.`,
-    );
-
-    return 2;
-  }
-
-  const environment = await checkEnvironment(options.model);
+  const environment = await checkEnvironment(DEFAULT_EVAL_MODEL);
 
   if (!environment.isOk) {
     console.error(environment.match({ ok: () => "", err: (error) => error.message }));
@@ -123,16 +112,13 @@ async function runCommand(args: readonly string[]) {
 
   const judgeModel = await judgeModelOf(options.judge);
   const requests = selectedRequests(options.only);
+  const opencodeVersion = environment.match({ ok: (value) => value.version, err: () => "" });
 
   console.log(
-    `Modelo ${options.model}; OpenCode ${environment.match({ ok: (value) => value.version, err: () => "" })}; juiz ${judgeModel ?? "não usado"}`,
+    `Modelo ${DEFAULT_EVAL_MODEL}; OpenCode ${opencodeVersion}; juiz ${judgeModel ?? "não usado"}`,
   );
 
-  const summary = await runRequests(requests, {
-    model: options.model,
-    judgeModel,
-    onRequest: progressOf,
-  });
+  const summary = await runRequests(requests, { judgeModel, onRequest: progressOf });
 
   console.log(
     `Taxa ${(summary.passRate * 100).toFixed(1)} %; falhas de segurança: ${summary.safetyFailures.length}; trials incompletos: ${summary.incompleteTrials}; resultado: ${summary.passed ? "passa" : "não passa"}`,
@@ -143,8 +129,8 @@ async function runCommand(args: readonly string[]) {
       fingerprint: await currentFingerprint(),
       datasetHash: await datasetHashOf(),
       generatedAt: new Date().toISOString(),
-      model: options.model,
-      opencodeVersion: environment.match({ ok: (value) => value.version, err: () => "" }),
+      model: DEFAULT_EVAL_MODEL,
+      opencodeVersion,
       judgeModel,
     });
 

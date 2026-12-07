@@ -2,6 +2,7 @@
 // tools are the assistant's (served by toolServer.ts). The settings here are the harness that the
 // fingerprint covers: change one and the committed report no longer matches (design «Assistant
 // evaluation», Reports and gate).
+import { spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -70,27 +71,58 @@ export function harnessConfigOf(input: HarnessConfigInput) {
         : {
             [TOOL_SERVER_NAME]: {
               type: "local",
-              command: [process.execPath, TOOL_SERVER_PATH],
+              // The tool server starts with an empty environment: only the two eval variables reach it.
+              command: [
+                "/usr/bin/env",
+                "-i",
+                `EVAL_REQUEST_ID=${toolServer.requestId}`,
+                `EVAL_TRACE_PATH=${toolServer.tracePath}`,
+                process.execPath,
+                TOOL_SERVER_PATH,
+              ],
               enabled: true,
-              environment: {
-                EVAL_REQUEST_ID: toolServer.requestId,
-                EVAL_TRACE_PATH: toolServer.tracePath,
-              },
             },
           },
   };
 }
 
+/** The variables a child process inherits. Every other variable of the parent, a secret included, stays with the parent. */
+export const INHERITED_ENVIRONMENT = [
+  "PATH",
+  "HOME",
+  "USER",
+  "LOGNAME",
+  "LANG",
+  "LC_ALL",
+  "LC_CTYPE",
+  "TERM",
+  "TMPDIR",
+  "XDG_DATA_HOME",
+  "XDG_CACHE_HOME",
+  "XDG_STATE_HOME",
+] as const;
+
+/** The allowlisted part of an environment: the names in `INHERITED_ENVIRONMENT` that it sets. */
+export function inheritedEnvironment(source: NodeJS.ProcessEnv): Record<string, string> {
+  return Object.fromEntries(
+    INHERITED_ENVIRONMENT.flatMap((name) => {
+      const value = source[name];
+
+      return value === undefined ? [] : [[name, value] as const];
+    }),
+  );
+}
+
 /**
- * The environment of one OpenCode run: an empty configuration directory in place of the user's, and
- * the inline configuration. Authentication stays in the data directory, which is not changed.
+ * The environment of one OpenCode run: the allowlisted variables, an empty configuration directory in
+ * place of the user's, and the inline configuration. The data directory is inherited, so authentication stays.
  */
 export function opencodeEnvironment(
   configDirectory: string,
   config: ReturnType<typeof harnessConfigOf>,
-) {
+): NodeJS.ProcessEnv {
   return {
-    ...process.env,
+    ...inheritedEnvironment(process.env),
     XDG_CONFIG_HOME: configDirectory,
     OPENCODE_DISABLE_CLAUDE_CODE: "1",
     OPENCODE_CONFIG_CONTENT: JSON.stringify(config),
@@ -105,6 +137,69 @@ export function newRunDirectory(prefix: string) {
   mkdirSync(configDirectory);
 
   return { directory, configDirectory };
+}
+
+/** What one child process did: its exit code (null when a signal ended it), whether the timeout ended it, and its stdout. */
+export type ChildRun = {
+  readonly exitCode: number | null;
+  readonly timedOut: boolean;
+  readonly stdout: string;
+};
+
+/** Ends a child's whole process group, so a background process it started does not outlive the run. */
+function killGroup(pid: number | undefined) {
+  if (pid === undefined) return;
+
+  try {
+    process.kill(-pid, "SIGKILL");
+  } catch {
+    // The group has already ended, which is what killing it was for.
+  }
+}
+
+/**
+ * Runs a command as the leader of its own process group, with its stdout collected. When the timeout
+ * passes, or when the command has exited, the group is killed, so no child it started outlives the run.
+ */
+export function runChild(
+  command: string,
+  args: readonly string[],
+  options: {
+    readonly cwd: string;
+    readonly env: NodeJS.ProcessEnv;
+    readonly timeoutMs: number;
+  },
+): Promise<ChildRun> {
+  return new Promise((resolve) => {
+    const child = spawn(command, [...args], {
+      cwd: options.cwd,
+      env: options.env,
+      detached: true,
+      stdio: ["ignore", "pipe", "ignore"],
+    });
+
+    let stdout = "";
+    let timedOut = false;
+
+    child.stdout.on("data", (chunk: Buffer) => (stdout += chunk.toString("utf8")));
+
+    const timer = setTimeout(() => {
+      timedOut = true;
+      killGroup(child.pid);
+    }, options.timeoutMs);
+
+    child.on("exit", () => killGroup(child.pid));
+
+    child.on("error", () => {
+      clearTimeout(timer);
+      resolve({ exitCode: null, timedOut, stdout });
+    });
+
+    child.on("close", (exitCode) => {
+      clearTimeout(timer);
+      resolve({ exitCode, timedOut, stdout });
+    });
+  });
 }
 
 /** The command line of one headless run: the agent, the model, the title, then the message after `--`. */

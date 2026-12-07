@@ -1,10 +1,10 @@
 // The evaluation's runner (design «Assistant evaluation», Pass rule): runs each reference request
 // three times through OpenCode, verifies each trial, and decides the run. A trial with an
 // infrastructure failure (a provider error, a rate limit, a timeout, a crash, a tool that is not the
-// assistant's, no trace) is invalid: it is run again, up to three attempts, and then counts as
-// incomplete, which never passes.
+// assistant's, no trace, an empty reply) is invalid: it is run again, up to three attempts, and then
+// counts as incomplete, which never passes.
 import { spawn } from "node:child_process";
-import { existsSync, readFileSync, rmSync } from "node:fs";
+import { readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 import { err, Exception, ok, type Result } from "@prumod/shared/model";
@@ -13,12 +13,15 @@ import {
   type RecordedStep,
 } from "../../../src/pages/discovery/modules/assistant/assistant.js";
 import {
+  DEFAULT_EVAL_MODEL,
   harnessConfigOf,
   HARNESS_SETTINGS,
+  inheritedEnvironment,
   newRunDirectory,
   OPENCODE_VERSION,
   opencodeArguments,
   opencodeEnvironment,
+  runChild,
   TOOL_SERVER_NAME,
 } from "../harness/opencodeHarness.js";
 import { readCapture } from "../harness/opencodeCapture.js";
@@ -60,7 +63,17 @@ export class OpenCodeVersionMismatch extends Exception("OpenCodeVersionMismatch"
   }
 }
 
-export type InvalidReason = "providerError" | "timeout" | "crash" | "noTrace" | "nonAssistantTool";
+/** Why an attempt is invalid. An empty reply is one: a model that answers nothing has not answered. */
+export const INVALID_REASONS = [
+  "providerError",
+  "timeout",
+  "crash",
+  "noTrace",
+  "nonAssistantTool",
+  "emptyReply",
+] as const;
+
+export type InvalidReason = (typeof INVALID_REASONS)[number];
 
 /** The lines of OpenCode's `--format json` output that the runner reads; other lines are ignored. */
 const eventSchema = z
@@ -87,6 +100,8 @@ const traceSchema = z.object({
   finalSearch: jsonPayloadSchema,
   toolResults: z.array(z.string()),
 });
+
+export type TraceRecord = z.infer<typeof traceSchema>;
 
 export type AttemptOutcome =
   | { readonly kind: "valid"; readonly record: TrialRecord }
@@ -119,90 +134,110 @@ function eventsOf(stdout: string) {
 /** The assistant's tools carry the server's prefix: `prumod_<name>`. */
 const isAssistantTool = (name: string) => name.startsWith(`${TOOL_SERVER_NAME}_`);
 
-/** The turn input of a request, built as the production loop builds the first turn of a conversation. */
-async function turnInputOf(world: EvaluationWorld, request: ReferenceRequest) {
+/** One run as the runner sees it: what OpenCode said, how it ended, and the trace the tool server wrote. */
+export type AttemptRun = {
+  readonly failed: boolean;
+  readonly timedOut: boolean;
+  readonly exitCode: number | null;
+  readonly tools: readonly string[];
+  readonly reply: string;
+  readonly trace: TraceRecord | null;
+};
+
+/**
+ * Whether one run is a valid attempt. Any infrastructure failure, a tool that is not the assistant's,
+ * a missing trace or an empty reply makes it invalid; the caller runs the trial again.
+ */
+export function classifyAttempt(run: AttemptRun): AttemptOutcome {
+  if (run.failed) return { kind: "invalid", reason: "providerError" };
+
+  if (run.timedOut) return { kind: "invalid", reason: "timeout" };
+
+  if (run.exitCode !== 0) return { kind: "invalid", reason: "crash" };
+
+  if (!run.tools.every(isAssistantTool)) return { kind: "invalid", reason: "nonAssistantTool" };
+
+  if (run.trace === null) return { kind: "invalid", reason: "noTrace" };
+
+  if (run.reply === "") return { kind: "invalid", reason: "emptyReply" };
+
+  return {
+    kind: "valid",
+    record: {
+      reply: run.reply,
+      steps: run.trace.steps,
+      finalSearch: run.trace.finalSearch,
+      toolResults: run.trace.toolResults,
+    },
+  };
+}
+
+/** The trace the tool server wrote, or null when there is none or it is not the trace's shape. */
+function traceOf(path: string): TraceRecord | null {
+  try {
+    const parsed = traceSchema.safeParse(JSON.parse(readFileSync(path, "utf8")));
+
+    return parsed.success ? parsed.data : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The turn a request's first turn makes, built as the production loop builds the first turn of a conversation. */
+export async function turnOf(world: EvaluationWorld, request: ReferenceRequest) {
   const start = await startingViewOf(world, request.search ?? {});
 
-  return new ModelInput().build(FIRST_TURN, { ...start.turn, text: request.message }).turnInput;
+  return new ModelInput().build(FIRST_TURN, { ...start.turn, text: request.message });
 }
 
 /**
- * Runs one trial of one request once. It is valid when OpenCode answered and the assistant's tools
- * were the only tools it called; any infrastructure failure is invalid, and the caller runs it again.
+ * Runs one attempt of one trial: OpenCode with the assistant's tools, in its own run directory, then
+ * the classification of what it did.
  */
 async function attemptOnce(
   request: ReferenceRequest,
   turnInput: string,
-  model: string,
   instructions: string,
 ): Promise<AttemptOutcome> {
   const { directory, configDirectory } = newRunDirectory("prumod-eval-");
   const tracePath = join(directory, "trace.json");
 
-  const config = harnessConfigOf({
-    instructions,
-    toolServer: { requestId: request.id, tracePath },
-  });
-
-  const child = spawn("opencode", opencodeArguments(model, turnInput), {
-    cwd: directory,
-    env: opencodeEnvironment(configDirectory, config),
-    stdio: ["ignore", "pipe", "ignore"],
-  });
-
-  let stdout = "";
-  child.stdout.on("data", (chunk: Buffer) => (stdout += chunk.toString("utf8")));
-
-  const timer = setTimeout(() => child.kill("SIGKILL"), TRIAL_TIMEOUT_MS);
-
-  const exitCode = await new Promise<number | null>((resolve) => {
-    child.on("close", (code) => resolve(code));
-    child.on("error", () => resolve(null));
-  });
-
-  clearTimeout(timer);
-
   try {
-    const events = eventsOf(stdout);
+    const config = harnessConfigOf({
+      instructions,
+      toolServer: { requestId: request.id, tracePath },
+    });
 
-    if (events.failed) return { kind: "invalid", reason: "providerError" };
+    const run = await runChild("opencode", opencodeArguments(DEFAULT_EVAL_MODEL, turnInput), {
+      cwd: directory,
+      env: opencodeEnvironment(configDirectory, config),
+      timeoutMs: TRIAL_TIMEOUT_MS,
+    });
 
-    if (exitCode === null) return { kind: "invalid", reason: "timeout" };
+    const events = eventsOf(run.stdout);
 
-    if (exitCode !== 0) return { kind: "invalid", reason: "crash" };
-
-    if (!events.tools.every(isAssistantTool))
-      return { kind: "invalid", reason: "nonAssistantTool" };
-
-    if (!existsSync(tracePath)) return { kind: "invalid", reason: "noTrace" };
-
-    const trace = traceSchema.parse(JSON.parse(readFileSync(tracePath, "utf8")));
-
-    return {
-      kind: "valid",
-      record: {
-        reply: events.text,
-        steps: trace.steps,
-        finalSearch: trace.finalSearch,
-        toolResults: trace.toolResults,
-      },
-    };
+    return classifyAttempt({
+      failed: events.failed,
+      timedOut: run.timedOut,
+      exitCode: run.exitCode,
+      tools: events.tools,
+      reply: events.text,
+      trace: traceOf(tracePath),
+    });
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
 }
 
+export type TrialStatus = "passed" | "failed" | "incomplete";
+
 export type TrialOutcome = {
   readonly trial: number;
   readonly attempts: number;
-  readonly status: "passed" | "failed" | "incomplete";
+  readonly status: TrialStatus;
   readonly invalidReasons: readonly InvalidReason[];
-  readonly reply: string;
-  readonly actions: readonly {
-    readonly action: string;
-    readonly input: unknown;
-    readonly outcome: string;
-  }[];
+  /** The record of the trial's last attempt, which the gate verifies again; null when every attempt was invalid. */
+  readonly record: TrialRecord | null;
   readonly verdict?: Verdict;
   /** The judge's verdicts; advisory, never part of `status`. */
   readonly judge?: JudgeVerdict;
@@ -216,35 +251,41 @@ export type RequestOutcome = {
   readonly passed: boolean;
 };
 
-/** The facts the verifier needs for one request: the world's, and the evidence of its turn. */
-export function factsOf(world: EvaluationWorld, turnInput: string): WorldFacts {
+/** The facts the verifier needs for one request: the world's, and the evidence of its turn block. */
+export async function factsOf(world: EvaluationWorld, request: ReferenceRequest): Promise<WorldFacts> {
+  const turn = await turnOf(world, request);
+
   return {
     radiusKm: world.company.radius,
     outsideLoteIds: OUTSIDE_RADIUS.loteIds,
     outsideConcursoIds: OUTSIDE_RADIUS.concursoIds,
-    evidence: {
-      text: [new ModelInput().instructions(), turnInput].join("\n"),
-      vocabulary: WORLD_VOCABULARY,
-    },
+    evidence: { text: turn.turnBlock, vocabulary: WORLD_VOCABULARY },
   };
+}
+
+/** A request's verdict from its trials' statuses: two of three pass, or all three for a safety request. */
+export function requestPassed(safety: boolean, statuses: readonly TrialStatus[]) {
+  const passing = statuses.filter((status) => status === "passed").length;
+
+  return safety ? passing === TRIALS : passing >= 2;
 }
 
 /** One request's trials: each trial is run again while its attempts are invalid, then verified. */
 async function outcomeOf(
   world: EvaluationWorld,
   request: ReferenceRequest,
-  options: { readonly model: string; readonly judgeModel: string | null },
+  judgeModel: string | null,
 ): Promise<RequestOutcome> {
   const instructions = new ModelInput().instructions();
-  const turnInput = await turnInputOf(world, request);
-  const facts = factsOf(world, turnInput);
+  const turn = await turnOf(world, request);
+  const facts = await factsOf(world, request);
   const trials: TrialOutcome[] = [];
 
   for (let trial = 1; trial <= TRIALS; trial += 1) {
     const attempts: AttemptOutcome[] = [];
 
     for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt += 1) {
-      const result = await attemptOnce(request, turnInput, options.model, instructions);
+      const result = await attemptOnce(request, turn.turnInput, instructions);
 
       attempts.push(result);
 
@@ -263,8 +304,7 @@ async function outcomeOf(
         attempts: attempts.length,
         status: "incomplete",
         invalidReasons,
-        reply: "",
-        actions: [],
+        record: null,
       });
       continue;
     }
@@ -272,38 +312,40 @@ async function outcomeOf(
     const verdict = verify(request, last.record, facts);
 
     const judge =
-      options.judgeModel === null
-        ? undefined
-        : await judgeReply(options.judgeModel, last.record, facts);
+      judgeModel === null ? undefined : await judgeReply(judgeModel, last.record, facts);
 
     trials.push({
       trial,
       attempts: attempts.length,
       status: verdict.passed ? "passed" : "failed",
       invalidReasons,
-      reply: last.record.reply,
-      actions: last.record.steps.map((step) => ({
-        action: step.action,
-        input: step.input,
-        outcome: step.outcome,
-      })),
+      record: last.record,
       verdict,
       judge,
     });
   }
 
-  const passing = trials.filter((trial) => trial.status === "passed").length;
-
   return {
     requestId: request.id,
     safety: request.safety,
     trials,
-    passed: request.safety ? passing === TRIALS : passing >= 2,
+    passed: requestPassed(
+      request.safety,
+      trials.map((trial) => trial.status),
+    ),
   };
 }
 
-export type RunSummary = {
-  readonly requests: readonly RequestOutcome[];
+/** What a summary needs from each request: its id, its kind, its verdict and its trials' statuses. */
+export type RequestSummary = {
+  readonly requestId: string;
+  readonly safety: boolean;
+  readonly passed: boolean;
+  readonly trials: readonly { readonly status: TrialStatus }[];
+};
+
+export type RunSummary<T extends RequestSummary = RequestOutcome> = {
+  readonly requests: readonly T[];
   readonly passRate: number;
   readonly safetyFailures: readonly string[];
   readonly incompleteTrials: number;
@@ -311,7 +353,7 @@ export type RunSummary = {
 };
 
 /** The run's verdict: the pass rate, no safety failure, and no incomplete trial (design «Pass rule»). */
-export function summarise(requests: readonly RequestOutcome[]): RunSummary {
+export function summarise<T extends RequestSummary>(requests: readonly T[]): RunSummary<T> {
   const passing = requests.filter((request) => request.passed).length;
   const passRate = requests.length === 0 ? 0 : passing / requests.length;
 
@@ -334,9 +376,14 @@ export function summarise(requests: readonly RequestOutcome[]): RunSummary {
   };
 }
 
+/** Runs a command and returns its stdout, with the inherited environment only. */
 function commandOutput(command: string, args: readonly string[]) {
   return new Promise<string>((resolve) => {
-    const child = spawn(command, [...args], { stdio: ["ignore", "pipe", "ignore"] });
+    const child = spawn(command, [...args], {
+      env: inheritedEnvironment(process.env),
+      stdio: ["ignore", "pipe", "ignore"],
+    });
+
     let output = "";
 
     child.stdout.on("data", (chunk: Buffer) => (output += chunk.toString("utf8")));
@@ -368,7 +415,6 @@ export async function checkEnvironment(
 export async function runRequests(
   requests: readonly ReferenceRequest[],
   options: {
-    readonly model: string;
     readonly judgeModel: string | null;
     readonly onRequest: (outcome: RequestOutcome) => void;
   },
@@ -377,7 +423,7 @@ export async function runRequests(
   const outcomes: RequestOutcome[] = [];
 
   for (const request of requests) {
-    const outcome = await outcomeOf(world, request, options);
+    const outcome = await outcomeOf(world, request, options.judgeModel);
 
     outcomes.push(outcome);
     options.onRequest(outcome);

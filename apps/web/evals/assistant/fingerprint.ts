@@ -7,7 +7,12 @@ import { ModelInput } from "../../src/pages/discovery/modules/assistant/assistan
 import { DEFAULT_EVAL_MODEL } from "./harness/opencodeHarness.js";
 import { REFERENCE_REQUESTS } from "./requests/referenceRequests.js";
 import { harnessOfCapture } from "./runner/evaluation.js";
-import { createEvaluationWorld, guardFor, startingViewOf } from "./world/evaluationWorld.js";
+import {
+  createEvaluationWorld,
+  EVALUATION_DATA,
+  guardFor,
+  startingViewOf,
+} from "./world/evaluationWorld.js";
 
 /**
  * The sent context of the layout sample. It holds a marker of the sent-context layout, so the
@@ -41,7 +46,18 @@ export async function sha256(text: string) {
   return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
-/** The reference set's hash: a changed request makes the committed report describe other requests. */
-export function datasetHashOf() {
-  return sha256(JSON.stringify(REFERENCE_REQUESTS));
+/**
+ * The reference set's hash: the requests, and the world they run on (its concursos, lotes and radius, which
+ * the tools return). A changed request or a changed fixture makes the committed report describe other inputs.
+ */
+export function datasetHashOf(data: typeof EVALUATION_DATA = EVALUATION_DATA) {
+  return sha256(
+    JSON.stringify({
+      requests: REFERENCE_REQUESTS,
+      radiusKm: data.company.radius,
+      concursos: data.concursos,
+      lotes: data.lotes,
+      recolhas: data.recolhas,
+    }),
+  );
 }
