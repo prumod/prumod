@@ -40,6 +40,8 @@ interface ConversationFixture {
   corruptModelMessagesOf?(messageId: string): Promise<void>;
   /** Makes every deletion of a message fail until the returned function runs; only a real database can fail mid-batch. */
   refuseMessageDeletes?(): Promise<() => Promise<void>>;
+  /** Makes every deletion of a conversation fail until the returned function runs: «Nova conversa»'s last statement. */
+  refuseConversationDeletes?(): Promise<() => Promise<void>>;
   /** Puts a message's data changes back to waiting for the person, as a later turn would not leave them. */
   reopenPendingStepsOf(messageId: string): Promise<void>;
   close(): Promise<void>;
@@ -109,6 +111,24 @@ async function createDrizzleFixture(): Promise<ConversationFixture> {
 
   await seed();
 
+  // Each deletion of the table's rows fails until the returned function runs.
+  const refuseDeletesOf = async (table: "conversation" | "conversation_message") => {
+    const trigger = `refuse_${table}_delete`;
+
+    await database.admin.query(
+      `CREATE OR REPLACE FUNCTION ${trigger}() RETURNS trigger LANGUAGE plpgsql AS
+       $$ BEGIN RAISE EXCEPTION 'the test refuses the deletion of a row of ${table}'; END $$`,
+    );
+    await database.admin.query(
+      `CREATE TRIGGER ${trigger} BEFORE DELETE ON ${table}
+       FOR EACH ROW EXECUTE FUNCTION ${trigger}()`,
+    );
+
+    return async () => {
+      await database.admin.query(`DROP TRIGGER IF EXISTS ${trigger} ON ${table}`);
+    };
+  };
+
   return {
     companyA,
     companyB,
@@ -155,22 +175,8 @@ async function createDrizzleFixture(): Promise<ConversationFixture> {
         [messageId],
       );
     },
-    async refuseMessageDeletes() {
-      await database.admin.query(
-        `CREATE OR REPLACE FUNCTION refuse_message_delete() RETURNS trigger LANGUAGE plpgsql AS
-         $$ BEGIN RAISE EXCEPTION 'the test refuses the deletion of a message'; END $$`,
-      );
-      await database.admin.query(
-        `CREATE TRIGGER refuse_message_delete BEFORE DELETE ON conversation_message
-         FOR EACH ROW EXECUTE FUNCTION refuse_message_delete()`,
-      );
-
-      return async () => {
-        await database.admin.query(
-          "DROP TRIGGER IF EXISTS refuse_message_delete ON conversation_message",
-        );
-      };
-    },
+    refuseMessageDeletes: () => refuseDeletesOf("conversation_message"),
+    refuseConversationDeletes: () => refuseDeletesOf("conversation"),
     close: () => database.close(),
   };
 }
@@ -712,6 +718,28 @@ function describeContract(name: string, createFixture: () => Promise<Conversatio
       expect(dropped.usage.requests).toBe(5);
     });
 
+    it("«Nova conversa» drops the summary with the conversation's messages", async () => {
+      const repo = fixture.repository();
+      const conversationId = randomUUID();
+      const first = sampleTurn(fixture.companyA, fixture.userA, conversationId, 1, true);
+      const second = sampleTurn(fixture.companyA, fixture.userA, conversationId, 2, false);
+
+      await repo.saveTurn(first);
+      await repo.saveTurn({
+        ...second,
+        summary: { messageId: second.message.id, text: "Resumo da conversa" },
+      });
+
+      await repo.discardConversation(fixture.companyA, fixture.userA);
+
+      const after = await repo.load(fixture.companyA, fixture.userA, "2026-12-02");
+
+      // state verification
+      expect(after.conversationId).toBeNull();
+      expect(after.messages).toEqual([]);
+      expect(after.summary).toBeNull();
+    });
+
     it("loads the runs only of the messages after the summary, and parses nothing of the covered ones", async () => {
       const repo = fixture.repository();
       const conversationId = randomUUID();
@@ -1142,6 +1170,47 @@ describe("DrizzleConversationRepository discard is atomic", () => {
       (await contexts.find(fixture.companyA, fixture.userA, sentWithM2.id))?.sentWithMessageId,
     ).toBe(m2);
     expect(await contexts.find(fixture.companyA, fixture.userA, writtenInM2.id)).toBeDefined();
+    expect((await repo.load(fixture.companyA, fixture.userA, "2026-12-02")).messages).toHaveLength(
+      2,
+    );
+  });
+
+  it("«Nova conversa» that fails at its last statement changes no item and no conversation", async () => {
+    await fixture.reset();
+
+    const repo = fixture.repository();
+    const contexts = fixture.contexts();
+    const [, m2] = await seedMessages(fixture, fixture.userA, 2);
+    const sentWithM2 = itemOf(fixture, fixture.userA, "Enviado com o pedido 2").sendWith(m2!);
+
+    const writtenInM2 = itemOf(
+      fixture,
+      fixture.userA,
+      "Escrito na resposta 2",
+      "assistant",
+    ).writtenIn(m2!);
+
+    await contexts.add(sentWithM2);
+    await contexts.add(writtenInM2);
+
+    if (fixture.refuseConversationDeletes === undefined)
+      throw new Error("The Drizzle fixture refuses deletes.");
+
+    const allowDeletes = await fixture.refuseConversationDeletes();
+
+    try {
+      await expect(repo.discardConversation(fixture.companyA, fixture.userA)).rejects.toThrow();
+    } finally {
+      await allowDeletes();
+    }
+
+    // state verification: the item statements that ran before the refused delete were rolled back
+    expect(
+      (await contexts.find(fixture.companyA, fixture.userA, sentWithM2.id))?.sentWithMessageId,
+    ).toBe(m2);
+    expect(
+      (await contexts.find(fixture.companyA, fixture.userA, writtenInM2.id))?.writtenInMessageId,
+    ).toBe(m2);
     expect((await repo.load(fixture.companyA, fixture.userA, "2026-12-02")).messages).toHaveLength(
       2,
     );

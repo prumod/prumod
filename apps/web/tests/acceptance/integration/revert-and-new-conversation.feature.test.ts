@@ -6,6 +6,7 @@ import {
   ContextItem,
   ConversationPositionConflict,
   DailyRequestLimitReached,
+  EditContextItemUseCase,
   NewConversationUseCase,
   RevertUseCase,
   ScriptedAssistantRuntime,
@@ -36,7 +37,7 @@ import {
   makeCite,
   makeComment,
 } from "../../support/assistantWorld.js";
-import { companyName, expectNotPending } from "../../support/dataChangesWorld.js";
+import { ChangeNotPending, companyName, expectNotPending } from "../../support/dataChangesWorld.js";
 import { isoDate } from "../../support/tables.js";
 
 // High-value acceptance tests binding every @backend scenario of
@@ -405,8 +406,12 @@ function bind(createStore: () => Promise<AssistantStore>) {
       expect(await messagesOf(world)).toHaveLength(1);
     })
     .but("a citação «Prazo de execução: 90 dias» é apagada")(async (world: World) => {
+      const citationId = pastRequestsOf(world, ANA_ID).requests[2]!.sentIds[0]!;
+
       // state verification
-      expect(await unsentTextsOf(world)).not.toContain("Prazo de execução: 90 dias");
+      expect(
+        await world.store.contexts().find(world.company.id, ANA_ID, citationId),
+      ).toBeUndefined();
     })
     .scenario("Reverter apaga a mensagem escolhida com as respostas e as mensagens seguintes")
     .given("que são 10:00 de 02/12/2026, hora de Lisboa")(at10)
@@ -459,8 +464,12 @@ function bind(createStore: () => Promise<AssistantStore>) {
       await revertAt(world, 2);
     })
     .then("o comentário «Prazos da Escola a confirmar» é apagado")(async (world: World) => {
+      const written = pastRequestsOf(world, ANA_ID).requests[1]!.written[0]!;
+
       // state verification
-      expect(await unsentTextsOf(world)).not.toContain("Prazos da Escola a confirmar");
+      expect(
+        await world.store.contexts().find(world.company.id, ANA_ID, written.id),
+      ).toBeUndefined();
     })
     .and("o comentário «Estas interessam» continua por enviar")(async (world: World) => {
       // state verification
@@ -484,16 +493,16 @@ function bind(createStore: () => Promise<AssistantStore>) {
     .and("que a Ana editou esse comentário para «Confirmar prazos da Escola com a direção»")(
       async (world: World) => {
         const second = pastRequestsOf(world, ANA_ID).requests[1]!;
-        const written = second.written.pop()!;
 
-        const edited = written
-          .edit("Confirmar prazos da Escola com a direção", winterInstant(1, 12, 11, 0))
-          .getOrThrow();
+        // The reply is stored first, so the edit changes the comment as the store holds it.
+        await writePast(world, ANA_ID);
 
-        pastRequestsOf(world, ANA_ID).pending = [
-          ...(pastRequestsOf(world, ANA_ID).pending ?? []),
-          edited,
-        ];
+        (
+          await new EditContextItemUseCase(world.store.contexts()).execute(
+            contextFor(world, ANA_ID),
+            { id: second.written[0]!.id, text: "Confirmar prazos da Escola com a direção" },
+          )
+        ).getOrThrow();
       },
     )
     .when("a Ana reverte a conversa até ao pedido 2")(async (world: World) => {
@@ -576,8 +585,11 @@ function bind(createStore: () => Promise<AssistantStore>) {
 
         await answer(world, [pending!.id], true, 2);
 
+        const refusal = expectNotPending(world);
+
         // result verification
-        expect(confirmChangesStatusOf(expectNotPending(world))).toBe(409);
+        expect(refusal).toBeInstanceOf(ChangeNotPending);
+        expect(confirmChangesStatusOf(refusal)).toBe(409);
       },
     )
     .scenario(
