@@ -3,7 +3,7 @@ import { createDb } from "@prumod/db";
 import { PlaceCatalogue } from "@prumod/shared/places";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createDisposableDatabase } from "../../../../../tests/support/disposableDatabase";
-import { empreitada, lote } from "../../../../../tests/support/anuncios";
+import { empreitada, idIncmOf, lote } from "../../../../../tests/support/anuncios";
 import { parsedReal, realAnuncios } from "../../../../../tests/support/realAnuncios";
 import { Concurso } from "../../domain/Concurso.entity";
 import { CpvTable } from "../../domain/cpvTable";
@@ -252,6 +252,52 @@ function contract(name: string, createHarness: () => Promise<Harness>) {
 
       expect(found?.props.lotes.map((each) => each.categoriaCpv)).toEqual(["5", "2"]);
       expect(found?.props).toEqual(concurso.withCategoriasOfCpv(table).props);
+    });
+
+    it("reads the anúncios oldest first, with the IdIncm compared as a number", async () => {
+      // 99999/2026 has a 9-digit IdIncm and 100000/2026 a 10-digit one: as text, the longer sorts first.
+      const original = openedFrom(empreitada("99999/2026", { publicationDate: "2026-12-01" }));
+
+      const altered = original
+        .applyAnuncio(
+          empreitada("100000/2026", {
+            publicationDate: "2026-12-01",
+            alters: {
+              identificacao: idIncmOf("99999/2026"),
+              numero: "99999/2026",
+              publicationDate: "2026-12-01",
+            },
+          }),
+          context,
+        )
+        .getOrThrow();
+
+      await save(harness, original);
+      await saveChanges(harness, altered);
+
+      const found = await harness.repository.findByAnuncio("dr", idIncmOf("99999/2026"));
+
+      expect(found?.props.anuncios.map((each) => each.numero)).toEqual([
+        "99999/2026",
+        "100000/2026",
+      ]);
+      expect(found?.props).toEqual(altered.props);
+    });
+
+    it("clears a stored categoria of the CPV when the table no longer places the CPV", async () => {
+      const concurso = concursoOf("28442/2026");
+
+      await save(harness, concurso);
+      expect(concurso.props.lotes[0]?.categoriaCpv).not.toBeNull();
+
+      const batch = harness.batches.open();
+
+      await harness.repository.recomputeCategoriasCpv(new CpvTable([]), batch);
+      await batch.commit();
+
+      const found = await harness.repository.findByAnuncio("dr", "419928442");
+
+      expect(found?.props.lotes.map((each) => each.categoriaCpv)).toEqual([null, null]);
     });
 
     it("finds an entidade by its NIPC, and one without a NIPC by its designação", async () => {

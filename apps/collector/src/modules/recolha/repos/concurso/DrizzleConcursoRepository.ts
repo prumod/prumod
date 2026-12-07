@@ -131,7 +131,12 @@ export class DrizzleConcursoRepository implements ConcursoRepository {
       .select()
       .from(anuncioTable)
       .where(eq(anuncioTable.concursoId, concurso.id))
-      .orderBy(asc(anuncioTable.publicationDate), asc(anuncioTable.identificacao));
+      .orderBy(
+        asc(anuncioTable.publicationDate),
+        // The IdIncm is a number written as text: 99999 comes before 100000.
+        asc(sql`length(${anuncioTable.identificacao})`),
+        asc(anuncioTable.identificacao),
+      );
 
     const lotes = await this.db
       .select()
@@ -158,6 +163,14 @@ export class DrizzleConcursoRepository implements ConcursoRepository {
     const queue = neonBatch(batch);
     const stored = await this.db.selectDistinct({ cpv: loteTable.cpv }).from(loteTable);
     const byCategoria = new Map<CategoriaId | null, string[]>();
+
+    // A lote without a CPV has no categoria of the CPV, whatever the table says.
+    queue.add(
+      this.db
+        .update(loteTable)
+        .set({ categoriaCpv: null, updatedAt: sql`now()` })
+        .where(and(isNull(loteTable.cpv), isNotNull(loteTable.categoriaCpv))),
+    );
 
     for (const { cpv } of stored) {
       if (cpv === null) continue;
@@ -264,7 +277,7 @@ export class DrizzleConcursoRepository implements ConcursoRepository {
     const queue = neonBatch(batch);
     const { anuncios, lotes, entidade: _entidade, ...props } = concurso.props;
 
-    const update = (table: typeof anuncioTable) => ({
+    const update = () => ({
       numero: sql`excluded.numero`,
       publicationDate: sql`excluded.publication_date`,
       link: sql`excluded.link`,
@@ -273,7 +286,6 @@ export class DrizzleConcursoRepository implements ConcursoRepository {
       motivo: sql`excluded.motivo`,
       descricaoAlteracoes: sql`excluded.descricao_alteracoes`,
       isCurrent: sql`excluded.is_current`,
-      id: table.id,
     });
 
     queue.add(
@@ -304,7 +316,7 @@ export class DrizzleConcursoRepository implements ConcursoRepository {
           this.db
             .insert(anuncioTable)
             .values(rows.map((each) => anuncioRow(concurso.id, each)))
-            .onConflictDoUpdate({ target: anuncioTable.id, set: update(anuncioTable) }),
+            .onConflictDoUpdate({ target: anuncioTable.id, set: update() }),
         );
 
     if (lotes.length > 0)

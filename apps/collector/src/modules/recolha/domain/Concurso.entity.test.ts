@@ -395,4 +395,83 @@ describe("Concurso.applyAnuncio", () => {
       expect(result.isOk ? null : result.error._tag).toBe("AlteracaoCycle");
     });
   });
+
+  describe("two alterações of the same anúncio", () => {
+    const first = empreitada("1001/2026", { publicationDate: "2026-11-25" });
+
+    function fork(numero: string, publicationDate: string, deadline: string) {
+      return empreitada(numero, {
+        publicationDate,
+        deadline: new Date(deadline),
+        alters: {
+          identificacao: first.identificacao,
+          numero: "1001/2026",
+          publicationDate: "2026-11-25",
+        },
+      });
+    }
+
+    const earlier = fork("2002/2026", "2026-12-01", "2026-12-20T17:00:00Z");
+    const later = fork("2003/2026", "2026-12-02", "2026-12-30T17:00:00Z");
+
+    it.each([
+      ["the earlier first", [earlier, later]],
+      ["the later first", [later, earlier]],
+    ])("makes the latest published the head, whichever arrives first (%s)", (_, order) => {
+      // result verification
+      const concurso = order.reduce(
+        (joined, anuncio) => joined.applyAnuncio(anuncio, context).getOrThrow(),
+        opened(first),
+      );
+
+      expect(currentOf(concurso)).toBe("2003/2026");
+      expect(concurso.props.deadline).toEqual(new Date("2026-12-30T17:00:00Z"));
+      expect(numerosOf(concurso)).toEqual(["1001/2026", "2002/2026", "2003/2026"]);
+      expect(concurso.props.anuncios.filter((each) => each.isCurrent)).toHaveLength(1);
+    });
+
+    it.each([
+      ["2002 first", ["2002/2026", "2003/2026"]],
+      ["2003 first", ["2003/2026", "2002/2026"]],
+    ])("breaks a tie of the day by the larger IdIncm, whichever arrives first (%s)", (_, order) => {
+      // result verification
+      const sameDay = new Map(
+        ["2002/2026", "2003/2026"].map((numero) => [
+          numero,
+          fork(
+            numero,
+            "2026-12-01",
+            numero === "2003/2026" ? "2026-12-30T17:00:00Z" : "2026-12-20T17:00:00Z",
+          ),
+        ]),
+      );
+
+      const concurso = order.reduce(
+        (joined, numero) => joined.applyAnuncio(sameDay.get(numero)!, context).getOrThrow(),
+        opened(first),
+      );
+
+      expect(currentOf(concurso)).toBe("2003/2026");
+      expect(concurso.props.deadline).toEqual(new Date("2026-12-30T17:00:00Z"));
+    });
+
+    it("compares the IdIncm as a number: 99999 comes before 100000, as the Diário numbers them", () => {
+      // result verification
+      const shorter = fork("99999/2026", "2026-12-01", "2026-12-20T17:00:00Z");
+      const longer = fork("100000/2026", "2026-12-01", "2026-12-30T17:00:00Z");
+
+      for (const order of [
+        [shorter, longer],
+        [longer, shorter],
+      ]) {
+        const concurso = order.reduce(
+          (joined, anuncio) => joined.applyAnuncio(anuncio, context).getOrThrow(),
+          opened(first),
+        );
+
+        expect(numerosOf(concurso)).toEqual(["1001/2026", "99999/2026", "100000/2026"]);
+        expect(currentOf(concurso)).toBe("100000/2026");
+      }
+    });
+  });
 });

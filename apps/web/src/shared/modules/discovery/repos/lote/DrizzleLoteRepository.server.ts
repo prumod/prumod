@@ -293,7 +293,12 @@ export class DrizzleLoteRepository implements LoteRepository {
         })
         .from(anuncioTable)
         .where(eq(anuncioTable.concursoId, concursoId))
-        .orderBy(asc(anuncioTable.publicationDate), asc(anuncioTable.identificacao)),
+        .orderBy(
+          asc(anuncioTable.publicationDate),
+          // The IdIncm is a number written as text: 99999 comes before 100000.
+          asc(sql`length(${anuncioTable.identificacao})`),
+          asc(anuncioTable.identificacao),
+        ),
       this.db
         .select(candidateColumns)
         .from(loteTable)
