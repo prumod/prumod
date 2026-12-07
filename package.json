@@ -46,6 +46,8 @@
     "test:browser": "bun run build && bun run test:browser:run",
     "test:browser:run": "node scripts/with-test-postgres.mjs node scripts/run-tests.mjs browser",
     "test:learning": "bash apps/web/tests/learning/run.sh",
+    "eval:assistant": "bun apps/web/evals/assistant/cli.ts run",
+    "eval:assistant:capture": "bun apps/web/evals/assistant/cli.ts capture",
     "check": "bash scripts/check.sh full",
     "checks:timings": "node scripts/check-timings.mjs"
   },
