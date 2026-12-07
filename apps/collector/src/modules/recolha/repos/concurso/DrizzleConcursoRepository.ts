@@ -275,18 +275,8 @@ export class DrizzleConcursoRepository implements ConcursoRepository {
 
   save(concurso: Concurso, batch: WriteBatch) {
     const queue = neonBatch(batch);
-    const { anuncios, lotes, entidade: _entidade, ...props } = concurso.props;
-
-    const update = () => ({
-      numero: sql`excluded.numero`,
-      publicationDate: sql`excluded.publication_date`,
-      link: sql`excluded.link`,
-      collectedAt: sql`excluded.collected_at`,
-      altersAnuncioId: sql`excluded.alters_anuncio_id`,
-      motivo: sql`excluded.motivo`,
-      descricaoAlteracoes: sql`excluded.descricao_alteracoes`,
-      isCurrent: sql`excluded.is_current`,
-    });
+    const { entidade: _entidade, anuncios: _anuncios, lotes: _lotes, ...props } = concurso.props;
+    const { newAnuncios, updatedAnuncios, newLotes, updatedLotes } = concurso.changes();
 
     queue.add(
       this.db
@@ -305,8 +295,10 @@ export class DrizzleConcursoRepository implements ConcursoRepository {
         .where(eq(concursoTable.id, concurso.id)),
     );
 
-    // The chain head moves in the second statement: the partial unique key allows one current
-    // anúncio, so the one that stops being current is written first.
+    // Only what changed is written. The chain head moves in the second statement: the partial
+    // unique key allows one current anúncio, so the one that stops being current goes first.
+    const anuncios = [...newAnuncios, ...updatedAnuncios];
+
     for (const rows of [
       anuncios.filter((each) => !each.isCurrent),
       anuncios.filter((each) => each.isCurrent),
@@ -316,8 +308,22 @@ export class DrizzleConcursoRepository implements ConcursoRepository {
           this.db
             .insert(anuncioTable)
             .values(rows.map((each) => anuncioRow(concurso.id, each)))
-            .onConflictDoUpdate({ target: anuncioTable.id, set: update() }),
+            .onConflictDoUpdate({
+              target: anuncioTable.id,
+              set: {
+                numero: sql`excluded.numero`,
+                publicationDate: sql`excluded.publication_date`,
+                link: sql`excluded.link`,
+                collectedAt: sql`excluded.collected_at`,
+                altersAnuncioId: sql`excluded.alters_anuncio_id`,
+                motivo: sql`excluded.motivo`,
+                descricaoAlteracoes: sql`excluded.descricao_alteracoes`,
+                isCurrent: sql`excluded.is_current`,
+              },
+            }),
         );
+
+    const lotes = [...newLotes, ...updatedLotes];
 
     if (lotes.length > 0)
       queue.add(

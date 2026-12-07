@@ -1,5 +1,6 @@
 import type { CategoriaId } from "@prumod/shared/categorias";
-import { err, Exception, ok } from "@prumod/shared/model";
+import { err, Exception, ok, WatchedList } from "@prumod/shared/model";
+import type { ItemKind } from "@prumod/shared/model";
 import type { Result } from "@prumod/shared/model";
 import type { PlaceCatalogue } from "@prumod/shared/places";
 import type { CpvTable } from "./cpvTable";
@@ -64,6 +65,45 @@ export class AlteracaoCycle extends Exception("AlteracaoCycle")<{ message: strin
     });
   }
 }
+
+type Watched = {
+  readonly anuncios: WatchedList<Anuncio>;
+  readonly lotes: WatchedList<Lote>;
+};
+
+const anuncioKind: ItemKind<Anuncio> = {
+  idOf: (anuncio) => anuncio.id,
+  same: (one, other) =>
+    one.identificacao === other.identificacao &&
+    one.numero === other.numero &&
+    one.publicationDate === other.publicationDate &&
+    one.link === other.link &&
+    one.collectedAt?.getTime() === other.collectedAt?.getTime() &&
+    one.altersAnuncioId === other.altersAnuncioId &&
+    one.motivo === other.motivo &&
+    one.descricaoAlteracoes === other.descricaoAlteracoes &&
+    one.isCurrent === other.isCurrent,
+};
+
+const loteKind: ItemKind<Lote> = {
+  idOf: (lote) => lote.id,
+  same: (one, other) =>
+    one.numero === other.numero &&
+    one.obra === other.obra &&
+    one.valorCents === other.valorCents &&
+    one.prazoExecucaoDias === other.prazoExecucaoDias &&
+    one.cpv === other.cpv &&
+    one.categoriaCpv === other.categoriaCpv &&
+    one.place.kind === other.place.kind &&
+    one.place.placeId === other.place.placeId &&
+    one.place.distritoCode === other.place.distritoCode &&
+    one.place.concelhoCode === other.place.concelhoCode &&
+    one.place.freguesiaCode === other.place.freguesiaCode &&
+    one.place.point?.latitude === other.place.point?.latitude &&
+    one.place.point?.longitude === other.place.point?.longitude &&
+    one.place.pointApproximate === other.place.pointApproximate &&
+    JSON.stringify(one.place.localAnuncio) === JSON.stringify(other.place.localAnuncio),
+};
 
 /** What applying an anúncio needs besides the anúncio. */
 export type AnuncioContext = {
@@ -179,17 +219,50 @@ export class Concurso extends Entity {
   private constructor(
     id: string,
     readonly props: ConcursoProps,
+    /** The anúncios and the lotes as stored, and what changed in them since. */
+    private readonly watched: Watched,
   ) {
     super(id);
   }
 
+  /** A concurso as stored: nothing in it has changed yet. */
   static restore(id: string, props: ConcursoProps) {
-    return new Concurso(id, props);
+    return new Concurso(id, props, {
+      anuncios: WatchedList.restore(props.anuncios, anuncioKind),
+      lotes: WatchedList.restore(props.lotes, loteKind),
+    });
+  }
+
+  /** The same concurso with other data, keeping what it knows about what was stored. */
+  private changedTo(props: ConcursoProps) {
+    return new Concurso(this.id, props, {
+      anuncios: this.watched.anuncios.with(props.anuncios),
+      lotes: this.watched.lotes.with(props.lotes),
+    });
+  }
+
+  /** What changed in the anúncios and the lotes since the concurso was restored or committed. */
+  changes() {
+    return {
+      newAnuncios: this.watched.anuncios.getNewItems(),
+      updatedAnuncios: this.watched.anuncios.getUpdatedItems(),
+      newLotes: this.watched.lotes.getNewItems(),
+      updatedLotes: this.watched.lotes.getUpdatedItems(),
+    };
+  }
+
+  /** The same concurso with its current anúncios and lotes as the stored ones: what was just saved. */
+  committed() {
+    return new Concurso(this.id, this.props, {
+      anuncios: this.watched.anuncios.committed(),
+      lotes: this.watched.lotes.committed(),
+    });
   }
 
   /**
    * The concurso that an anúncio opens. An alteração whose altered anúncio the recolha does not
-   * hold opens it too, with the altered anúncio as an entry of number and date only.
+   * hold opens it too, with the altered anúncio as an entry of number and date only. Everything
+   * in it is new.
    */
   static fromFirstAnuncio(
     anuncio: ParsedAnuncio,
@@ -214,20 +287,29 @@ export class Concurso extends Entity {
           },
     ]);
 
+    const lotes = anuncio.lotes.map((lote) => loteOf(lote, context.newId(), context));
+
     return ok(
-      new Concurso(context.newId(), {
-        entidade: context.entidade,
-        titulo: anuncio.titulo,
-        plataforma: anuncio.plataforma,
-        texto: anuncio.texto,
-        publicationDate: earliest(anuncios.map((each) => each.publicationDate)),
-        deadline: anuncio.deadline,
-        alterado: anuncios.length > 1,
-        intencaoCancelamento: altered !== undefined && cancelsTheConcurso(anuncio.motivo),
-        lotesAlterados: false,
-        anuncios,
-        lotes: anuncio.lotes.map((lote) => loteOf(lote, context.newId(), context)),
-      }),
+      new Concurso(
+        context.newId(),
+        {
+          entidade: context.entidade,
+          titulo: anuncio.titulo,
+          plataforma: anuncio.plataforma,
+          texto: anuncio.texto,
+          publicationDate: earliest(anuncios.map((each) => each.publicationDate)),
+          deadline: anuncio.deadline,
+          alterado: anuncios.length > 1,
+          intencaoCancelamento: altered !== undefined && cancelsTheConcurso(anuncio.motivo),
+          lotesAlterados: false,
+          anuncios,
+          lotes,
+        },
+        {
+          anuncios: WatchedList.restore<Anuncio>([], anuncioKind).with(anuncios),
+          lotes: WatchedList.restore<Lote>([], loteKind).with(lotes),
+        },
+      ),
     );
   }
 
@@ -299,12 +381,12 @@ export class Concurso extends Entity {
       ]),
     };
 
-    if (head.id !== joined.id) return ok(new Concurso(this.id, common));
+    if (head.id !== joined.id) return ok(this.changedTo(common));
 
     const { lotes, changed } = this.mergedLotes(anuncio.lotes, context);
 
     return ok(
-      new Concurso(this.id, {
+      this.changedTo({
         ...common,
         titulo: anuncio.titulo,
         plataforma: anuncio.plataforma,
@@ -351,7 +433,7 @@ export class Concurso extends Entity {
 
   /** The same concurso with each lote's categoria of the CPV read again from the CPV table. */
   withCategoriasOfCpv(table: CpvTable): Concurso {
-    return new Concurso(this.id, {
+    return this.changedTo({
       ...this.props,
       lotes: this.props.lotes.map((lote) => ({
         ...lote,

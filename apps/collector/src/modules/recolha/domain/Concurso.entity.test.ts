@@ -474,4 +474,95 @@ describe("Concurso.applyAnuncio", () => {
       }
     });
   });
+
+  describe("what changed since the concurso was restored", () => {
+    const first = empreitada("1001/2026", {
+      lotes: [lote({ numero: 1, obra: "Escola Norte" }), lote({ numero: 2, obra: "Escola Sul" })],
+    });
+
+    const altering = (lotes: ReturnType<typeof lote>[]) =>
+      empreitada("2002/2026", {
+        alters: {
+          identificacao: first.identificacao,
+          numero: "1001/2026",
+          publicationDate: "2026-11-25",
+        },
+        lotes,
+      });
+
+    function stored() {
+      const concurso = opened(first);
+
+      return Concurso.restore(concurso.id, concurso.props);
+    }
+
+    it("is nothing right after the concurso is restored", () => {
+      // result verification
+      expect(stored().changes()).toEqual({
+        newAnuncios: [],
+        updatedAnuncios: [],
+        newLotes: [],
+        updatedLotes: [],
+      });
+    });
+
+    it("is the new anúncio, the original that stops being current and the lotes whose data changed", () => {
+      // result verification
+      const changes = stored()
+        .applyAnuncio(
+          altering([
+            lote({ numero: 1, obra: "Escola Norte revista" }),
+            lote({ numero: 2, obra: "Escola Sul" }),
+          ]),
+          context,
+        )
+        .getOrThrow()
+        .changes();
+
+      expect(changes.newAnuncios.map((each) => each.numero)).toEqual(["2002/2026"]);
+      expect(changes.updatedAnuncios.map((each) => each.numero)).toEqual(["1001/2026"]);
+      expect(changes.newLotes).toEqual([]);
+      expect(changes.updatedLotes.map((each) => each.numero)).toEqual([1]);
+    });
+
+    it("leaves out a lote that the head lacks, and counts a lote it adds as new", () => {
+      // result verification
+      const changes = stored()
+        .applyAnuncio(
+          altering([lote({ numero: 1, obra: "Escola Norte" }), lote({ numero: 3 })]),
+          context,
+        )
+        .getOrThrow()
+        .changes();
+
+      expect(changes.newLotes.map((each) => each.numero)).toEqual([3]);
+      expect(changes.updatedLotes).toEqual([]);
+    });
+
+    it("is only the entry that a late original completes", () => {
+      // result verification
+      const concurso = opened(altering([lote({ numero: 1 })]));
+
+      const changes = Concurso.restore(concurso.id, concurso.props)
+        .applyAnuncio(first, context)
+        .getOrThrow()
+        .changes();
+
+      expect(changes.newAnuncios).toEqual([]);
+      expect(changes.updatedAnuncios.map((each) => [each.numero, each.link !== null])).toEqual([
+        ["1001/2026", true],
+      ]);
+      expect(changes.newLotes).toEqual([]);
+      expect(changes.updatedLotes).toEqual([]);
+    });
+
+    it("is everything for a concurso that was never saved, and nothing once committed", () => {
+      // state verification
+      const concurso = opened(first);
+
+      expect(concurso.changes().newLotes).toHaveLength(2);
+      expect(concurso.committed().changes().newLotes).toEqual([]);
+      expect(concurso.committed().props).toEqual(concurso.props);
+    });
+  });
 });

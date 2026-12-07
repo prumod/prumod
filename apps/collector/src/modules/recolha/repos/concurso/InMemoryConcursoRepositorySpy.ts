@@ -97,7 +97,7 @@ export class InMemoryConcursoRepositorySpy
               designacao: entidade.designacao,
             },
       );
-      this.stored.set(concurso.id, concurso);
+      this.stored.set(concurso.id, concurso.committed());
     });
   }
 
@@ -127,7 +127,7 @@ export class InMemoryConcursoRepositorySpy
       if (!this.stored.has(concurso.id))
         throw new Error("A concurso that was never saved cannot be updated.");
 
-      this.stored.set(concurso.id, concurso);
+      this.stored.set(concurso.id, concurso.committed());
     });
   }
 
@@ -136,7 +136,7 @@ export class InMemoryConcursoRepositorySpy
 
     inMemoryBatch(batch).add(this, () => {
       for (const [id, concurso] of this.stored)
-        this.stored.set(id, concurso.withCategoriasOfCpv(table));
+        this.stored.set(id, concurso.withCategoriasOfCpv(table).committed());
     });
   }
 

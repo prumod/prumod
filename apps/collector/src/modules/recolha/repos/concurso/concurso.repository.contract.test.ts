@@ -20,7 +20,13 @@ import { NeonWriteBatches } from "../../infra/outgoing/writeBatch/NeonWriteBatch
 // The shared contract of the ConcursoRepository and WriteBatch pairs: the in-memory adapters must
 // behave as the Drizzle ones do on the disposable database, connected as cairn_collector.
 
-type Harness = { repository: ConcursoRepository; batches: WriteBatches; close(): Promise<void> };
+type Harness = {
+  repository: ConcursoRepository;
+  batches: WriteBatches;
+  /** When the adapter keeps them: the `updated_at` of each lote of a concurso, by lote number. */
+  loteUpdatedAt?(concursoId: string): Promise<Map<number, string>>;
+  close(): Promise<void>;
+};
 
 const places = PlaceCatalogue.caop2025();
 
@@ -153,6 +159,44 @@ function contract(name: string, createHarness: () => Promise<Harness>) {
 
       expect(found?.id).toBe(original.id);
       expect(found?.props).toEqual(altered.props);
+    });
+
+    it("writes only what changed: a lote that the alteração leaves alone keeps its updated_at", async () => {
+      if (harness.loteUpdatedAt === undefined) return;
+
+      const original = openedFrom(
+        empreitada("1001/2026", {
+          lotes: [lote({ numero: 1 }), lote({ numero: 2, obra: "Segundo" })],
+        }),
+      );
+
+      await save(harness, original);
+
+      const before = await harness.loteUpdatedAt(original.id);
+
+      const stored = (await harness.repository.findByAnuncio("dr", "419901001"))!;
+
+      await saveChanges(
+        harness,
+        stored
+          .applyAnuncio(
+            empreitada("2002/2026", {
+              alters: {
+                identificacao: "419901001",
+                numero: "1001/2026",
+                publicationDate: "2026-11-25",
+              },
+              lotes: [lote({ numero: 1, obra: "Revisto" })],
+            }),
+            context,
+          )
+          .getOrThrow(),
+      );
+
+      const after = await harness.loteUpdatedAt(original.id);
+
+      expect(after.get(1)).not.toBe(before.get(1));
+      expect(after.get(2)).toBe(before.get(2));
     });
 
     it("saves a lote the alteração adds, and keeps the id of the lotes it had", async () => {
@@ -383,6 +427,14 @@ contract("Drizzle", async () => {
   return {
     repository: new DrizzleConcursoRepository(db),
     batches: new NeonWriteBatches(db),
+    async loteUpdatedAt(concursoId: string) {
+      const { rows } = await database.admin.query<{ numero: number; updated_at: Date }>(
+        "SELECT numero, updated_at FROM lote WHERE concurso_id = $1",
+        [concursoId],
+      );
+
+      return new Map(rows.map((row) => [row.numero, row.updated_at.toISOString()]));
+    },
     close: () => database.close(),
   };
 });
