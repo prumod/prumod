@@ -22,10 +22,8 @@ export class DeleteContextItemUseCase {
 
     if (item === undefined) return err(new ContextItemNotFound());
 
-    if (!item.isUnsent) return err(new ContextItemSent());
+    const removed = await this.contexts.remove(context.company.id, context.actor.userId, input.id);
 
-    await this.contexts.remove(context.company.id, context.actor.userId, input.id);
-
-    return ok(undefined);
+    return removed.isOk ? ok(undefined) : err(removed.error);
   }
 }

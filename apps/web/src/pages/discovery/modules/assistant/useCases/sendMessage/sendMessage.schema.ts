@@ -7,6 +7,9 @@ export const MAX_MESSAGE_LENGTH = 4_000;
 /** The unsent items one request may attach: the ones the person sees in the assistant's panel. */
 export const MAX_ATTACHED_ITEMS = 100;
 
+/** The sentence that refuses a request with more unsent items than one request may attach. */
+export const TOO_MANY_ATTACHED_ITEMS = `Pode enviar no máximo ${MAX_ATTACHED_ITEMS} itens com um pedido. Apague alguns antes de enviar.`;
+
 const viewAndPosition = {
   view: discoveryViewSchema,
   position: z.number().int().min(1),
@@ -24,7 +27,7 @@ const requestSchema = z
       .trim()
       .min(1, "Escreva um pedido antes de enviar.")
       .max(MAX_MESSAGE_LENGTH, `O pedido não pode exceder ${MAX_MESSAGE_LENGTH} caracteres.`),
-    itemIds: z.array(z.uuid()).max(MAX_ATTACHED_ITEMS).default([]),
+    itemIds: z.array(z.uuid()).max(MAX_ATTACHED_ITEMS, TOO_MANY_ATTACHED_ITEMS).default([]),
     ...viewAndPosition,
   })
   .strict();
@@ -42,10 +45,19 @@ const commentSendSchema = z
   })
   .strict();
 
-export const sendMessageInputSchema = z.union([requestSchema, commentSendSchema]);
+/**
+ * Parses what the browser sends: a comment sent on its own (it has a `comment` key), or a request.
+ * Each has its own schema, so a refusal carries the message of the one the person sent, not a union's
+ * «Invalid input».
+ */
+export function parseSendMessageInput(data: SendMessageInputDto) {
+  return "comment" in data ? commentSendSchema.safeParse(data) : requestSchema.safeParse(data);
+}
 
-/** The input as the browser or a test sends it; the use case parses it with `sendMessageInputSchema`. */
-export type SendMessageInputDto = z.input<typeof sendMessageInputSchema>;
+/** The input as the browser or a test sends it; the use case parses it with `parseSendMessageInput`. */
+export type SendMessageInputDto = z.input<typeof requestSchema> | z.input<typeof commentSendSchema>;
 
-/** The parsed input: every default applied, so `itemIds` is always present. */
-export type SendMessageParsedDto = z.output<typeof sendMessageInputSchema>;
+/** The parsed input: every default applied, so a request's `itemIds` is always present. */
+export type SendMessageParsedDto =
+  | z.output<typeof requestSchema>
+  | z.output<typeof commentSendSchema>;

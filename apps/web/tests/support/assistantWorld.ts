@@ -1002,7 +1002,7 @@ export function contextDependencies(lotes: LoteRepository) {
 }
 
 /** The page's own views of context items, which the send path renders for the model. */
-function makeGetContext(world: World) {
+export function makeGetContext(world: World) {
   return new GetContextUseCase({
     contexts: world.store.contexts(),
     findLotes: new FindLotesUseCase({ lotes: world.store.lotes(), places }),

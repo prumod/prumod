@@ -177,8 +177,10 @@ export { DATA_CHANGES_OFF_EFFECT } from "./useCases/guardedTools.js";
 export { GetConversationUseCase } from "./useCases/getConversation/getConversation.useCase.js";
 
 export {
+  MAX_ATTACHED_ITEMS,
   MAX_MESSAGE_LENGTH,
-  sendMessageInputSchema,
+  parseSendMessageInput,
+  TOO_MANY_ATTACHED_ITEMS,
   type SendMessageInputDto,
 } from "./useCases/sendMessage/sendMessage.schema.js";
 

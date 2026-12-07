@@ -16,7 +16,7 @@ import type {
 } from "../../../../../../shared/modules/discovery/discovery.js";
 import type { ConversationMessageView } from "../../domain/conversation.js";
 import { contextItemRefusalResponse } from "../contextItemResponse.js";
-import { sendMessageInputSchema, type SendMessageInputDto } from "./sendMessage.schema.js";
+import { parseSendMessageInput, type SendMessageInputDto } from "./sendMessage.schema.js";
 
 export type SendMessageOutputDto =
   | {
@@ -52,7 +52,7 @@ export const sendMessage = createServerFn({ method: "POST" })
 
     if (!context.isOk) throw accessRefusalResponse(context.error);
 
-    const parsed = sendMessageInputSchema.safeParse(data);
+    const parsed = parseSendMessageInput(data);
 
     if (!parsed.success) {
       throw httpError(400, parsed.error.issues[0]?.message ?? "Escreva um pedido antes de enviar.");

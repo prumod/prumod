@@ -1,5 +1,6 @@
 import { Entity, err, Exception, ok, type Result } from "@prumod/shared/model";
 import type { Citation } from "./Citation.value.js";
+import { ContextItemSent } from "./exceptions/contextItemSent.exception.js";
 
 export const MAX_CONTEXT_TEXT_LENGTH = 2000;
 
@@ -135,10 +136,14 @@ export class ContextItem extends Entity {
   /**
    * The same item with another text: its targets or its excerpt, and its creation time, stay.
    * Only the person edits, so an edited item is the person's, even when the assistant wrote it:
-   * it is no longer written in that reply, so Reverter keeps it (story 32).
+   * it is no longer written in that reply, so Reverter keeps it (story 32). A sent item is not
+   * edited: only the unsent items are the person's to change (decision #200).
    */
-  edit(text: string, now: Date): Result<ContextItem, InvalidContextText> {
-    const checked = checkText(text, CONTEXT_TEXT_TOO_LONG);
+  edit(text: string, now: Date): Result<ContextItem, InvalidContextText | ContextItemSent> {
+    if (!this.isUnsent) return err(new ContextItemSent());
+
+    const tooLong = this.kind === "citation" ? CITATION_NOTE_TOO_LONG : CONTEXT_TEXT_TOO_LONG;
+    const checked = checkText(text, tooLong);
 
     if (!checked.isOk) return err(checked.error);
 

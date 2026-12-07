@@ -1,5 +1,14 @@
-import { DiscoveryView, type Screen } from "../../../shared/modules/discovery/discovery.js";
-import type { ConversationMessageView } from "../modules/assistant/assistant.js";
+import {
+  DiscoveryView,
+  type DiscoveryViewDto,
+  type Screen,
+} from "../../../shared/modules/discovery/discovery.js";
+import {
+  MAX_ATTACHED_ITEMS,
+  TOO_MANY_ATTACHED_ITEMS,
+  type ConversationMessageView,
+} from "../modules/assistant/assistant.js";
+import { contextQueryKey } from "./context/contextList.js";
 
 /**
  * Whether a reply has something to show on the discovery page, which is where the panel lives: a
@@ -11,6 +20,74 @@ export function changesWhatIsShown(
   sent: DiscoveryView,
 ): boolean {
   return !DiscoveryView.same(result.view, sent) || result.screen === "empresa";
+}
+
+/** The view and the screen the page shows. */
+type ShownView = { readonly view: DiscoveryView; readonly screen: Screen | null };
+
+/** The view and the screen a reply ends with, as the page shows them. */
+export function shownByReply(reply: {
+  readonly view: DiscoveryViewDto;
+  readonly screen: Screen | null;
+}): ShownView {
+  return { view: DiscoveryView.of(reply.view.search, reply.view.selection), screen: reply.screen };
+}
+
+/**
+ * The reply a comment sent on its own shows on the page: the reply's view and screen, when they
+ * change what is shown and the person still shows the view the comment was sent with (`live`).
+ * Otherwise nothing is shown, and the reply stays in the conversation.
+ */
+export function commentReplyToShow(
+  result: { readonly view: DiscoveryView; readonly screen: Screen | null },
+  sent: DiscoveryView,
+  live: DiscoveryView,
+): { readonly view: DiscoveryView; readonly screen: Screen | null } | null {
+  return changesWhatIsShown(result, sent) && DiscoveryView.same(live, sent) ? result : null;
+}
+
+const DATA_QUERY_KEYS = ["listLotes", "getConcurso", "getComparison", "companyProfile"] as const;
+
+/**
+ * The queries a confirmation makes stale: the page's data when a data change applied (the company's
+ * profile and radius, a lote's categoria, a consulta or comparison open), and always the unsent list,
+ * because the request the confirmation continues may write comments and citations.
+ */
+export function staleAfterConfirm(message: {
+  readonly steps: readonly { readonly kind: string; readonly outcome: string }[];
+}): readonly (readonly unknown[])[] {
+  const applied = message.steps.some((step) => step.kind === "data" && step.outcome === "applied");
+
+  return [...(applied ? DATA_QUERY_KEYS.map((key) => [key]) : []), contextQueryKey];
+}
+
+/**
+ * The unsent items a request sends with it: every citation, and each comment with text (a comment
+ * without text is not context yet, PRD story 32). Undefined until the list has loaded, so a request
+ * never goes without the items the person sees.
+ */
+export function attachedItemIds(
+  context:
+    | {
+        readonly items: readonly {
+          readonly id: string;
+          readonly kind: string;
+          readonly text: string;
+        }[];
+      }
+    | undefined,
+): readonly string[] | undefined {
+  return context?.items
+    .filter((item) => item.kind === "citation" || item.text.trim() !== "")
+    .map((item) => item.id);
+}
+
+/**
+ * The sentence that refuses a request before it is sent, when the list holds more unsent items than
+ * one request attaches; null when the request may be sent.
+ */
+export function tooManyItemsRefusal(count: number): string | null {
+  return count > MAX_ATTACHED_ITEMS ? TOO_MANY_ATTACHED_ITEMS : null;
 }
 
 /**

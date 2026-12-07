@@ -11,6 +11,47 @@ import {
   type ContextItemViewModel,
 } from "./context.viewModel.js";
 
+// Story 35 and decision #279-3 (PRD #337): an item the assistant wrote shows «Assistente» as its
+// author; the person's own items show no such label.
+describe("who wrote a context item, as the list shows it", () => {
+  const commentBy = (author: "person" | "assistant"): CommentItemView => ({
+    id: "33333333-3333-4333-8333-333333333333",
+    kind: "comment",
+    author,
+    text: "Vale a pena ver o prazo",
+    createdAt: "2026-12-02T10:00:00.000Z",
+    updatedAt: "2026-12-02T10:00:00.000Z",
+    targetKind: "lotes",
+    targets: [
+      {
+        id: "44444444-4444-4444-8444-444444444444",
+        name: "Escola Básica de Marrazes",
+        label: "Lote 1 de «Escola Básica de Marrazes»",
+        outsideRadius: false,
+      },
+    ],
+  });
+
+  it("labels an item the assistant wrote as «Assistente»", () => {
+    const [row] = ContextViewModel.fromDomain({
+      items: [commentBy("assistant")],
+      marks: { loteIds: [], placeIds: [] },
+    }).items;
+
+    // result verification: the row carries the author the list shows
+    expect(row?.authorLabel).toBe("Assistente");
+  });
+
+  it("shows no author label on an item the person wrote", () => {
+    const [row] = ContextViewModel.fromDomain({
+      items: [commentBy("person")],
+      marks: { loteIds: [], placeIds: [] },
+    }).items;
+
+    expect(row?.authorLabel).toBeNull();
+  });
+});
+
 // Typical test (risk decision; design «Limits» and «Comments and citations (context)»): a citation
 // whose concurso the radius leaves outside keeps no excerpt, and its row says so.
 describe("a citation that the radius leaves outside", () => {

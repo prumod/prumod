@@ -341,9 +341,17 @@ function bind(createStore: () => Promise<AssistantStore>) {
       await commentAs(world, [ESCOLA], "Estas interessam, mas a equipa está ocupada até dezembro");
       await ask(world, "o que há hoje até 30 km?", "all");
     })
-    .when("a Ana pergunta ao assistente «e os de Leiria?»")((world: SendWorld) =>
-      ask(world, "e os de Leiria?"),
-    )
+    .when("a Ana pergunta ao assistente «e os de Leiria?»")(async (world: SendWorld) => {
+      // The comment is already sent, so the id names an item that is no longer unsent: the request
+      // reads its unsent items and attaches none of them.
+      const sent = await world.store.contexts().sentOf(world.company.id, ANA_ID);
+
+      await ask(
+        world,
+        "e os de Leiria?",
+        sent.map((item) => item.id),
+      );
+    })
     .then(
       "o modelo do assistente não recebe o comentário «Estas interessam, mas a equipa está ocupada até dezembro» no bloco de contexto enviado do segundo pedido",
     )((world: SendWorld) => {
@@ -370,21 +378,27 @@ function bind(createStore: () => Promise<AssistantStore>) {
     .when(
       "a Ana guarda, enquanto o assistente responde, o comentário «Não é para já» sobre o lote 1 de «Escola Básica de Marrazes»",
     )(async (world: SendWorld) => {
+      // An unsent comment that the request attaches, so the request reads its unsent items.
+      await commentAs(world, [ESCOLA], "Ver depois");
+
       world.customRuntime = new ScriptedAssistantRuntime(async () => {
         await commentAs(world, [ESCOLA], "Não é para já");
 
         return repliedTo("Certo.");
       });
 
-      await ask(world, "o que há hoje até 30 km?");
+      await ask(world, "o que há hoje até 30 km?", "all");
     })
     .then("o modelo do assistente não recebe o comentário «Não é para já»")((world: SendWorld) => {
       // communication verification
       expect(lastTurnInput(world)).not.toContain("Não é para já");
     })
     .and("o comentário «Não é para já» continua por enviar")(async (world: SendWorld) => {
-      // state verification
+      // state verification: the comment saved during the reply is unsent and not among the sent ones
       expect((await unsentOf(world)).map((item) => item.text)).toEqual(["Não é para já"]);
+      expect(
+        (await world.store.contexts().sentOf(world.company.id, ANA_ID)).map((item) => item.text),
+      ).not.toContain("Não é para já");
     })
     .scenario(
       "O assistente deixa um comentário sobre um lote, que fica por enviar com o autor «Assistente»",
@@ -507,6 +521,7 @@ function bind(createStore: () => Promise<AssistantStore>) {
     .given(
       "que o Prumod tem o concurso «Requalificação do Moinho» com o lote 1 em Leiria, Pombal, Todas",
     )(async (world: SendWorld) => {
+      // A distinct entidade and obra, so that the check below can tell them apart from the title.
       world.concursos.push({
         titulo: MOINHO,
         texto: `Anúncio público de ${MOINHO}.`,
@@ -514,6 +529,8 @@ function bind(createStore: () => Promise<AssistantStore>) {
         distrito: "Leiria",
         concelho: "Pombal",
         freguesia: "Todas",
+        entidade: "Entidade do Moinho de teste",
+        obra: "Cobertura do moinho antigo",
       });
       await ensureSeeded(world);
     })
@@ -546,6 +563,9 @@ function bind(createStore: () => Promise<AssistantStore>) {
       expect(sent).toContain("23 km");
       expect(sent).toContain("raio de 10 km");
       expect(sent).not.toContain("Pombal");
+      expect(sent).not.toContain("Entidade do Moinho de teste");
+      expect(sent).not.toContain("Cobertura do moinho antigo");
+      expect(sent).not.toContain("Lote 1");
     })
     .run({ includeTags: ["@backend"] });
 }

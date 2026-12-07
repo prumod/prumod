@@ -23,12 +23,12 @@ export class EditContextItemUseCase {
 
     if (item === undefined) return err(new ContextItemNotFound());
 
-    if (!item.isUnsent) return err(new ContextItemSent());
-
     const edited = item.edit(input.text, context.now);
 
-    if (edited.isOk) await this.contexts.save(edited.value);
+    if (!edited.isOk) return edited;
 
-    return edited;
+    const saved = await this.contexts.save(edited.value);
+
+    return saved.isOk ? edited : err(saved.error);
   }
 }

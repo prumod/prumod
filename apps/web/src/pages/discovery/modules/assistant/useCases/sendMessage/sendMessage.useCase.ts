@@ -32,7 +32,7 @@ import { COMMENT_REQUEST_LINE, renderSentContext } from "../sentContext.js";
 import type { CommentUseCase, CommentException } from "../comment/comment.useCase.js";
 import type { GetContextUseCase } from "../getContext/getContext.useCase.js";
 import {
-  sendMessageInputSchema,
+  parseSendMessageInput,
   type SendMessageInputDto,
   type SendMessageParsedDto,
 } from "./sendMessage.schema.js";
@@ -200,7 +200,7 @@ export class SendMessageUseCase {
     input: SendMessageInputDto,
     signal?: AbortSignal,
   ): Promise<SendMessageOutcome> {
-    const parsed = sendMessageInputSchema.safeParse(input);
+    const parsed = parseSendMessageInput(input);
 
     if (!parsed.success) {
       return err(

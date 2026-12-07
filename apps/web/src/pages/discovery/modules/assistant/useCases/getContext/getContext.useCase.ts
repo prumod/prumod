@@ -57,15 +57,24 @@ export class GetContextUseCase {
     },
   ) {}
 
+  /**
+   * The person's unsent items, and the marks of their comments: the ones not sent yet and the ones
+   * sent with a message of this conversation (story 30: «a marca vem dos meus comentários, enviados
+   * na conversa atual ou por enviar»).
+   */
   async execute(context: ActionContext<Company>): Promise<Result<ContextView>> {
-    const items = await this.dependencies.contexts.unsentOf(
-      context.company.id,
-      context.actor.userId,
-    );
+    const [unsent, sent] = await Promise.all([
+      this.dependencies.contexts.unsentOf(context.company.id, context.actor.userId),
+      this.dependencies.contexts.sentOf(context.company.id, context.actor.userId),
+    ]);
 
-    const views = await this.viewsOf(context, items);
+    const views = await this.viewsOf(context, [...unsent, ...sent]);
+    const unsentIds = new Set(unsent.map((item) => item.id));
 
-    return ok({ items: views, marks: marksOf(views) });
+    return ok({
+      items: views.filter((view) => unsentIds.has(view.id)),
+      marks: marksOf(views),
+    });
   }
 
   /**

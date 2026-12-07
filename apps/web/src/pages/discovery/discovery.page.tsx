@@ -1,6 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getRouteApi } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AssistantOptions } from "./components/assistantOptions.js";
 import { AssistantPanel, type AssistantViewChange } from "./components/assistantPanel.js";
 import { ComparisonPanel } from "./components/comparisonPanel.js";
@@ -10,6 +10,7 @@ import type { ViewChange } from "./components/filterControls.js";
 import { CommentBox } from "./components/context/commentBox.js";
 import { contextQueryKey } from "./components/context/contextList.js";
 import { refusalMessage } from "./components/context/refusalMessage.js";
+import { commentReplyToShow } from "./components/assistantAnswers.js";
 import { sendCommentToAssistant } from "./components/assistantCommentSend.js";
 import { PlacesFilter } from "./components/placesFilter.js";
 import { SearchProfileHeader } from "./components/searchProfile.js";
@@ -205,13 +206,37 @@ export function DiscoveryPage() {
     });
   }, [comparisonOutcome, comparison.isFetching, comparisonKey, navigate]);
 
+  // What the person sees now: the search of the URL and the selections in memory. Read before the
+  // early returns below, so a reply to a comment can tell whether the person still sees this view.
+  const liveTree = result.data?.list.placeTree;
+  const ticked = liveTree === undefined ? selection : prunePlaces(liveTree, selection);
+
+  const shown = DiscoveryView.of(view.search, {
+    loteIds: loteSelection.loteIds,
+    placeIds: ticked,
+  });
+
+  const liveShown = useRef(shown);
+  const mounted = useRef(true);
+
+  useEffect(() => {
+    liveShown.current = shown;
+  });
+
+  useEffect(() => {
+    mounted.current = true;
+
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+
   if (result.isPending) return <p>A carregar os lotes…</p>;
 
   if (result.isError) return <p role="alert">Não foi possível carregar os lotes.</p>;
 
   const table = LoteTableViewModel.fromDomain(result.data.list);
   const tree = result.data.list.placeTree;
-  const ticked = prunePlaces(tree, selection);
 
   // The change is applied to the search the router holds when it runs, which includes a change
   // still on its way, so two quick changes to different controls both land.
@@ -221,12 +246,6 @@ export function DiscoveryPage() {
       replace: DiscoveryView.historyModeFor(apply(view), view) === "replace",
     });
   }
-
-  // What the person sees now: the search of the URL and the selections in memory.
-  const shown = DiscoveryView.of(view.search, {
-    loteIds: loteSelection.loteIds,
-    placeIds: ticked,
-  });
 
   // The assistant's result goes where the person's own change would: the view with the same Back
   // rules (the consulta and the comparison push, filters and the sort replace), the selections,
@@ -291,21 +310,30 @@ export function DiscoveryPage() {
 
   /** «Enviar ao assistente» with the box's comment: the comment goes to the assistant on its own. */
   async function sendComment(target: Commenting, text: string) {
+    const sent = shown;
+
     const input =
       target === "lotes"
         ? { loteIds: [...loteSelection.loteIds], text }
         : { placeIds: [...ticked], text };
 
-    await sendCommentToAssistant(queryClient, shown, input).catch(
+    const reply = await sendCommentToAssistant(queryClient, sent, input).catch(
       async (refusal: Error | Response) => {
         throw await refusalMessage(refusal, "Não foi possível enviar o comentário.");
       },
     );
 
+    // The reply shows as a request's reply does, when the person still shows the view the comment
+    // was sent with. The live view is read before the selection clears, because clearing changes it.
+    const toShow = mounted.current ? commentReplyToShow(reply, sent, liveShown.current) : null;
+
     if (target === "lotes") setLoteSelection(SelectionGestures.clear(loteSelection));
     else setSelection([]);
 
     setCommenting(null);
+
+    // The selection clears first, so the selection the reply ends with is the one the page keeps.
+    if (toShow !== null) await showAssistantView(toShow);
   }
 
   async function saveComment(target: Commenting, text: string) {

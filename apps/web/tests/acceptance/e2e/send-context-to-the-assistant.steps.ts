@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { createBdd } from "playwright-bdd";
+import { defaultSearch } from "../../../src/shared/modules/discovery/discovery.js";
 import { actorFor } from "./support/actors.js";
 import { database } from "./support/database.js";
 
@@ -134,8 +135,8 @@ async function sendCommentMessage(
 
   await database().query(
     `INSERT INTO conversation_message (id, conversation_id, position, kind, text, view_at_send, turn_input)
-     VALUES ($1, $2, $3, 'comment', $4, '{}'::jsonb, '')`,
-    [messageId, conversationId, nextPosition, text],
+     VALUES ($1, $2, $3, 'comment', $4, $5::jsonb, '')`,
+    [messageId, conversationId, nextPosition, text, JSON.stringify(defaultSearch)],
   );
 
   await storeComment(person, text, lotes, messageId);
@@ -327,8 +328,23 @@ Then(
     const { page } = await actorFor(browser, "Ana");
     const message = conversation(page).locator("[data-comment-message]");
 
-    await expect(message).toHaveCount(1, SHOW);
-    await expect(message.getByRole("button", { name: "Editar" })).toHaveCount(0);
-    await expect(message.getByRole("button", { name: "Apagar" })).toHaveCount(0);
+    const turn = conversation(page)
+      .locator("[data-turn-position]")
+      .filter({ has: page.locator("[data-comment-message]") });
+
+    // The turn holding the comment exists first, so the absence checks below cannot pass on an empty page.
+    await expect(turn).toHaveCount(1, SHOW);
+    await expect(turn.getByRole("button", { name: "Editar" })).toHaveCount(0);
+    await expect(turn.getByRole("button", { name: "Apagar" })).toHaveCount(0);
+    await expect(turn.getByRole("button", { name: "…" })).toHaveCount(0);
+
+    await message.click();
+
+    const viewer = page.getByRole("dialog", { name: "Comentário enviado" });
+
+    await expect(viewer).toBeVisible(SHOW);
+    await expect(viewer.getByRole("button", { name: "Editar" })).toHaveCount(0);
+    await expect(viewer.getByRole("button", { name: "Apagar" })).toHaveCount(0);
+    await expect(viewer.getByRole("button", { name: "…" })).toHaveCount(0);
   },
 );

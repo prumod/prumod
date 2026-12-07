@@ -77,6 +77,15 @@ export type GuardedToolsOptions = {
 };
 
 /**
+ * What a refused call says when the request may not run the action: the resumed request of a
+ * confirmation allows only reads and data changes. Comments and citations stay allowed in every mode,
+ * so the sentence names the confirmation, not the mode.
+ */
+export function notAllowedHereEffect(action: string): string {
+  return `A ação «${action}» não pode ser feita numa confirmação: envie-a num pedido novo.`;
+}
+
+/**
  * Single boundary through which the assistant inspects and calls catalogue actions
  * (design «Assistant loop», «Action catalogue»).
  * Enforces allowed action kinds, Zod input validation, assistant actor attribution,
@@ -348,13 +357,7 @@ export class GuardedTools implements ToolExecutor {
     if (this.allowedKinds.has(entry.kind)) return { entry };
 
     return {
-      refused: this.refuse(
-        name,
-        entry.kind,
-        rawInput,
-        "notFound",
-        `A ação «${name}» não está disponível neste modo.`,
-      ),
+      refused: this.refuse(name, entry.kind, rawInput, "notFound", notAllowedHereEffect(name)),
     };
   }
 

@@ -1,5 +1,6 @@
-import { Spy } from "@prumod/shared/model";
+import { err, ok, Spy, type Result } from "@prumod/shared/model";
 import type { ContextItem } from "../../domain/ContextItem.entity.js";
+import { ContextItemSent } from "../../domain/exceptions/contextItemSent.exception.js";
 import type { ContextItemRepository } from "./contextItem.repository.js";
 
 /** Holds the items in memory, scoped by company and person as DrizzleContextItemRepository is. */
@@ -69,10 +70,13 @@ export class InMemoryContextItemRepositorySpy
     ];
   }
 
-  async save(item: ContextItem) {
+  async save(item: ContextItem): Promise<Result<void, ContextItemSent>> {
     this.record("save", item);
 
     const mine = this.loadable(item.companyId, item.ownerUserId);
+
+    if (this.items.some((stored) => stored.id === item.id && mine(stored) && !stored.isUnsent))
+      return err(new ContextItemSent());
 
     this.items = this.items.map((stored) => {
       if (stored.id !== item.id || !mine(stored)) return stored;
@@ -81,6 +85,8 @@ export class InMemoryContextItemRepositorySpy
 
       return saved.isOk ? saved.value : stored;
     });
+
+    return ok(undefined);
   }
 
   async find(companyId: string, ownerUserId: string, id: string) {
@@ -111,12 +117,21 @@ export class InMemoryContextItemRepositorySpy
       );
   }
 
-  async remove(companyId: string, ownerUserId: string, id: string) {
+  async remove(
+    companyId: string,
+    ownerUserId: string,
+    id: string,
+  ): Promise<Result<void, ContextItemSent>> {
     this.record("remove", companyId, ownerUserId, id);
 
-    this.items = this.items.filter(
-      (item) => !(item.id === id && this.loadable(companyId, ownerUserId)(item)),
-    );
+    const mine = this.loadable(companyId, ownerUserId);
+
+    if (this.items.some((item) => item.id === id && mine(item) && !item.isUnsent))
+      return err(new ContextItemSent());
+
+    this.items = this.items.filter((item) => !(item.id === id && mine(item)));
+
+    return ok(undefined);
   }
 
   async clearUnsent(companyId: string, ownerUserId: string) {

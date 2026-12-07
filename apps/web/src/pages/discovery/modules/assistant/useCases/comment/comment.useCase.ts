@@ -6,6 +6,7 @@ import {
   RadiusFilter,
   type FindLotesUseCase,
 } from "../../../../../../shared/modules/discovery/discovery.js";
+import { sinkOf } from "../contextSink.js";
 import {
   ContextItem,
   type ContextTargets,
@@ -74,7 +75,7 @@ export class CommentUseCase {
 
     if (!comment.isOk) return comment;
 
-    await (context.unsent ?? this.dependencies.contexts).add(comment.value);
+    await sinkOf(context, this.dependencies.contexts).add(comment.value);
 
     return comment;
   }

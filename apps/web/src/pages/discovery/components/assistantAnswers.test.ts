@@ -3,8 +3,19 @@ import type {
   ConversationMessageView,
   ConversationStepView,
 } from "../modules/assistant/assistant.js";
-import { DiscoveryView } from "../../../shared/modules/discovery/discovery.js";
-import { answersToSend, changesWhatIsShown, supersededPending } from "./assistantAnswers.js";
+import { DiscoveryView, viewDtoOf } from "../../../shared/modules/discovery/discovery.js";
+import {
+  answersToSend,
+  attachedItemIds,
+  changesWhatIsShown,
+  commentReplyToShow,
+  shownByReply,
+  staleAfterConfirm,
+  supersededPending,
+  tooManyItemsRefusal,
+} from "./assistantAnswers.js";
+import { contextQueryKey } from "./context/contextList.js";
+import { MAX_ATTACHED_ITEMS, TOO_MANY_ATTACHED_ITEMS } from "../modules/assistant/assistant.js";
 
 // Typical tests of what the assistant panel does with the pending data changes it shows (#280).
 
@@ -105,5 +116,90 @@ describe("changesWhatIsShown", () => {
       changesWhatIsShown({ view: DiscoveryView.withSort(sent, "deadline"), screen: null }, sent),
     ).toBe(true);
     expect(changesWhatIsShown({ view: sent, screen: "empresa" }, sent)).toBe(true);
+  });
+});
+
+describe("the unsent items a request sends", () => {
+  it("is none until the list has loaded, so a request never goes without them", () => {
+    // result verification
+    expect(attachedItemIds(undefined)).toBeUndefined();
+  });
+
+  it("leaves out a comment without text, which is not context yet, and keeps the others", () => {
+    const items = [
+      { id: "comment-with-text", kind: "comment", text: "Ver isto" },
+      { id: "comment-without-text", kind: "comment", text: "  " },
+      { id: "citation-without-note", kind: "citation", text: "" },
+    ];
+
+    // result verification
+    expect(attachedItemIds({ items })).toEqual(["comment-with-text", "citation-without-note"]);
+  });
+});
+
+describe("what a confirmation makes stale", () => {
+  it("is the page's data and the unsent list, after a data change applied", () => {
+    const message = { steps: [{ ...step("data-1"), outcome: "applied" as const }] };
+
+    // result verification
+    expect(staleAfterConfirm(message)).toEqual([
+      ["listLotes"],
+      ["getConcurso"],
+      ["getComparison"],
+      ["companyProfile"],
+      contextQueryKey,
+    ]);
+  });
+
+  it("is still the unsent list, when the answer changed no data: the resumed request may write comments", () => {
+    // result verification
+    expect(staleAfterConfirm({ steps: [step("data-1", "cancelled")] })).toEqual([contextQueryKey]);
+  });
+});
+
+describe("tooManyItemsRefusal", () => {
+  it("refuses a request that would send more unsent items than one request carries, before it is sent", () => {
+    // result verification
+    expect(tooManyItemsRefusal(MAX_ATTACHED_ITEMS + 1)).toBe(TOO_MANY_ATTACHED_ITEMS);
+  });
+
+  it("allows a request at the limit and below it", () => {
+    // result verification
+    expect(tooManyItemsRefusal(MAX_ATTACHED_ITEMS)).toBeNull();
+    expect(tooManyItemsRefusal(0)).toBeNull();
+  });
+});
+
+describe("shownByReply", () => {
+  it("shows the view and the screen the reply ended with", () => {
+    const changed = DiscoveryView.withSort(DiscoveryView.initial(), "deadline");
+
+    const shown = shownByReply({ view: viewDtoOf(changed), screen: "empresa" });
+
+    // result verification
+    expect(DiscoveryView.same(shown.view, changed)).toBe(true);
+    expect(shown.screen).toBe("empresa");
+  });
+});
+
+describe("commentReplyToShow", () => {
+  const sent = DiscoveryView.initial();
+  const sorted = DiscoveryView.withSort(sent, "deadline");
+
+  it("shows the reply's view when the person still shows the view the comment was sent with", () => {
+    const reply = { view: sorted, screen: null };
+
+    // result verification
+    expect(commentReplyToShow(reply, sent, sent)).toBe(reply);
+  });
+
+  it("shows nothing when the person changed the view while the comment was sent", () => {
+    // result verification
+    expect(commentReplyToShow({ view: sorted, screen: null }, sent, sorted)).toBeNull();
+  });
+
+  it("shows nothing when the reply changes nothing on the page", () => {
+    // result verification
+    expect(commentReplyToShow({ view: sent, screen: "descoberta" }, sent, sent)).toBeNull();
   });
 });

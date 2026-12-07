@@ -1,7 +1,9 @@
 import { and, asc, eq, isNotNull, isNull } from "drizzle-orm";
 import type { Database } from "@prumod/db";
 import type { BatchItem } from "drizzle-orm/batch";
+import { err, ok, type Result } from "@prumod/shared/model";
 import { Citation } from "../../domain/Citation.value.js";
+import { ContextItemSent } from "../../domain/exceptions/contextItemSent.exception.js";
 import { CitationSource, type CitableField } from "../../domain/CitationSource.value.js";
 import {
   ContextItem,
@@ -122,8 +124,8 @@ export class DrizzleContextItemRepository implements ContextItemRepository {
     await this.db.batch(contextItemInserts(this.db, item));
   }
 
-  async save(item: ContextItem) {
-    await this.db.batch([
+  async save(item: ContextItem): Promise<Result<void, ContextItemSent>> {
+    const [updated] = await this.db.batch([
       this.db
         .update(contextItemTable)
         .set({
@@ -132,8 +134,13 @@ export class DrizzleContextItemRepository implements ContextItemRepository {
           writtenInMessageId: item.writtenInMessageId,
           updatedAt: item.updatedAt,
         })
-        .where(this.owned(item.companyId, item.ownerUserId, item.id)),
+        .where(this.unsentOwned(item.companyId, item.ownerUserId, item.id))
+        .returning({ id: contextItemTable.id }),
     ]);
+
+    return updated.length > 0
+      ? ok(undefined)
+      : this.refusalIfSent(item.companyId, item.ownerUserId, item.id);
   }
 
   async find(companyId: string, ownerUserId: string, id: string) {
@@ -169,10 +176,19 @@ export class DrizzleContextItemRepository implements ContextItemRepository {
     );
   }
 
-  async remove(companyId: string, ownerUserId: string, id: string) {
-    await this.db.batch([
-      this.db.delete(contextItemTable).where(this.owned(companyId, ownerUserId, id)),
+  async remove(
+    companyId: string,
+    ownerUserId: string,
+    id: string,
+  ): Promise<Result<void, ContextItemSent>> {
+    const [deleted] = await this.db.batch([
+      this.db
+        .delete(contextItemTable)
+        .where(this.unsentOwned(companyId, ownerUserId, id))
+        .returning({ id: contextItemTable.id }),
     ]);
+
+    return deleted.length > 0 ? ok(undefined) : this.refusalIfSent(companyId, ownerUserId, id);
   }
 
   /** Removes the person's unsent items; the items sent with a message stay. */
@@ -218,5 +234,23 @@ export class DrizzleContextItemRepository implements ContextItemRepository {
 
   private owned(companyId: string, ownerUserId: string, id: string) {
     return and(this.ownedBy(companyId, ownerUserId), eq(contextItemTable.id, id));
+  }
+
+  private unsentOwned(companyId: string, ownerUserId: string, id: string) {
+    return and(this.owned(companyId, ownerUserId, id), isNull(contextItemTable.sentWithMessageId));
+  }
+
+  /**
+   * Why an unsent write changed no row: the person's item was sent meanwhile, which refuses it. An
+   * item that is not the person's, or is gone, is no refusal: nothing of theirs changed.
+   */
+  private async refusalIfSent(
+    companyId: string,
+    ownerUserId: string,
+    id: string,
+  ): Promise<Result<void, ContextItemSent>> {
+    const stored = await this.find(companyId, ownerUserId, id);
+
+    return stored !== undefined && !stored.isUnsent ? err(new ContextItemSent()) : ok(undefined);
   }
 }

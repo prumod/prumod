@@ -259,6 +259,26 @@ async function openCitationMenuAndChoose(choice: "Editar" | "Apagar") {
   fireEvent.click(await screen.findByText(choice));
 }
 
+describe("who wrote an item, in the list", () => {
+  it("shows «Assistente» on an item the assistant wrote", async () => {
+    show(
+      operationsOf({ load: async () => viewOf(item({ author: "assistant", text: "Ver isto" })) }),
+    );
+
+    const row = (await screen.findByText("Ver isto")).closest("[data-context-item-id]");
+
+    expect(row?.textContent).toContain("Assistente");
+  });
+
+  it("shows no «Assistente» on an item the person wrote", async () => {
+    show(operationsOf({ load: async () => viewOf(item({ text: "Ver isto" })) }));
+
+    await screen.findByText("Ver isto");
+
+    expect(screen.queryByText("Assistente")).toBeNull();
+  });
+});
+
 describe("the list of unsent citations", () => {
   it("says so, in the citation's words, when a citation cannot be deleted", async () => {
     show(

@@ -7,7 +7,7 @@ import { Exception } from "@prumod/shared/model";
 export class ContextItemSent extends Exception("ContextItemSent")<{ message: string }> {
   constructor() {
     super({
-      message: "Este comentário já foi enviado ao assistente, por isso não se edita nem se apaga.",
+      message: "Este item já foi enviado ao assistente, por isso não se edita nem se apaga.",
     });
   }
 }

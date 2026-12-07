@@ -11,6 +11,7 @@ import {
   type CompactionSummary,
   type ModelTurnInput,
 } from "./modelInput.js";
+import { storedModelMessages, storedSteps } from "./storedHistory.js";
 
 export type AssistantLoopInput = {
   readonly conversation: LoadedConversationReadModel;
@@ -126,8 +127,25 @@ export class AssistantLoop {
     return this.answer(this.modelInput.resume(input.conversation, input.answers), input);
   }
 
-  /** The model's run over a built input, then the final tool-less reply if the actions ran out. */
+  /**
+   * The model's run over a built input, as it is stored: no call and no step keeps the content of
+   * a context action (see `storedHistory`), so an unsent item's text never reaches a later turn.
+   */
   private async answer(
+    built: Pick<BuiltModelInput, "instructions" | "messages">,
+    input: Pick<AssistantLoopInput, "tools" | "maxActions" | "signal">,
+  ) {
+    const finished = await this.runModel(built, input);
+
+    return {
+      ...finished,
+      steps: storedSteps(finished.steps),
+      modelMessages: storedModelMessages(finished.modelMessages),
+    };
+  }
+
+  /** The model's run over a built input, then the final tool-less reply if the actions ran out. */
+  private async runModel(
     built: Pick<BuiltModelInput, "instructions" | "messages">,
     input: Pick<AssistantLoopInput, "tools" | "maxActions" | "signal">,
   ) {
