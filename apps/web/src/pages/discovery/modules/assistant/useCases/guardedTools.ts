@@ -18,10 +18,8 @@ import type {
 } from "../infra/outgoing/assistantRuntime/assistant.runtime.js";
 import type { AssistantMode } from "../domain/assistantMode.js";
 import type { RecordedStep } from "../domain/conversation.js";
-import type {
-  ContextActionContext,
-  ContextItemSink,
-} from "../repos/contextItem/contextItem.repository.js";
+import type { ContextItemSink } from "../repos/contextItem/contextItem.repository.js";
+import type { ContextActionContext } from "./requestContextItems.js";
 
 const DEFAULT_MAX_ACTIONS = 10;
 

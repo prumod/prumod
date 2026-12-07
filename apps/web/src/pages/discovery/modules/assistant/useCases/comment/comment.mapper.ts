@@ -6,7 +6,7 @@ import type {
 } from "../../../../../../shared/actions/actions.js";
 import type { ContextItem } from "../../domain/ContextItem.entity.js";
 import type { CommentException } from "./comment.useCase.js";
-import type { CommentInputDto } from "./comment.schema.js";
+import type { CommentInputDto } from "../commentInput.js";
 
 /** The comment's lotes or places, as the step names them. Only a comment has targets. */
 function targetsText(item: ContextItem) {

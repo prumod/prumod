@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { discoveryViewSchema } from "../../../../../../shared/modules/discovery/discovery.js";
-import { commentInputSchema } from "../comment/comment.schema.js";
+import { commentInputSchema } from "../commentInput.js";
 
 export const MAX_MESSAGE_LENGTH = 4_000;
 

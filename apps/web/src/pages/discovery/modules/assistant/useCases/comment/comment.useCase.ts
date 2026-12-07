@@ -11,11 +11,9 @@ import {
   type ContextTargets,
   type InvalidContextText,
 } from "../../domain/ContextItem.entity.js";
-import type {
-  ContextActionContext,
-  ContextItemRepository,
-} from "../../repos/contextItem/contextItem.repository.js";
-import type { CommentInputDto } from "./comment.schema.js";
+import type { ContextItemRepository } from "../../repos/contextItem/contextItem.repository.js";
+import type { ContextActionContext } from "../requestContextItems.js";
+import type { CommentInputDto } from "../commentInput.js";
 
 /**
  * Returned when a lote or a place of the comment does not exist. Its message never repeats what

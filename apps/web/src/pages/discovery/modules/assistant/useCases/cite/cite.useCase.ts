@@ -9,10 +9,8 @@ import { CitationSource, type InvalidCitationTarget } from "../../domain/Citatio
 import { Citation, type InvalidCitationExcerpt } from "../../domain/Citation.value.js";
 import { ContextItem, type InvalidContextText } from "../../domain/ContextItem.entity.js";
 import { ExcerptNotInField } from "../../domain/exceptions/excerptNotInField.exception.js";
-import type {
-  ContextActionContext,
-  ContextItemRepository,
-} from "../../repos/contextItem/contextItem.repository.js";
+import type { ContextItemRepository } from "../../repos/contextItem/contextItem.repository.js";
+import type { ContextActionContext } from "../requestContextItems.js";
 import type { CiteInputDto } from "./cite.schema.js";
 
 /**

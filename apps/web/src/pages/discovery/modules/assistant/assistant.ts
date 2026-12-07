@@ -107,7 +107,7 @@ export {
   commentInputSchema,
   MAX_COMMENT_TARGETS,
   type CommentInputDto,
-} from "./useCases/comment/comment.schema.js";
+} from "./useCases/commentInput.js";
 
 export {
   CommentTargetNotFound,

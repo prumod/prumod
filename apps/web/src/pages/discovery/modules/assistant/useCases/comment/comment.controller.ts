@@ -10,7 +10,7 @@ import {
   approvedContext,
 } from "../../../../../../shared/modules/access/access.server.js";
 import { contextItemRefusalResponse } from "../contextItemResponse.js";
-import { commentInputSchema, type CommentInputDto } from "./comment.schema.js";
+import { commentInputSchema, type CommentInputDto } from "../commentInput.js";
 
 export type CommentOutputDto = { readonly commentId: string };
 
