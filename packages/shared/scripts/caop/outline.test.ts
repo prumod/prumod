@@ -45,7 +45,7 @@ describe("the CAOP outline topology", () => {
 
     const border = mesh(outline, outline.objects["concelhos"]!, (a, b) => {
       // SAFETY: each concelho carries its distrito as a property, which the import sets.
-      const distritoOf = (geometry: object) => (geometry as { properties: { distrito: string } });
+      const distritoOf = (geometry: object) => geometry as { properties: { distrito: string } };
 
       return distritoOf(a).properties.distrito !== distritoOf(b).properties.distrito;
     });

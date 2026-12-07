@@ -96,7 +96,9 @@ export class RadiusFilter implements LoteFilter {
 
     if (known !== undefined) return known;
 
-    const inside = this.places.distritoPoints(distritoCode).some((point) => this.admitsPoint(point));
+    const inside = this.places
+      .distritoPoints(distritoCode)
+      .some((point) => this.admitsPoint(point));
 
     this.distritosInside.set(distritoCode, inside);
 
