@@ -7,6 +7,7 @@ import type {
   StoredAssistantStep,
   StoredDataChange,
 } from "../../domain/conversation.js";
+import type { ContextItem } from "../../domain/ContextItem.entity.js";
 import type { ConversationPositionConflict } from "../../domain/exceptions/conversationPositionConflict.exception.js";
 import type { ConversationHistoryReadModel } from "../../domain/conversationHistory.readModel.js";
 import type { LoadedConversationReadModel } from "../../domain/loadedConversation.readModel.js";
@@ -40,6 +41,15 @@ export type SaveTurnRecord = {
    * `messageId`, which replaces the conversation's earlier summary.
    */
   readonly summary?: { readonly messageId: string; readonly text: string };
+  /**
+   * The context items of this turn. `added` are items this request creates (the assistant's, which
+   * carry this message as their writer; a comment message's own, which carry it as their sender);
+   * `sentIds` are unsent items of the person that this message now carries.
+   */
+  readonly contextItems?: {
+    readonly added: readonly ContextItem[];
+    readonly sentIds: readonly string[];
+  };
   /** Europe/Lisbon calendar day (YYYY-MM-DD) for daily request usage counting. */
   readonly usageDay: string;
   /**

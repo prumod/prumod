@@ -58,8 +58,25 @@ export class GetContextUseCase {
   ) {}
 
   async execute(context: ActionContext<Company>): Promise<Result<ContextView>> {
-    const { contexts, findLotes, places, concursos } = this.dependencies;
-    const items = await contexts.unsentOf(context.company.id, context.actor.userId);
+    const items = await this.dependencies.contexts.unsentOf(
+      context.company.id,
+      context.actor.userId,
+    );
+
+    const views = await this.viewsOf(context, items);
+
+    return ok({ items: views, marks: marksOf(views) });
+  }
+
+  /**
+   * The views of the given items, as the company's radius admits them. The send path renders the
+   * text the model reads from these, so a lote outside the radius shows the same as on the page.
+   */
+  async viewsOf(
+    context: ActionContext<Company>,
+    items: readonly ContextItem[],
+  ): Promise<ContextItemView[]> {
+    const { findLotes, places, concursos } = this.dependencies;
 
     const comments = items.filter((item) => item.content.kind === "comment");
     const citations = items.filter(isCitation);
@@ -170,28 +187,22 @@ export class GetContextUseCase {
       return commentView;
     });
 
-    return ok({
-      items: views,
-      marks: {
-        loteIds: [
-          ...new Set(
-            views
-              .filter((view): view is CommentItemView => view.kind === "comment")
-              .filter((view) => view.targetKind === "lotes")
-              .flatMap(insideIdsOf),
-          ),
-        ],
-        placeIds: [
-          ...new Set(
-            views
-              .filter((view): view is CommentItemView => view.kind === "comment")
-              .filter((view) => view.targetKind === "places")
-              .flatMap(insideIdsOf),
-          ),
-        ],
-      },
-    });
+    return views;
   }
+}
+
+/** The lotes and places that a comment refers to and the radius admits: only these make marks. */
+function marksOf(views: readonly ContextItemView[]): ContextView["marks"] {
+  const comments = views.filter((view): view is CommentItemView => view.kind === "comment");
+
+  return {
+    loteIds: [
+      ...new Set(comments.filter((view) => view.targetKind === "lotes").flatMap(insideIdsOf)),
+    ],
+    placeIds: [
+      ...new Set(comments.filter((view) => view.targetKind === "places").flatMap(insideIdsOf)),
+    ],
+  };
 }
 
 type Base = Omit<CitationItemView, "kind" | "field" | "origin" | "excerpt" | "outsideRadius">;

@@ -28,6 +28,7 @@ import {
 } from "../../../src/shared/modules/discovery/discovery.js";
 import {
   ANA_ID,
+  contextDependencies,
   defaultCompany,
   places,
   toCandidateLotes,
@@ -207,6 +208,7 @@ function sendMessage(options: {
   });
 
   return new SendMessageUseCase({
+    ...contextDependencies(options.lotes),
     conversations: options.conversations,
     preferences: new InMemoryAssistantPreferenceRepositorySpy(),
     alerts: options.alerts ?? new InMemoryAlertClientSpy(),

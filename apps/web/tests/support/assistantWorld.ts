@@ -13,7 +13,10 @@ import { PlaceCatalogue } from "@prumod/shared/places";
 import { expect } from "vitest";
 import { z } from "zod";
 import {
+  CiteUseCase,
+  CommentUseCase,
   ConfirmChangesUseCase,
+  GetContextUseCase,
   type ConfirmChangesOutcome,
   InMemoryAssistantPreferenceRepositorySpy,
   InMemoryContextItemRepositorySpy,
@@ -36,6 +39,8 @@ import {
   DrizzleConversationRepository,
 } from "../../src/pages/discovery/modules/assistant/assistant.server.js";
 import {
+  FindLotesUseCase,
+  GetCitableConcursoUseCase,
   GetComparisonUseCase,
   GetConcursoUseCase,
   InMemoryLoteCategoriaRepositorySpy,
@@ -279,9 +284,9 @@ export class MemoryAssistantStore implements AssistantStore {
   private categoriaRepo = new InMemoryLoteCategoriaRepositorySpy();
   private loteRepo = new InMemoryLoteRepositorySpy([]);
   private companyRepo = new InMemoryCompanyRepositorySpy();
-  private conversationRepo = new InMemoryConversationRepositorySpy();
   private preferenceRepo = new InMemoryAssistantPreferenceRepositorySpy();
   private contextRepo = new InMemoryContextItemRepositorySpy();
+  private conversationRepo = new InMemoryConversationRepositorySpy(this.contextRepo);
   private candidates: readonly PublicLoteReadModel[] = [];
   private records: readonly ConcursoReadModel[] = [];
 
@@ -313,9 +318,9 @@ export class MemoryAssistantStore implements AssistantStore {
       this.categoriaRepo,
     );
     this.companyRepo = new InMemoryCompanyRepositorySpy([company]);
-    this.conversationRepo = new InMemoryConversationRepositorySpy();
     this.preferenceRepo = new InMemoryAssistantPreferenceRepositorySpy();
     this.contextRepo = new InMemoryContextItemRepositorySpy();
+    this.conversationRepo = new InMemoryConversationRepositorySpy(this.contextRepo);
   }
 
   async setDailyUsage(companyId: string, userId: string, day: string, requests: number) {
@@ -806,6 +811,8 @@ export const OFFERED_TOOLS = [
   "openConcurso",
   "closeConcurso",
   "openScreen",
+  "comment",
+  "cite",
   "updateCompanyProfile",
   "setLoteCategoria",
 ] as const;
@@ -942,15 +949,63 @@ class CountingRecolhaRepository implements RecolhaRepository {
 
 /** The catalogue the assistant runs: the reads, and the two data actions under the person's mode. */
 function makeCatalogue(world: World, listLotes: ListLotesUseCase) {
-  return createActionCatalogue(world.store.companies(), {
-    listLotes,
-    getComparison: makeGetComparison(world),
-    getConcurso: makeGetConcurso(world),
-    setLoteCategoria: new SetLoteCategoriaUseCase({
-      lotes: world.store.lotes(),
-      categorias: world.store.categorias(),
-      places,
-    }),
+  return createActionCatalogue(
+    world.store.companies(),
+    {
+      listLotes,
+      getComparison: makeGetComparison(world),
+      getConcurso: makeGetConcurso(world),
+      setLoteCategoria: new SetLoteCategoriaUseCase({
+        lotes: world.store.lotes(),
+        categorias: world.store.categorias(),
+        places,
+      }),
+    },
+    { comment: makeComment(world), cite: makeCite(world) },
+  );
+}
+
+/** The comment and citation use cases over the world's item store, as the composition builds them. */
+function makeComment(world: World) {
+  return new CommentUseCase({
+    contexts: world.store.contexts(),
+    findLotes: new FindLotesUseCase({ lotes: world.store.lotes(), places }),
+    places,
+    newId: () => randomUUID(),
+  });
+}
+
+function makeCite(world: World) {
+  return new CiteUseCase({
+    contexts: world.store.contexts(),
+    concursos: new GetCitableConcursoUseCase({ lotes: world.store.lotes(), places }),
+    newId: () => randomUUID(),
+  });
+}
+
+/**
+ * The send use case's context dependencies over a new item store and the given lotes, as the
+ * composition builds them, for tests that send a request without a world.
+ */
+export function contextDependencies(lotes: LoteRepository) {
+  const contexts = new InMemoryContextItemRepositorySpy();
+  const findLotes = new FindLotesUseCase({ lotes, places });
+  const concursos = new GetCitableConcursoUseCase({ lotes, places });
+
+  return {
+    contexts,
+    comment: new CommentUseCase({ contexts, findLotes, places, newId: () => randomUUID() }),
+    contextViews: new GetContextUseCase({ contexts, findLotes, places, concursos }),
+  };
+}
+
+/** The page's own views of context items, which the send path renders for the model. */
+function makeGetContext(world: World) {
+  return new GetContextUseCase({
+    contexts: world.store.contexts(),
+    findLotes: new FindLotesUseCase({ lotes: world.store.lotes(), places }),
+    places,
+    concursos: new GetCitableConcursoUseCase({ lotes: world.store.lotes(), places }),
   });
 }
 
@@ -1001,6 +1056,9 @@ export function makeSendUseCase(
     alerts: (world.alerts ??= new InMemoryAlertClientSpy()),
     conversations: countedConversations(world),
     preferences: countedPreferences(world),
+    contexts: world.store.contexts(),
+    comment: makeComment(world),
+    contextViews: makeGetContext(world),
     listLotes,
     catalogue,
     runtime,

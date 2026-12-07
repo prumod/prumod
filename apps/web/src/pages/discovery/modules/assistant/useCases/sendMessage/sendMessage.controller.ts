@@ -15,6 +15,7 @@ import type {
   Screen,
 } from "../../../../../../shared/modules/discovery/discovery.js";
 import type { ConversationMessageView } from "../../domain/conversation.js";
+import { contextItemRefusalResponse } from "../contextItemResponse.js";
 import { sendMessageInputSchema, type SendMessageInputDto } from "./sendMessage.schema.js";
 
 export type SendMessageOutputDto =
@@ -98,6 +99,16 @@ export const sendMessage = createServerFn({ method: "POST" })
             kind: "unavailable",
             message: e.message,
           }),
+          // A comment message («Enviar ao assistente») refused as the comment itself would be.
+          InvalidContextText: (e): SendMessageOutputDto => {
+            throw contextItemRefusalResponse(e);
+          },
+          CommentTargetNotFound: (e): SendMessageOutputDto => {
+            throw contextItemRefusalResponse(e);
+          },
+          CommentTargetOutsideRadius: (e): SendMessageOutputDto => {
+            throw contextItemRefusalResponse(e);
+          },
         }),
     });
   });

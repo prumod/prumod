@@ -46,6 +46,29 @@ export class InMemoryContextItemRepositorySpy
     this.items = [...this.items, item];
   }
 
+  /**
+   * The context items of one turn, written as its batch writes them: the new items, and the
+   * person's unsent items that the turn sends with its message (only those of that person).
+   * Called by the conversation store, not by a use case, so it is not a recorded call.
+   */
+  attachTurn(turn: {
+    readonly companyId: string;
+    readonly ownerUserId: string;
+    readonly messageId: string;
+    readonly added: readonly ContextItem[];
+    readonly sentIds: readonly string[];
+  }): void {
+    const sent = new Set(turn.sentIds);
+    const owned = InMemoryContextItemRepositorySpy.ownedBy(turn.companyId, turn.ownerUserId);
+
+    this.items = [
+      ...this.items.map((item) =>
+        sent.has(item.id) && owned(item) && item.isUnsent ? item.sendWith(turn.messageId) : item,
+      ),
+      ...turn.added,
+    ];
+  }
+
   async save(item: ContextItem) {
     this.record("save", item);
 
@@ -69,8 +92,19 @@ export class InMemoryContextItemRepositorySpy
   async unsentOf(companyId: string, ownerUserId: string) {
     this.record("unsentOf", companyId, ownerUserId);
 
+    return this.listOf((item) => this.loadable(companyId, ownerUserId)(item) && item.isUnsent);
+  }
+
+  async sentOf(companyId: string, ownerUserId: string) {
+    this.record("sentOf", companyId, ownerUserId);
+
+    return this.listOf((item) => this.loadable(companyId, ownerUserId)(item) && !item.isUnsent);
+  }
+
+  /** The stored items that match, oldest first, as the Drizzle adapter orders them. */
+  private listOf(matches: (item: ContextItem) => boolean): ContextItem[] {
     return this.items
-      .filter(this.loadable(companyId, ownerUserId))
+      .filter(matches)
       .toSorted(
         (one, other) =>
           one.createdAt.getTime() - other.createdAt.getTime() || (one.id < other.id ? -1 : 1),
@@ -88,6 +122,8 @@ export class InMemoryContextItemRepositorySpy
   async clearUnsent(companyId: string, ownerUserId: string) {
     this.record("clearUnsent", companyId, ownerUserId);
 
-    this.items = this.items.filter((item) => !this.loadable(companyId, ownerUserId)(item));
+    this.items = this.items.filter(
+      (item) => !(this.loadable(companyId, ownerUserId)(item) && item.isUnsent),
+    );
   }
 }

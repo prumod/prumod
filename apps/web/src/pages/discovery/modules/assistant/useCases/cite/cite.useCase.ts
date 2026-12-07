@@ -1,4 +1,4 @@
-import { err, Exception, ok, type Result } from "@prumod/shared/model";
+import { err, Exception, type Result } from "@prumod/shared/model";
 import type { ActionContext } from "../../../../../../shared/actions/actions.js";
 import type { Company } from "../../../../../../shared/modules/company/company.js";
 import type {
@@ -9,7 +9,10 @@ import { CitationSource, type InvalidCitationTarget } from "../../domain/Citatio
 import { Citation, type InvalidCitationExcerpt } from "../../domain/Citation.value.js";
 import { ContextItem, type InvalidContextText } from "../../domain/ContextItem.entity.js";
 import { ExcerptNotInField } from "../../domain/exceptions/excerptNotInField.exception.js";
-import type { ContextItemRepository } from "../../repos/contextItem/contextItem.repository.js";
+import type {
+  ContextActionContext,
+  ContextItemRepository,
+} from "../../repos/contextItem/contextItem.repository.js";
 import type { CiteInputDto } from "./cite.schema.js";
 
 /**
@@ -104,7 +107,22 @@ export class CiteUseCase {
     },
   ) {}
 
+  /** Stores the citation: in the request's sink when the assistant wrote it, else in the repository. */
   async execute(
+    context: ContextActionContext<Company>,
+    input: CiteInputDto,
+  ): Promise<Result<ContextItem, CiteException>> {
+    const item = await this.prepare(context, input);
+
+    if (!item.isOk) return item;
+
+    await (context.unsent ?? this.dependencies.contexts).add(item.value);
+
+    return item;
+  }
+
+  /** The citation as it would be stored, after the same checks, with nothing written. */
+  async prepare(
     context: ActionContext<Company>,
     input: CiteInputDto,
   ): Promise<Result<ContextItem, CiteException>> {
@@ -156,8 +174,6 @@ export class CiteUseCase {
 
     if (!item.isOk) return err(item.error);
 
-    await this.dependencies.contexts.add(item.value);
-
-    return ok(item.value);
+    return item;
   }
 }

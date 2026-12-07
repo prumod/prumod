@@ -16,16 +16,26 @@ import type {
   AssistantUnavailableReason,
 } from "../../infra/outgoing/assistantRuntime/assistant.runtime.js";
 import type { AlertClient, AssistantAlert } from "../../domain/assistantAlert.js";
+import type { ContextItem } from "../../domain/ContextItem.entity.js";
 import { AssistantLoop } from "../assistantLoop.js";
 import type { ConversationRepository } from "../../repos/conversation/conversation.repository.js";
 import type { AssistantPreferenceRepository } from "../../repos/assistantPreference/assistantPreference.repository.js";
+import type { ContextItemRepository } from "../../repos/contextItem/contextItem.repository.js";
 import type { ConversationMessageView, StoredAssistantStep } from "../../domain/conversation.js";
 import { stepViewOf } from "../conversationView.js";
 import { storedDataChangesOf } from "../storedDataChanges.js";
 import { ConversationPositionConflict } from "../../domain/exceptions/conversationPositionConflict.exception.js";
 import { GuardedTools, SUBREQUEST_LIMIT } from "../guardedTools.js";
 import { ModelInput } from "../modelInput.js";
-import { sendMessageInputSchema, type SendMessageInputDto } from "./sendMessage.schema.js";
+import { RequestContextItems } from "../requestContextItems.js";
+import { renderSentContext } from "../sentContext.js";
+import type { CommentUseCase, CommentException } from "../comment/comment.useCase.js";
+import type { GetContextUseCase } from "../getContext/getContext.useCase.js";
+import {
+  sendMessageInputSchema,
+  type SendMessageInputDto,
+  type SendMessageParsedDto,
+} from "./sendMessage.schema.js";
 
 const DEFAULT_DAILY_LIMIT = 20;
 const DEFAULT_MAX_ACTIONS = 10;
@@ -40,7 +50,8 @@ const REQUEST_CLAIM_MS = 3 * 60_000;
  * Subrequests made before the loop starts, counted for GuardedTools' budget: the sign-in before
  * the use case (session, session refresh, access, company: 4 at most), the claim, `load` (one
  * batch), the person's mode, the turn block's listing (2 queries: the lotes and the recolha dates; a third looks up
- * chosen entidades the lotes do not hold), and the first model call with its one retry.
+ * chosen entidades the lotes do not hold), and the first model call with its one retry. The reads
+ * that attach and render context items are counted by `TurnPlan.subrequests`.
  */
 function subrequestsBeforeLoop(view: DiscoveryView): number {
   const entidadeLookup = view.search.entidadeIds.length > 0 ? 1 : 0;
@@ -100,7 +111,8 @@ export type SendMessageException =
   | ConversationTooLarge
   | ConversationPositionConflict
   | AssistantUnavailable
-  | RequestAborted;
+  | RequestAborted
+  | CommentException;
 
 /** The alert each reason raises (design «Production monitoring»); the daily allocation raises none. */
 const ALERT_FOR: Readonly<Record<AssistantUnavailableReason, AssistantAlert | null>> = {
@@ -112,6 +124,9 @@ const ALERT_FOR: Readonly<Record<AssistantUnavailableReason, AssistantAlert | nu
 export type SendMessageDependencies = {
   readonly conversations: ConversationRepository;
   readonly preferences: AssistantPreferenceRepository;
+  readonly contexts: ContextItemRepository;
+  readonly comment: CommentUseCase;
+  readonly contextViews: GetContextUseCase;
   readonly alerts: AlertClient;
   readonly listLotes: ListLotesUseCase;
   readonly catalogue: ActionCatalogue<DiscoveryActionContext<Company>, DiscoveryView>;
@@ -137,6 +152,20 @@ export type SendMessageReply = {
 export type SendMessageOutcome = Result<SendMessageReply, SendMessageException>;
 
 /**
+ * What one message carries into its turn: its kind and text, the sent context the model reads, the
+ * person's unsent items it takes with it, and the items it creates (a comment message's own).
+ */
+type TurnPlan = {
+  readonly kind: "request" | "comment";
+  readonly text: string;
+  readonly sentContext: string;
+  readonly sentIds: readonly string[];
+  readonly added: readonly ContextItem[];
+  /** The queries that read and render the items, counted for GuardedTools' budget. */
+  readonly subrequests: number;
+};
+
+/**
  * Handles one natural-language request from an approved person (PRD stories 33, 36; design «Assistant loop»):
  * validates input, claims the person's conversation before any model call (one request at a time),
  * enforces the per-person daily limit and the position guard, runs AssistantLoop with GuardedTools
@@ -144,6 +173,10 @@ export type SendMessageOutcome = Result<SendMessageReply, SendMessageException>;
  * that also ends the claim. Every other
  * outcome releases the claim; a claim left by a crash expires after REQUEST_CLAIM_MS. A model
  * that did not answer raises its alert.
+ *
+ * A request attaches the unsent items the person sees (design «Comments and citations (context)»).
+ * A comment message («Enviar ao assistente») carries only its own comment. The items the assistant
+ * writes wait in the request's sink until the batch stores them with the reply.
  */
 export class SendMessageUseCase {
   private readonly loop: AssistantLoop;
@@ -204,12 +237,12 @@ export class SendMessageUseCase {
 
   private async answer(
     context: ActionContext<Company>,
-    input: SendMessageInputDto,
+    input: SendMessageParsedDto,
     today: string,
     claimUntil: Date,
     signal: AbortSignal | undefined,
   ): Promise<SendMessageOutcome> {
-    const { text, position } = input;
+    const { position } = input;
     const sent = DiscoveryView.of(input.view.search, input.view.selection);
 
     const loaded = await this.dependencies.conversations.load(
@@ -248,15 +281,27 @@ export class SendMessageUseCase {
       currentList.placeTree,
     );
 
+    const messageId = crypto.randomUUID();
+
+    const planned = await this.planTurn(context, input, messageId);
+
+    if (!planned.isOk) return err(planned.error);
+
+    const plan = planned.value;
+
+    // The assistant's own comments and citations are written with this message, or not at all.
+    const written = new RequestContextItems(messageId);
+
     const tools = new GuardedTools({
       catalogue: this.dependencies.catalogue,
       context,
       view,
-      allowedKinds: ["read", "view", "data"],
+      allowedKinds: ["read", "view", "context", "data"],
       mode,
       maxActions: this.maxActions,
-      subrequestsSpent: subrequestsBeforeLoop(view),
+      subrequestsSpent: subrequestsBeforeLoop(view) + plan.subrequests,
       subrequestLimit: this.dependencies.subrequestLimit ?? SUBREQUEST_LIMIT,
+      unsent: written,
     });
 
     let loopResult;
@@ -269,7 +314,8 @@ export class SendMessageUseCase {
           now: context.now,
           view: view.search,
           currentList,
-          text,
+          text: plan.text,
+          sentContext: plan.sentContext,
         },
         tools,
         maxActions: this.maxActions,
@@ -306,7 +352,6 @@ export class SendMessageUseCase {
     }
 
     const conversationId = loaded.conversationId ?? crypto.randomUUID();
-    const messageId = crypto.randomUUID();
     const runId = crypto.randomUUID();
     const createdAt = context.now;
 
@@ -331,8 +376,8 @@ export class SendMessageUseCase {
       message: {
         id: messageId,
         position,
-        kind: "request",
-        text,
+        kind: plan.kind,
+        text: plan.text,
         viewAtSend: view.search,
         turnInput: loopResult.turnInput,
         createdAt,
@@ -353,6 +398,7 @@ export class SendMessageUseCase {
               messageId: loopResult.compaction.coversMessageId,
               text: loopResult.compaction.text,
             },
+      contextItems: { added: [...plan.added, ...written.items()], sentIds: plan.sentIds },
       usageDay: today,
       claimUntil,
     });
@@ -370,14 +416,78 @@ export class SendMessageUseCase {
       message: {
         id: messageId,
         position,
-        kind: "request",
-        text,
+        kind: plan.kind,
+        text: plan.text,
         createdAt: createdAt.toISOString(),
         reply: loopResult.reply,
         outcome: loopResult.outcome,
         steps: storedSteps.map(stepViewOf),
         nextRunPosition: 2,
       },
+    });
+  }
+
+  /**
+   * What the message carries: a request takes the unsent items the person sees (only those still
+   * unsent and the person's), and a comment message takes its own comment and nothing else. The
+   * sent context is rendered from the page's own views of the items, so a lote outside the radius
+   * shows only what those views give.
+   */
+  private async planTurn(
+    context: ActionContext<Company>,
+    input: SendMessageParsedDto,
+    messageId: string,
+  ): Promise<Result<TurnPlan, CommentException>> {
+    if ("comment" in input) {
+      const prepared = await this.dependencies.comment.prepare(context, input.comment);
+
+      if (!prepared.isOk) return err(prepared.error);
+
+      const item = prepared.value.sendWith(messageId);
+      const views = await this.dependencies.contextViews.viewsOf(context, [item]);
+
+      return ok({
+        kind: "comment",
+        text: input.comment.text,
+        sentContext: renderSentContext(views),
+        sentIds: [],
+        added: [item],
+        // The lote lookup of the check, and the one that renders the comment.
+        subrequests: 2,
+      });
+    }
+
+    // A request that attaches nothing makes no read for its items.
+    if (input.itemIds.length === 0) {
+      return ok({
+        kind: "request",
+        text: input.text,
+        sentContext: "",
+        sentIds: [],
+        added: [],
+        subrequests: 0,
+      });
+    }
+
+    const unsent = await this.dependencies.contexts.unsentOf(
+      context.company.id,
+      context.actor.userId,
+    );
+
+    const wanted = new Set(input.itemIds);
+    const attached = unsent.filter((item) => wanted.has(item.id));
+
+    const views =
+      attached.length === 0 ? [] : await this.dependencies.contextViews.viewsOf(context, attached);
+
+    return ok({
+      kind: "request",
+      text: input.text,
+      sentContext: renderSentContext(views),
+      sentIds: attached.map((item) => item.id),
+      added: [],
+      // The unsent read, then the lote and concurso reads that render what is attached.
+      subrequests: attached.length === 0 ? 1 : 3,
     });
   }
 }

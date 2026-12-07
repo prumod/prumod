@@ -6,6 +6,7 @@ import type {
   SaveTurnRecord,
 } from "./conversation.repository.js";
 import type { StoredConversationMessage } from "../../domain/conversation.js";
+import { InMemoryContextItemRepositorySpy } from "../contextItem/InMemoryContextItemRepositorySpy.js";
 import { ConversationPositionConflict } from "../../domain/exceptions/conversationPositionConflict.exception.js";
 import type { ConversationHistoryReadModel } from "../../domain/conversationHistory.readModel.js";
 import type { LoadedConversationReadModel } from "../../domain/loadedConversation.readModel.js";
@@ -36,6 +37,33 @@ export class InMemoryConversationRepositorySpy
 {
   private readonly conversations = new Map<string, StoredConversation>();
   private readonly usage = new Map<string, StoredUsage>();
+
+  /**
+   * `contextItems` is the store the turns' context items go to: the one the context repository
+   * reads. Without it, a turn that carries a context item is refused rather than dropped.
+   */
+  constructor(private readonly contextItems?: InMemoryContextItemRepositorySpy) {
+    super();
+  }
+
+  private attachContextItems(turn: SaveTurnRecord): void {
+    const added = turn.contextItems?.added ?? [];
+    const sentIds = turn.contextItems?.sentIds ?? [];
+
+    if (added.length === 0 && sentIds.length === 0) return;
+
+    if (this.contextItems === undefined) {
+      throw new Error("This conversation spy has no context item store for the turn's items.");
+    }
+
+    this.contextItems.attachTurn({
+      companyId: turn.companyId,
+      ownerUserId: turn.ownerUserId,
+      messageId: turn.message.id,
+      added,
+      sentIds,
+    });
+  }
 
   private findByOwner(companyId: string, ownerUserId: string): StoredConversation | undefined {
     for (const conversation of this.conversations.values()) {
@@ -230,6 +258,9 @@ export class InMemoryConversationRepositorySpy
 
     if (turn.summary !== undefined) conversation.summary = { ...turn.summary };
     this.conversations.set(conversation.id, conversation);
+
+    // The turn's items are written with it, as the batch writes them.
+    this.attachContextItems(turn);
 
     const previousUsage = this.usage.get(turn.ownerUserId);
 

@@ -18,6 +18,10 @@ import type {
 } from "../infra/outgoing/assistantRuntime/assistant.runtime.js";
 import type { AssistantMode } from "../domain/assistantMode.js";
 import type { RecordedStep } from "../domain/conversation.js";
+import type {
+  ContextActionContext,
+  ContextItemSink,
+} from "../repos/contextItem/contextItem.repository.js";
 
 const DEFAULT_MAX_ACTIONS = 10;
 
@@ -70,6 +74,8 @@ export type GuardedToolsOptions = {
   readonly subrequestsSpent?: number;
   /** The subrequests the whole request may make; the Worker's limit unless a test lowers it. */
   readonly subrequestLimit?: number;
+  /** Where the comments and citations the assistant writes wait for the request's batch. */
+  readonly unsent?: ContextItemSink;
 };
 
 /**
@@ -86,7 +92,7 @@ export type GuardedToolsOptions = {
  */
 export class GuardedTools implements ToolExecutor {
   private readonly catalogue: ActionCatalogue<DiscoveryActionContext<Company>, DiscoveryView>;
-  private context: ActionContext<Company>;
+  private context: ContextActionContext<Company>;
   private currentView: DiscoveryView | undefined;
   private readonly allowedKinds: ReadonlySet<ActionKind>;
   private readonly maxActions: number;
@@ -104,6 +110,7 @@ export class GuardedTools implements ToolExecutor {
       company: options.context.company,
       actor: { kind: "assistant", userId: options.context.actor.userId },
       now: options.context.now,
+      unsent: options.unsent,
     };
     this.currentView = options.view;
     this.allowedKinds = new Set(options.allowedKinds ?? DEFAULT_ALLOWED_KINDS);
