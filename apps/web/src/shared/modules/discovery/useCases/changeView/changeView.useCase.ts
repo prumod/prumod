@@ -27,12 +27,10 @@ import {
   presentCloseComparisonEffect,
   presentCloseConcursoEffect,
   presentCompareLotesEffect,
-  presentComparisonRefusalEffect,
   presentComparisonSizeEffect,
   presentFilterByPlacesEffect,
   presentListingCount,
   presentOpenConcursoEffect,
-  presentOpenConcursoRefusalEffect,
   presentComparisonRows,
   presentOpenScreenEffect,
   presentSelectLotesEffect,
@@ -333,20 +331,20 @@ export class ChangeViewUseCase {
     const listingContext = { company: context.company, now: context.now };
     const outcome = await this.dependencies.getConcurso.execute(listingContext, input.concursoId);
 
-    if (outcome.outcome === "refused") {
-      return this.refused(
-        context,
-        { name: "openConcurso", input },
-        outcome.reason,
-        presentOpenConcursoRefusalEffect(outcome.reason, outcome.radiusKm),
-      );
+    if (!outcome.isOk) {
+      return outcome.error.match({
+        ConcursoNotFound: (e) =>
+          this.refused(context, { name: "openConcurso", input }, "notFound", e.message),
+        ConcursoOutsideRadius: (e) =>
+          this.refused(context, { name: "openConcurso", input }, "outsideRadius", e.message),
+      });
     }
 
     const list = await this.listingOf(context, context.view);
 
     const listed = list.groups.some((group) => group.concursoId === input.concursoId);
     const view = DiscoveryView.openConcurso(context.view, input.concursoId);
-    const effect = presentOpenConcursoEffect(outcome.concurso.titulo);
+    const effect = presentOpenConcursoEffect(outcome.value.titulo);
 
     return {
       view,
@@ -428,14 +426,17 @@ export class ChangeViewUseCase {
       comparison.value,
     );
 
-    if (outcome.outcome === "refused") {
-      const effect = presentComparisonRefusalEffect(outcome.reason, outcome.radiusKm);
-
-      return {
+    if (!outcome.isOk) {
+      const refusal = (reason: RefusalReason, effect: string): ChangeViewOutput => ({
         view: context.view,
-        step: { action: "compareLotes", input, outcome: "refused", reason: outcome.reason, effect },
-        result: { outcome: "refused", reason: outcome.reason, effect },
-      };
+        step: { action: "compareLotes", input, outcome: "refused", reason, effect },
+        result: { outcome: "refused", reason, effect },
+      });
+
+      return outcome.error.match({
+        ComparisonLoteNotFound: (e) => refusal("notFound", e.message),
+        ComparisonLoteOutsideRadius: (e) => refusal("outsideRadius", e.message),
+      });
     }
 
     const { loteIds } = comparison.value;
@@ -449,7 +450,7 @@ export class ChangeViewUseCase {
         outcome: "applied",
         effect,
         comparedLoteIds: [...loteIds],
-        linhas: presentComparisonRows(outcome.lotes),
+        linhas: presentComparisonRows(outcome.value),
       },
     };
   }

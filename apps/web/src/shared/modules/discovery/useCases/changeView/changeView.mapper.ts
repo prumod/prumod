@@ -26,16 +26,6 @@ export function presentComparisonSizeEffect(count: number): string {
   return `Comparar aceita 2 a 4 lotes; foram pedidos ${count}.`;
 }
 
-/** The Portuguese refusal of a comparison with a lote outside the radius, or one that is gone (PRD rule 14). */
-export function presentComparisonRefusalEffect(
-  reason: "outsideRadius" | "notFound",
-  radiusKm: number,
-): string {
-  if (reason === "notFound") return "Um lote da comparação já não existe.";
-
-  return `Um lote da comparação está fora do raio de pesquisa de ${radiusKm} km.`;
-}
-
 /** The Portuguese effect of `closeComparison`. */
 export function presentCloseComparisonEffect(): string {
   return "Fechar a comparação.";
@@ -116,15 +106,6 @@ export function presentOpenConcursoEffect(titulo: string): string {
 }
 
 /** The Portuguese refusal of a concurso that is outside the radius, or one that is gone (PRD story 40). */
-export function presentOpenConcursoRefusalEffect(
-  reason: "outsideRadius" | "notFound",
-  radiusKm: number,
-): string {
-  if (reason === "notFound") return "O concurso não foi encontrado.";
-
-  return `O concurso está fora do raio de pesquisa de ${radiusKm} km.`;
-}
-
 /** The Portuguese effect of `closeConcurso`. */
 export function presentCloseConcursoEffect(): string {
   return "Fechar o concurso";

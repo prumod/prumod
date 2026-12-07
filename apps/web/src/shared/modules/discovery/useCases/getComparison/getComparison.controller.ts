@@ -19,9 +19,27 @@ export const getComparison = createServerFn({ method: "GET" })
 
     if (!context.isOk) throw accessRefusalResponse(context.error);
 
-    return createServices(context.value.database, ENV).getComparison.execute(
+    const result = await createServices(context.value.database, ENV).getComparison.execute(
       { company: context.value.company, now: new Date() },
       // The boundary schema already keeps 2 to 4 distinct ids, so the value object accepts them.
       LoteComparison.make(data.loteIds),
     );
+
+    // A refusal is data the page shows (outcome «refused» with the reason), not an HTTP error.
+    return result.match({
+      ok: (lotes): ComparisonOutcome => ({ outcome: "shown", lotes }),
+      err: (exception): ComparisonOutcome =>
+        exception.match({
+          ComparisonLoteNotFound: (e): ComparisonOutcome => ({
+            outcome: "refused",
+            reason: "notFound",
+            radiusKm: e.radiusKm,
+          }),
+          ComparisonLoteOutsideRadius: (e): ComparisonOutcome => ({
+            outcome: "refused",
+            reason: "outsideRadius",
+            radiusKm: e.radiusKm,
+          }),
+        }),
+    });
   });

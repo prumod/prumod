@@ -200,10 +200,10 @@ function bind(createStore: () => Promise<LoteStore>) {
           LoteComparison.make(world.view.search.comparisonLoteIds ?? []),
         );
 
-        if (comparison.outcome !== "shown") throw new Error("The comparison did not open.");
+        if (!comparison.isOk) throw new Error("The comparison did not open.");
 
         // state verification
-        const model = ComparisonViewModel.fromDomain(comparison.lotes);
+        const model = ComparisonViewModel.fromDomain(comparison.value);
 
         expect(model.columns.map((column) => column.titulo)).toEqual([
           "Escola Básica de Marrazes",

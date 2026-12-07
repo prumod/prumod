@@ -18,8 +18,26 @@ export const getConcurso = createServerFn({ method: "GET" })
 
     if (!context.isOk) throw accessRefusalResponse(context.error);
 
-    return createServices(context.value.database, ENV).getConcurso.execute(
+    const result = await createServices(context.value.database, ENV).getConcurso.execute(
       { company: context.value.company, now: new Date() },
       data.concursoId,
     );
+
+    // A refusal is data the page shows (outcome «refused» with the reason), not an HTTP error.
+    return result.match({
+      ok: (concurso): ConcursoOutcome => ({ outcome: "shown", concurso }),
+      err: (exception): ConcursoOutcome =>
+        exception.match({
+          ConcursoNotFound: (e): ConcursoOutcome => ({
+            outcome: "refused",
+            reason: "notFound",
+            radiusKm: e.radiusKm,
+          }),
+          ConcursoOutsideRadius: (e): ConcursoOutcome => ({
+            outcome: "refused",
+            reason: "outsideRadius",
+            radiusKm: e.radiusKm,
+          }),
+        }),
+    });
   });

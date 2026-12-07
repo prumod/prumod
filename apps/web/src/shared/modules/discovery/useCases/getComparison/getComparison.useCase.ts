@@ -1,4 +1,7 @@
+import { err, ok, type Result } from "@prumod/shared/model";
 import type { PlaceCatalogue } from "@prumod/shared/places";
+import { ComparisonLoteNotFound } from "../../domain/exceptions/comparisonLoteNotFound.exception.js";
+import { ComparisonLoteOutsideRadius } from "../../domain/exceptions/comparisonLoteOutsideRadius.exception.js";
 import type {
   ComparisonLoteReadModel,
   LotePlaceKind,
@@ -58,7 +61,12 @@ function comparedLoteOf(
 export class GetComparisonUseCase {
   constructor(private readonly dependencies: { lotes: LoteRepository; places: PlaceCatalogue }) {}
 
-  async execute(context: ListLotesContext, comparison: LoteComparison): Promise<ComparisonOutcome> {
+  async execute(
+    context: ListLotesContext,
+    comparison: LoteComparison,
+  ): Promise<
+    Result<readonly ComparedLote[], ComparisonLoteNotFound | ComparisonLoteOutsideRadius>
+  > {
     const { lotes, places } = this.dependencies;
     const radiusKm = context.company.radius;
 
@@ -71,17 +79,16 @@ export class GetComparisonUseCase {
       return lote === undefined ? [] : [lote];
     });
 
-    if (chosen.length < comparison.loteIds.length)
-      return { outcome: "refused", reason: "notFound", radiusKm };
+    if (chosen.length < comparison.loteIds.length) {
+      return err(new ComparisonLoteNotFound(radiusKm));
+    }
 
     const radius = new RadiusFilter(context.company, places);
 
-    if (!chosen.every((lote) => radius.admits(lote)))
-      return { outcome: "refused", reason: "outsideRadius", radiusKm };
+    if (!chosen.every((lote) => radius.admits(lote))) {
+      return err(new ComparisonLoteOutsideRadius(radiusKm));
+    }
 
-    return {
-      outcome: "shown",
-      lotes: chosen.map((lote) => comparedLoteOf(lote, radius, places)),
-    };
+    return ok(chosen.map((lote) => comparedLoteOf(lote, radius, places)));
   }
 }

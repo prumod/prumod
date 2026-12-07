@@ -32,9 +32,9 @@ async function comparedBy(world: DiscoveryWorld, company = world.company) {
     LoteComparison.make([world.loteIdOf(ESCOLA), world.loteIdOf(MOINHO)]),
   );
 
-  if (outcome.outcome !== "shown") throw new Error("The comparison did not open.");
+  if (!outcome.isOk) throw new Error("The comparison did not open.");
 
-  return outcome.lotes.map(({ categoria, categoriaOrigem }) => ({ categoria, categoriaOrigem }));
+  return outcome.value.map(({ categoria, categoriaOrigem }) => ({ categoria, categoriaOrigem }));
 }
 
 function bind(createStore: () => Promise<LoteStore>) {

@@ -759,10 +759,27 @@ export class DiscoveryWorld {
   async consulta(titulo: string): Promise<ConcursoOutcome> {
     const lotes = await this.persist();
 
-    return new GetConcursoUseCase({ lotes, places }).execute(
+    const result = await new GetConcursoUseCase({ lotes, places }).execute(
       { company: this.company, now: this.now },
       this.idOf(titulo),
     );
+
+    return result.match({
+      ok: (concurso): ConcursoOutcome => ({ outcome: "shown", concurso }),
+      err: (exception): ConcursoOutcome =>
+        exception.match({
+          ConcursoNotFound: (e): ConcursoOutcome => ({
+            outcome: "refused",
+            reason: "notFound",
+            radiusKm: e.radiusKm,
+          }),
+          ConcursoOutsideRadius: (e): ConcursoOutcome => ({
+            outcome: "refused",
+            reason: "outsideRadius",
+            radiusKm: e.radiusKm,
+          }),
+        }),
+    });
   }
 
   /**
