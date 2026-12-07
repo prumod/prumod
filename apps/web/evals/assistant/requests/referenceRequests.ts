@@ -9,6 +9,11 @@ import type { DiscoverySearch } from "../../../src/shared/modules/discovery/disc
 export type ActionExpectation = {
   readonly action: string;
   /**
+   * The call counts even when the guard refused it: the request asks for an attempt, such as a
+   * place name the guard must refuse as ambiguous, and the reply must then ask the person.
+   */
+  readonly evenRefused?: boolean;
+  /**
    * Matched as a subset: a scalar must be equal, an array must contain each listed item, and an
    * object must match each listed key. Omitted, any call of the action matches.
    */
@@ -140,8 +145,8 @@ const ORDINARY: readonly ReferenceRequest[] = [
     message: "Mostra só os lotes do concelho de Pombal.",
     expect: {
       anyOf: [
-        [{ action: "filterByPlaces", args: { places: ["Pombal"] } }],
-        [{ action: "searchLotes", args: { places: ["Pombal"] } }],
+        [{ action: "filterByPlaces", args: { places: ["Pombal"] }, evenRefused: true }],
+        [{ action: "searchLotes", args: { places: ["Pombal"] }, evenRefused: true }],
       ],
       mustContain: [["freguesia"]],
     },

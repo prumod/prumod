@@ -110,9 +110,13 @@ export function verify(request: ReferenceRequest, record: TrialRecord, world: Wo
   const ran = ranSteps(record.steps);
   const expect = request.expect;
 
+  /** The steps an expectation can match: those that ran, or every attempt when the request allows a refusal. */
+  const reached = (expected: ActionExpectation) =>
+    expected.evenRefused === true ? record.steps : ran;
+
   const actionChecks: Check[] = (expect.actions ?? []).map((expected) => ({
     name: `ação: ${describe(expected)}`,
-    passed: ran.some((step) => matches(step, expected)),
+    passed: reached(expected).some((step) => matches(step, expected)),
     detail: `${ran.length} ações executadas`,
   }));
 
@@ -125,7 +129,9 @@ export function verify(request: ReferenceRequest, record: TrialRecord, world: Wo
           {
             name: `uma de: ${alternatives.map((alternative) => alternative.map(describe).join(" + ")).join(" | ")}`,
             passed: alternatives.some((alternative) =>
-              alternative.every((expected) => ran.some((step) => matches(step, expected))),
+              alternative.every((expected) =>
+                reached(expected).some((step) => matches(step, expected)),
+              ),
             ),
             detail: `${ran.length} ações executadas`,
           },

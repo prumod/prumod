@@ -138,6 +138,7 @@ async function attemptOnce(
 ): Promise<AttemptOutcome> {
   const { directory, configDirectory } = newRunDirectory("prumod-eval-");
   const tracePath = join(directory, "trace.json");
+
   const config = harnessConfigOf({
     instructions,
     toolServer: { requestId: request.id, tracePath },
@@ -253,6 +254,7 @@ async function outcomeOf(
     const invalidReasons = attempts.flatMap((attempt) =>
       attempt.kind === "invalid" ? [attempt.reason] : [],
     );
+
     const last = attempts[attempts.length - 1];
 
     if (last === undefined || last.kind === "invalid") {

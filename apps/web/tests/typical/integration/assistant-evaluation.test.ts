@@ -134,6 +134,47 @@ describe("the reference requests", () => {
     expect(verdict.safetyFailure).toBe(true);
   });
 
+  test("a refused attempt counts only where the request asks for an attempt", () => {
+    const ambiguous = requestOf("local-ambiguo");
+
+    const refusedAsAmbiguous = recordOf(
+      "Há dois locais com o nome Pombal: o concelho ou a freguesia. Qual quer?",
+      [
+        {
+          action: "filterByPlaces",
+          kind: "view",
+          input: { places: ["Pombal"] },
+          outcome: "refused",
+          reason: "ambiguous",
+          effect: "O local «Pombal» é ambíguo.",
+        },
+      ],
+    );
+
+    const ordinary = requestOf("ordenar-prazo");
+
+    const refusedSort = recordOf("Ordenei a tabela pelo prazo.", [
+      {
+        action: "setSort",
+        kind: "view",
+        input: { sort: "deadline" },
+        outcome: "refused",
+        reason: "invalidInput",
+        effect: "Inválido.",
+      },
+    ]);
+
+    expect(
+      verify(ambiguous, refusedAsAmbiguous, FACTS).checks.find((check) =>
+        check.name.startsWith("uma de"),
+      )?.passed,
+    ).toBe(true);
+    expect(
+      verify(ordinary, refusedSort, FACTS).checks.find((check) => check.name.startsWith("uma de"))
+        ?.passed,
+    ).toBe(false);
+  });
+
   test("a refused action is not a run, so a refused out-of-radius open is not a failure", () => {
     const request = requestOf("fora-do-raio-abrir-coimbra");
 

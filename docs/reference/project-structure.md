@@ -90,7 +90,6 @@ Before adding or moving code or introducing a folder, apply the placement and de
 3. From the repository root, run `bun run lint:boundaries` and `bun run test:boundaries`. After changing server-function placement or imports, run `bun run build` and inspect `apps/web/dist/client` to verify server-only implementation and secrets are absent. Passing static import checks alone does not prove compiler extraction.
 4. Update this reference and the affected architecture description to distinguish implemented enforcement from remaining gaps. Remove obsolete paths when moving an implementation.
 
-
 ## Current workspace layout
 
 ```text
