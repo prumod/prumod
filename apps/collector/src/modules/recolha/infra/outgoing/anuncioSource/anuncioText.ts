@@ -57,6 +57,7 @@ function headingNumber(line: string): number | null {
 
 const labelled = /^[^:]{1,120}:(?: |$)/;
 const authorsSection = 28;
+const alteracaoSection = 29;
 
 /** The largest values the database's columns hold: smallint, integer, a safe bigint. */
 const maxLoteNumero = 32_767;
@@ -494,6 +495,11 @@ export function parseAnuncioText(
       publicationDate: item.publicationDate,
       link: item.link,
       alters: parsed.value.alters,
+      motivo: wrappedValueOf(sections.get(alteracaoSection) ?? [], "Motivo da Alteração"),
+      descricaoAlteracoes: wrappedValueOf(
+        sections.get(alteracaoSection) ?? [],
+        "Descrição das Alterações",
+      ),
       entidade: { designacao, nipcRaw: valueOf(entidade, "NIPC") },
       titulo,
       plataforma: valueOf(condicoes, "Plataforma eletrónica utilizada pela entidade adjudicante"),

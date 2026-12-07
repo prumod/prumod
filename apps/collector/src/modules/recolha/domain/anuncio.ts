@@ -38,6 +38,10 @@ export type ParsedAnuncio = {
   readonly link: string;
   /** Set when the anúncio is an alteração of another one. */
   readonly alters: AlteredAnuncio | null;
+  /** Section 29's «Motivo da Alteração»; null for an original, or when the alteração omits it. */
+  readonly motivo: string | null;
+  /** Section 29's «Descrição das Alterações»; null for an original, or when it is omitted. */
+  readonly descricaoAlteracoes: string | null;
   readonly entidade: {
     readonly designacao: string;
     /** Section 1, field 1.3, as printed; null when absent. */

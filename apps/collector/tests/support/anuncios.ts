@@ -41,6 +41,8 @@ export function empreitada(
     publicationDate: "2026-12-02",
     link: `https://files.diariodarepublica.pt/cp_hora/fixture/${identificacao}.pdf`,
     alters: null,
+    motivo: null,
+    descricaoAlteracoes: null,
     entidade: { designacao: "Município de Oliveira de Azeméis", nipcRaw: "506302970" },
     titulo: "Empreitada: Reabilitação e Ampliação da Escola Básica de Madail",
     plataforma: "ACIN",
