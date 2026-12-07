@@ -91,7 +91,8 @@ export class InMemoryContextItemRepositorySpy
       (item.writtenInMessageId !== null && from.has(item.writtenInMessageId));
 
     const returning = (item: ContextItem) =>
-      item.sentWithMessageId === turn.revertedMessageId && item.writtenInMessageId === null;
+      item.sentWithMessageId === turn.revertedMessageId &&
+      (item.writtenInMessageId === null || !from.has(item.writtenInMessageId));
 
     this.items = this.items
       .filter((item) => !(owned(item) && discarded(item)))

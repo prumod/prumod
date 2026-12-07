@@ -848,6 +848,39 @@ function describeContract(name: string, createFixture: () => Promise<Conversatio
       expect(bruno1).toBeDefined();
     });
 
+    it("Reverter returns an assistant item that a kept reply wrote and the reverted message sent: unsent, still the assistant's, still written in the kept reply", async () => {
+      const repo = fixture.repository();
+      const contexts = fixture.contexts();
+      const [m1, m2] = await seedMessages(fixture, fixture.userA, 2);
+
+      const written = itemOf(fixture, fixture.userA, "Prazos a confirmar", "assistant")
+        .writtenIn(m1!)
+        .sendWith(m2!);
+
+      await contexts.add(written);
+
+      await repo.discardFrom(fixture.companyA, fixture.userA, 2);
+
+      // result verification: the item is unsent again
+      const unsentIds = (await contexts.unsentOf(fixture.companyA, fixture.userA)).map(
+        (item) => item.id,
+      );
+
+      expect(unsentIds).toEqual([written.id]);
+
+      // state verification: still the assistant's, and still written in the kept reply M1
+      const returned = await contexts.find(fixture.companyA, fixture.userA, written.id);
+
+      expect(returned?.isUnsent).toBe(true);
+      expect(returned?.author).toBe("assistant");
+      expect(returned?.writtenInMessageId).toBe(m1);
+
+      // state verification: M1 is kept and M2 is gone
+      const loaded = await repo.load(fixture.companyA, fixture.userA, "2026-12-02");
+
+      expect(loaded.messages.map((message) => message.position)).toEqual([1]);
+    });
+
     it("Reverter that names no message of the person's conversation deletes nothing of another person's", async () => {
       const repo = fixture.repository();
       const contexts = fixture.contexts();

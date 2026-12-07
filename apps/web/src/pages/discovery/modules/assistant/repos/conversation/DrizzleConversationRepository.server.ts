@@ -9,6 +9,7 @@ import {
   isNotNull,
   isNull,
   lte,
+  notInArray,
   or,
   sql,
   type SQL,
@@ -860,7 +861,17 @@ export class DrizzleConversationRepository implements ConversationRepository {
                 eq(conversationMessageTable.position, fromPosition),
               ),
             ),
-            isNull(contextItemTable.writtenInMessageId),
+            or(
+              isNull(contextItemTable.writtenInMessageId),
+              notInArray(
+                contextItemTable.writtenInMessageId,
+                this.ownMessageIds(
+                  companyId,
+                  ownerUserId,
+                  gte(conversationMessageTable.position, fromPosition),
+                ),
+              ),
+            ),
           ),
         ),
       this.db
