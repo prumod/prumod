@@ -6,12 +6,14 @@ import {
   FixtureAnuncioSource,
   InMemoryConcursoRepositorySpy,
   InMemoryRecolhaRepositorySpy,
+  Concurso,
+  entidadeKey,
   InMemoryWriteBatchesSpy,
   lisbonDate,
   recolhaState,
   runRecolha,
 } from "../../src/modules/recolha/recolha";
-import type { AnuncioRead, RecolhaState } from "../../src/modules/recolha/recolha";
+import type { AnuncioRead, ParsedAnuncio, RecolhaState } from "../../src/modules/recolha/recolha";
 import { idIncmOf } from "./anuncios";
 
 /** The recolha with its in-memory adapters and a fixture feed, on 2026-12-02 at 10:25 UTC. */
@@ -22,16 +24,45 @@ export class RecolhaWorld {
   readonly recolhas = new InMemoryRecolhaRepositorySpy();
   readonly log: string[] = [];
   readonly places = PlaceCatalogue.caop2025();
+  private readonly batches = new InMemoryWriteBatchesSpy();
 
   private readonly useCase = new CollectAnunciosUseCase({
     source: this.source,
     concursos: this.concursos,
     recolhas: this.recolhas,
-    batches: new InMemoryWriteBatchesSpy(),
+    batches: this.batches,
     places: this.places,
     clock: this.clock,
     newId: randomUUID,
   });
+
+  /**
+   * The concurso an earlier recolha stored from these anúncios, the first an original or an
+   * alteração and each other joined in turn. The earlier run is not replayed: its result is put
+   * in the repository, as the database holds it.
+   */
+  async holds(anuncios: readonly [ParsedAnuncio, ...ParsedAnuncio[]], collectedAt: Date) {
+    const [first, ...others] = anuncios;
+    const context = { places: this.places, collectedAt, newId: randomUUID };
+
+    const concurso = others.reduce(
+      (joined, anuncio) => joined.applyAnuncio(anuncio, context),
+      Concurso.fromFirstAnuncio(first, {
+        ...context,
+        entidade: {
+          ...entidadeKey(first.entidade.designacao, first.entidade.nipcRaw),
+          id: randomUUID(),
+        },
+      }),
+    );
+
+    const batch = this.batches.open();
+
+    this.concursos.saveNew(concurso, batch);
+    await batch.commit();
+
+    return concurso;
+  }
 
   publish(numero: string, read: AnuncioRead) {
     this.source.publish(idIncmOf(numero), read);

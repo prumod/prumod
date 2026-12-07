@@ -4,10 +4,11 @@ import { PlaceCatalogue } from "@prumod/shared/places";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createDisposableDatabase } from "../../../../../tests/support/disposableDatabase";
 import { empreitada, lote } from "../../../../../tests/support/anuncios";
+import { parsedReal, realAnuncios } from "../../../../../tests/support/realAnuncios";
 import { Concurso } from "../../domain/Concurso.entity";
 import type { ConcursoRepository } from "./concurso.repository";
 import { entidadeKey } from "../../domain/entidadeAdjudicante";
-import type { ParsedLote } from "../../domain/anuncio";
+import type { ParsedAnuncio, ParsedLote } from "../../domain/anuncio";
 import { WriteConflict, WriteRejected } from "../../domain/writeBatch.unitOfWork";
 import type { WriteBatches } from "../../domain/writeBatch.unitOfWork";
 import { InMemoryConcursoRepositorySpy } from "./InMemoryConcursoRepositorySpy";
@@ -67,6 +68,24 @@ async function save(harness: Harness, concurso: Concurso) {
   await batch.commit();
 }
 
+async function saveChanges(harness: Harness, concurso: Concurso) {
+  const batch = harness.batches.open();
+
+  harness.repository.save(concurso, batch);
+  await batch.commit();
+}
+
+const context = { places, collectedAt: new Date("2026-12-03T09:00:00Z"), newId: randomUUID };
+
+function openedFrom(anuncio: ParsedAnuncio) {
+  const key = entidadeKey(anuncio.entidade.designacao, anuncio.entidade.nipcRaw);
+
+  return Concurso.fromFirstAnuncio(anuncio, {
+    ...context,
+    entidade: { ...key, id: randomUUID() },
+  });
+}
+
 function contract(name: string, createHarness: () => Promise<Harness>) {
   describe(name + " concurso repository contract", () => {
     let harness: Harness;
@@ -92,6 +111,109 @@ function contract(name: string, createHarness: () => Promise<Harness>) {
 
       expect(found?.id).toBe(concurso.id);
       expect(found?.props).toEqual(concurso.props);
+    });
+
+    it("saves a concurso opened by an alteração, with its altered anúncio as an entry without a link", async () => {
+      const concurso = openedFrom(parsedReal(realAnuncios.moldeDeMeãsAlterado));
+
+      await save(harness, concurso);
+
+      const found = await harness.repository.findByAnuncio(
+        "dr",
+        realAnuncios.moldeDeMeãs.identificacao,
+      );
+
+      expect(found?.props).toEqual(concurso.props);
+      expect(found?.props.anuncios[0]).toMatchObject({ link: null, collectedAt: null });
+    });
+
+    it("saves the alteração that joins a stored concurso: the new anúncio, the new head and the new data", async () => {
+      const original = openedFrom(parsedReal(realAnuncios.moldeDeMeãs));
+
+      await save(harness, original);
+
+      const altered = original.applyAnuncio(parsedReal(realAnuncios.moldeDeMeãsAlterado), context);
+
+      await saveChanges(harness, altered);
+
+      const found = await harness.repository.findByAnuncio(
+        "dr",
+        realAnuncios.moldeDeMeãsAlterado.identificacao,
+      );
+
+      expect(found?.id).toBe(original.id);
+      expect(found?.props).toEqual(altered.props);
+    });
+
+    it("saves a lote the alteração adds, and keeps the id of the lotes it had", async () => {
+      const original = openedFrom(empreitada("1001/2026", { lotes: [lote({ numero: 1 })] }));
+
+      await save(harness, original);
+
+      const altered = original.applyAnuncio(
+        empreitada("2002/2026", {
+          alters: {
+            identificacao: "419901001",
+            numero: "1001/2026",
+            publicationDate: "2026-11-25",
+          },
+          lotes: [lote({ numero: 1, obra: "Revista" }), lote({ numero: 2 })],
+        }),
+        context,
+      );
+
+      await saveChanges(harness, altered);
+
+      const found = await harness.repository.findByAnuncio("dr", "419902002");
+
+      expect(found?.props.lotes.map((each) => each.numero)).toEqual([1, 2]);
+      expect(found?.props.lotes[0]?.id).toBe(original.props.lotes[0]!.id);
+      expect(found?.props.lotes[0]?.obra).toBe("Revista");
+      expect(found?.props.lotesAlterados).toBe(true);
+    });
+
+    it("saves the link that a late original gives its header-only entry", async () => {
+      const opened = openedFrom(parsedReal(realAnuncios.moldeDeMeãsAlterado));
+
+      await save(harness, opened);
+
+      const completed = opened.applyAnuncio(parsedReal(realAnuncios.moldeDeMeãs), context);
+
+      await saveChanges(harness, completed);
+
+      const found = await harness.repository.findByAnuncio(
+        "dr",
+        realAnuncios.moldeDeMeãs.identificacao,
+      );
+
+      expect(found?.props).toEqual(completed.props);
+      expect(found?.props.anuncios[0]?.link).not.toBeNull();
+    });
+
+    it("stores nothing of a batch whose alteração repeats an anúncio of another concurso", async () => {
+      await save(harness, concursoOf("28442/2026"));
+      await save(harness, concursoOf("28443/2026", null, "Junta de Freguesia de Ul"));
+
+      const other = (await harness.repository.findByAnuncio("dr", "419928443"))!;
+
+      const clash = other.applyAnuncio(
+        empreitada("28442/2026", {
+          alters: {
+            identificacao: "419928443",
+            numero: "28443/2026",
+            publicationDate: "2026-12-02",
+          },
+        }),
+        context,
+      );
+
+      await expect(saveChanges(harness, clash)).rejects.toMatchObject({
+        constructor: WriteConflict,
+        sqlState: "23505",
+      });
+      expect(
+        (await harness.repository.findByAnuncio("dr", "419928443"))?.props.anuncios,
+      ).toHaveLength(1);
     });
 
     it("finds an entidade by its NIPC, and one without a NIPC by its designação", async () => {

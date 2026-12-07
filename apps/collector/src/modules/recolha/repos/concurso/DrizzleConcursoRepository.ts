@@ -36,8 +36,8 @@ function toEntidade(row: typeof entidadeAdjudicanteTable.$inferSelect): Entidade
 }
 
 function toAnuncio(row: typeof anuncioTable.$inferSelect): Anuncio {
-  if (row.fonte !== "dr" || row.numero === null || row.link === null || row.collectedAt === null)
-    throw new Error("This slice reads only collected Diário da República anúncios: " + row.id);
+  if (row.fonte !== "dr" || row.numero === null)
+    throw new Error("This slice reads only Diário da República anúncios: " + row.id);
 
   return {
     id: row.id,
@@ -47,7 +47,36 @@ function toAnuncio(row: typeof anuncioTable.$inferSelect): Anuncio {
     publicationDate: row.publicationDate,
     link: row.link,
     collectedAt: row.collectedAt,
+    altersAnuncioId: row.altersAnuncioId,
+    motivo: row.motivo,
+    descricaoAlteracoes: row.descricaoAlteracoes,
     isCurrent: row.isCurrent,
+  };
+}
+
+function anuncioRow(concursoId: string, anuncio: Anuncio): typeof anuncioTable.$inferInsert {
+  return { ...anuncio, concursoId };
+}
+
+function loteRow(concursoId: string, lote: Lote): typeof loteTable.$inferInsert {
+  return {
+    id: lote.id,
+    concursoId,
+    numero: lote.numero,
+    obra: lote.obra,
+    placeKind: lote.place.kind,
+    placeId: lote.place.placeId,
+    distritoCode: lote.place.distritoCode,
+    concelhoCode: lote.place.concelhoCode,
+    freguesiaCode: lote.place.freguesiaCode,
+    localAnuncio: lote.place.localAnuncio,
+    latitude: lote.place.point?.latitude ?? null,
+    longitude: lote.place.point?.longitude ?? null,
+    pointApproximate: lote.place.pointApproximate,
+    valorCents: lote.valorCents,
+    prazoExecucaoDias: lote.prazoExecucaoDias,
+    cpv: lote.cpv,
+    categoriaCpv: lote.categoriaCpv,
   };
 }
 
@@ -191,40 +220,88 @@ export class DrizzleConcursoRepository implements ConcursoRepository {
       }),
     );
     queue.add(
-      this.db.insert(anuncioTable).values(
-        props.anuncios.map((anuncio) => ({
-          ...anuncio,
-          concursoId: concurso.id,
-          altersAnuncioId: null,
-          motivo: null,
-          descricaoAlteracoes: null,
-        })),
-      ),
+      this.db
+        .insert(anuncioTable)
+        .values(props.anuncios.map((each) => anuncioRow(concurso.id, each))),
     );
 
-    if (props.lotes.length > 0)
+    queue.add(
+      this.db.insert(loteTable).values(props.lotes.map((each) => loteRow(concurso.id, each))),
+    );
+  }
+
+  save(concurso: Concurso, batch: WriteBatch) {
+    const queue = neonBatch(batch);
+    const { anuncios, lotes, entidade: _entidade, ...props } = concurso.props;
+
+    const update = (table: typeof anuncioTable) => ({
+      numero: sql`excluded.numero`,
+      publicationDate: sql`excluded.publication_date`,
+      link: sql`excluded.link`,
+      collectedAt: sql`excluded.collected_at`,
+      altersAnuncioId: sql`excluded.alters_anuncio_id`,
+      motivo: sql`excluded.motivo`,
+      descricaoAlteracoes: sql`excluded.descricao_alteracoes`,
+      isCurrent: sql`excluded.is_current`,
+      id: table.id,
+    });
+
+    queue.add(
+      this.db
+        .update(concursoTable)
+        .set({
+          titulo: props.titulo,
+          plataforma: props.plataforma,
+          texto: props.texto,
+          publicationDate: props.publicationDate,
+          deadline: props.deadline,
+          alterado: props.alterado,
+          intencaoCancelamento: props.intencaoCancelamento,
+          lotesAlterados: props.lotesAlterados,
+          updatedAt: sql`now()`,
+        })
+        .where(eq(concursoTable.id, concurso.id)),
+    );
+
+    // The chain head moves in the second statement: the partial unique key allows one current
+    // anúncio, so the one that stops being current is written first.
+    for (const rows of [
+      anuncios.filter((each) => !each.isCurrent),
+      anuncios.filter((each) => each.isCurrent),
+    ])
+      if (rows.length > 0)
+        queue.add(
+          this.db
+            .insert(anuncioTable)
+            .values(rows.map((each) => anuncioRow(concurso.id, each)))
+            .onConflictDoUpdate({ target: anuncioTable.id, set: update(anuncioTable) }),
+        );
+
+    if (lotes.length > 0)
       queue.add(
-        this.db.insert(loteTable).values(
-          props.lotes.map((lote) => ({
-            id: lote.id,
-            concursoId: concurso.id,
-            numero: lote.numero,
-            obra: lote.obra,
-            placeKind: lote.place.kind,
-            placeId: lote.place.placeId,
-            distritoCode: lote.place.distritoCode,
-            concelhoCode: lote.place.concelhoCode,
-            freguesiaCode: lote.place.freguesiaCode,
-            localAnuncio: lote.place.localAnuncio,
-            latitude: lote.place.point?.latitude ?? null,
-            longitude: lote.place.point?.longitude ?? null,
-            pointApproximate: lote.place.pointApproximate,
-            valorCents: lote.valorCents,
-            prazoExecucaoDias: lote.prazoExecucaoDias,
-            cpv: lote.cpv,
-            categoriaCpv: lote.categoriaCpv,
-          })),
-        ),
+        this.db
+          .insert(loteTable)
+          .values(lotes.map((each) => loteRow(concurso.id, each)))
+          .onConflictDoUpdate({
+            target: loteTable.id,
+            set: {
+              obra: sql`excluded.obra`,
+              placeKind: sql`excluded.place_kind`,
+              placeId: sql`excluded.place_id`,
+              distritoCode: sql`excluded.distrito_code`,
+              concelhoCode: sql`excluded.concelho_code`,
+              freguesiaCode: sql`excluded.freguesia_code`,
+              localAnuncio: sql`excluded.local_anuncio`,
+              latitude: sql`excluded.latitude`,
+              longitude: sql`excluded.longitude`,
+              pointApproximate: sql`excluded.point_approximate`,
+              valorCents: sql`excluded.valor_cents`,
+              prazoExecucaoDias: sql`excluded.prazo_execucao_dias`,
+              cpv: sql`excluded.cpv`,
+              categoriaCpv: sql`excluded.categoria_cpv`,
+              updatedAt: sql`now()`,
+            },
+          }),
       );
   }
 }

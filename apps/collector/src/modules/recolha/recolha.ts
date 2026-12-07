@@ -19,9 +19,15 @@ export {
   SystemClock,
 } from "./domain/clock";
 
-export type { Anuncio, Concurso, Lote } from "./domain/Concurso.entity";
+export type { Anuncio, AnuncioContext, Lote } from "./domain/Concurso.entity";
+
+export { Concurso } from "./domain/Concurso.entity";
 
 export type { EntidadeAdjudicante } from "./domain/entidadeAdjudicante";
+
+export { entidadeKey } from "./domain/entidadeAdjudicante";
+
+export { parseAnuncioText } from "./infra/outgoing/anuncioSource/anuncioText";
 
 export type { ConcursoRepository } from "./repos/concurso/concurso.repository";
 

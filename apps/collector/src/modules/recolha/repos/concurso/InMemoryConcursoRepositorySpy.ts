@@ -100,6 +100,36 @@ export class InMemoryConcursoRepositorySpy
     });
   }
 
+  save(concurso: Concurso, batch: WriteBatch) {
+    this.record("save", concurso, batch);
+
+    inMemoryBatch(batch).add(this, () => {
+      if (this.lostConnection !== null) throw this.lostConnection;
+
+      const rejected = rejectedBy(concurso);
+
+      if (rejected !== null) throw new WriteRejected(rejected);
+
+      const numeros = concurso.props.lotes.map((lote) => lote.numero);
+
+      if (new Set(numeros).size !== numeros.length) throw new WriteConflict("23505");
+
+      // The partial unique key: one current anúncio per concurso.
+      if (concurso.props.anuncios.filter((anuncio) => anuncio.isCurrent).length > 1)
+        throw new WriteConflict("23505");
+
+      for (const anuncio of concurso.props.anuncios)
+        for (const other of this.stored.values())
+          if (other.id !== concurso.id && other.hasAnuncio(anuncio.fonte, anuncio.identificacao))
+            throw new WriteConflict("23505");
+
+      if (!this.stored.has(concurso.id))
+        throw new Error("A concurso that was never saved cannot be updated.");
+
+      this.stored.set(concurso.id, concurso);
+    });
+  }
+
   /** Every stored concurso, for tests that count them. */
   all(): readonly Concurso[] {
     return [...this.stored.values()];

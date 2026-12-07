@@ -193,8 +193,7 @@ export class CollectAnunciosUseCase {
 
   /** Reads and stores one item; "unavailable" when the source could not fetch it this time. */
   private async collect(item: FeedItem): Promise<"collected" | "unavailable"> {
-    const { source, places } = this.dependencies;
-    const read = await source.read(item);
+    const read = await this.dependencies.source.read(item);
 
     switch (read.kind) {
       case "unavailable":
@@ -205,62 +204,98 @@ export class CollectAnunciosUseCase {
       case "unreadable":
         await this.record(item, "porLer", read.reason);
         break;
-      case "empreitada": {
-        const reason = Concurso.notMergedYet(read.anuncio, places);
-
-        if (reason !== null) await this.record(item, "porLer", reason);
-        else await this.open(item, read.anuncio);
+      case "empreitada":
+        await this.store(item, read.anuncio);
         break;
-      }
     }
 
     return "collected";
   }
 
-  private async open(item: FeedItem, anuncio: ParsedAnuncio) {
-    const { concursos, places, clock, newId, batches } = this.dependencies;
-    const known = await concursos.findByAnuncio("dr", anuncio.identificacao);
+  /** The concurso that holds this anúncio, or the anúncio it alters. */
+  private async locate(anuncio: ParsedAnuncio) {
+    const { concursos } = this.dependencies;
 
-    if (known !== undefined) {
-      known.applyAnuncio(anuncio);
+    return (
+      (await concursos.findByAnuncio("dr", anuncio.identificacao)) ??
+      (anuncio.alters === null
+        ? undefined
+        : await concursos.findByAnuncio("dr", anuncio.alters.identificacao))
+    );
+  }
 
-      return this.record(item, "empreitada", null);
+  private joiningContext() {
+    const { places, clock, newId } = this.dependencies;
+
+    return { places, collectedAt: clock.now(), newId };
+  }
+
+  /** Joins the anúncio to its concurso, or opens one: every empreitada anúncio is merged. */
+  private async store(item: FeedItem, anuncio: ParsedAnuncio) {
+    const known = await this.locate(anuncio);
+
+    return known === undefined ? this.open(item, anuncio) : this.join(item, anuncio, known);
+  }
+
+  private async join(item: FeedItem, anuncio: ParsedAnuncio, known: Concurso) {
+    const { concursos, recolhas, batches } = this.dependencies;
+    const joined = known.applyAnuncio(anuncio, this.joiningContext());
+
+    if (joined === known) return this.record(item, "empreitada", null);
+
+    const batch = batches.open();
+
+    concursos.save(joined, batch);
+    recolhas.saveItem(this.itemRecord(item, "empreitada", null), batch);
+
+    // A conflict here means another run changed the concurso: it fails this run, which reads the
+    // item again next time.
+    try {
+      await batch.commit();
+    } catch (error) {
+      if (error instanceof WriteRejected) return this.setAside(item, error);
+
+      throw error;
     }
+  }
 
+  private async open(item: FeedItem, anuncio: ParsedAnuncio) {
+    const { concursos, newId, batches, recolhas } = this.dependencies;
     const key = entidadeKey(anuncio.entidade.designacao, anuncio.entidade.nipcRaw);
     const existing = await concursos.findEntidade(key);
 
     const concurso = Concurso.fromFirstAnuncio(anuncio, {
+      ...this.joiningContext(),
       entidade: { ...key, id: existing?.id ?? newId() },
-      places,
-      collectedAt: clock.now(),
-      newId,
     });
 
     const batch = batches.open();
 
     concursos.saveNew(concurso, batch);
-    this.dependencies.recolhas.saveItem(this.itemRecord(item, "empreitada", null), batch);
+    recolhas.saveItem(this.itemRecord(item, "empreitada", null), batch);
 
     try {
       await batch.commit();
     } catch (error) {
-      if (error instanceof WriteRejected)
-        // Only the SQLSTATE: the stored reason never quotes the anúncio.
-        return this.record(item, "porLer", "writeRejected " + error.sqlState);
+      if (error instanceof WriteRejected) return this.setAside(item, error);
 
       if (!(error instanceof WriteConflict)) throw error;
 
       // Another run stored this anúncio first: it is collected. Any other conflict fails the run,
       // and the next run reads the item again.
-      const stored = await concursos.findByAnuncio("dr", anuncio.identificacao);
+      const stored = await this.locate(anuncio);
 
-      if (stored === undefined) throw error;
-
-      stored.applyAnuncio(anuncio);
+      if (stored === undefined || stored.applyAnuncio(anuncio, this.joiningContext()) !== stored)
+        throw error;
 
       return this.record(item, "empreitada", null);
     }
+  }
+
+  /** The database refused the anúncio's data: it stays «por ler» and the run goes on. */
+  private setAside(item: FeedItem, error: WriteRejected) {
+    // Only the SQLSTATE: the stored reason never quotes the anúncio.
+    return this.record(item, "porLer", "writeRejected " + error.sqlState);
   }
 
   private async record(item: FeedItem, status: RecolhaItemStatus, lastError: string | null) {

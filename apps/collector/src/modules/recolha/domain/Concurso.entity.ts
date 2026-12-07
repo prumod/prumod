@@ -1,21 +1,28 @@
 import { categoriaOfCpv, POR_CLASSIFICAR } from "@prumod/shared/categorias";
 import type { CategoriaId } from "@prumod/shared/categorias";
 import type { PlaceCatalogue } from "@prumod/shared/places";
-import type { ParsedAnuncio } from "./anuncio";
+import type { AlteredAnuncio, ParsedAnuncio, ParsedLote } from "./anuncio";
 import type { EntidadeAdjudicante } from "./entidadeAdjudicante";
 import { Entity } from "./entity";
 import { placeLote } from "./lotePlace";
 import type { LotePlace } from "./lotePlace";
 
-/** One anúncio of a concurso: its provenance. */
+/**
+ * One anúncio of a concurso: its provenance. An anúncio known only from an alteração's header has
+ * no link and no collection date.
+ */
 export type Anuncio = {
   readonly id: string;
   readonly fonte: "dr";
   readonly identificacao: string;
   readonly numero: string;
   readonly publicationDate: string;
-  readonly link: string;
-  readonly collectedAt: Date;
+  readonly link: string | null;
+  readonly collectedAt: Date | null;
+  /** The anúncio this one alters, when it is an alteração. */
+  readonly altersAnuncioId: string | null;
+  readonly motivo: string | null;
+  readonly descricaoAlteracoes: string | null;
   /** The chain head: the anúncio no other anúncio alters. */
   readonly isCurrent: boolean;
 };
@@ -47,26 +54,15 @@ export type ConcursoProps = {
   readonly lotes: readonly Lote[];
 };
 
-/**
- * Why this slice stores an empreitada anúncio as «por ler» instead of merging it: a deliberate
- * deferral, not a failure. Any other «por ler» reason is one the recolha did not expect.
- */
-export const notMergedYetReasons = [
-  "alteracao",
-  "semLotes",
-  "variosLocais",
-  "localizacaoDesconhecida",
-] as const;
-
-export type NotMergedYet = (typeof notMergedYetReasons)[number];
-
-/** What a new concurso needs besides its first anúncio. */
-export type FirstAnuncioContext = {
-  readonly entidade: EntidadeAdjudicante;
+/** What applying an anúncio needs besides the anúncio. */
+export type AnuncioContext = {
   readonly places: PlaceCatalogue;
   readonly collectedAt: Date;
   readonly newId: () => string;
 };
+
+/** What a new concurso needs besides its first anúncio. */
+export type FirstAnuncioContext = AnuncioContext & { readonly entidade: EntidadeAdjudicante };
 
 function categoriaOf(cpv: string | null): CategoriaId | null {
   if (cpv === null) return null;
@@ -74,6 +70,104 @@ function categoriaOf(cpv: string | null): CategoriaId | null {
   const categoria = categoriaOfCpv(cpv);
 
   return categoria === POR_CLASSIFICAR ? null : categoria;
+}
+
+function withoutAccents(text: string) {
+  return text.normalize("NFD").replace(/\p{M}/gu, "");
+}
+
+/** The alteração's motivo that puts the concurso in the estado «Intenção de cancelamento». */
+function cancelsTheConcurso(motivo: string | null) {
+  return (
+    motivo !== null && withoutAccents(motivo).trim().toLowerCase() === "intencao de cancelamento"
+  );
+}
+
+function loteOf(parsed: ParsedLote, id: string, places: PlaceCatalogue): Lote {
+  return {
+    id,
+    numero: parsed.numero,
+    obra: parsed.obra,
+    place: placeLote(parsed.locais, places),
+    valorCents: parsed.valorCents,
+    prazoExecucaoDias: parsed.prazoExecucaoDias,
+    cpv: parsed.cpv,
+    categoriaCpv: categoriaOf(parsed.cpv),
+  };
+}
+
+function entryOf(anuncio: ParsedAnuncio, id: string, collectedAt: Date): Anuncio {
+  return {
+    id,
+    fonte: "dr",
+    identificacao: anuncio.identificacao,
+    numero: anuncio.numero,
+    publicationDate: anuncio.publicationDate,
+    link: anuncio.link,
+    collectedAt,
+    altersAnuncioId: null,
+    motivo: null,
+    descricaoAlteracoes: null,
+    isCurrent: false,
+  };
+}
+
+/** The altered anúncio of an alteração's header: known by its number and date only. */
+function headerEntry(altered: AlteredAnuncio, id: string): Anuncio {
+  return {
+    id,
+    fonte: "dr",
+    identificacao: altered.identificacao,
+    numero: altered.numero,
+    publicationDate: altered.publicationDate,
+    link: null,
+    collectedAt: null,
+    altersAnuncioId: null,
+    motivo: null,
+    descricaoAlteracoes: null,
+    isCurrent: false,
+  };
+}
+
+function oldestFirst(one: Anuncio, other: Anuncio) {
+  if (one.publicationDate !== other.publicationDate)
+    return one.publicationDate < other.publicationDate ? -1 : 1;
+
+  return one.identificacao < other.identificacao
+    ? -1
+    : one.identificacao > other.identificacao
+      ? 1
+      : 0;
+}
+
+/**
+ * The chain head: the anúncio no other anúncio alters. Two alterações of one anúncio leave two
+ * heads; the latest published one wins.
+ */
+function chainHead(anuncios: readonly Anuncio[]): Anuncio {
+  const altered = new Set(anuncios.map((anuncio) => anuncio.altersAnuncioId));
+  const heads = anuncios.filter((anuncio) => !altered.has(anuncio.id)).sort(oldestFirst);
+  const head = heads.at(-1);
+
+  if (head === undefined) throw new Error("A concurso's anúncios always have a chain head.");
+
+  return head;
+}
+
+/** The anúncios with their chain head marked, oldest first. */
+function withHead(anuncios: readonly Anuncio[]) {
+  const head = chainHead(anuncios);
+
+  return {
+    head,
+    anuncios: anuncios
+      .map((anuncio) => ({ ...anuncio, isCurrent: anuncio.id === head.id }))
+      .sort(oldestFirst),
+  };
+}
+
+function earliest(dates: readonly string[]) {
+  return [...dates].sort()[0]!;
 }
 
 /**
@@ -93,62 +187,39 @@ export class Concurso extends Entity {
   }
 
   /**
-   * The case this slice cannot merge yet, if any: an alteração, an anúncio without lotes (a
-   * concurso has one or more), or a lote placed in several places or in an unknown one. Those
-   * anúncios wait as «por ler» for the complete recolha.
+   * The concurso that an anúncio opens. An alteração whose altered anúncio the recolha does not
+   * hold opens it too, with the altered anúncio as an entry of number and date only.
    */
-  static notMergedYet(anuncio: ParsedAnuncio, places: PlaceCatalogue): NotMergedYet | null {
-    if (anuncio.alters !== null) return "alteracao";
-
-    if (anuncio.lotes.length === 0) return "semLotes";
-
-    for (const lote of anuncio.lotes) {
-      const kind = placeLote(lote.locais, places).kind;
-
-      if (kind === "variosLocais" || kind === "localizacaoDesconhecida") return kind;
-    }
-
-    return null;
-  }
-
-  /** The concurso that a first, original anúncio publishes. */
   static fromFirstAnuncio(anuncio: ParsedAnuncio, context: FirstAnuncioContext) {
-    const reason = Concurso.notMergedYet(anuncio, context.places);
+    const first = { ...entryOf(anuncio, context.newId(), context.collectedAt), isCurrent: true };
 
-    if (reason !== null) throw new Error("This anúncio cannot open a concurso yet: " + reason);
+    const altered =
+      anuncio.alters === null ? undefined : headerEntry(anuncio.alters, context.newId());
+
+    const { anuncios } = withHead([
+      ...(altered === undefined ? [] : [altered]),
+      altered === undefined
+        ? first
+        : {
+            ...first,
+            altersAnuncioId: altered.id,
+            motivo: anuncio.motivo,
+            descricaoAlteracoes: anuncio.descricaoAlteracoes,
+          },
+    ]);
 
     return new Concurso(context.newId(), {
       entidade: context.entidade,
       titulo: anuncio.titulo,
       plataforma: anuncio.plataforma,
       texto: anuncio.texto,
-      publicationDate: anuncio.publicationDate,
+      publicationDate: earliest(anuncios.map((each) => each.publicationDate)),
       deadline: anuncio.deadline,
-      alterado: false,
-      intencaoCancelamento: false,
+      alterado: anuncios.length > 1,
+      intencaoCancelamento: cancelsTheConcurso(anuncio.motivo),
       lotesAlterados: false,
-      anuncios: [
-        {
-          id: context.newId(),
-          fonte: "dr",
-          identificacao: anuncio.identificacao,
-          numero: anuncio.numero,
-          publicationDate: anuncio.publicationDate,
-          link: anuncio.link,
-          collectedAt: context.collectedAt,
-          isCurrent: true,
-        },
-      ],
-      lotes: anuncio.lotes.map((lote) => ({
-        id: context.newId(),
-        numero: lote.numero,
-        obra: lote.obra,
-        place: placeLote(lote.locais, context.places),
-        valorCents: lote.valorCents,
-        prazoExecucaoDias: lote.prazoExecucaoDias,
-        cpv: lote.cpv,
-        categoriaCpv: categoriaOf(lote.cpv),
-      })),
+      anuncios,
+      lotes: anuncio.lotes.map((lote) => loteOf(lote, context.newId(), context.places)),
     });
   }
 
@@ -158,13 +229,96 @@ export class Concurso extends Entity {
     );
   }
 
-  /**
-   * Applies an anúncio the concurso already holds: nothing changes, so a rerun duplicates
-   * nothing. Merging a new anúncio into an existing concurso arrives with the complete recolha.
-   */
-  applyAnuncio(anuncio: ParsedAnuncio): Concurso {
-    if (this.hasAnuncio("dr", anuncio.identificacao)) return this;
+  /** The anúncios whose own text the concurso still lacks: known only from an alteração's header. */
+  private entryOf(identificacao: string) {
+    return this.props.anuncios.find((anuncio) => anuncio.identificacao === identificacao);
+  }
 
-    throw new Error("Merging another anúncio into a concurso is not supported yet.");
+  /**
+   * Joins an anúncio to the concurso. An anúncio the concurso already holds changes nothing,
+   * except one it knew only from a header, which gains its link. The data come from the chain
+   * head, so an anúncio that is not the head, such as a late original, adds its provenance and
+   * replaces nothing. A matched lote keeps its id and takes the head's data; a lote number the
+   * head lacks keeps its lote; a new number adds one. Either change sets «lotes alterados».
+   */
+  applyAnuncio(anuncio: ParsedAnuncio, context: AnuncioContext): Concurso {
+    const known = this.entryOf(anuncio.identificacao);
+
+    if (known !== undefined && known.link !== null) return this;
+
+    const entry = {
+      ...entryOf(anuncio, known?.id ?? context.newId(), context.collectedAt),
+      altersAnuncioId: known?.altersAnuncioId ?? null,
+    };
+
+    const others = this.props.anuncios.filter((each) => each.id !== entry.id);
+
+    const altered =
+      anuncio.alters === null
+        ? undefined
+        : (this.entryOf(anuncio.alters.identificacao) ??
+          headerEntry(anuncio.alters, context.newId()));
+
+    const joined: Anuncio = {
+      ...entry,
+      altersAnuncioId: altered?.id ?? entry.altersAnuncioId,
+      motivo: altered === undefined ? null : anuncio.motivo,
+      descricaoAlteracoes: altered === undefined ? null : anuncio.descricaoAlteracoes,
+    };
+
+    const { anuncios, head } = withHead([
+      ...others,
+      ...(altered === undefined || others.includes(altered) ? [] : [altered]),
+      joined,
+    ]);
+
+    const common = {
+      ...this.props,
+      anuncios,
+      alterado: anuncios.length > 1,
+      intencaoCancelamento: this.props.intencaoCancelamento || cancelsTheConcurso(anuncio.motivo),
+      publicationDate: earliest([
+        this.props.publicationDate,
+        ...anuncios.map((each) => each.publicationDate),
+      ]),
+    };
+
+    if (head.id !== joined.id) return new Concurso(this.id, common);
+
+    const { lotes, changed } = this.mergedLotes(anuncio.lotes, context);
+
+    return new Concurso(this.id, {
+      ...common,
+      titulo: anuncio.titulo,
+      plataforma: anuncio.plataforma,
+      texto: anuncio.texto,
+      deadline: anuncio.deadline,
+      lotesAlterados: this.props.lotesAlterados || changed,
+      lotes,
+    });
+  }
+
+  private mergedLotes(parsed: readonly ParsedLote[], context: AnuncioContext) {
+    const held = new Map(this.props.lotes.map((lote) => [lote.numero, lote]));
+    const numbers = new Set(parsed.map((lote) => lote.numero));
+
+    const matched = parsed.map((lote) =>
+      loteOf(lote, held.get(lote.numero)?.id ?? context.newId(), context.places),
+    );
+
+    const kept = this.props.lotes.filter((lote) => !numbers.has(lote.numero));
+
+    return {
+      lotes: [...matched, ...kept].sort((one, other) => one.numero - other.numero),
+      changed: kept.length > 0 || parsed.some((lote) => !held.has(lote.numero)),
+    };
+  }
+
+  /** The same concurso with each lote's categoria of the CPV read again from the CPV table. */
+  withCategoriasOfCpv(): Concurso {
+    return new Concurso(this.id, {
+      ...this.props,
+      lotes: this.props.lotes.map((lote) => ({ ...lote, categoriaCpv: categoriaOf(lote.cpv) })),
+    });
   }
 }
