@@ -141,4 +141,78 @@ describe("ReplayUnreadUseCase", () => {
     expect(world.concursos.all()).toHaveLength(0);
     expect(world.log).toEqual([JSON.stringify({ event: "replay_done", replayed: 0 })]);
   });
+
+  describe("an alteração that bridges two concursos the recolha holds apart", () => {
+    // 1001 sits in one concurso; 2003, which alters 2002, opened another with 2002 as a header-only
+    // entry. When 2002 (which alters 1001) arrives, no concurso can take it without a duplicate row.
+    async function bridgedWorld() {
+      const world = new RecolhaWorld();
+      const earlier = new Date("2026-11-25T10:00:00Z");
+
+      await world.holds([empreitada("1001/2026", { publicationDate: "2026-11-25" })], earlier);
+      await world.holds(
+        [
+          empreitada("2003/2026", {
+            publicationDate: "2026-12-02",
+            entidade: { designacao: "Outra entidade", nipcRaw: null },
+            alters: {
+              identificacao: idIncmOf("2002/2026"),
+              numero: "2002/2026",
+              publicationDate: "2026-12-01",
+            },
+          }),
+        ],
+        earlier,
+      );
+      await world.leaveUnread(
+        "2002/2026",
+        "alteracao",
+        "2026-12-01",
+        empreitada("2002/2026", { publicationDate: "2026-12-01", alters: altered }),
+      );
+      await world.leaveUnread(
+        "28470/2026",
+        "alteracao",
+        "2026-12-01",
+        empreitada("28470/2026", {
+          publicationDate: "2026-12-01",
+          entidade: { designacao: "Terceira entidade", nipcRaw: null },
+        }),
+      );
+
+      return world;
+    }
+
+    it("leaves the bridging item «por ler» with its own reason and still stores the items after it", async () => {
+      // state verification
+      const world = await bridgedWorld();
+
+      expect(await world.replay()).toBe(1);
+      expect(await world.recolhas.findItem("dr", idIncmOf("2002/2026"))).toMatchObject({
+        status: "porLer",
+        lastError: "bridgesConcursos",
+        attempts: 2,
+      });
+      expect(await world.concursoWith("28470/2026")).toBeDefined();
+      expect(world.concursos.all()).toHaveLength(3);
+    });
+
+    it("changes neither concurso, and fails with the content-free «anuncioUnreadable» alert", async () => {
+      // result verification
+      const world = await bridgedWorld();
+      const before = world.concursos.all().map((each) => each.props);
+
+      expect(await world.replay()).toBe(1);
+      expect(
+        world.concursos
+          .all()
+          .slice(0, 2)
+          .map((each) => each.props),
+      ).toEqual(before);
+      expect(JSON.parse(world.log.at(-1)!)).toEqual({
+        event: "collection_failed",
+        reason: "anuncioUnreadable",
+      });
+    });
+  });
 });

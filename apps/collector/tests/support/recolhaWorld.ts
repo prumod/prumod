@@ -67,14 +67,14 @@ export class RecolhaWorld {
     };
 
     const concurso = others.reduce(
-      (joined, anuncio) => joined.applyAnuncio(anuncio, context),
+      (joined, anuncio) => joined.applyAnuncio(anuncio, context).getOrThrow(),
       Concurso.fromFirstAnuncio(first, {
         ...context,
         entidade: {
           ...entidadeKey(first.entidade.designacao, first.entidade.nipcRaw),
           id: randomUUID(),
         },
-      }),
+      }).getOrThrow(),
     );
 
     const batch = this.batches.open();

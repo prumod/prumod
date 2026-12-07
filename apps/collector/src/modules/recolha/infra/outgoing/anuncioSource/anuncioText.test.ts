@@ -12,6 +12,7 @@ import {
   NoLotes,
   NulCharacter,
   parseAnuncioText,
+  SelfAlteration,
   unreadableReason,
   type ParsedAnuncioText,
   type Unreadable,
@@ -329,6 +330,13 @@ describe("parseAnuncioText", () => {
         "invalidDate",
       );
     });
+  });
+
+  it("refuses, as unreadable, an alteração that names itself as the anúncio it alters", () => {
+    // result verification
+    const text = edited("419966402", ["com o ID 419964514", "com o ID 419966402"]);
+
+    expectUnreadable(readText(text, "419966402"), SelfAlteration, "selfAlteration");
   });
 
   it("refuses, as unreadable, an anúncio with lotes whose lotes it cannot find", () => {

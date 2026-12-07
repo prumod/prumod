@@ -1,4 +1,6 @@
 import type { CategoriaId } from "@prumod/shared/categorias";
+import { err, Exception, ok } from "@prumod/shared/model";
+import type { Result } from "@prumod/shared/model";
 import type { PlaceCatalogue } from "@prumod/shared/places";
 import type { CpvTable } from "./cpvTable";
 import type { AlteredAnuncio, ParsedAnuncio, ParsedLote } from "./anuncio";
@@ -53,6 +55,15 @@ export type ConcursoProps = {
   readonly anuncios: readonly Anuncio[];
   readonly lotes: readonly Lote[];
 };
+
+/** An anúncio that alters itself, or an anúncio that already alters it: the chain would be a loop. */
+export class AlteracaoCycle extends Exception("AlteracaoCycle")<{ message: string }> {
+  constructor() {
+    super({
+      message: "Um anúncio não pode alterar-se a si próprio nem a um anúncio que o altera.",
+    });
+  }
+}
 
 /** What applying an anúncio needs besides the anúncio. */
 export type AnuncioContext = {
@@ -126,11 +137,8 @@ function oldestFirst(one: Anuncio, other: Anuncio) {
   if (one.publicationDate !== other.publicationDate)
     return one.publicationDate < other.publicationDate ? -1 : 1;
 
-  return one.identificacao < other.identificacao
-    ? -1
-    : one.identificacao > other.identificacao
-      ? 1
-      : 0;
+  // The IdIncm is a number written as text: 99999 comes before 100000.
+  return one.identificacao.localeCompare(other.identificacao, "en", { numeric: true });
 }
 
 /**
@@ -183,7 +191,12 @@ export class Concurso extends Entity {
    * The concurso that an anúncio opens. An alteração whose altered anúncio the recolha does not
    * hold opens it too, with the altered anúncio as an entry of number and date only.
    */
-  static fromFirstAnuncio(anuncio: ParsedAnuncio, context: FirstAnuncioContext) {
+  static fromFirstAnuncio(
+    anuncio: ParsedAnuncio,
+    context: FirstAnuncioContext,
+  ): Result<Concurso, AlteracaoCycle> {
+    if (anuncio.alters?.identificacao === anuncio.identificacao) return err(new AlteracaoCycle());
+
     const first = { ...entryOf(anuncio, context.newId(), context.collectedAt), isCurrent: true };
 
     const altered =
@@ -201,19 +214,21 @@ export class Concurso extends Entity {
           },
     ]);
 
-    return new Concurso(context.newId(), {
-      entidade: context.entidade,
-      titulo: anuncio.titulo,
-      plataforma: anuncio.plataforma,
-      texto: anuncio.texto,
-      publicationDate: earliest(anuncios.map((each) => each.publicationDate)),
-      deadline: anuncio.deadline,
-      alterado: anuncios.length > 1,
-      intencaoCancelamento: cancelsTheConcurso(anuncio.motivo),
-      lotesAlterados: false,
-      anuncios,
-      lotes: anuncio.lotes.map((lote) => loteOf(lote, context.newId(), context)),
-    });
+    return ok(
+      new Concurso(context.newId(), {
+        entidade: context.entidade,
+        titulo: anuncio.titulo,
+        plataforma: anuncio.plataforma,
+        texto: anuncio.texto,
+        publicationDate: earliest(anuncios.map((each) => each.publicationDate)),
+        deadline: anuncio.deadline,
+        alterado: anuncios.length > 1,
+        intencaoCancelamento: altered !== undefined && cancelsTheConcurso(anuncio.motivo),
+        lotesAlterados: false,
+        anuncios,
+        lotes: anuncio.lotes.map((lote) => loteOf(lote, context.newId(), context)),
+      }),
+    );
   }
 
   hasAnuncio(fonte: "dr", identificacao: string) {
@@ -234,10 +249,10 @@ export class Concurso extends Entity {
    * replaces nothing. A matched lote keeps its id and takes the head's data; a lote number the
    * head lacks keeps its lote; a new number adds one. Either change sets «lotes alterados».
    */
-  applyAnuncio(anuncio: ParsedAnuncio, context: AnuncioContext): Concurso {
+  applyAnuncio(anuncio: ParsedAnuncio, context: AnuncioContext): Result<Concurso, AlteracaoCycle> {
     const known = this.entryOf(anuncio.identificacao);
 
-    if (known !== undefined && known.link !== null) return this;
+    if (known !== undefined && known.link !== null) return ok(this);
 
     const entry = {
       ...entryOf(anuncio, known?.id ?? context.newId(), context.collectedAt),
@@ -251,6 +266,12 @@ export class Concurso extends Entity {
         ? undefined
         : (this.entryOf(anuncio.alters.identificacao) ??
           headerEntry(anuncio.alters, context.newId()));
+
+    if (
+      altered !== undefined &&
+      (altered.identificacao === anuncio.identificacao || this.alters(altered, entry.id))
+    )
+      return err(new AlteracaoCycle());
 
     const joined: Anuncio = {
       ...entry,
@@ -269,26 +290,47 @@ export class Concurso extends Entity {
       ...this.props,
       anuncios,
       alterado: anuncios.length > 1,
-      intencaoCancelamento: this.props.intencaoCancelamento || cancelsTheConcurso(anuncio.motivo),
+      intencaoCancelamento:
+        this.props.intencaoCancelamento ||
+        (altered !== undefined && cancelsTheConcurso(anuncio.motivo)),
       publicationDate: earliest([
         this.props.publicationDate,
         ...anuncios.map((each) => each.publicationDate),
       ]),
     };
 
-    if (head.id !== joined.id) return new Concurso(this.id, common);
+    if (head.id !== joined.id) return ok(new Concurso(this.id, common));
 
     const { lotes, changed } = this.mergedLotes(anuncio.lotes, context);
 
-    return new Concurso(this.id, {
-      ...common,
-      titulo: anuncio.titulo,
-      plataforma: anuncio.plataforma,
-      texto: anuncio.texto,
-      deadline: anuncio.deadline,
-      lotesAlterados: this.props.lotesAlterados || changed,
-      lotes,
-    });
+    return ok(
+      new Concurso(this.id, {
+        ...common,
+        titulo: anuncio.titulo,
+        plataforma: anuncio.plataforma,
+        texto: anuncio.texto,
+        deadline: anuncio.deadline,
+        lotesAlterados: this.props.lotesAlterados || changed,
+        lotes,
+      }),
+    );
+  }
+
+  /** Whether `from` alters the anúncio with this id, directly or through the anúncios it alters. */
+  private alters(from: Anuncio, id: string) {
+    const seen = new Set<string>();
+
+    for (
+      let node: Anuncio | undefined = from;
+      node !== undefined && !seen.has(node.id);
+      node = this.props.anuncios.find((each) => each.id === node?.altersAnuncioId)
+    ) {
+      if (node.id === id) return true;
+
+      seen.add(node.id);
+    }
+
+    return false;
   }
 
   private mergedLotes(parsed: readonly ParsedLote[], context: AnuncioContext) {

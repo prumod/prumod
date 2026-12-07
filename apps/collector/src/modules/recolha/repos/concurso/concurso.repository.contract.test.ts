@@ -47,7 +47,7 @@ function concursoOf(numero: string, nipcRaw: string | null = "506302970", design
     cpvTable: CpvTable.current(),
     collectedAt: new Date("2026-12-02T10:30:00Z"),
     newId: randomUUID,
-  });
+  }).getOrThrow();
 }
 
 /** A concurso as the domain builds it, with what the database refuses to store. */
@@ -61,7 +61,7 @@ function refusedConcurso(change: { texto?: string; lotes?: readonly ParsedLote[]
     cpvTable: CpvTable.current(),
     collectedAt: new Date("2026-12-02T10:30:00Z"),
     newId: randomUUID,
-  });
+  }).getOrThrow();
 }
 
 async function save(harness: Harness, concurso: Concurso) {
@@ -91,7 +91,7 @@ function openedFrom(anuncio: ParsedAnuncio) {
   return Concurso.fromFirstAnuncio(anuncio, {
     ...context,
     entidade: { ...key, id: randomUUID() },
-  });
+  }).getOrThrow();
 }
 
 function contract(name: string, createHarness: () => Promise<Harness>) {
@@ -140,7 +140,9 @@ function contract(name: string, createHarness: () => Promise<Harness>) {
 
       await save(harness, original);
 
-      const altered = original.applyAnuncio(parsedReal(realAnuncios.moldeDeMeãsAlterado), context);
+      const altered = original
+        .applyAnuncio(parsedReal(realAnuncios.moldeDeMeãsAlterado), context)
+        .getOrThrow();
 
       await saveChanges(harness, altered);
 
@@ -158,17 +160,19 @@ function contract(name: string, createHarness: () => Promise<Harness>) {
 
       await save(harness, original);
 
-      const altered = original.applyAnuncio(
-        empreitada("2002/2026", {
-          alters: {
-            identificacao: "419901001",
-            numero: "1001/2026",
-            publicationDate: "2026-11-25",
-          },
-          lotes: [lote({ numero: 1, obra: "Revista" }), lote({ numero: 2 })],
-        }),
-        context,
-      );
+      const altered = original
+        .applyAnuncio(
+          empreitada("2002/2026", {
+            alters: {
+              identificacao: "419901001",
+              numero: "1001/2026",
+              publicationDate: "2026-11-25",
+            },
+            lotes: [lote({ numero: 1, obra: "Revista" }), lote({ numero: 2 })],
+          }),
+          context,
+        )
+        .getOrThrow();
 
       await saveChanges(harness, altered);
 
@@ -185,7 +189,9 @@ function contract(name: string, createHarness: () => Promise<Harness>) {
 
       await save(harness, opened);
 
-      const completed = opened.applyAnuncio(parsedReal(realAnuncios.moldeDeMeãs), context);
+      const completed = opened
+        .applyAnuncio(parsedReal(realAnuncios.moldeDeMeãs), context)
+        .getOrThrow();
 
       await saveChanges(harness, completed);
 
@@ -204,16 +210,18 @@ function contract(name: string, createHarness: () => Promise<Harness>) {
 
       const other = (await harness.repository.findByAnuncio("dr", "419928443"))!;
 
-      const clash = other.applyAnuncio(
-        empreitada("28442/2026", {
-          alters: {
-            identificacao: "419928443",
-            numero: "28443/2026",
-            publicationDate: "2026-12-02",
-          },
-        }),
-        context,
-      );
+      const clash = other
+        .applyAnuncio(
+          empreitada("28442/2026", {
+            alters: {
+              identificacao: "419928443",
+              numero: "28443/2026",
+              publicationDate: "2026-12-02",
+            },
+          }),
+          context,
+        )
+        .getOrThrow();
 
       await expect(saveChanges(harness, clash)).rejects.toMatchObject({
         constructor: WriteConflict,

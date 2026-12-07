@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { PlaceCatalogue } from "@prumod/shared/places";
 import { describe, expect, it, vi } from "vitest";
 import { empreitada, idIncmOf } from "../../../../../tests/support/anuncios";
+import { RecolhaWorld } from "../../../../../tests/support/recolhaWorld";
 import type { AnuncioSource } from "../../infra/outgoing/anuncioSource/anuncio.source";
 import type { EntidadeKey } from "../../domain/entidadeAdjudicante";
 import {
@@ -212,5 +213,95 @@ describe("CollectAnunciosUseCase", () => {
 
       expect(await recolhas.find("2026-12-02")).toBeUndefined();
     });
+  });
+
+  it("sets aside an alteração that bridges two concursos, stores the items after it, and fails the run", async () => {
+    // state verification
+    const world = new RecolhaWorld();
+    const earlier = new Date("2026-11-25T10:00:00Z");
+
+    await world.holds([empreitada("1001/2026", { publicationDate: "2026-11-25" })], earlier);
+    await world.holds(
+      [
+        empreitada("2003/2026", {
+          entidade: { designacao: "Outra entidade", nipcRaw: null },
+          alters: {
+            identificacao: idIncmOf("2002/2026"),
+            numero: "2002/2026",
+            publicationDate: "2026-12-01",
+          },
+        }),
+      ],
+      earlier,
+    );
+    world.publish("2002/2026", {
+      kind: "empreitada",
+      anuncio: empreitada("2002/2026", {
+        alters: {
+          identificacao: idIncmOf("1001/2026"),
+          numero: "1001/2026",
+          publicationDate: "2026-11-25",
+        },
+      }),
+    });
+    world.publish("28470/2026", {
+      kind: "empreitada",
+      anuncio: empreitada("28470/2026", {
+        entidade: { designacao: "Terceira entidade", nipcRaw: null },
+      }),
+    });
+
+    expect(await world.collect()).toBe(1);
+    expect(await world.recolhas.findItem("dr", idIncmOf("2002/2026"))).toMatchObject({
+      status: "porLer",
+      lastError: "bridgesConcursos",
+    });
+    expect(await world.concursoWith("28470/2026")).toBeDefined();
+    expect(world.concursos.all()).toHaveLength(3);
+    expect(await world.stateOf("2026-12-02")).toBe("falhou");
+    expect(JSON.parse(world.log.at(-1)!)).toEqual({
+      event: "collection_failed",
+      reason: "anuncioUnreadable",
+    });
+  });
+
+  it("sets aside an anúncio that closes a loop of alterações, and stores the others", async () => {
+    // state verification
+    const world = new RecolhaWorld();
+
+    // The alteração 2002 names 1001 as its original, and 1001 claims to alter 2002.
+    world.publish("1001/2026", {
+      kind: "empreitada",
+      anuncio: empreitada("1001/2026", {
+        alters: {
+          identificacao: idIncmOf("2002/2026"),
+          numero: "2002/2026",
+          publicationDate: "2026-12-01",
+        },
+      }),
+    });
+    world.publish("2002/2026", {
+      kind: "empreitada",
+      anuncio: empreitada("2002/2026", {
+        alters: {
+          identificacao: idIncmOf("1001/2026"),
+          numero: "1001/2026",
+          publicationDate: "2026-11-25",
+        },
+      }),
+    });
+    world.publish("28470/2026", {
+      kind: "empreitada",
+      anuncio: empreitada("28470/2026", {
+        entidade: { designacao: "Terceira entidade", nipcRaw: null },
+      }),
+    });
+
+    expect(await world.collect()).toBe(1);
+    expect(await world.recolhas.findItem("dr", idIncmOf("2002/2026"))).toMatchObject({
+      status: "porLer",
+      lastError: "alteracaoCycle",
+    });
+    expect(await world.concursoWith("28470/2026")).toBeDefined();
   });
 });

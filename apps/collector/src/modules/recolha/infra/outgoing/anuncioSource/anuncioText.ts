@@ -93,6 +93,12 @@ export class InvalidLoteNumero extends Exception("InvalidLoteNumero")<{ message:
   }
 }
 
+export class SelfAlteration extends Exception("SelfAlteration")<{ message: string }> {
+  constructor() {
+    super({ message: "Unreadable anúncio: it alters itself." });
+  }
+}
+
 export class NulCharacter extends Exception("NulCharacter")<{ message: string }> {
   constructor() {
     super({ message: "Unreadable anúncio: NUL character in text." });
@@ -118,6 +124,7 @@ export type Unreadable =
   | InvalidDate
   | NoLotes
   | InvalidLoteNumero
+  | SelfAlteration
   | NulCharacter
   | NoContractType
   | MissingIdentity;
@@ -129,6 +136,7 @@ export const unreadableReason: Record<Unreadable["_tag"], string> = {
   InvalidDate: "invalidDate",
   NoLotes: "noLotes",
   InvalidLoteNumero: "invalidLoteNumero",
+  SelfAlteration: "selfAlteration",
   NulCharacter: "nulCharacter",
   NoContractType: "noContractType",
   MissingIdentity: "missingIdentity",
@@ -486,6 +494,8 @@ export function parseAnuncioText(
   });
 
   if (!parsed.isOk) return err(parsed.error);
+
+  if (parsed.value.alters?.identificacao === item.identificacao) return err(new SelfAlteration());
 
   return ok({
     kind: "empreitada",

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { PlaceCatalogue } from "@prumod/shared/places";
 import { describe, expect, it } from "vitest";
-import { empreitada, lote } from "../../../../tests/support/anuncios";
+import { empreitada, idIncmOf, lote } from "../../../../tests/support/anuncios";
 import { parsedReal, realAnuncios } from "../../../../tests/support/realAnuncios";
 import type { ParsedAnuncio } from "./anuncio";
 import { Concurso } from "./Concurso.entity";
@@ -25,7 +25,7 @@ function opened(anuncio: ParsedAnuncio) {
       ...entidadeKey(anuncio.entidade.designacao, anuncio.entidade.nipcRaw),
       id: randomUUID(),
     },
-  });
+  }).getOrThrow();
 }
 
 function numerosOf(concurso: Concurso) {
@@ -43,7 +43,7 @@ describe("Concurso.applyAnuncio", () => {
 
     it("takes the data of the alteração, keeps the date of the original and marks the concurso «Alterado»", () => {
       // result verification
-      const concurso = opened(original).applyAnuncio(alteracao, context);
+      const concurso = opened(original).applyAnuncio(alteracao, context).getOrThrow();
 
       expect(numerosOf(concurso)).toEqual(["15608/2026", "17369/2026"]);
       expect(currentOf(concurso)).toBe("17369/2026");
@@ -55,7 +55,7 @@ describe("Concurso.applyAnuncio", () => {
     it("keeps the id of each lote, and marks no lote change when the lote numbers are the same", () => {
       // state verification
       const before = opened(original);
-      const after = before.applyAnuncio(alteracao, context);
+      const after = before.applyAnuncio(alteracao, context).getOrThrow();
 
       expect(after.props.lotes.map((each) => [each.numero, each.id])).toEqual(
         before.props.lotes.map((each) => [each.numero, each.id]),
@@ -65,7 +65,8 @@ describe("Concurso.applyAnuncio", () => {
 
     it("stores the motivo and the description of the alteração on its anúncio, never on the original", () => {
       // state verification
-      const [first, second] = opened(original).applyAnuncio(alteracao, context).props.anuncios;
+      const [first, second] = opened(original).applyAnuncio(alteracao, context).getOrThrow()
+        .props.anuncios;
 
       expect(first).toMatchObject({
         motivo: null,
@@ -81,10 +82,10 @@ describe("Concurso.applyAnuncio", () => {
 
     it("changes nothing when the same alteração is applied again", () => {
       // state verification
-      const once = opened(original).applyAnuncio(alteracao, context);
+      const once = opened(original).applyAnuncio(alteracao, context).getOrThrow();
 
-      expect(once.applyAnuncio(alteracao, context)).toBe(once);
-      expect(once.applyAnuncio(original, context)).toBe(once);
+      expect(once.applyAnuncio(alteracao, context).getOrThrow()).toBe(once);
+      expect(once.applyAnuncio(original, context).getOrThrow()).toBe(once);
     });
   });
 
@@ -113,7 +114,7 @@ describe("Concurso.applyAnuncio", () => {
     it("gives the entry its link when the original arrives, and replaces nothing", () => {
       // state verification
       const before = opened(alteracao);
-      const after = before.applyAnuncio(original, context);
+      const after = before.applyAnuncio(original, context).getOrThrow();
 
       expect(after.props.anuncios[0]).toMatchObject({
         numero: "15608/2026",
@@ -132,7 +133,10 @@ describe("Concurso.applyAnuncio", () => {
     it("matches the implicit lote 1 of the original, which keeps its id, and moves the prazo", () => {
       // state verification
       const before = opened(parsedReal(realAnuncios.saneamento));
-      const after = before.applyAnuncio(parsedReal(realAnuncios.saneamentoAlterado), context);
+
+      const after = before
+        .applyAnuncio(parsedReal(realAnuncios.saneamentoAlterado), context)
+        .getOrThrow();
 
       expect(after.props.lotes.map((each) => each.id)).toEqual(
         before.props.lotes.map((each) => each.id),
@@ -169,7 +173,11 @@ describe("Concurso.applyAnuncio", () => {
 
     it("takes the data of the chain head and lists the anúncios oldest first", () => {
       // result verification
-      const concurso = opened(first).applyAnuncio(second, context).applyAnuncio(third, context);
+      const concurso = opened(first)
+        .applyAnuncio(second, context)
+        .getOrThrow()
+        .applyAnuncio(third, context)
+        .getOrThrow();
 
       expect(numerosOf(concurso)).toEqual(["1001/2026", "2002/2026", "2003/2026"]);
       expect(currentOf(concurso)).toBe("2003/2026");
@@ -178,7 +186,11 @@ describe("Concurso.applyAnuncio", () => {
 
     it("replaces nothing when an older alteração arrives after a newer one", () => {
       // state verification
-      const concurso = opened(first).applyAnuncio(third, context).applyAnuncio(second, context);
+      const concurso = opened(first)
+        .applyAnuncio(third, context)
+        .getOrThrow()
+        .applyAnuncio(second, context)
+        .getOrThrow();
 
       expect(currentOf(concurso)).toBe("2003/2026");
       expect(concurso.props.deadline).toEqual(new Date("2026-12-22T17:00:00Z"));
@@ -206,13 +218,15 @@ describe("Concurso.applyAnuncio", () => {
       // state verification
       const before = opened(first);
 
-      const after = before.applyAnuncio(
-        alteredWith(
-          lote({ numero: 2, obra: "Escola Sul revista", valorCents: 22_000_000 }),
-          lote({ numero: 1, obra: "Escola Norte revista", valorCents: 11_000_000 }),
-        ),
-        context,
-      );
+      const after = before
+        .applyAnuncio(
+          alteredWith(
+            lote({ numero: 2, obra: "Escola Sul revista", valorCents: 22_000_000 }),
+            lote({ numero: 1, obra: "Escola Norte revista", valorCents: 11_000_000 }),
+          ),
+          context,
+        )
+        .getOrThrow();
 
       expect(after.props.lotes.map((each) => [each.id, each.obra, each.valorCents])).toEqual([
         [before.props.lotes[0]!.id, "Escola Norte revista", 11_000_000],
@@ -229,10 +243,9 @@ describe("Concurso.applyAnuncio", () => {
       // result verification
       const before = opened(first);
 
-      const after = before.applyAnuncio(
-        alteredWith(...printed.map((numero) => lote({ numero }))),
-        context,
-      );
+      const after = before
+        .applyAnuncio(alteredWith(...printed.map((numero) => lote({ numero }))), context)
+        .getOrThrow();
 
       expect(after.props.lotes.map((each) => each.numero)).toEqual(expected);
       expect(after.props.lotes.slice(0, 2).map((each) => each.id)).toEqual(
@@ -243,29 +256,35 @@ describe("Concurso.applyAnuncio", () => {
 
     it("keeps the last data of a lote the head lacks", () => {
       // state verification
-      const after = opened(first).applyAnuncio(alteredWith(lote({ numero: 1 })), context);
+      const after = opened(first)
+        .applyAnuncio(alteredWith(lote({ numero: 1 })), context)
+        .getOrThrow();
 
       expect(after.props.lotes[1]).toMatchObject({ numero: 2, obra: "Escola Sul" });
     });
 
     it("keeps «lotes alterados» once set, even when a later anúncio prints the same numbers", () => {
       // state verification
-      const flagged = opened(first).applyAnuncio(alteredWith(lote({ numero: 1 })), context);
+      const flagged = opened(first)
+        .applyAnuncio(alteredWith(lote({ numero: 1 })), context)
+        .getOrThrow();
 
       const third = empreitada("2003/2026", {
         alters: { identificacao: "419902002", numero: "2002/2026", publicationDate: "2026-12-02" },
         lotes: [lote({ numero: 1 }), lote({ numero: 2 })],
       });
 
-      expect(flagged.applyAnuncio(third, context).props.lotesAlterados).toBe(true);
+      expect(flagged.applyAnuncio(third, context).getOrThrow().props.lotesAlterados).toBe(true);
     });
 
     it("recomputes the categoria of the CPV of a matched lote", () => {
       // state verification
-      const after = opened(first).applyAnuncio(
-        alteredWith(lote({ numero: 1, cpv: "45000000" }), lote({ numero: 2 })),
-        context,
-      );
+      const after = opened(first)
+        .applyAnuncio(
+          alteredWith(lote({ numero: 1, cpv: "45000000" }), lote({ numero: 2 })),
+          context,
+        )
+        .getOrThrow();
 
       expect(after.props.lotes[0]).toMatchObject({ cpv: "45000000", categoriaCpv: null });
       expect(after.props.lotes[1]!.categoriaCpv).not.toBeNull();
@@ -290,7 +309,7 @@ describe("Concurso.applyAnuncio", () => {
       "is set by the alteração motivo «%s», and no ⚠ is set with it",
       (motivo) => {
         // result verification
-        const concurso = opened(first).applyAnuncio(cancelling(motivo), context);
+        const concurso = opened(first).applyAnuncio(cancelling(motivo), context).getOrThrow();
 
         expect(concurso.props.intencaoCancelamento).toBe(true);
         expect(concurso.props.lotesAlterados).toBe(false);
@@ -299,8 +318,13 @@ describe("Concurso.applyAnuncio", () => {
 
     it("is not set by another motivo, and stays once set", () => {
       // state verification
-      const other = opened(first).applyAnuncio(cancelling("Prorrogação do prazo"), context);
-      const set = opened(first).applyAnuncio(cancelling("Intenção de cancelamento"), context);
+      const other = opened(first)
+        .applyAnuncio(cancelling("Prorrogação do prazo"), context)
+        .getOrThrow();
+
+      const set = opened(first)
+        .applyAnuncio(cancelling("Intenção de cancelamento"), context)
+        .getOrThrow();
 
       const later = empreitada("2003/2026", {
         alters: { identificacao: "419902002", numero: "2002/2026", publicationDate: "2026-12-02" },
@@ -308,7 +332,67 @@ describe("Concurso.applyAnuncio", () => {
       });
 
       expect(other.props.intencaoCancelamento).toBe(false);
-      expect(set.applyAnuncio(later, context).props.intencaoCancelamento).toBe(true);
+      expect(set.applyAnuncio(later, context).getOrThrow().props.intencaoCancelamento).toBe(true);
+    });
+  });
+
+  describe("an alteração that would close a loop", () => {
+    const first = empreitada("1001/2026");
+
+    function altering(numero: string, altered: string, publicationDate = "2026-12-01") {
+      return empreitada(numero, {
+        publicationDate,
+        alters: { identificacao: idIncmOf(altered), numero: altered, publicationDate },
+      });
+    }
+
+    it("refuses to open a concurso from an anúncio that alters itself", () => {
+      // result verification
+      const result = Concurso.fromFirstAnuncio(altering("2002/2026", "2002/2026"), {
+        ...context,
+        entidade: { ...entidadeKey("Município", null), id: randomUUID() },
+      });
+
+      expect(result.isOk).toBe(false);
+      expect(result.isOk ? null : result.error._tag).toBe("AlteracaoCycle");
+    });
+
+    it("refuses an anúncio that alters itself, and changes nothing", () => {
+      // result verification
+      const concurso = opened(first);
+      const result = concurso.applyAnuncio(altering("2002/2026", "2002/2026"), context);
+
+      expect(result.isOk ? null : result.error._tag).toBe("AlteracaoCycle");
+      expect(concurso.props.anuncios).toHaveLength(1);
+    });
+
+    it("refuses a header-only anúncio that arrives claiming to alter the anúncio that alters it", () => {
+      // result verification
+      // 2002 alters 1001 (header-only); then 1001 arrives claiming to alter 2002.
+      const concurso = opened(altering("2002/2026", "1001/2026"));
+
+      const result = concurso.applyAnuncio(
+        altering("1001/2026", "2002/2026", "2026-11-25"),
+        context,
+      );
+
+      expect(result.isOk ? null : result.error._tag).toBe("AlteracaoCycle");
+      expect(concurso.props.anuncios.map((each) => each.link === null)).toEqual([true, false]);
+    });
+
+    it("refuses a longer loop: the anúncio claims to alter one that alters one that alters it", () => {
+      // result verification
+      // 1001 <- 2002 <- 2003 (2003 opens it, 2002 header-only, 1001 header-only is not held)
+      const concurso = opened(altering("2003/2026", "2002/2026"))
+        .applyAnuncio(altering("2002/2026", "1001/2026"), context)
+        .getOrThrow();
+
+      const result = concurso.applyAnuncio(
+        altering("1001/2026", "2003/2026", "2026-11-25"),
+        context,
+      );
+
+      expect(result.isOk ? null : result.error._tag).toBe("AlteracaoCycle");
     });
   });
 });

@@ -1,7 +1,8 @@
+import { Exception } from "@prumod/shared/model";
 import type { PlaceCatalogue } from "@prumod/shared/places";
 import type { AnuncioRead, ParsedAnuncio } from "../../domain/anuncio";
 import type { Clock } from "../../domain/clock";
-import type { Concurso } from "../../domain/Concurso.entity";
+import type { AlteracaoCycle, Concurso } from "../../domain/Concurso.entity";
 import { Concurso as ConcursoEntity } from "../../domain/Concurso.entity";
 import type { CpvTable } from "../../domain/cpvTable";
 import { entidadeKey } from "../../domain/entidadeAdjudicante";
@@ -14,6 +15,19 @@ import type {
   RecolhaItemStatus,
   RecolhaRepository,
 } from "../../repos/recolha/recolha.repository";
+
+/**
+ * An anúncio whose own concurso and the concurso of the anúncio it alters are two: joining them
+ * would need a concurso deleted, which the repository cannot do. The item stays «por ler» until an
+ * operator decides what to do with it, and the run goes on with the other items.
+ */
+export class AnuncioBridgesConcursos extends Exception("AnuncioBridgesConcursos")<{
+  message: string;
+}> {
+  constructor() {
+    super({ message: "O anúncio liga dois concursos que a recolha guarda separados." });
+  }
+}
 
 /**
  * Stores what the source read of one feed item: a concurso opened or joined by an empreitada
@@ -60,18 +74,6 @@ export class AnuncioStore {
     return "collected";
   }
 
-  /** The concurso that holds this anúncio, or the anúncio it alters. */
-  private async locate(anuncio: ParsedAnuncio) {
-    const { concursos } = this.dependencies;
-
-    return (
-      (await concursos.findByAnuncio("dr", anuncio.identificacao)) ??
-      (anuncio.alters === null
-        ? undefined
-        : await concursos.findByAnuncio("dr", anuncio.alters.identificacao))
-    );
-  }
-
   private joiningContext() {
     const { places, cpvTable, clock, newId } = this.dependencies;
 
@@ -80,7 +82,18 @@ export class AnuncioStore {
 
   /** Joins the anúncio to its concurso, or opens one: every empreitada anúncio is merged. */
   private async merge(item: FeedItem, anuncio: ParsedAnuncio, previous?: RecolhaItem) {
-    const known = await this.locate(anuncio);
+    const { concursos } = this.dependencies;
+    const bySelf = await concursos.findByAnuncio("dr", anuncio.identificacao);
+
+    const byAltered =
+      anuncio.alters === null
+        ? undefined
+        : await concursos.findByAnuncio("dr", anuncio.alters.identificacao);
+
+    if (bySelf !== undefined && byAltered !== undefined && bySelf.id !== byAltered.id)
+      return this.refuse(item, new AnuncioBridgesConcursos(), previous);
+
+    const known = bySelf ?? byAltered;
 
     return known === undefined
       ? this.open(item, anuncio, previous)
@@ -94,7 +107,11 @@ export class AnuncioStore {
     previous?: RecolhaItem,
   ) {
     const { concursos, recolhas, batches } = this.dependencies;
-    const joined = known.applyAnuncio(anuncio, this.joiningContext());
+    const result = known.applyAnuncio(anuncio, this.joiningContext());
+
+    if (!result.isOk) return this.refuse(item, result.error, previous);
+
+    const joined = result.value;
 
     if (joined === known) return this.record(item, "empreitada", null, previous);
 
@@ -119,14 +136,16 @@ export class AnuncioStore {
     const key = entidadeKey(anuncio.entidade.designacao, anuncio.entidade.nipcRaw);
     const existing = await concursos.findEntidade(key);
 
-    const concurso = ConcursoEntity.fromFirstAnuncio(anuncio, {
+    const opened = ConcursoEntity.fromFirstAnuncio(anuncio, {
       ...this.joiningContext(),
       entidade: { ...key, id: existing?.id ?? newId() },
     });
 
+    if (!opened.isOk) return this.refuse(item, opened.error, previous);
+
     const batch = batches.open();
 
-    concursos.saveNew(concurso, batch);
+    concursos.saveNew(opened.value, batch);
     recolhas.saveItem(this.itemRecord(item, "empreitada", null, previous), batch);
 
     try {
@@ -138,13 +157,30 @@ export class AnuncioStore {
 
       // Another run stored this anúncio first: it is collected. Any other conflict fails the run,
       // and the next run reads the item again.
-      const stored = await this.locate(anuncio);
+      const stored = await concursos.findByAnuncio("dr", anuncio.identificacao);
+      const again = stored?.applyAnuncio(anuncio, this.joiningContext());
 
-      if (stored === undefined || stored.applyAnuncio(anuncio, this.joiningContext()) !== stored)
-        throw error;
+      if (again === undefined || !again.isOk || again.value !== stored) throw error;
 
       return this.record(item, "empreitada", null, previous);
     }
+  }
+
+  /** The domain refuses the anúncio: it stays «por ler» with the refusal's reason. */
+  private refuse(
+    item: FeedItem,
+    exception: AnuncioBridgesConcursos | AlteracaoCycle,
+    previous?: RecolhaItem,
+  ) {
+    return this.record(
+      item,
+      "porLer",
+      exception.match({
+        AnuncioBridgesConcursos: () => "bridgesConcursos",
+        AlteracaoCycle: () => "alteracaoCycle",
+      }),
+      previous,
+    );
   }
 
   /** The database refused the anúncio's data: it stays «por ler» and the run goes on. */
