@@ -1,3 +1,4 @@
+import { ok, type Result } from "@prumod/shared/model";
 import { Access } from "../../access.js";
 import type { AccessRepository, SignedInPerson } from "../../access.js";
 
@@ -11,11 +12,11 @@ export class GetMyAccessUseCase {
     },
   ) {}
 
-  async execute(person: SignedInPerson): Promise<Access> {
+  async execute(person: SignedInPerson): Promise<Result<Access>> {
     const { repository, bootstrapEmail } = this.dependencies;
     const existing = await repository.findAccess(person.id);
 
-    if (existing) return existing;
+    if (existing) return ok(existing);
 
     const companyId = await repository.installationCompanyId();
     const matchesBootstrap = person.emailVerified && person.email.toLowerCase() === bootstrapEmail;
@@ -27,7 +28,7 @@ export class GetMyAccessUseCase {
 
     const created = await repository.findAccess(person.id);
 
-    if (created) return created;
+    if (created) return ok(created);
 
     // A concurrent sign-in took the administrator slot (partial unique index): join as pending.
     await repository.insertAccessIfAbsent(new Access(person.id, false, "pending", companyId));
@@ -36,6 +37,6 @@ export class GetMyAccessUseCase {
 
     if (!joined) throw new Error("Access row was not created for " + person.id);
 
-    return joined;
+    return ok(joined);
   }
 }

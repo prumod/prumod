@@ -4,7 +4,10 @@ import {
   updateCompanyProfileInputSchema,
   type UpdateCompanyProfileInputDto,
 } from "./updateCompanyProfile.schema.js";
-import type { UpdateCompanyProfileUseCase } from "./updateCompanyProfile.useCase.js";
+import {
+  profileRefusalStep,
+  type UpdateCompanyProfileUseCase,
+} from "./updateCompanyProfile.useCase.js";
 
 /** Registers the company module's actions for the shared ActionCatalogue. */
 export function companyActions(
@@ -17,9 +20,12 @@ export function companyActions(
       "Atualiza o nome, a morada, o alvará ou o raio de pesquisa (1 a 200 km) da empresa.",
     inputSchema: updateCompanyProfileInputSchema,
     async execute(context, input) {
-      const { step } = await updateCompanyProfile.execute(context, input);
+      const result = await updateCompanyProfile.execute(context, input);
 
-      return step;
+      return result.match({
+        ok: ({ step }) => step,
+        err: (exception) => profileRefusalStep(input, exception),
+      });
     },
     preview: (context, input) => updateCompanyProfile.preview(context, input),
   };

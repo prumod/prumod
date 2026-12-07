@@ -78,13 +78,25 @@ export const updateCompanyProfile = createServerFn({ method: "POST" })
       parsed.data,
     );
 
-    if (result.step.outcome === "refused" && result.step.reason === "invalidInput")
-      throw refused(400, result.step.effect);
-
-    return {
-      profile: toViewModel(result.company),
-      outcome: result.step.outcome,
-      reason: result.step.reason,
-      message: result.step.effect,
-    };
+    return result.match({
+      ok: ({ company, step }): UpdateCompanyProfileOutputDto => ({
+        profile: toViewModel(company),
+        outcome: step.outcome,
+        reason: step.reason,
+        message: step.effect,
+      }),
+      err: (exception) =>
+        exception.match({
+          InvalidCompanyProfile: (e) => {
+            throw refused(400, e.message);
+          },
+          // A refusal the page shows as its message: the company is unchanged, so its profile is too.
+          NothingToChange: (e): UpdateCompanyProfileOutputDto => ({
+            profile: toViewModel(context.value.company),
+            outcome: "refused",
+            reason: "nothingToChange",
+            message: e.message,
+          }),
+        }),
+    });
   });

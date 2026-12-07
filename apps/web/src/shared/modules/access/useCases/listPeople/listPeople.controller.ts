@@ -23,14 +23,18 @@ export const listPeople = createServerFn({ method: "GET" }).handler(
 
     if (!context.isOk) throw accessRefusalResponse(context.error);
 
-    const people = await new ListPeopleUseCase({ repository: context.value.repository }).execute();
+    const result = await new ListPeopleUseCase({ repository: context.value.repository }).execute();
 
-    return people.map((person) => ({
-      userId: person.userId,
-      name: person.name,
-      email: person.email,
-      status: person.access.status,
-      administrator: person.access.administrator,
-    }));
+    return result.match({
+      ok: (people) =>
+        people.map((person) => ({
+          userId: person.userId,
+          name: person.name,
+          email: person.email,
+          status: person.access.status,
+          administrator: person.access.administrator,
+        })),
+      err: (error: never) => error,
+    });
   },
 );
