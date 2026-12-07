@@ -392,14 +392,15 @@ export class InMemoryConversationRepositorySpy
   }
 
   /**
-   * Simulates account removal (`ON DELETE SET NULL` on conversation, `CASCADE` on usage): the
-   * conversation and its text stay, without an owner.
+   * Simulates account removal (`ON DELETE SET NULL` on conversation and context item, `CASCADE` on
+   * usage): the conversation, its text and its items stay, without an owner.
    */
   anonymizeOwner(ownerUserId: string): void {
     for (const conversation of this.conversations.values()) {
       if (conversation.ownerUserId === ownerUserId) conversation.ownerUserId = null;
     }
 
+    this.contextItems?.anonymizeOwner(ownerUserId);
     this.usage.delete(ownerUserId);
   }
 

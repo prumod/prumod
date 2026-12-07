@@ -32,6 +32,8 @@ interface ConversationFixture {
   contexts(): ContextItemRepository;
   reset(): Promise<void>;
   removeUser(userId: string): Promise<void>;
+  /** The context items whose owner's account was removed: stored, and no longer anyone's. */
+  orphanedItemCount(): Promise<number>;
   /** The database requests the callback makes; only an adapter that reaches a network has them. */
   countRequests?<T>(work: () => Promise<T>): Promise<number>;
   /** Makes a message's stored model messages unreadable, so a read that parses them fails. */
@@ -64,6 +66,9 @@ function createInMemoryFixture(): ConversationFixture {
     },
     async removeUser(userId) {
       repo.anonymizeOwner(userId);
+    },
+    async orphanedItemCount() {
+      return items.orphanedCount();
     },
     async reopenPendingStepsOf(messageId) {
       repo.reopenPendingSteps(messageId);
@@ -118,6 +123,13 @@ async function createDrizzleFixture(): Promise<ConversationFixture> {
     reset: seed,
     async removeUser(userId) {
       await database.admin.query('DELETE FROM "user" WHERE id = $1', [userId]);
+    },
+    async orphanedItemCount() {
+      const result = await database.admin.query<{ n: number }>(
+        "SELECT count(*)::int AS n FROM context_item WHERE owner_user_id IS NULL",
+      );
+
+      return result.rows[0]?.n ?? 0;
     },
     async countRequests(work) {
       const fetched = vi.spyOn(globalThis, "fetch");
@@ -763,6 +775,24 @@ function describeContract(name: string, createFixture: () => Promise<Conversatio
       expect(afterRemoval.conversationId).toBeNull();
       expect(afterRemoval.messages).toEqual([]);
       expect(afterRemoval.usage.requests).toBe(0);
+    });
+
+    it("«Nova conversa» leaves the rows of a removed account alone: a sent item stays stored", async () => {
+      const repo = fixture.repository();
+      const contexts = fixture.contexts();
+      const [m1] = await seedMessages(fixture, fixture.userA, 1);
+
+      const sentWithM1 = itemOf(fixture, fixture.userA, "Enviado antes de a conta sair").sendWith(
+        m1!,
+      );
+
+      await contexts.add(sentWithM1);
+      await fixture.removeUser(fixture.userA);
+
+      await repo.discardConversation(fixture.companyA, fixture.userA);
+
+      // state verification: the removed account's item is still stored, and nobody's rows were changed by it
+      expect(await fixture.orphanedItemCount()).toBe(1);
     });
 
     it("Reverter returns the message's items to unsent and deletes what a discarded reply wrote or a later message sent", async () => {

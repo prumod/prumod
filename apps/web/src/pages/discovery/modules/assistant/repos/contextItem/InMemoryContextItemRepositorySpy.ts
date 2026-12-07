@@ -35,6 +35,11 @@ export class InMemoryContextItemRepositorySpy
     return this.items.length;
   }
 
+  /** The stored items whose owner's account was removed: loadable by no one. */
+  orphanedCount() {
+    return this.items.filter((item) => this.orphaned.has(item.id)).length;
+  }
+
   private loadable(companyId: string, ownerUserId: string) {
     const owned = InMemoryContextItemRepositorySpy.ownedBy(companyId, ownerUserId);
 
@@ -82,7 +87,7 @@ export class InMemoryContextItemRepositorySpy
     readonly laterMessageIds: readonly string[];
     readonly fromMessageIds: readonly string[];
   }): void {
-    const owned = InMemoryContextItemRepositorySpy.ownedBy(turn.companyId, turn.ownerUserId);
+    const owned = this.loadable(turn.companyId, turn.ownerUserId);
     const later = new Set(turn.laterMessageIds);
     const from = new Set(turn.fromMessageIds);
 
@@ -104,7 +109,7 @@ export class InMemoryContextItemRepositorySpy
    * items stay, and the assistant's unsent ones are no longer written in a reply. Not a recorded call.
    */
   applyNewConversation(companyId: string, ownerUserId: string): void {
-    const owned = InMemoryContextItemRepositorySpy.ownedBy(companyId, ownerUserId);
+    const owned = this.loadable(companyId, ownerUserId);
 
     this.items = this.items
       .filter((item) => !(owned(item) && item.sentWithMessageId !== null))
