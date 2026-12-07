@@ -14,6 +14,8 @@ import {
   GetContextUseCase,
   GetConversationUseCase,
   ModelInput,
+  NewConversationUseCase,
+  RevertUseCase,
   ScriptedAssistantRuntime,
   SendMessageUseCase,
   SetAssistantModeUseCase,
@@ -456,6 +458,8 @@ export function createServices(database: Database, env: AssistantEnvironment, re
     editContextItem: new EditContextItemUseCase(contexts),
     deleteContextItem: new DeleteContextItemUseCase(contexts),
     clearUnsentContext: new ClearUnsentContextUseCase(contexts),
+    revert: new RevertUseCase(conversations),
+    newConversation: new NewConversationUseCase(conversations),
     get sendMessage() {
       const { runtime, dailyLimit, historyTokenLimit } = createAssistantRuntime(env, request);
 

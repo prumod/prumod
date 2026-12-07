@@ -21,6 +21,12 @@ let sendMessageRequest:
 
 let releaseHeldRequest: (() => void) | undefined;
 
+/** Releases the reply that a step held back, so the panel shows its answer. */
+export function releaseHeldAssistantRequest() {
+  releaseHeldRequest?.();
+  releaseHeldRequest = undefined;
+}
+
 async function clearAssistantTables() {
   await database().query(
     "DELETE FROM assistant_step; DELETE FROM assistant_run; DELETE FROM conversation_message; DELETE FROM conversation; DELETE FROM assistant_usage",
@@ -118,7 +124,7 @@ async function learnSendMessageRequest(
 // Preconditions
 
 Given(
-  /^que o Prumod tem concursos publicados hoje e anteriores:$/,
+  /^que o Prumod tem concursos publicados (?:hoje e anteriores|hoje):$/,
   async ({}, table: DataTable) => {
     for (const row of table.hashes()) {
       const titulo = row["concurso"]!;

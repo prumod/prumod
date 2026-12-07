@@ -70,6 +70,46 @@ export class InMemoryContextItemRepositorySpy
     ];
   }
 
+  /**
+   * Reverter's item rules, as the conversation store's batch applies them: the items sent with the
+   * reverted message return to unsent unless a discarded reply wrote them; the items written in a
+   * discarded reply, and the items sent with a later message, are deleted. Not a recorded call.
+   */
+  applyRevert(turn: {
+    readonly companyId: string;
+    readonly ownerUserId: string;
+    readonly revertedMessageId: string | undefined;
+    readonly laterMessageIds: readonly string[];
+    readonly fromMessageIds: readonly string[];
+  }): void {
+    const owned = InMemoryContextItemRepositorySpy.ownedBy(turn.companyId, turn.ownerUserId);
+    const later = new Set(turn.laterMessageIds);
+    const from = new Set(turn.fromMessageIds);
+
+    const discarded = (item: ContextItem) =>
+      (item.sentWithMessageId !== null && later.has(item.sentWithMessageId)) ||
+      (item.writtenInMessageId !== null && from.has(item.writtenInMessageId));
+
+    const returning = (item: ContextItem) =>
+      item.sentWithMessageId === turn.revertedMessageId && item.writtenInMessageId === null;
+
+    this.items = this.items
+      .filter((item) => !(owned(item) && discarded(item)))
+      .map((item) => (owned(item) && returning(item) ? item.returnToUnsent() : item));
+  }
+
+  /**
+   * «Nova conversa»'s item rules: the items sent with the conversation's messages go; the unsent
+   * items stay, and the assistant's unsent ones are no longer written in a reply. Not a recorded call.
+   */
+  applyNewConversation(companyId: string, ownerUserId: string): void {
+    const owned = InMemoryContextItemRepositorySpy.ownedBy(companyId, ownerUserId);
+
+    this.items = this.items
+      .filter((item) => !(owned(item) && item.sentWithMessageId !== null))
+      .map((item) => (owned(item) && item.writtenInMessageId !== null ? item.leaveReply() : item));
+  }
+
   async save(item: ContextItem): Promise<Result<void, ContextItemSent>> {
     this.record("save", item);
 

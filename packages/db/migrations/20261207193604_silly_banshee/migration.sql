@@ -1,0 +1,1 @@
+ALTER TABLE "context_item" DROP CONSTRAINT "context_item_sent_with_message_id_conversation_message_id_fkey", ADD CONSTRAINT "context_item_sent_with_message_id_conversation_message_id_fkey" FOREIGN KEY ("sent_with_message_id") REFERENCES "conversation_message"("id") ON DELETE SET NULL;

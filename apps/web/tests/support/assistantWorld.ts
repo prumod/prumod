@@ -886,6 +886,12 @@ class CountingConversationRepository implements ConversationRepository {
 
     return this.inner.discardFrom(...args);
   }
+
+  discardConversation(...args: Parameters<ConversationRepository["discardConversation"]>) {
+    this.count();
+
+    return this.inner.discardConversation(...args);
+  }
 }
 
 class CountingLoteRepository implements LoteRepository {
@@ -969,7 +975,7 @@ function makeCatalogue(world: World, listLotes: ListLotesUseCase) {
 }
 
 /** The comment and citation use cases over the world's item store, as the composition builds them. */
-function makeComment(world: World) {
+export function makeComment(world: World) {
   return new CommentUseCase({
     contexts: world.store.contexts(),
     findLotes: new FindLotesUseCase({ lotes: world.store.lotes(), places }),
@@ -978,7 +984,7 @@ function makeComment(world: World) {
   });
 }
 
-function makeCite(world: World) {
+export function makeCite(world: World) {
   return new CiteUseCase({
     contexts: world.store.contexts(),
     concursos: new GetCitableConcursoUseCase({ lotes: world.store.lotes(), places }),

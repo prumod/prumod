@@ -136,9 +136,17 @@ export interface ConversationRepository {
     confirmation: SaveConfirmationRecord,
   ): Promise<Result<void, ConversationPositionConflict>>;
   /**
-   * Deletes the person's messages from `fromPosition` on, with their runs, steps and the summary
-   * stored with any of them. It is the persistence step of Reverter (the message and the ones
-   * after it) and of «Nova conversa» (from position 1); it never touches the daily usage count.
+   * Reverter: deletes the person's messages from `fromPosition` on, with their runs, steps and the
+   * summary stored with any of them, and the context items that go with them, in one write. The
+   * items sent with the message at `fromPosition` return to unsent, unless a discarded reply wrote
+   * them; the items written in a discarded reply, and the items sent with a later message, are
+   * deleted (design «Comments and citations (context)»). It never touches the daily usage count.
    */
   discardFrom(companyId: string, ownerUserId: string, fromPosition: number): Promise<void>;
+  /**
+   * «Nova conversa»: deletes the person's conversation, with its messages, runs, steps and summary,
+   * and the items sent with its messages; the unsent items stay, and the assistant's unsent items
+   * are no longer written in a reply. One write. It never touches the daily usage count.
+   */
+  discardConversation(companyId: string, ownerUserId: string): Promise<void>;
 }

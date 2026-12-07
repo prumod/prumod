@@ -16,6 +16,8 @@ import type {
 } from "../modules/assistant/assistant.js";
 import { confirmChanges } from "../modules/assistant/useCases/confirmChanges/confirmChanges.controller.js";
 import { getConversation } from "../modules/assistant/useCases/getConversation/getConversation.controller.js";
+import { newConversation } from "../modules/assistant/useCases/newConversation/newConversation.controller.js";
+import { revert } from "../modules/assistant/useCases/revert/revert.controller.js";
 import {
   sendMessage,
   type SendMessageOutputDto,
@@ -28,6 +30,7 @@ import {
   supersededPending,
   tooManyItemsRefusal,
 } from "./assistantAnswers.js";
+import { ConfirmDelete } from "./context/confirmDelete.js";
 import { contextOperations } from "./context/contextOperations.js";
 import { ContextList, contextQueryKey } from "./context/contextList.js";
 import { CommentMessage, SentItems } from "./sentItems.js";
@@ -207,6 +210,7 @@ function MessageTurn({
   disabled,
   onAnswer,
   onOpenComment,
+  onRevert,
 }: {
   readonly message: ConversationMessageView;
   /** The context items that went with this message. */
@@ -215,6 +219,7 @@ function MessageTurn({
   readonly disabled: boolean;
   readonly onAnswer: (stepId: string, confirmed: boolean) => void;
   readonly onOpenComment: (comment: CommentItemView) => void;
+  readonly onRevert: () => void;
 }) {
   // While changes wait for the person, the question is drawn with them, not as the reply.
   const waiting = message.outcome === "awaitingConfirmation";
@@ -242,9 +247,22 @@ function MessageTurn({
         <StepList steps={message.steps} answers={answers} disabled={disabled} onAnswer={onAnswer} />
         {waiting ? null : <div className="whitespace-pre-wrap break-words">{message.reply}</div>}
       </div>
+      <button
+        type="button"
+        disabled={disabled}
+        onClick={onRevert}
+        className="m-0 h-7 cursor-pointer self-end rounded-[7px] border border-line bg-panel px-3 py-0 text-xs text-fg hover:border-accent disabled:cursor-not-allowed disabled:opacity-60"
+      >
+        Reverter
+      </button>
     </div>
   );
 }
+
+/** The question the person answers before the conversation is reverted to a message, or restarted. */
+type Asking =
+  | { readonly kind: "revert"; readonly message: ConversationMessageView }
+  | { readonly kind: "new" };
 
 /** What a reply asks the page to show: the view the assistant ended with, and the screen it opened. */
 export type AssistantViewChange = {
@@ -299,6 +317,8 @@ export function AssistantPanel({
   const [answers, setAnswers] = useState<ReadonlyMap<string, boolean>>(new Map());
   // The comment message the person opened on the page; it changes nothing else.
   const [opened, setOpened] = useState<CommentItemView | null>(null);
+  // The question open now: a Reverter of a message, or a «Nova conversa». One at a time.
+  const [asking, setAsking] = useState<Asking | null>(null);
 
   const conversation = useQuery({
     queryKey: ["assistantConversation"],
@@ -425,7 +445,50 @@ export function AssistantPanel({
     },
   });
 
-  const isWorking = send.isPending || confirm.isPending;
+  // A reverted message's text goes back to the request field, so the person can send it again.
+  const reverting = useMutation({
+    mutationFn: (payload: { position: number }) => revert({ data: { position: payload.position } }),
+    onSuccess: ({ text }) => {
+      setDraft(text);
+      setNotice(null);
+      setAnswers(new Map());
+    },
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: contextQueryKey });
+      void queryClient.invalidateQueries({ queryKey: ["assistantConversation"] });
+    },
+    onError: (error) => {
+      setNotice(
+        error instanceof Response && error.status === 409
+          ? "A conversa foi atualizada por outro pedido. Tente novamente."
+          : "Não foi possível reverter a conversa.",
+      );
+    },
+  });
+
+  const starting = useMutation({
+    mutationFn: () => newConversation(),
+    onSuccess: () => {
+      setNotice(null);
+      setAnswers(new Map());
+      queryClient.setQueryData<ConversationView>(["assistantConversation"], (previous) => ({
+        messages: [],
+        sent: [],
+        nextPosition: 1,
+        summarizedThrough: null,
+        mode: previous?.mode ?? "confirm",
+      }));
+    },
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: contextQueryKey });
+      void queryClient.invalidateQueries({ queryKey: ["assistantConversation"] });
+    },
+    onError: () => setNotice("Não foi possível começar uma nova conversa."),
+  });
+
+  const isWorking =
+    send.isPending || confirm.isPending || reverting.isPending || starting.isPending;
+
   // Until the conversation is read, its next position is unknown: sending now would claim
   // position 1 and be refused with a conflict.
   const cannotSend = isWorking || conversation.isPending || context.isPending;
@@ -509,6 +572,14 @@ export function AssistantPanel({
     >
       <div className="flex items-baseline justify-between gap-2 border-b border-line px-3 py-2.5">
         <h2 className="m-0 text-sm font-semibold text-fg">Assistente</h2>
+        <button
+          type="button"
+          disabled={cannotSend}
+          onClick={() => setAsking({ kind: "new" })}
+          className="m-0 h-7 shrink-0 cursor-pointer rounded-[7px] border border-line bg-panel px-3 py-0 text-xs text-fg hover:border-accent disabled:cursor-not-allowed disabled:opacity-60"
+        >
+          Nova conversa
+        </button>
       </div>
 
       {showSuggestions ? (
@@ -516,6 +587,24 @@ export function AssistantPanel({
       ) : null}
 
       <ContextList operations={contextOperations} />
+
+      {asking === null ? null : (
+        <ConfirmDelete
+          message={
+            asking.kind === "revert"
+              ? "As mensagens a partir deste pedido e as respostas do assistente são apagadas."
+              : "A conversa com o assistente é apagada. Os comentários e as citações que ainda não enviou ficam."
+          }
+          confirmLabel={asking.kind === "revert" ? "Reverter conversa" : "Nova conversa"}
+          onConfirm={() => {
+            if (asking.kind === "revert") reverting.mutate({ position: asking.message.position });
+            else starting.mutate();
+
+            setAsking(null);
+          }}
+          onCancel={() => setAsking(null)}
+        />
+      )}
 
       {opened === null ? null : <CommentViewer comment={opened} onClose={() => setOpened(null)} />}
 
@@ -548,6 +637,7 @@ export function AssistantPanel({
               disabled={isWorking}
               onAnswer={(stepId, confirmed) => answer(message, stepId, confirmed)}
               onOpenComment={setOpened}
+              onRevert={() => setAsking({ kind: "revert", message })}
             />
             {message.position === summarizedThrough ? <SummaryNote /> : null}
           </Fragment>

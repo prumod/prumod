@@ -12,6 +12,10 @@ import type {
   SaveTurnRecord,
 } from "./conversation.repository.js";
 import { ConversationPositionConflict } from "../../domain/exceptions/conversationPositionConflict.exception.js";
+import { ContextItem } from "../../domain/ContextItem.entity.js";
+import type { ContextItemRepository } from "../contextItem/contextItem.repository.js";
+import { InMemoryContextItemRepositorySpy } from "../contextItem/InMemoryContextItemRepositorySpy.js";
+import { DrizzleContextItemRepository } from "../contextItem/DrizzleContextItemRepository.server.js";
 import { InMemoryConversationRepositorySpy } from "./InMemoryConversationRepositorySpy.js";
 import { DrizzleConversationRepository } from "./DrizzleConversationRepository.server.js";
 
@@ -24,19 +28,24 @@ interface ConversationFixture {
   userA: string;
   userB: string;
   repository(): ConversationRepository;
+  /** The context items of the same adapter: Reverter and «Nova conversa» change them in their batch. */
+  contexts(): ContextItemRepository;
   reset(): Promise<void>;
   removeUser(userId: string): Promise<void>;
   /** The database requests the callback makes; only an adapter that reaches a network has them. */
   countRequests?<T>(work: () => Promise<T>): Promise<number>;
   /** Makes a message's stored model messages unreadable, so a read that parses them fails. */
   corruptModelMessagesOf?(messageId: string): Promise<void>;
+  /** Makes every deletion of a message fail until the returned function runs; only a real database can fail mid-batch. */
+  refuseMessageDeletes?(): Promise<() => Promise<void>>;
   /** Puts a message's data changes back to waiting for the person, as a later turn would not leave them. */
   reopenPendingStepsOf(messageId: string): Promise<void>;
   close(): Promise<void>;
 }
 
 function createInMemoryFixture(): ConversationFixture {
-  let repo = new InMemoryConversationRepositorySpy();
+  let items = new InMemoryContextItemRepositorySpy();
+  let repo = new InMemoryConversationRepositorySpy(items);
 
   return {
     companyA: randomUUID(),
@@ -46,8 +55,12 @@ function createInMemoryFixture(): ConversationFixture {
     repository() {
       return repo;
     },
+    contexts() {
+      return items;
+    },
     async reset() {
-      repo = new InMemoryConversationRepositorySpy();
+      items = new InMemoryContextItemRepositorySpy();
+      repo = new InMemoryConversationRepositorySpy(items);
     },
     async removeUser(userId) {
       repo.anonymizeOwner(userId);
@@ -63,6 +76,7 @@ async function createDrizzleFixture(): Promise<ConversationFixture> {
   const database: DisposableDatabase = await createDisposableDatabase();
   const webDb = createDb({ DATABASE_URL: database.urlAs("cairn_web") });
   const repo = new DrizzleConversationRepository(webDb);
+  const contexts = new DrizzleContextItemRepository(webDb);
   const companyA = randomUUID();
   const companyB = randomUUID();
   const userA = "user-ana";
@@ -98,6 +112,9 @@ async function createDrizzleFixture(): Promise<ConversationFixture> {
     repository() {
       return repo;
     },
+    contexts() {
+      return contexts;
+    },
     reset: seed,
     async removeUser(userId) {
       await database.admin.query('DELETE FROM "user" WHERE id = $1', [userId]);
@@ -125,6 +142,22 @@ async function createDrizzleFixture(): Promise<ConversationFixture> {
         `UPDATE assistant_run SET model_messages = '"not a list of messages"' WHERE message_id = $1`,
         [messageId],
       );
+    },
+    async refuseMessageDeletes() {
+      await database.admin.query(
+        `CREATE OR REPLACE FUNCTION refuse_message_delete() RETURNS trigger LANGUAGE plpgsql AS
+         $$ BEGIN RAISE EXCEPTION 'the test refuses the deletion of a message'; END $$`,
+      );
+      await database.admin.query(
+        `CREATE TRIGGER refuse_message_delete BEFORE DELETE ON conversation_message
+         FOR EACH ROW EXECUTE FUNCTION refuse_message_delete()`,
+      );
+
+      return async () => {
+        await database.admin.query(
+          "DROP TRIGGER IF EXISTS refuse_message_delete ON conversation_message",
+        );
+      };
     },
     close: () => database.close(),
   };
@@ -731,8 +764,233 @@ function describeContract(name: string, createFixture: () => Promise<Conversatio
       expect(afterRemoval.messages).toEqual([]);
       expect(afterRemoval.usage.requests).toBe(0);
     });
+
+    it("Reverter returns the message's items to unsent and deletes what a discarded reply wrote or a later message sent", async () => {
+      const repo = fixture.repository();
+      const contexts = fixture.contexts();
+      const [, m2, m3] = await seedMessages(fixture, fixture.userA, 3);
+      const [bruno1, bruno2] = await seedMessages(fixture, fixture.userB, 2);
+
+      const sentWithM2 = itemOf(fixture, fixture.userA, "Estas interessam").sendWith(m2!);
+
+      const writtenInM2 = itemOf(
+        fixture,
+        fixture.userA,
+        "Prazos a confirmar",
+        "assistant",
+      ).writtenIn(m2!);
+
+      const laterSent = itemOf(fixture, fixture.userA, "Prazo de execução").sendWith(m3!);
+      const writtenInM3 = itemOf(fixture, fixture.userA, "Outra nota", "assistant").writtenIn(m3!);
+      const unsent = itemOf(fixture, fixture.userA, "Ainda por enviar");
+      const brunoSent = itemOf(fixture, fixture.userB, "Do Bruno").sendWith(bruno2!);
+
+      // The assistant's item the person edited: no longer written in the reply, so it is the person's.
+      const assistantEdited = itemOf(
+        fixture,
+        fixture.userA,
+        "Confirmar prazos",
+        "assistant",
+      ).writtenIn(m2!);
+
+      const edited = assistantEdited
+        .edit("Confirmar prazos com a direção", new Date(AT.getTime() + 1000))
+        .getOrThrow();
+
+      for (const item of [
+        sentWithM2,
+        writtenInM2,
+        laterSent,
+        writtenInM3,
+        unsent,
+        brunoSent,
+        assistantEdited,
+      ]) {
+        await contexts.add(item);
+      }
+
+      (await contexts.save(edited)).getOrThrow();
+
+      await repo.discardFrom(fixture.companyA, fixture.userA, 2);
+
+      // result verification: what the person has unsent now
+      const unsentIds = (await contexts.unsentOf(fixture.companyA, fixture.userA)).map(
+        (item) => item.id,
+      );
+
+      expect(unsentIds.sort()).toEqual([sentWithM2.id, edited.id, unsent.id].sort());
+
+      // state verification: the comment that went with the reverted message is listed again, as the person's
+      const returned = await contexts.find(fixture.companyA, fixture.userA, sentWithM2.id);
+
+      expect(returned?.isUnsent).toBe(true);
+      expect(returned?.author).toBe("person");
+
+      // state verification: the edited assistant item keeps its text and is the person's
+      const kept = await contexts.find(fixture.companyA, fixture.userA, edited.id);
+
+      expect(kept?.author).toBe("person");
+      expect(kept?.writtenInMessageId).toBeNull();
+      expect(kept?.text).toBe("Confirmar prazos com a direção");
+
+      // state verification: items written in a discarded reply, and items sent with a later message, are gone
+      expect(await contexts.find(fixture.companyA, fixture.userA, writtenInM2.id)).toBeUndefined();
+      expect(await contexts.find(fixture.companyA, fixture.userA, laterSent.id)).toBeUndefined();
+      expect(await contexts.find(fixture.companyA, fixture.userA, writtenInM3.id)).toBeUndefined();
+
+      // state verification: another person's conversation and items are untouched
+      const brunoLoaded = await repo.load(fixture.companyA, fixture.userB, "2026-12-02");
+
+      expect(brunoLoaded.messages.map((message) => message.position)).toEqual([1, 2]);
+      expect(
+        (await contexts.sentOf(fixture.companyA, fixture.userB)).map((item) => item.id),
+      ).toEqual([brunoSent.id]);
+      expect(bruno1).toBeDefined();
+    });
+
+    it("Reverter that names no message of the person's conversation deletes nothing of another person's", async () => {
+      const repo = fixture.repository();
+      const contexts = fixture.contexts();
+      const [bruno1, bruno2] = await seedMessages(fixture, fixture.userB, 2);
+      const brunoSent = itemOf(fixture, fixture.userB, "Do Bruno").sendWith(bruno2!);
+
+      await contexts.add(brunoSent);
+
+      // A forged position: Ana has no conversation, so no message of hers is at position 1.
+      await repo.discardFrom(fixture.companyA, fixture.userA, 1);
+
+      // state verification
+      expect(
+        (await repo.load(fixture.companyA, fixture.userB, "2026-12-02")).messages,
+      ).toHaveLength(2);
+      expect(
+        (await contexts.sentOf(fixture.companyA, fixture.userB)).map((item) => item.id),
+      ).toEqual([brunoSent.id]);
+      expect(bruno1).toBeDefined();
+    });
+
+    it("«Nova conversa» deletes the conversation and every sent item, and keeps each unsent item, the assistant's included", async () => {
+      const repo = fixture.repository();
+      const contexts = fixture.contexts();
+      const [m1, m2] = await seedMessages(fixture, fixture.userA, 2);
+      const [, brunoMessage2] = await seedMessages(fixture, fixture.userB, 2);
+
+      const unsent = itemOf(fixture, fixture.userA, "Ainda por enviar");
+      const sentWithM1 = itemOf(fixture, fixture.userA, "Enviado com o pedido 1").sendWith(m1!);
+
+      const assistantUnsent = itemOf(
+        fixture,
+        fixture.userA,
+        "Pavilhão com obra em curso",
+        "assistant",
+      ).writtenIn(m2!);
+
+      const assistantSent = itemOf(fixture, fixture.userA, "Escrito e enviado", "assistant")
+        .writtenIn(m1!)
+        .sendWith(m2!);
+
+      const brunoSent = itemOf(fixture, fixture.userB, "Do Bruno").sendWith(brunoMessage2!);
+
+      for (const item of [unsent, sentWithM1, assistantUnsent, assistantSent, brunoSent]) {
+        await contexts.add(item);
+      }
+
+      await repo.discardConversation(fixture.companyA, fixture.userA);
+
+      // result verification: the person's unsent items survive, the assistant's unsent item as the assistant's
+      const unsentAfter = await contexts.unsentOf(fixture.companyA, fixture.userA);
+
+      expect(unsentAfter.map((item) => item.id).sort()).toEqual(
+        [unsent.id, assistantUnsent.id].sort(),
+      );
+
+      const kept = await contexts.find(fixture.companyA, fixture.userA, assistantUnsent.id);
+
+      expect(kept?.author).toBe("assistant");
+      expect(kept?.writtenInMessageId).toBeNull();
+
+      // state verification: sent items go with the conversation
+      expect(await contexts.find(fixture.companyA, fixture.userA, sentWithM1.id)).toBeUndefined();
+      expect(
+        await contexts.find(fixture.companyA, fixture.userA, assistantSent.id),
+      ).toBeUndefined();
+
+      // state verification: the conversation is gone; another person's is not
+      const after = await repo.load(fixture.companyA, fixture.userA, "2026-12-02");
+
+      expect(after.conversationId).toBeNull();
+      expect(after.messages).toEqual([]);
+      expect(
+        (await repo.load(fixture.companyA, fixture.userB, "2026-12-02")).messages,
+      ).toHaveLength(2);
+      expect(
+        (await contexts.sentOf(fixture.companyA, fixture.userB)).map((item) => item.id),
+      ).toEqual([brunoSent.id]);
+    });
+
+    it("«Nova conversa» does not reset the person's daily request count", async () => {
+      const repo = fixture.repository();
+
+      await seedMessages(fixture, fixture.userA, 2);
+      await repo.discardConversation(fixture.companyA, fixture.userA);
+
+      // state verification: the count is kept, as the assistant's daily limit requires
+      expect((await repo.load(fixture.companyA, fixture.userA, "2026-12-02")).usage.requests).toBe(
+        2,
+      );
+    });
   });
 }
+
+/** The person's item of the test: a comment about a place, unsent unless the test sends or writes it. */
+function itemOf(
+  fixture: ConversationFixture,
+  ownerUserId: string,
+  text: string,
+  author: "person" | "assistant" = "person",
+): ContextItem {
+  const made = ContextItem.comment({
+    id: randomUUID(),
+    companyId: fixture.companyA,
+    ownerUserId,
+    author,
+    text,
+    targets: { kind: "places", ids: ["11"] },
+    now: AT,
+  });
+
+  if (!made.isOk) throw new Error(made.error.message);
+
+  return made.value;
+}
+
+/** Stores `count` requests of the owner in one conversation; returns their message ids by position. */
+async function seedMessages(
+  fixture: ConversationFixture,
+  ownerUserId: string,
+  count: number,
+): Promise<(string | undefined)[]> {
+  const repo = fixture.repository();
+  const conversationId = randomUUID();
+  const ids: (string | undefined)[] = [];
+
+  for (let position = 1; position <= count; position++) {
+    const turn = sampleTurn(
+      fixture.companyA,
+      ownerUserId,
+      conversationId,
+      position,
+      position === 1,
+    );
+
+    ids.push(turn.message.id);
+    await repo.saveTurn(turn);
+  }
+
+  return ids;
+}
+
+const AT = new Date("2026-12-02T10:00:00Z");
 
 describeContract("InMemoryConversationRepositorySpy contract", async () => createInMemoryFixture());
 
@@ -774,5 +1032,55 @@ describe("DrizzleConversationRepository subrequests", () => {
       await count.call(fixture, () => repo.load(fixture.companyA, fixture.userA, "2026-12-02")),
     ).toBe(1);
     expect(await count.call(fixture, () => repo.history(fixture.companyA, fixture.userA))).toBe(1);
+  });
+});
+
+// A Reverter or «Nova conversa» is one batch: when a later statement fails, the earlier ones are rolled back.
+describe("DrizzleConversationRepository discard is atomic", () => {
+  let fixture: ConversationFixture;
+
+  beforeAll(async () => {
+    fixture = await createDrizzleFixture();
+  });
+
+  afterAll(async () => {
+    await fixture?.close();
+  });
+
+  it("Reverter that fails at its last statement changes no item and no message", async () => {
+    const repo = fixture.repository();
+    const contexts = fixture.contexts();
+    const [, m2] = await seedMessages(fixture, fixture.userA, 2);
+    const sentWithM2 = itemOf(fixture, fixture.userA, "Enviado com o pedido 2").sendWith(m2!);
+
+    const writtenInM2 = itemOf(
+      fixture,
+      fixture.userA,
+      "Escrito na resposta 2",
+      "assistant",
+    ).writtenIn(m2!);
+
+    await contexts.add(sentWithM2);
+    await contexts.add(writtenInM2);
+
+    if (fixture.refuseMessageDeletes === undefined)
+      throw new Error("The Drizzle fixture refuses deletes.");
+
+    const allowDeletes = await fixture.refuseMessageDeletes();
+
+    try {
+      await expect(repo.discardFrom(fixture.companyA, fixture.userA, 2)).rejects.toThrow();
+    } finally {
+      await allowDeletes();
+    }
+
+    // state verification: the item statements that ran before the refused delete were rolled back
+    expect(
+      (await contexts.find(fixture.companyA, fixture.userA, sentWithM2.id))?.sentWithMessageId,
+    ).toBe(m2);
+    expect(await contexts.find(fixture.companyA, fixture.userA, writtenInM2.id)).toBeDefined();
+    expect((await repo.load(fixture.companyA, fixture.userA, "2026-12-02")).messages).toHaveLength(
+      2,
+    );
   });
 });

@@ -358,6 +358,19 @@ export class InMemoryConversationRepositorySpy
 
     if (conversation === undefined) return;
 
+    const idsWhere = (matches: (position: number) => boolean) =>
+      conversation.messages
+        .filter((message) => matches(message.position))
+        .map((message) => message.id);
+
+    this.contextItems?.applyRevert({
+      companyId,
+      ownerUserId,
+      revertedMessageId: idsWhere((position) => position === fromPosition)[0],
+      laterMessageIds: idsWhere((position) => position > fromPosition),
+      fromMessageIds: idsWhere((position) => position >= fromPosition),
+    });
+
     conversation.messages = conversation.messages.filter(
       (message) => message.position < fromPosition,
     );
@@ -366,6 +379,16 @@ export class InMemoryConversationRepositorySpy
     if (!conversation.messages.some((message) => message.id === conversation.summary?.messageId)) {
       conversation.summary = undefined;
     }
+  }
+
+  async discardConversation(companyId: string, ownerUserId: string): Promise<void> {
+    this.record("discardConversation", companyId, ownerUserId);
+
+    this.contextItems?.applyNewConversation(companyId, ownerUserId);
+
+    const conversation = this.findByOwner(companyId, ownerUserId);
+
+    if (conversation !== undefined) this.conversations.delete(conversation.id);
   }
 
   /**
