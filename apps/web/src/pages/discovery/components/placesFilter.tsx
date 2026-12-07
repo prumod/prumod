@@ -1,6 +1,8 @@
 import { Toolbar, ToolbarButton } from "@ui-sdk/react/toolbar";
 import { useState } from "react";
 import { CommentedMark } from "./context/commentedMark.js";
+import { PlacesMap } from "./placesMap/placesMap.js";
+import { PlacesMapViewModel } from "../viewModels/placesMap.viewModel.js";
 import {
   isPlaceChecked,
   leafCountOf,
@@ -12,6 +14,12 @@ import type { PlaceNode } from "../../../shared/modules/discovery/discovery.js";
 export type PlacesFilterProps = {
   /** «Todo o país» with every place inside the radius, counted under the current filters. */
   tree: PlaceNode;
+  /** The company's place on the map: its label, its location and the radius around it. */
+  company: {
+    readonly label: string;
+    readonly location: { readonly latitude: number; readonly longitude: number };
+    readonly radiusKm: number;
+  };
   /** The place filter as applied, by place id. */
   applied: readonly string[];
   /** What the person has ticked, not yet applied; it changes no lote. */
@@ -94,7 +102,9 @@ function PlaceRows(props: {
  */
 export function PlacesFilter(props: PlacesFilterProps) {
   const [open, setOpen] = useState(false);
-  const { tree, applied, selection, commented, onToggle, onApply, onComment, onRemove } = props;
+
+  const { tree, company, applied, selection, commented, onToggle, onApply, onComment, onRemove } =
+    props;
 
   const names = applied.flatMap((id) => {
     const path = pathTo(tree, id);
@@ -143,6 +153,17 @@ export function PlacesFilter(props: PlacesFilterProps) {
           aria-label="Escolher locais"
           className="grid gap-2 rounded-lg border border-line bg-panel p-3"
         >
+          <PlacesMap
+            map={PlacesMapViewModel.fromDomain({
+              tree,
+              location: company.location,
+              radiusKm: company.radiusKm,
+              selection,
+            })}
+            location={company.location}
+            companyLabel={company.label}
+            onToggle={onToggle}
+          />
           <div className="max-h-96 overflow-y-auto">
             <ul className="grid list-none gap-0.5 text-xs">
               <PlaceRows

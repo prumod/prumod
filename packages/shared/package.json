@@ -2,6 +2,7 @@
   "name": "@prumod/shared",
   "type": "module",
   "exports": {
+    "./places/outline": "./src/places/outline.ts",
     "./*": "./src/*/*.ts"
   },
   "scripts": {

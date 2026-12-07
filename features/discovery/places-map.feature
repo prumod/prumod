@@ -57,7 +57,7 @@ Funcionalidade: Selecionar locais num mapa no filtro de locais
     E a Ana vê o marcador do concelho de Leiria com 2 lotes maior do que o marcador do concelho de Pombal com 1 lote
     E a Ana não vê marcador no mapa para «Todo o distrito», «Todo o país» nem «Vários locais»
 
-  Cenário: Um concelho da árvore cujo ponto fica fora do raio aparece no mapa com o aviso «ponto do concelho fora do raio; 1 freguesia dentro»
+  Cenário: Um concelho da árvore cujo ponto fica fora do raio aparece no mapa com o aviso «ponto do concelho fora do raio; 12 freguesias dentro»
     Dado que o Prumod tem os lotes:
       | concurso                    | lote | distrito | concelho        | freguesia         |
       | Escola de Marinha das Ondas | 1    | Coimbra  | Figueira da Foz | Marinha das Ondas |
@@ -66,7 +66,7 @@ Funcionalidade: Selecionar locais num mapa no filtro de locais
     E a Ana abriu a descoberta
     Quando a Ana abre o filtro de locais
     Então a Ana vê o marcador do concelho de Figueira da Foz no mapa com 1 lote, fora do círculo do raio
-    E a identificação do marcador de Figueira da Foz indica «ponto do concelho fora do raio; 1 freguesia dentro»
+    E a Ana vê na identificação do marcador de Figueira da Foz «ponto do concelho fora do raio; 12 freguesias dentro»
 
   Cenário: Um concelho da árvore sem lotes nos filtros atuais mantém um marcador tracejado com 0 no mapa
     Dado que o Prumod tem os lotes:
@@ -88,7 +88,7 @@ Funcionalidade: Selecionar locais num mapa no filtro de locais
     E a Ana abriu a descoberta
     E a Ana abriu o filtro de locais
     Quando a Ana amplia o mapa com «+»
-    Então a vista do mapa fica mais ampliada do que ao abrir
+    Então a Ana vê a vista do mapa mais ampliada do que ao abrir
 
   Cenário: O mapa permite deslocar a vista
     Dado que a Ana tem o e-mail verificado "ana@exemplo.test" e o acesso aprovado
@@ -97,7 +97,7 @@ Funcionalidade: Selecionar locais num mapa no filtro de locais
     E a Ana abriu o filtro de locais
     E a Ana ampliou o mapa com «+»
     Quando a Ana arrasta o mapa
-    Então a vista do mapa desloca-se em relação à posição anterior
+    Então a Ana vê a vista do mapa deslocada em relação à posição anterior
 
   Cenário: Repor a vista do mapa recupera o enquadramento inicial do raio e dos marcadores
     Dado que a Ana tem o e-mail verificado "ana@exemplo.test" e o acesso aprovado
@@ -106,7 +106,7 @@ Funcionalidade: Selecionar locais num mapa no filtro de locais
     E a Ana abriu o filtro de locais
     E a Ana ampliou e deslocou o mapa
     Quando a Ana repõe a vista do mapa com «Repor»
-    Então a vista do mapa volta ao enquadramento inicial do círculo e dos marcadores
+    Então a Ana vê a vista do mapa voltar ao enquadramento inicial do círculo e dos marcadores
 
   Cenário: Clicar num marcador do mapa seleciona esse concelho, em sintonia com a árvore de locais
     Dado que o Prumod tem os lotes:
@@ -148,10 +148,10 @@ Funcionalidade: Selecionar locais num mapa no filtro de locais
     Quando a Ana filtra a tabela por estes locais
     Então a Ana vê o concurso «Mercado Municipal de Pombal» com o lote 1
     Mas a Ana não vê o concurso «Requalificação da Escola Básica de Marrazes»
-    E a seleção de locais fica vazia no mapa e na árvore
+    E a Ana vê a seleção de locais vazia no mapa e na árvore
 
   Cenário: Recarregar a página esvazia a seleção de locais e repõe a vista do mapa
-    Dado que o Prumod tem o lote 1 do concurso «Mercado Municipal de Pombal» em Leiria, Pombal, Todas
+    Dado que o Prumod tem o concurso «Mercado Municipal de Pombal» com o lote 1 em Leiria, Pombal, Todas
     E que a Ana tem o e-mail verificado "ana@exemplo.test" e o acesso aprovado
     E a Ana tem sessão iniciada
     E a Ana abriu a descoberta
@@ -159,5 +159,5 @@ Funcionalidade: Selecionar locais num mapa no filtro de locais
     E a Ana clicou no marcador do concelho de Pombal no mapa
     E a Ana ampliou o mapa com «+»
     Quando a Ana recarrega a página
-    Então ao abrir o filtro de locais a seleção de locais está vazia
-    E a vista do mapa está no enquadramento inicial do círculo e dos marcadores
+    Então a Ana vê, ao abrir o filtro de locais, a seleção de locais vazia
+    E a Ana vê a vista do mapa no enquadramento inicial do círculo e dos marcadores

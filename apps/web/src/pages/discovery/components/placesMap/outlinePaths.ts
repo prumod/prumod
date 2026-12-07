@@ -1,5 +1,5 @@
 import { feature, mesh } from "topojson-client";
-import { loadCaop2025Outline } from "@prumod/shared/places";
+import { loadCaop2025Outline } from "@prumod/shared/places/outline";
 import type { Point } from "@prumod/shared/places";
 import type { MapPoint } from "./projectFromCompany.js";
 
