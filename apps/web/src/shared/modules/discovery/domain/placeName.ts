@@ -59,7 +59,7 @@ function candidateOf(node: PlaceNode, parent: PlaceNode | undefined): PlaceCandi
  * ignoring case, accents and extra spaces, either alone («Pombal») or as the page labels it
  * («concelho de Pombal», «Todo o concelho de Pombal»). A name that two places inside share is
  * ambiguous. A name or code outside the tree is outside the radius when the catalogue has it; only
- * distritos and concelhos are searched outside the tree, because a pass over every freguesia
+ * distritos, concelhos and the names of their special leaves («Todo o concelho de …») are searched outside the tree, because a pass over every freguesia
  * costs more CPU than a Worker request may use.
  */
 export class PlaceNameIndex {
@@ -118,6 +118,7 @@ export class PlaceNameIndex {
 
       names.add(folded);
       names.add(`distrito de ${folded}`);
+      names.add(`todo o distrito de ${folded}`);
 
       for (const concelho of this.places.childrenOf(distrito.id)) {
         if (concelho.kind !== "concelho") continue;
@@ -126,6 +127,8 @@ export class PlaceNameIndex {
 
         names.add(concelhoName);
         names.add(`concelho de ${concelhoName}`);
+        names.add(`todo o concelho de ${concelhoName}`);
+        names.add(`freguesia por identificar de ${concelhoName}`);
       }
     }
 

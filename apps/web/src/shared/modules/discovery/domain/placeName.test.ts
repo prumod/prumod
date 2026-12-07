@@ -40,7 +40,14 @@ describe("resolvePlace", () => {
     });
   });
 
-  it.each(["Lisboa", "concelho de Faro", "1106"])("finds %j outside the radius", (name) => {
+  it.each([
+    "Lisboa",
+    "concelho de Faro",
+    "1106",
+    "Todo o distrito de Faro",
+    "Todo o concelho de Coimbra",
+    "freguesia por identificar de Coimbra",
+  ])("finds %j outside the radius", (name) => {
     // result verification
     expect(resolvePlace(name, tree, places)).toEqual({ kind: "outsideRadius" });
   });
