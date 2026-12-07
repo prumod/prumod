@@ -3,7 +3,7 @@ import { feature } from "../../../../../features/assistant/assistant-data-change
 import {
   CONFIRM_QUESTION,
   ScriptedAssistantRuntime,
-  confirmChangesStatus,
+  confirmChangesStatusOf,
   type ConversationMessageView,
 } from "../../../src/pages/discovery/modules/assistant/assistant.js";
 import { winterInstant } from "../../support/discoveryWorld.js";
@@ -303,7 +303,7 @@ function bind(createStore: () => Promise<AssistantStore>) {
       const error = expectNotPending(world);
 
       // result verification
-      expect(confirmChangesStatus[error._tag]).toBe(409);
+      expect(confirmChangesStatusOf(error)).toBe(409);
     })
     .and("o nome da empresa continua a ser «Prumod Leiria»")(async (world: DataWorld) => {
       // state verification

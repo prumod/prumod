@@ -1,10 +1,12 @@
 import type { ConfirmChangesException } from "./confirmChanges.useCase.js";
 
 /**
- * The HTTP status of each way a confirmation fails: both mean the pending changes it answers are
- * no longer the conversation's, so the page reloads the conversation (design «Assistant loop», A30).
+ * The HTTP status of a failed confirmation. Both ways it fails mean the pending changes it answers
+ * are no longer the conversation's, so the page reloads the conversation (design «Assistant loop», A30).
  */
-export const confirmChangesStatus = {
-  ChangeNotPending: 409,
-  ConversationPositionConflict: 409,
-} as const satisfies Record<ConfirmChangesException["_tag"], number>;
+export function confirmChangesStatusOf(exception: ConfirmChangesException): 409 {
+  return exception.match({
+    ChangeNotPending: (): 409 => 409,
+    ConversationPositionConflict: (): 409 => 409,
+  });
+}

@@ -159,7 +159,7 @@ export {
   type ConfirmChangesInputDto,
 } from "./useCases/confirmChanges/confirmChanges.schema.js";
 
-export { confirmChangesStatus } from "./useCases/confirmChanges/confirmChangesStatus.js";
+export { confirmChangesStatusOf } from "./useCases/confirmChanges/confirmChangesStatus.js";
 
 export { SetAssistantModeUseCase } from "./useCases/setAssistantMode/setAssistantMode.useCase.js";
 

@@ -12,7 +12,7 @@ import {
 } from "../../../../../../shared/modules/access/access.server.js";
 import type { ConversationMessageView } from "../../domain/conversation.js";
 import { confirmChangesInputSchema, type ConfirmChangesInputDto } from "./confirmChanges.schema.js";
-import { confirmChangesStatus } from "./confirmChangesStatus.js";
+import { confirmChangesStatusOf } from "./confirmChangesStatus.js";
 
 export type ConfirmChangesOutputDto = {
   readonly message: ConversationMessageView;
@@ -57,14 +57,8 @@ export const confirmChanges = createServerFn({ method: "POST" })
 
     return result.match({
       ok: (reply) => reply,
-      err: (exception) =>
-        exception.match({
-          ChangeNotPending: (e) => {
-            throw refusal(confirmChangesStatus.ChangeNotPending, e.message);
-          },
-          ConversationPositionConflict: (e) => {
-            throw refusal(confirmChangesStatus.ConversationPositionConflict, e.message);
-          },
-        }),
+      err: (exception) => {
+        throw refusal(confirmChangesStatusOf(exception), exception.message);
+      },
     });
   });
