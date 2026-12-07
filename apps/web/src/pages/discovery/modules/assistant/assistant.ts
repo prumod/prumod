@@ -103,6 +103,10 @@ export type { ContextItemRepository } from "./repos/contextItem/contextItem.repo
 
 export { InMemoryContextItemRepositorySpy } from "./repos/contextItem/InMemoryContextItemRepositorySpy.js";
 
+export { RequestContextItems } from "./useCases/requestContextItems.js";
+
+export { renderSentContext } from "./useCases/sentContext.js";
+
 export { contextItemRefusalResponse } from "./infra/incoming/http/contextItemResponse.js";
 
 export {

@@ -35,7 +35,13 @@ import {
   WORLD_VOCABULARY,
   type EvaluationWorld,
 } from "../world/evaluationWorld.js";
-import { verify, type TrialRecord, type Verdict, type WorldFacts } from "../verifier/verify.js";
+import {
+  verify,
+  writtenItemSchema,
+  type TrialRecord,
+  type Verdict,
+  type WorldFacts,
+} from "../verifier/verify.js";
 import { judgeReply, type JudgeVerdict } from "./judge.js";
 
 /** Trials per request, and the attempts a trial gets when an infrastructure failure makes it invalid. */
@@ -99,6 +105,7 @@ const traceSchema = z.object({
   steps: z.array(z.custom<RecordedStep>()),
   finalSearch: jsonPayloadSchema,
   toolResults: z.array(z.string()),
+  written: z.array(writtenItemSchema),
 });
 
 export type TraceRecord = z.infer<typeof traceSchema>;
@@ -168,6 +175,7 @@ export function classifyAttempt(run: AttemptRun): AttemptOutcome {
       steps: run.trace.steps,
       finalSearch: run.trace.finalSearch,
       toolResults: run.trace.toolResults,
+      written: run.trace.written,
     },
   };
 }

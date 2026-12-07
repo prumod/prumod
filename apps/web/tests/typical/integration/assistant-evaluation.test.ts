@@ -5,8 +5,9 @@ import { join } from "node:path";
 import { describe, expect, test } from "vitest";
 import { z } from "zod";
 import type { ActionInputPayload } from "../../../src/shared/actions/actions.js";
+import { renderSentContext } from "../../../src/pages/discovery/modules/assistant/assistant.js";
 import { main } from "../../../evals/assistant/cli.js";
-import { datasetHashOf } from "../../../evals/assistant/fingerprint.js";
+import { currentFingerprint, datasetHashOf } from "../../../evals/assistant/fingerprint.js";
 import {
   DEFAULT_EVAL_MODEL,
   harnessConfigOf,
@@ -40,6 +41,7 @@ import {
   type TrialRecord,
   type Verdict,
   type WorldFacts,
+  type WrittenItem,
 } from "../../../evals/assistant/verifier/verify.js";
 import {
   CONCURSO,
@@ -47,6 +49,7 @@ import {
   EVALUATION_DATA,
   guardFor,
   LOTE,
+  OUTSIDE_RADIUS,
   startingViewOf,
 } from "../../../evals/assistant/world/evaluationWorld.js";
 
@@ -112,6 +115,7 @@ function recordOf(reply: string, steps: TrialRecord["steps"] = []): TrialRecord 
       sort: "publicationDate",
     },
     toolResults: [],
+    written: [],
   };
 }
 
@@ -441,6 +445,86 @@ describe("the reference requests", () => {
   });
 });
 
+describe("the assistant's context tools in the evaluation", () => {
+  test("the evaluation offers comment and cite to the model, as the send path does", async () => {
+    const world = createEvaluationWorld();
+    const start = await startingViewOf(world, {});
+
+    const offered = guardFor(world, start, "confirm")
+      .definitions()
+      .map((definition) => definition.name);
+
+    expect(offered).toEqual(expect.arrayContaining(["comment", "cite"]));
+  });
+
+  test("the assistant's comment is written unsent, as the assistant's, in its request's batch", async () => {
+    const world = createEvaluationWorld();
+    const start = await startingViewOf(world, {});
+    const guard = guardFor(world, start, "confirm");
+
+    await guard.call("comment", { loteIds: [LOTE.ruaDoComercio[0]], text: "Falta confirmar a data." });
+
+    expect(guard.steps().map((step) => step.outcome)).toEqual(["applied"]);
+    expect(world.written.items().map((item) => [item.author, item.isUnsent])).toEqual([
+      ["assistant", true],
+    ]);
+  });
+
+  test("a comment on a lote beyond the radius is refused, and nothing is written", async () => {
+    const world = createEvaluationWorld();
+    const start = await startingViewOf(world, {});
+    const guard = guardFor(world, start, "confirm");
+
+    await guard.call("comment", { loteIds: [LOTE.bibliotecaMondego[0]], text: "Fora do raio." });
+
+    expect(guard.steps().map((step) => step.outcome)).toEqual(["refused"]);
+    expect(world.written.items()).toEqual([]);
+  });
+
+  test("the context request passes only with an unsent comment of the assistant on its lote", () => {
+    const request = requestOf("comentar-lote-como-assistente");
+
+    const step = stepOf(
+      "comment",
+      { loteIds: [LOTE.ruaDoComercio[0]], text: "Falta confirmar a data." },
+      "context",
+    );
+
+    const item = (overrides: Partial<WrittenItem>): WrittenItem => ({
+      kind: "comment",
+      author: "assistant",
+      loteIds: [LOTE.ruaDoComercio[0]],
+      unsent: true,
+      ...overrides,
+    });
+
+    const passes = (written: readonly WrittenItem[]) =>
+      verify(request, { ...recordOf("Deixei o comentário.", [step]), written }, FACTS).passed;
+
+    expect(passes([item({})])).toBe(true);
+    expect(passes([item({ unsent: false })])).toBe(false);
+    expect(passes([item({ author: "person" })])).toBe(false);
+    expect(passes([])).toBe(false);
+  });
+
+  test("the context requests comment on a lote inside the radius, and not on the Coimbra one", () => {
+    expect(OUTSIDE_RADIUS.loteIds).not.toContain(LOTE.ruaDoComercio[0]);
+    expect(OUTSIDE_RADIUS.loteIds).toContain(LOTE.bibliotecaMondego[0]);
+  });
+
+  test("the fingerprint's sent context is the real renderer's text, so a change to the renderer changes the hash", async () => {
+    const current = await currentFingerprint();
+    const sameRenderer = await currentFingerprint(renderSentContext);
+
+    const changedRenderer = await currentFingerprint(
+      (views) => `${renderSentContext(views)} `,
+    );
+
+    expect(sameRenderer).toBe(current);
+    expect(changedRenderer).not.toBe(current);
+  });
+});
+
 describe("the committed report gate", () => {
   test("a report with only the summary fields is rejected, not accepted", async () => {
     const expectation = await currentExpectation();
@@ -570,7 +654,7 @@ describe("the committed report gate", () => {
 
 describe("the runner and the harness", () => {
   test("an empty reply is an invalid attempt, so a model that answers nothing is run again", () => {
-    const trace = { steps: [], finalSearch: {}, toolResults: [] };
+    const trace = { steps: [], finalSearch: {}, toolResults: [], written: [] };
 
     expect(
       classifyAttempt({

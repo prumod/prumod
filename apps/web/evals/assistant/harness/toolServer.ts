@@ -8,6 +8,8 @@ import { createInterface } from "node:readline";
 import { renameSync, writeFileSync } from "node:fs";
 import { z } from "zod";
 import type { ActionInputPayload } from "../../../src/shared/actions/actions.js";
+import type { ContextItem } from "../../../src/pages/discovery/modules/assistant/assistant.js";
+import type { WrittenItem } from "../verifier/verify.js";
 import { REFERENCE_REQUESTS } from "../requests/referenceRequests.js";
 import { createEvaluationWorld, guardFor, startingViewOf } from "../world/evaluationWorld.js";
 import { jsonPayloadOf, jsonPayloadSchema } from "./jsonPayload.js";
@@ -38,11 +40,33 @@ const guard = guardFor(world, start, request.mode);
 /** The results the model received, in order: the evidence the fact rule checks its reply against. */
 const toolResults: string[] = [];
 
-/** The guard's steps, the view after them and the results, written after every call so a timeout keeps the trace. */
+/** The lotes a comment names, or the lote a citation cites: none when a citation is not of a lote. */
+function loteIdsOf(item: ContextItem): string[] {
+  const { content } = item;
+
+  if (content.kind === "comment") {
+    return content.targets.kind === "lotes" ? [...content.targets.ids] : [];
+  }
+
+  return content.citation.source.loteId === null ? [] : [content.citation.source.loteId];
+}
+
+/** A context item the assistant wrote, as the trace keeps it: its kind, author, lotes and whether it is unsent. */
+function writtenOf(item: ContextItem): WrittenItem {
+  return {
+    kind: item.kind,
+    author: item.author,
+    loteIds: loteIdsOf(item),
+    unsent: item.isUnsent,
+  };
+}
+
+/** The guard's steps, the view after them, the items written and the results: written after every call, so a timeout keeps the trace. */
 function writeTrace() {
   const trace = {
     steps: guard.steps(),
     finalSearch: (guard.view() ?? start.view).search,
+    written: world.written.items().map(writtenOf),
     toolResults,
   };
 

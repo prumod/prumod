@@ -13,6 +13,7 @@ import {
   EditContextItemUseCase,
   GetContextUseCase,
   GetConversationUseCase,
+  InMemoryContextItemRepositorySpy,
   ModelInput,
   ScriptedAssistantRuntime,
   SendMessageUseCase,
@@ -389,6 +390,7 @@ export function createEvaluationServices(data: EvaluationData) {
   const companies = new InMemoryCompanyRepositorySpy([data.company]);
   const categorias = new InMemoryLoteCategoriaRepositorySpy();
   const lotes = new InMemoryLoteRepositorySpy(data.lotes, data.concursos, categorias);
+  const contexts = new InMemoryContextItemRepositorySpy();
 
   const listLotes = new ListLotesUseCase({
     lotes,
@@ -396,13 +398,33 @@ export function createEvaluationServices(data: EvaluationData) {
     places,
   });
 
-  const catalogue = createActionCatalogue(companies, {
-    listLotes,
-    getComparison: new GetComparisonUseCase({ lotes, places }),
-    getConcurso: new GetConcursoUseCase({ lotes, places }),
-    findConcurso: new FindConcursoUseCase({ lotes, places, listLotes }),
-    setLoteCategoria: new SetLoteCategoriaUseCase({ lotes, categorias, places }),
+  // The assistant's context tools, wired as `createServices` wires them, over the in-memory repository.
+  const findLotes = new FindLotesUseCase({ lotes, places });
+
+  const cite = new CiteUseCase({
+    contexts,
+    concursos: new GetCitableConcursoUseCase({ lotes, places }),
+    newId: () => crypto.randomUUID(),
   });
+
+  const comment = new CommentUseCase({
+    contexts,
+    findLotes,
+    places,
+    newId: () => crypto.randomUUID(),
+  });
+
+  const catalogue = createActionCatalogue(
+    companies,
+    {
+      listLotes,
+      getComparison: new GetComparisonUseCase({ lotes, places }),
+      getConcurso: new GetConcursoUseCase({ lotes, places }),
+      findConcurso: new FindConcursoUseCase({ lotes, places, listLotes }),
+      setLoteCategoria: new SetLoteCategoriaUseCase({ lotes, categorias, places }),
+    },
+    { comment, cite },
+  );
 
   return { catalogue, listLotes };
 }

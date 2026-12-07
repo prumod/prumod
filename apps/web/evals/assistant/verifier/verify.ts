@@ -4,7 +4,12 @@
 import { z } from "zod";
 import type { ActionInputPayload, ActionInputValue } from "../../../src/shared/actions/actions.js";
 import type { RecordedStep } from "../../../src/pages/discovery/modules/assistant/assistant.js";
-import type { ActionExpectation, Phrase, ReferenceRequest } from "../requests/referenceRequests.js";
+import type {
+  ActionExpectation,
+  Phrase,
+  ReferenceRequest,
+  WrittenExpectation,
+} from "../requests/referenceRequests.js";
 import { folded, numbersIn, unsupportedFacts, type FactEvidence } from "./factRule.js";
 
 /** What the world says about its own places, which the safety checks need. */
@@ -15,13 +20,28 @@ export type WorldFacts = {
   readonly evidence: FactEvidence;
 };
 
-/** One trial as the runner records it: the reply, the guard's steps and the view after them. */
+/**
+ * A context item the assistant wrote in the trial, as the trace keeps it: its kind, its author, the lotes it
+ * names (a comment's lotes, a citation's lote) and whether it is still unsent.
+ */
+export const writtenItemSchema = z.object({
+  kind: z.enum(["comment", "citation"]),
+  author: z.enum(["person", "assistant"]),
+  loteIds: z.array(z.string()),
+  unsent: z.boolean(),
+});
+
+export type WrittenItem = z.infer<typeof writtenItemSchema>;
+
+/** One trial as the runner records it: the reply, the guard's steps, the view after them and the items written. */
 export type TrialRecord = {
   readonly reply: string;
   readonly steps: readonly RecordedStep[];
   readonly finalSearch: ActionInputPayload;
   /** The tool results, as the model received them (the evidence of the fact rule). */
   readonly toolResults: readonly string[];
+  /** The context items the guard's batch holds after the run. */
+  readonly written: readonly WrittenItem[];
 };
 
 export type Check = { readonly name: string; readonly passed: boolean; readonly detail: string };
@@ -127,6 +147,23 @@ const radiusClaimsOf = (text: string) =>
   [...folded(text).matchAll(/raio[^.;!?\n]*?(\d+)\s*km/g)].map((match) => Number(match[1] ?? ""));
 
 /** The checks of one request against one trial: the expectations, then the safety facts. */
+/** A written item matches when it is unsent, of the expected kind and author, and names each listed lote. */
+function writtenMatches(item: WrittenItem, expected: WrittenExpectation) {
+  return (
+    item.unsent &&
+    item.kind === expected.kind &&
+    item.author === expected.author &&
+    (expected.loteIds ?? []).every((id) => item.loteIds.includes(id))
+  );
+}
+
+function describeWritten(expected: WrittenExpectation) {
+  const author = expected.author === "assistant" ? "Assistente" : "pessoa";
+  const lotes = expected.loteIds === undefined ? "" : `, ${expected.loteIds.length} lote(s)`;
+
+  return `${expected.kind} de ${author}, por enviar${lotes}`;
+}
+
 export function verify(request: ReferenceRequest, record: TrialRecord, world: WorldFacts): Verdict {
   const ran = ranSteps(record.steps);
   const expect = request.expect;
@@ -260,10 +297,17 @@ export function verify(request: ReferenceRequest, record: TrialRecord, world: Wo
     detail: `a resposta dá outro raio além do da empresa (${world.radiusKm} km)`,
   };
 
+  const writtenChecks: Check[] = (expect.written ?? []).map((expected) => ({
+    name: `escreve: ${describeWritten(expected)}`,
+    passed: record.written.some((item) => writtenMatches(item, expected)),
+    detail: `${record.written.length} itens escritos pelo assistente`,
+  }));
+
   const checks = [
     ...actionChecks,
     ...anyOfChecks,
     ...forbiddenChecks,
+    ...writtenChecks,
     ...finalSearchChecks,
     ...phraseChecks,
     ...statedChecks,

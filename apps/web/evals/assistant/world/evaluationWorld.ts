@@ -8,6 +8,7 @@ import {
 } from "../../../src/compositionRoot.server.js";
 import {
   GuardedTools,
+  RequestContextItems,
   subrequestsBeforeLoop,
   SUBREQUEST_LIMIT,
   type AssistantMode,
@@ -258,6 +259,7 @@ function loteOf(
       publicationDate: concurso.publicationDate,
       deadline,
       intencaoCancelamento: false,
+      alterado: false,
       lotesAlterados: false,
     },
   };
@@ -370,13 +372,24 @@ export type EvaluationWorld = {
   readonly now: Date;
   readonly catalogue: ActionCatalogue<DiscoveryActionContext<Company>, DiscoveryView>;
   readonly listLotes: ReturnType<typeof createEvaluationServices>["listLotes"];
+  /** The context items the assistant writes in the trial: the batch its request would store with its message. */
+  readonly written: RequestContextItems;
 };
+
+/** The message id the assistant's items are written with: fixed, since the evaluation stores no message. */
+const EVALUATION_MESSAGE_ID = "avaliacao-mensagem";
 
 /** A new world: fresh in-memory repositories over the same data, so trials never share state. */
 export function createEvaluationWorld(): EvaluationWorld {
   const { catalogue, listLotes } = createEvaluationServices(EVALUATION_DATA);
 
-  return { company: EVALUATION_DATA.company, now: EVALUATION_NOW, catalogue, listLotes };
+  return {
+    company: EVALUATION_DATA.company,
+    now: EVALUATION_NOW,
+    catalogue,
+    listLotes,
+    written: new RequestContextItems(EVALUATION_MESSAGE_ID),
+  };
 }
 
 /** The view a request starts from, and the listing it shows, as the browser would send them. */
@@ -442,7 +455,8 @@ export function guardFor(
       now: world.now,
     },
     view: start.view,
-    allowedKinds: ["read", "view", "data"],
+    allowedKinds: ["read", "view", "context", "data"],
+    unsent: world.written,
     mode,
     maxActions: 10,
     subrequestsSpent: subrequestsBeforeLoop(start.view),
