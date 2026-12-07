@@ -445,6 +445,15 @@ export function AssistantPanel({
     },
   });
 
+  // Both reads of the conversation: the next position, and the context the page offers.
+  // Returned from onSuccess, the mutation stays pending until both are fresh.
+  function refreshConversation() {
+    return Promise.all([
+      queryClient.invalidateQueries({ queryKey: contextQueryKey }),
+      queryClient.invalidateQueries({ queryKey: ["assistantConversation"] }),
+    ]);
+  }
+
   // A reverted message's text goes back to the request field, so the person can send it again.
   const reverting = useMutation({
     mutationFn: (payload: { position: number }) => revert({ data: { position: payload.position } }),
@@ -452,10 +461,10 @@ export function AssistantPanel({
       setDraft(text);
       setNotice(null);
       setAnswers(new Map());
-    },
-    onSettled: () => {
-      void queryClient.invalidateQueries({ queryKey: contextQueryKey });
-      void queryClient.invalidateQueries({ queryKey: ["assistantConversation"] });
+      setOpened(null);
+      setOfferedResult(null);
+
+      return refreshConversation();
     },
     onError: (error) => {
       setNotice(
@@ -463,6 +472,8 @@ export function AssistantPanel({
           ? "A conversa foi atualizada por outro pedido. Tente novamente."
           : "Não foi possível reverter a conversa.",
       );
+
+      void refreshConversation();
     },
   });
 
@@ -471,6 +482,8 @@ export function AssistantPanel({
     onSuccess: () => {
       setNotice(null);
       setAnswers(new Map());
+      setOpened(null);
+      setOfferedResult(null);
       queryClient.setQueryData<ConversationView>(["assistantConversation"], (previous) => ({
         messages: [],
         sent: [],
@@ -478,17 +491,18 @@ export function AssistantPanel({
         summarizedThrough: null,
         mode: previous?.mode ?? "confirm",
       }));
+
+      return refreshConversation();
     },
-    onSettled: () => {
-      void queryClient.invalidateQueries({ queryKey: contextQueryKey });
-      void queryClient.invalidateQueries({ queryKey: ["assistantConversation"] });
-    },
-    onError: (error) =>
+    onError: (error) => {
       setNotice(
         error instanceof Response && error.status === 409
           ? "A conversa foi atualizada por outro pedido. Tente novamente."
           : "Não foi possível começar uma nova conversa.",
-      ),
+      );
+
+      void refreshConversation();
+    },
   });
 
   const isWorking =
@@ -579,7 +593,7 @@ export function AssistantPanel({
         <h2 className="m-0 text-sm font-semibold text-fg">Assistente</h2>
         <button
           type="button"
-          disabled={cannotSend}
+          disabled={cannotSend || messages.length === 0}
           onClick={() => setAsking({ kind: "new" })}
           className="m-0 h-7 shrink-0 cursor-pointer rounded-[7px] border border-line bg-panel px-3 py-0 text-xs text-fg hover:border-accent disabled:cursor-not-allowed disabled:opacity-60"
         >
@@ -597,8 +611,8 @@ export function AssistantPanel({
         <ConfirmDelete
           message={
             asking.kind === "revert"
-              ? "As mensagens a partir deste pedido e as respostas do assistente são apagadas."
-              : "A conversa com o assistente é apagada. Os comentários e as citações que ainda não enviou ficam."
+              ? "Vai reverter a conversa para esta mensagem e apagar as respostas e mensagens seguintes. As alterações de dados não são desfeitas."
+              : "Vai apagar a conversa atual. O contexto por enviar mantém-se."
           }
           confirmLabel={asking.kind === "revert" ? "Reverter conversa" : "Nova conversa"}
           onConfirm={() => {
