@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
+import { markersInDrawingOrder } from "../../viewModels/placesMap.viewModel.js";
 import type {
   PlaceMarkerViewModel,
   PlacesMapViewModel,
@@ -279,7 +280,7 @@ export function PlacesMap({
             className="fill-fg"
           />
         </g>
-        {map.markers.map((marker) => (
+        {markersInDrawingOrder(map.markers).map((marker) => (
           <MarkerView
             key={marker.id}
             marker={marker}

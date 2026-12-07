@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { PlaceCatalogue } from "@prumod/shared/places";
 import type { PlaceNode } from "../../../shared/modules/discovery/discovery.js";
-import { PlacesMapViewModel, edgeLabelOf } from "./placesMap.viewModel.js";
+import { PlacesMapViewModel, edgeLabelOf, markersInDrawingOrder } from "./placesMap.viewModel.js";
 
 const leiria = { latitude: 39.74362, longitude: -8.80705 };
 
@@ -81,6 +81,23 @@ describe("the places map view model", () => {
       selection: [],
     });
 
+    expect(map.markers.map((marker) => marker.id)).toEqual(["1009", "1015", "0605"]);
+  });
+
+  it("paints the larger markers first so a smaller one is never covered, and keeps the tree order for ties", () => {
+    // result verification
+    const map = PlacesMapViewModel.fromDomain({
+      tree,
+      location: leiria,
+      radiusKm: 50,
+      selection: [],
+    });
+
+    expect(markersInDrawingOrder(map.markers).map((marker) => marker.id)).toEqual([
+      "1009",
+      "0605",
+      "1015",
+    ]);
     expect(map.markers.map((marker) => marker.id)).toEqual(["1009", "1015", "0605"]);
   });
 

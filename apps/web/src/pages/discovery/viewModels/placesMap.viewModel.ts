@@ -42,6 +42,11 @@ function lotesTextOf(lotes: number) {
   return lotes === 1 ? "1 lote" : `${lotes} lotes`;
 }
 
+/** The markers as the map paints them: larger first, so a smaller one is never covered by a larger one; ties keep the tree order. */
+export function markersInDrawingOrder(markers: readonly PlaceMarkerViewModel[]) {
+  return markers.toSorted((a, b) => b.lotes - a.lotes);
+}
+
 type Concelho = { readonly node: PlaceNode; readonly marker: PlaceMarker };
 
 /** The concelhos of a tree, in tree order: the ones with a marker. */
