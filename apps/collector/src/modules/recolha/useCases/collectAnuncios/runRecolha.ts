@@ -1,3 +1,4 @@
+import type { CollectionRunFailureReason } from "../../domain/collectionRun";
 import { collectionFailedEvent } from "../../domain/collectionFailed";
 import type { CollectAnunciosUseCase } from "./collectAnuncios.useCase";
 
@@ -21,9 +22,19 @@ export async function runRecolha(
     return 1;
   }
 
-  if (result.outcome === "ok") return 0;
+  const failed = (reason: CollectionRunFailureReason): number => {
+    log(collectionFailedEvent(reason));
 
-  log(collectionFailedEvent(result.reason));
+    return 1;
+  };
 
-  return 1;
+  return result.match({
+    ok: () => 0,
+    err: (exception) =>
+      exception.match({
+        CollectionFeedUnavailable: () => failed("feedUnavailable"),
+        CollectionAnuncioUnavailable: () => failed("anuncioUnavailable"),
+        CollectionAnuncioUnreadable: () => failed("anuncioUnreadable"),
+      }),
+  });
 }

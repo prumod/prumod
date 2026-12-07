@@ -1,12 +1,17 @@
-import type { CollectionFailureReason } from "./collectionFailed";
 import { notMergedYetReasons } from "./Concurso.entity";
+
+/** The reasons a run can fail with: the ones its state machine produces. */
+export type CollectionRunFailureReason =
+  | "feedUnavailable"
+  | "anuncioUnavailable"
+  | "anuncioUnreadable";
 
 export type CollectionOutcome =
   | { readonly outcome: "ok"; readonly publicationDate: string }
   | {
       readonly outcome: "failed";
       readonly publicationDate: string;
-      readonly reason: CollectionFailureReason;
+      readonly reason: CollectionRunFailureReason;
     };
 
 /**

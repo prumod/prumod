@@ -1,3 +1,4 @@
+import { err, ok, type Result } from "@prumod/shared/model";
 import type { PlaceCatalogue } from "@prumod/shared/places";
 import type { ParsedAnuncio } from "../../domain/anuncio";
 import { FeedUnavailable } from "../../infra/outgoing/anuncioSource/anuncio.source";
@@ -5,7 +6,10 @@ import type { AnuncioSource, FeedItem } from "../../infra/outgoing/anuncioSource
 import type { Clock } from "../../domain/clock";
 import { lisbonDate } from "../../domain/clock";
 import { CollectionRun } from "../../domain/collectionRun";
-import type { CollectionOutcome } from "../../domain/collectionRun";
+import type { CollectionOutcome, CollectionRunFailureReason } from "../../domain/collectionRun";
+import { CollectionAnuncioUnavailable } from "../../domain/collectionAnuncioUnavailable.exception";
+import { CollectionAnuncioUnreadable } from "../../domain/collectionAnuncioUnreadable.exception";
+import { CollectionFeedUnavailable } from "../../domain/collectionFeedUnavailable.exception";
 import { Concurso } from "../../domain/Concurso.entity";
 import type { ConcursoRepository } from "../../repos/concurso/concurso.repository";
 import { entidadeKey } from "../../domain/entidadeAdjudicante";
@@ -16,6 +20,17 @@ import type {
 } from "../../repos/recolha/recolha.repository";
 import { WriteConflict, WriteRejected } from "../../domain/writeBatch.unitOfWork";
 import type { WriteBatches } from "../../domain/writeBatch.unitOfWork";
+
+export type CollectionRunException =
+  | CollectionFeedUnavailable
+  | CollectionAnuncioUnavailable
+  | CollectionAnuncioUnreadable;
+
+const failureOf: Record<CollectionRunFailureReason, () => CollectionRunException> = {
+  feedUnavailable: () => new CollectionFeedUnavailable(),
+  anuncioUnavailable: () => new CollectionAnuncioUnavailable(),
+  anuncioUnreadable: () => new CollectionAnuncioUnreadable(),
+};
 
 /**
  * Reads today's anúncios and stores the empreitadas (PRD #104 story 5, rule 11). Each item is one
@@ -40,7 +55,16 @@ export class CollectAnunciosUseCase {
     },
   ) {}
 
-  async execute(): Promise<CollectionOutcome> {
+  /** One run as a result: the publication date of the feed it stored, or why the run failed. */
+  async execute(): Promise<Result<{ readonly publicationDate: string }, CollectionRunException>> {
+    const outcome = await this.run();
+
+    if (outcome.outcome === "ok") return ok({ publicationDate: outcome.publicationDate });
+
+    return err(failureOf[outcome.reason]());
+  }
+
+  private async run(): Promise<CollectionOutcome> {
     const { source, recolhas, batches, clock } = this.dependencies;
     const startedAt = clock.now();
     const today = lisbonDate(startedAt);
