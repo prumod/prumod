@@ -27,6 +27,7 @@ import {
   InMemoryRecolhaRepositorySpy,
   ListLotesUseCase,
   SetLoteCategoriaUseCase,
+  setLoteCategoriaRefusalStep,
 } from "../../src/shared/modules/discovery/discovery.js";
 import type {
   AnuncioRecord,
@@ -707,16 +708,18 @@ export class DiscoveryWorld {
 
     await this.store.ensureCompany(company);
 
-    const { step } = await new SetLoteCategoriaUseCase({
+    const input = { loteId: this.loteIdOf(concurso, numero), categoria };
+
+    const result = await new SetLoteCategoriaUseCase({
       lotes,
       categorias: this.store.categoriaRepository(),
       places,
-    }).execute(
-      { company, actor: ANA, now: this.now },
-      { loteId: this.loteIdOf(concurso, numero), categoria },
-    );
+    }).execute({ company, actor: ANA, now: this.now }, input);
 
-    return step;
+    return result.match({
+      ok: ({ step }) => step,
+      err: (exception) => setLoteCategoriaRefusalStep(input, exception),
+    });
   }
 
   /** The categoria the company chose for a lote, read from the repository; null when it chose none. */

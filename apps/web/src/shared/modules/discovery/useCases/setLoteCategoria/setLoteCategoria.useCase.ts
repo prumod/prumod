@@ -1,6 +1,10 @@
+import { err, ok, type Result } from "@prumod/shared/model";
 import type { PlaceCatalogue } from "@prumod/shared/places";
+import { CategoriaNothingToChange } from "../../domain/exceptions/categoriaNothingToChange.exception.js";
+import { LoteNotFound } from "../../domain/exceptions/loteNotFound.exception.js";
+import { LoteOutsideRadius } from "../../domain/exceptions/loteOutsideRadius.exception.js";
 import { DataChange } from "../../../../actions/actions.js";
-import type { ActionContext, RefusalReason, Step } from "../../../../actions/actions.js";
+import type { ActionContext, Step } from "../../../../actions/actions.js";
 import { categoriaOfLote, cpvCategoriaOf } from "../../domain/loteCategoria.js";
 import { categoriaFilterLabel } from "../../domain/loteFormat.js";
 import type { LoteCategoria } from "../../domain/loteCategoria.js";
@@ -21,6 +25,38 @@ import {
 import type { SetLoteCategoriaInputDto } from "./setLoteCategoria.schema.js";
 
 export type SetLoteCategoriaOutput = { readonly step: Step };
+
+export type SetLoteCategoriaException = LoteNotFound | LoteOutsideRadius | CategoriaNothingToChange;
+
+/** The step a refused call records: the exception's text, and the reason it stands for. */
+export function setLoteCategoriaRefusalStep(
+  input: SetLoteCategoriaInputDto,
+  exception: SetLoteCategoriaException,
+): Step {
+  return exception.match({
+    LoteNotFound: (e): Step => ({
+      action: "setLoteCategoria",
+      input,
+      outcome: "refused",
+      reason: "notFound",
+      effect: e.message,
+    }),
+    LoteOutsideRadius: (e): Step => ({
+      action: "setLoteCategoria",
+      input,
+      outcome: "refused",
+      reason: "outsideRadius",
+      effect: e.message,
+    }),
+    CategoriaNothingToChange: (e): Step => ({
+      action: "setLoteCategoria",
+      input,
+      outcome: "refused",
+      reason: "nothingToChange",
+      effect: e.message,
+    }),
+  });
+}
 
 /** What a call would do: the step that describes it, and the write that applies it. */
 type CategoriaPlan = { readonly step: Step; readonly write?: () => Promise<void> };
@@ -49,12 +85,16 @@ export class SetLoteCategoriaUseCase {
   async execute(
     context: ActionContext<CompanyArea>,
     input: SetLoteCategoriaInputDto,
-  ): Promise<SetLoteCategoriaOutput> {
-    const { step, write } = await this.plan(context, input, "applied");
+  ): Promise<Result<SetLoteCategoriaOutput, SetLoteCategoriaException>> {
+    const planned = await this.plan(context, input, "applied");
+
+    if (!planned.isOk) return err(planned.error);
+
+    const { step, write } = planned.value;
 
     if (write !== undefined) await write();
 
-    return { step };
+    return ok({ step });
   }
 
   /** What `execute` would do with this input, with nothing written (the assistant's «Confirmar?»). */
@@ -62,27 +102,28 @@ export class SetLoteCategoriaUseCase {
     context: ActionContext<CompanyArea>,
     input: SetLoteCategoriaInputDto,
   ): Promise<Step> {
-    return (await this.plan(context, input, "awaitingConfirmation")).step;
+    const planned = await this.plan(context, input, "awaitingConfirmation");
+
+    return planned.match({
+      ok: ({ step }) => step,
+      err: (exception) => setLoteCategoriaRefusalStep(input, exception),
+    });
   }
 
   private async plan(
     context: ActionContext<CompanyArea>,
     input: SetLoteCategoriaInputDto,
     outcome: "applied" | "awaitingConfirmation",
-  ): Promise<CategoriaPlan> {
+  ): Promise<Result<CategoriaPlan, SetLoteCategoriaException>> {
     const { lotes, categorias, places } = this.dependencies;
     const { company, actor } = context;
 
-    const refused = (reason: RefusalReason, effect: string): CategoriaPlan => ({
-      step: { action: "setLoteCategoria", input, outcome: "refused", reason, effect },
-    });
-
     const lote = await lotes.findLote(input.loteId);
 
-    if (lote === null) return refused("notFound", presentLoteNotFound());
+    if (lote === null) return err(new LoteNotFound({ message: presentLoteNotFound() }));
 
     if (!new RadiusFilter(company, places).admits(lote))
-      return refused("outsideRadius", presentLoteOutsideRadius(company.radius));
+      return err(new LoteOutsideRadius({ message: presentLoteOutsideRadius(company.radius) }));
 
     const manual = await categorias.find(company.id, lote.id);
     const before = categoriaOfLote({ categoriaCpv: lote.categoriaCpv, categoriaManual: manual });
@@ -92,30 +133,33 @@ export class SetLoteCategoriaUseCase {
       after: LoteCategoria,
       effect: { applied: string; pending: string },
       write: () => Promise<void>,
-    ): CategoriaPlan => ({
-      write,
-      step: {
-        action: "setLoteCategoria",
-        input,
-        outcome,
-        effect: outcome === "applied" ? effect.applied : effect.pending,
-        dataChanges: [
-          DataChange.make({
-            entity: "lote",
-            entityId: lote.id,
-            field: "categoria",
-            oldValue: before,
-            newValue: after,
-            label: "categoria",
-            from: categoriaText(before),
-            to: categoriaText(after),
-          }),
-        ],
-      },
-    });
+    ): Result<CategoriaPlan, never> =>
+      ok({
+        write,
+        step: {
+          action: "setLoteCategoria",
+          input,
+          outcome,
+          effect: outcome === "applied" ? effect.applied : effect.pending,
+          dataChanges: [
+            DataChange.make({
+              entity: "lote",
+              entityId: lote.id,
+              field: "categoria",
+              oldValue: before,
+              newValue: after,
+              label: "categoria",
+              from: categoriaText(before),
+              to: categoriaText(after),
+            }),
+          ],
+        },
+      });
 
     if (input.categoria === null) {
-      if (manual === null) return refused("nothingToChange", presentNoManualCategoria());
+      if (manual === null) {
+        return err(new CategoriaNothingToChange({ message: presentNoManualCategoria() }));
+      }
 
       const cpv = cpvCategoriaOf(lote);
 
@@ -131,7 +175,9 @@ export class SetLoteCategoriaUseCase {
 
     const chosen = input.categoria;
 
-    if (manual === chosen) return refused("nothingToChange", presentSameManualCategoria(chosen));
+    if (manual === chosen) {
+      return err(new CategoriaNothingToChange({ message: presentSameManualCategoria(chosen) }));
+    }
 
     return planned(
       { categoria: chosen, origem: "manual" },

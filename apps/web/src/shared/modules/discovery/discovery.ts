@@ -54,7 +54,10 @@ import {
   setLoteCategoriaInputSchema,
   type SetLoteCategoriaInputDto,
 } from "./useCases/setLoteCategoria/setLoteCategoria.schema.js";
-import type { SetLoteCategoriaUseCase } from "./useCases/setLoteCategoria/setLoteCategoria.useCase.js";
+import {
+  setLoteCategoriaRefusalStep,
+  type SetLoteCategoriaUseCase,
+} from "./useCases/setLoteCategoria/setLoteCategoria.useCase.js";
 import { presentGetConcurso } from "./useCases/concursoSummary.mapper.js";
 import {
   getConcursoInputSchema,
@@ -202,6 +205,7 @@ export {
 
 export {
   SetLoteCategoriaUseCase,
+  setLoteCategoriaRefusalStep,
   type SetLoteCategoriaOutput,
 } from "./useCases/setLoteCategoria/setLoteCategoria.useCase.js";
 
@@ -644,9 +648,12 @@ export function loteCategoriaActions<TCompany extends CompanyArea = CompanyArea>
       "Define a categoria do anexo I de um lote dentro do raio da empresa (categoria manual da empresa) ou, com categoria nula, repõe a categoria do CPV. Recusa um lote fora do raio.",
     inputSchema: setLoteCategoriaInputSchema,
     async execute(context, input) {
-      const { step } = await setLoteCategoria.execute(context, input);
+      const result = await setLoteCategoria.execute(context, input);
 
-      return step;
+      return result.match({
+        ok: ({ step }) => step,
+        err: (exception) => setLoteCategoriaRefusalStep(input, exception),
+      });
     },
     preview: (context, input) => setLoteCategoria.preview(context, input),
   };

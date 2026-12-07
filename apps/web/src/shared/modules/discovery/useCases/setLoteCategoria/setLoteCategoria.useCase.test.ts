@@ -3,7 +3,10 @@ import { describe, expect, it } from "vitest";
 import type { PublicLoteReadModel } from "../../domain/candidateLote.readModel.js";
 import { InMemoryLoteRepositorySpy } from "../../repos/lote/InMemoryLoteRepositorySpy.js";
 import { InMemoryLoteCategoriaRepositorySpy } from "../../repos/loteCategoria/InMemoryLoteCategoriaRepositorySpy.js";
-import { SetLoteCategoriaUseCase } from "./setLoteCategoria.useCase.js";
+import {
+  SetLoteCategoriaUseCase,
+  setLoteCategoriaRefusalStep,
+} from "./setLoteCategoria.useCase.js";
 
 // Typical test (design A31): a lote outside the radius is refused before the company's old
 // categoria is read, so the DataChange can never show it. The scenario shows the refusal and that
@@ -45,7 +48,9 @@ describe("SetLoteCategoriaUseCase outside the radius", () => {
   it("refuses before it reads or writes the company's categoria", async () => {
     const categorias = new InMemoryLoteCategoriaRepositorySpy();
 
-    const { step } = await new SetLoteCategoriaUseCase({
+    const input = { loteId: pombal.id, categoria: "3" } as const;
+
+    const result = await new SetLoteCategoriaUseCase({
       lotes: new InMemoryLoteRepositorySpy([pombal], [], categorias),
       categorias,
       places: PlaceCatalogue.caop2025(),
@@ -55,10 +60,16 @@ describe("SetLoteCategoriaUseCase outside the radius", () => {
         actor: { kind: "person", userId: "ana" },
         now: new Date("2026-12-02T10:00:00Z"),
       },
-      { loteId: pombal.id, categoria: "3" },
+      input,
     );
 
+    const step = result.match({
+      ok: ({ step }) => step,
+      err: (exception) => setLoteCategoriaRefusalStep(input, exception),
+    });
+
     // communication verification
+    expect(result.isOk).toBe(false);
     expect(step).toMatchObject({ outcome: "refused", reason: "outsideRadius" });
     expect(categorias.calls).toEqual([]);
   });
