@@ -122,11 +122,19 @@ A run fails with `collection_failed` reason `anuncioUnreadable` while its date h
 
 ### Replay the unread anúncios
 
-Before the complete recolha ([#269](https://github.com/prumod/prumod/issues/269)), the collector stored every alteração and every anúncio with several or unknown places as «por ler». After the deploy that carries #269, replay them once per stage, right after the deploy: until then, the date of an old «por ler» item reads «falhou» on the hourly run.
+Before the complete recolha ([#269](https://github.com/prumod/prumod/issues/269)), the collector stored every alteração and every anúncio with several or unknown places as «por ler». After the deploy that carries #269, replay them once per stage. The replay runs on your machine, not in the hourly workflow, and nothing locks the two against each other, so pause the hourly collector first. Do these steps for `testing` first, then for `production` with the names in brackets.
 
-1. Check out the commit that the stage runs, and run `bun install`.
-2. Run `DATABASE_URL=<the collector's URL> bun run --cwd apps/collector replay`, with the same `COLLECTOR_DATABASE_URL` value as in [Configure the collector](#configure-the-collector). The replay reads each «por ler» item again from its stored link, oldest first, and merges it as the hourly run does. Do not run it while the hourly run is running.
-3. Read the last log line. `{"event":"replay_done","replayed":N}` with exit code 0 means no item is left «por ler». A `collection_failed` line (exit code 1) with reason `anuncioUnavailable` means the Diário did not deliver a PDF this time: run it again. With reason `anuncioUnreadable`, some item is still unread; the parser must read it first.
+1. In GitHub, open **Settings → Secrets and variables → Actions → Variables** and set `COLLECTOR_TESTING_ENABLED` (`COLLECTOR_PRODUCTION_ENABLED`) to `false`. Open the **Actions** tab, choose the workflow **Collect anúncios** and confirm that no run is in progress; if one is, wait for it to end.
+2. Deploy the stage and confirm that `/healthz` answers `ready` with the deployed revision.
+3. Check out that revision and run `bun install`. Run `DATABASE_URL=<the collector's URL> bun run --cwd apps/collector replay`, with the same value as the secret `COLLECTOR_DATABASE_URL` ([Configure the collector](#configure-the-collector)). The replay reads each «por ler» item again from its stored link, oldest first, and merges it as the hourly run does. Run it again until its last log line is `{"event":"replay_done","replayed":N}` with exit code 0: that means no item is left «por ler». A run that stopped halfway is safe to repeat: it counts again every date that it left half-counted.
+4. Set the variable back to `true`.
+
+What a failure line means (exit code 1):
+
+- `collection_failed` with reason `anuncioUnavailable`: the Diário did not deliver a PDF this time. Run the replay again.
+- Reason `anuncioUnreadable`: some item is still «por ler». The `last_error` of its `recolha_item` says why, and no log line quotes the anúncio. `noLotes`, `invalidPrice` and the other parser reasons mean the parser must read the anúncio first (an agent adapts it, [#310](https://github.com/prumod/prumod/issues/310)). `selfAlteration` and `alteracaoCycle` mean the anúncio names itself, or a loop of anúncios, as the one it alters: its text is wrong and nothing can merge it. `bridgesConcursos` means the anúncio alters one anúncio that the recolha keeps in one concurso, and is itself in another: the recolha never deletes a concurso, so it leaves the item «por ler», and it still stores every other item. Nothing is deleted or invented. Open a ticket with the two concursos' ids (`SELECT concurso_id FROM anuncio WHERE identificacao IN (…)`) so an agent can decide how to join them; the replay fails until then.
+
+The date that reads «falhou» on the discovery page before the replay is only the date the hourly run is on, and only when it already holds an old «por ler» item. The replay keeps a past date's last outcome and refreshes only its count of empreitadas, so a past date that failed stays «falhou».
 
 ### Configure observability inputs
 
