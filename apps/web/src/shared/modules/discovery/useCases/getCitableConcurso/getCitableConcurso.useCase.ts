@@ -1,4 +1,7 @@
+import { err, ok, type Result } from "@prumod/shared/model";
 import type { PlaceCatalogue } from "@prumod/shared/places";
+import { ConcursoNotFound } from "../../domain/exceptions/concursoNotFound.exception.js";
+import { ConcursoOutsideRadius } from "../../domain/exceptions/concursoOutsideRadius.exception.js";
 import { RadiusFilter } from "../../domain/RadiusFilter.js";
 import type { LoteRepository } from "../../repos/lote/lote.repository.js";
 import type { ListLotesContext } from "../listLotes/listLotes.useCase.js";
@@ -29,20 +32,6 @@ export type CitableConcurso = {
   /** The lotes the radius leaves outside, so that a citation of one is refused as outside the radius. */
   readonly outsideLotes: readonly OutsideLote[];
 };
-
-/**
- * What a citation may read of a concurso. Outside the radius it gives no more than the title, the
- * distance from the company to the nearest lote, and the radius; no data of the concurso.
- */
-export type CitableConcursoOutcome =
-  | { readonly outcome: "shown"; readonly concurso: CitableConcurso }
-  | {
-      readonly outcome: "outsideRadius";
-      readonly titulo: string;
-      readonly distanceKm: number | null;
-      readonly radiusKm: number;
-    }
-  | { readonly outcome: "notFound" };
 
 /**
  * A concurso as a citation's origin shows it: its título and anúncios, and each lote with whether
@@ -78,11 +67,14 @@ export class GetCitableConcursoUseCase {
   constructor(private readonly dependencies: { lotes: LoteRepository; places: PlaceCatalogue }) {}
 
   /** One concurso in full, for `cite` to check an excerpt against its field's text. */
-  async execute(context: ListLotesContext, concursoId: string): Promise<CitableConcursoOutcome> {
+  async execute(
+    context: ListLotesContext,
+    concursoId: string,
+  ): Promise<Result<CitableConcurso, ConcursoNotFound | ConcursoOutsideRadius>> {
     const { lotes, places } = this.dependencies;
     const found = await lotes.findConcurso(context.company.id, concursoId);
 
-    if (found === null) return { outcome: "notFound" };
+    if (found === null) return err(new ConcursoNotFound(context.company.radius));
 
     const radius = new RadiusFilter(context.company, places);
     const inside = found.lotes.filter((lote) => radius.admits(lote));
@@ -91,38 +83,28 @@ export class GetCitableConcursoUseCase {
       .filter((lote) => !radius.admits(lote))
       .map((lote) => ({ id: lote.id, distanceKm: radius.distanceKmOf(lote) }));
 
-    if (inside.length === 0) {
-      return {
-        outcome: "outsideRadius",
-        titulo: found.concurso.titulo,
-        distanceKm: nearestOf(outsideLotes.map((lote) => lote.distanceKm)),
-        radiusKm: context.company.radius,
-      };
-    }
+    if (inside.length === 0) return err(new ConcursoOutsideRadius(context.company.radius));
 
     const { concurso } = found;
 
-    return {
-      outcome: "shown",
-      concurso: {
-        id: concurso.id,
-        titulo: concurso.titulo,
-        entidade: concurso.entidade,
-        plataforma: concurso.plataforma,
-        texto: concurso.texto,
-        anuncios: concurso.anuncios.map((anuncio) => ({
-          id: anuncio.id,
-          isCurrent: anuncio.isCurrent,
-          numero: anuncio.numero,
-          altera: anuncio.altera,
-          descricaoAlteracoes: anuncio.descricaoAlteracoes,
-        })),
-        lotes: inside
-          .map((lote) => ({ id: lote.id, numero: lote.numero, obra: lote.obra }))
-          .toSorted((one, other) => one.numero - other.numero),
-        outsideLotes,
-      },
-    };
+    return ok({
+      id: concurso.id,
+      titulo: concurso.titulo,
+      entidade: concurso.entidade,
+      plataforma: concurso.plataforma,
+      texto: concurso.texto,
+      anuncios: concurso.anuncios.map((anuncio) => ({
+        id: anuncio.id,
+        isCurrent: anuncio.isCurrent,
+        numero: anuncio.numero,
+        altera: anuncio.altera,
+        descricaoAlteracoes: anuncio.descricaoAlteracoes,
+      })),
+      lotes: inside
+        .map((lote) => ({ id: lote.id, numero: lote.numero, obra: lote.obra }))
+        .toSorted((one, other) => one.numero - other.numero),
+      outsideLotes,
+    });
   }
 
   /** The summaries of these concursos in one batch; an id matching no concurso is omitted. */

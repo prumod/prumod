@@ -174,7 +174,6 @@ export {
   GetCitableConcursoUseCase,
   type CitableAnuncio,
   type CitableConcurso,
-  type CitableConcursoOutcome,
   type CitableConcursoSummary,
   type CitableLote,
   type OutsideLote,

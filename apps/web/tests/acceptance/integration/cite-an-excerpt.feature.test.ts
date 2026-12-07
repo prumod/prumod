@@ -168,9 +168,9 @@ async function readOf(world: CiteWorld, titulo: string) {
 async function shownOf(world: CiteWorld, titulo: string): Promise<CitableConcurso> {
   const read = await readOf(world, titulo);
 
-  if (read.outcome !== "shown") throw new Error(`«${titulo}» is not shown.`);
+  if (!read.isOk) throw new Error(`«${titulo}» is not shown.`);
 
-  return read.concurso;
+  return read.value;
 }
 
 async function loteIdOf(world: CiteWorld, titulo: string, numero = 1) {

@@ -110,21 +110,28 @@ export class CiteUseCase {
   ): Promise<Result<ContextItem, CiteException>> {
     const read = await this.dependencies.concursos.execute(context, input.concursoId);
 
-    if (read.outcome === "notFound") return err(new CitationTargetNotFound());
+    if (!read.isOk) {
+      return err(
+        read.error.match({
+          ConcursoNotFound: () => new CitationTargetNotFound(),
+          ConcursoOutsideRadius: () => new CitationOutsideRadius("concurso"),
+        }),
+      );
+    }
 
-    if (read.outcome === "outsideRadius") return err(new CitationOutsideRadius("concurso"));
+    const concurso = read.value;
 
     // A lote of this concurso that the radius leaves outside is refused as outside, not as unknown.
-    if (read.concurso.outsideLotes.some((lote) => lote.id === input.loteId))
+    if (concurso.outsideLotes.some((lote) => lote.id === input.loteId))
       return err(new CitationOutsideRadius("lote"));
 
-    const target = targetOf(read.concurso, input);
+    const target = targetOf(concurso, input);
 
     if (target === undefined) return err(new CitationTargetNotFound());
 
     const source = CitationSource.make.result({
       field: input.field,
-      concursoId: read.concurso.id,
+      concursoId: concurso.id,
       anuncioId: target.anuncioId,
       loteId: target.loteId,
     });
