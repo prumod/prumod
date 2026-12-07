@@ -256,3 +256,75 @@ Funcionalidade: Reverter uma mensagem, começar uma «Nova conversa» e ver a co
     Quando a Ana carrega em «Nova conversa»
     E a Ana carrega em «Nova conversa» na confirmação
     Então o painel do assistente não mostra «Conversa resumida»
+
+  Cenário: Sem sessão iniciada, o servidor recusa reverter uma mensagem e não apaga a conversa
+    Dado que a Ana tem o e-mail verificado "ana@exemplo.test" e o acesso aprovado
+    E que a conversa da Ana com o assistente já tem o pedido «o que há hoje até 30 km?»
+    E a Ana não tem sessão iniciada
+    Quando a Ana reverte a conversa até ao pedido 1 diretamente ao servidor
+    Então o servidor recusa o pedido com o código 401
+    E a conversa da Ana continua com 1 mensagem
+
+  Esquema do Cenário: Com o acesso <acesso>, o servidor recusa reverter uma mensagem e não apaga a conversa
+    Dado que a Ana tem o e-mail verificado "ana@exemplo.test" e o acesso <acesso>
+    E a Ana tem sessão iniciada
+    E que a conversa da Ana com o assistente já tem o pedido «o que há hoje até 30 km?»
+    Quando a Ana reverte a conversa até ao pedido 1 diretamente ao servidor
+    Então o servidor recusa o pedido com o código 403
+    E a conversa da Ana continua com 1 mensagem
+
+    Exemplos:
+      | acesso   |
+      | pendente |
+      | revogado |
+
+  Cenário: O servidor recusa reverter uma mensagem com origem externa e não apaga a conversa
+    Dado que a Ana tem o e-mail verificado "ana@exemplo.test" e o acesso aprovado
+    E a Ana tem sessão iniciada
+    E que a conversa da Ana com o assistente já tem o pedido «o que há hoje até 30 km?»
+    Quando a Ana reverte a conversa até ao pedido 1 diretamente ao servidor com origem externa
+    Então o servidor recusa o pedido com o código 403
+    E a conversa da Ana continua com 1 mensagem
+
+  Esquema do Cenário: O servidor recusa reverter até à posição <posição> e não apaga a conversa
+    Dado que a Ana tem o e-mail verificado "ana@exemplo.test" e o acesso aprovado
+    E a Ana tem sessão iniciada
+    E que a conversa da Ana com o assistente já tem o pedido «o que há hoje até 30 km?»
+    Quando a Ana reverte a conversa até à posição <posição> diretamente ao servidor
+    Então o servidor recusa o pedido com o código 400
+    E a resposta do servidor não pode ficar em cache
+    E a conversa da Ana continua com 1 mensagem
+
+    Exemplos:
+      | posição    |
+      | 0          |
+      | 2147483648 |
+
+  Cenário: Sem sessão iniciada, o servidor recusa iniciar uma nova conversa e não apaga a conversa
+    Dado que a Ana tem o e-mail verificado "ana@exemplo.test" e o acesso aprovado
+    E que a conversa da Ana com o assistente já tem o pedido «o que há hoje até 30 km?»
+    E a Ana não tem sessão iniciada
+    Quando a Ana inicia uma nova conversa diretamente ao servidor
+    Então o servidor recusa o pedido com o código 401
+    E a conversa da Ana continua com 1 mensagem
+
+  Esquema do Cenário: Com o acesso <acesso>, o servidor recusa iniciar uma nova conversa e não apaga a conversa
+    Dado que a Ana tem o e-mail verificado "ana@exemplo.test" e o acesso <acesso>
+    E a Ana tem sessão iniciada
+    E que a conversa da Ana com o assistente já tem o pedido «o que há hoje até 30 km?»
+    Quando a Ana inicia uma nova conversa diretamente ao servidor
+    Então o servidor recusa o pedido com o código 403
+    E a conversa da Ana continua com 1 mensagem
+
+    Exemplos:
+      | acesso   |
+      | pendente |
+      | revogado |
+
+  Cenário: O servidor recusa iniciar uma nova conversa com origem externa e não apaga a conversa
+    Dado que a Ana tem o e-mail verificado "ana@exemplo.test" e o acesso aprovado
+    E a Ana tem sessão iniciada
+    E que a conversa da Ana com o assistente já tem o pedido «o que há hoje até 30 km?»
+    Quando a Ana inicia uma nova conversa diretamente ao servidor com origem externa
+    Então o servidor recusa o pedido com o código 403
+    E a conversa da Ana continua com 1 mensagem

@@ -310,16 +310,21 @@ function setProperty(node: SerovalNode, key: string, value: SerovalNode): boolea
   return (node.p?.v ?? []).some((child) => setProperty(child, key, value));
 }
 
-/** The learned request with a distance in its view that no filter admits: what a forged client sends. */
-function withForgedDistance(postData: string): string {
+/** The learned request with the number `value` as the property `key` of its body, wherever it is nested. */
+export function withNumberProperty(postData: string, key: string, value: number): string {
   const body = serovalBodySchema.parse(JSON.parse(postData));
 
   // A number node of the encoding, as the node of `position` shows.
-  if (!setProperty(body.t, "distanceKm", { t: 0, s: 999_999 })) {
-    throw new Error(`The learned request has no distanceKm: ${postData}`);
+  if (!setProperty(body.t, key, { t: 0, s: value })) {
+    throw new Error(`The learned request has no ${key}: ${postData}`);
   }
 
   return JSON.stringify(body);
+}
+
+/** The learned request with a distance in its view that no filter admits: what a forged client sends. */
+function withForgedDistance(postData: string): string {
+  return withNumberProperty(postData, "distanceKm", 999_999);
 }
 
 When(

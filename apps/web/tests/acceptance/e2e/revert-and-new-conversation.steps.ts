@@ -1,15 +1,27 @@
 import { randomUUID } from "node:crypto";
-import { expect, type Locator, type Page } from "@playwright/test";
+import {
+  expect,
+  type APIRequestContext,
+  type Browser,
+  type Locator,
+  type Page,
+} from "@playwright/test";
 import { createBdd } from "playwright-bdd";
 import { defaultSearch } from "../../../src/shared/modules/discovery/discovery.js";
-import { releaseHeldAssistantRequest } from "./assistant.steps.js";
+import {
+  releaseHeldAssistantRequest,
+  withLearnerPage,
+  withNumberProperty,
+} from "./assistant.steps.js";
+import { captureNextWrite, type LearnedRequest } from "./assistant-data-changes.steps.js";
 import {
   conversationOf,
   reloadWithItems,
   storeComment,
 } from "./send-context-to-the-assistant.steps.js";
-import { actorFor } from "./support/actors.js";
+import { actorFor, ORIGIN } from "./support/actors.js";
 import { database } from "./support/database.js";
+import { recordRefusalStatus, resetRefusalStatus } from "./support/refusal.js";
 
 // The browser bindings of features/assistant/revert-and-new-conversation.feature (the scenarios
 // without @backend): the «Reverter» of a message, «Nova conversa», and what the panel shows after.
@@ -26,6 +38,7 @@ let storedComment: { readonly itemId: string; readonly text: string } | undefine
 
 Before(() => {
   storedComment = undefined;
+  resetRefusalStatus();
 });
 
 function panelOf(page: Page) {
@@ -61,6 +74,83 @@ function distanceSlider(page: Page) {
 
 function buttonsNamed(scope: Locator, name: string) {
   return scope.getByRole("button", { name, exact: true }).all();
+}
+
+const EXTERNAL_ORIGIN = "https://origem-externa.exemplo";
+
+const QUESTION = "o que há hoje até 30 km?";
+
+// The calls a person makes from the page, each learned once, then sent again to the server.
+let learnedRevert: LearnedRequest | undefined;
+let learnedNewConversation: LearnedRequest | undefined;
+
+/**
+ * Learns the call that `act` makes from the page of a learner with one message in the conversation,
+ * then drops the learner's rows, so the learner leaves nothing behind.
+ */
+function learnFromOneMessage(
+  browser: Browser,
+  request: APIRequestContext,
+  act: (page: Page) => Promise<void>,
+) {
+  return withLearnerPage(browser, request, async (page) => {
+    const panel = panelOf(page);
+
+    await panel.getByLabel("Mensagem").fill(QUESTION);
+    await panel.getByRole("button", { name: "Enviar" }).click();
+    await expect(panel.getByRole("list", { name: "Passos dados" })).toBeVisible(SHOW);
+
+    const found = await captureNextWrite(page, () => act(page));
+
+    await database().query("DELETE FROM conversation WHERE owner_user_id = $1", [
+      "user-assistant-learner",
+    ]);
+    await database().query("DELETE FROM assistant_usage WHERE user_id = $1", [
+      "user-assistant-learner",
+    ]);
+
+    return found;
+  });
+}
+
+function learnRevert(browser: Browser, request: APIRequestContext) {
+  return learnFromOneMessage(browser, request, async (page) => {
+    await turnWith(page, QUESTION).getByRole("button", { name: "Reverter", exact: true }).click();
+    await page
+      .getByRole("alertdialog")
+      .getByRole("button", { name: "Reverter conversa", exact: true })
+      .click();
+  });
+}
+
+function learnNewConversation(browser: Browser, request: APIRequestContext) {
+  return learnFromOneMessage(browser, request, async (page) => {
+    await panelOf(page).getByRole("button", { name: "Nova conversa", exact: true }).click();
+    await page
+      .getByRole("alertdialog")
+      .getByRole("button", { name: "Nova conversa", exact: true })
+      .click();
+  });
+}
+
+/** Sends a learned call with the session of `name` and the given origin, and records the refusal. */
+async function sendDirectly(
+  browser: Browser,
+  name: string,
+  known: LearnedRequest,
+  postData: string,
+  origin: string,
+) {
+  const { context } = await actorFor(browser, name);
+
+  const response = await context.request.post(known.url, {
+    headers: { ...known.headers, origin },
+    data: postData,
+    maxRedirects: 0,
+  });
+
+  recordRefusalStatus(response.status(), response.headers()["cache-control"]);
+  await response.dispose();
 }
 
 // Preconditions
@@ -104,6 +194,19 @@ Given(
     ]);
 
     await reloadWithItems(page);
+  },
+);
+
+Given(
+  /^que a conversa d(?:a|o) (\p{L}+) com o assistente já tem o pedido «([^»]+)»$/u,
+  async ({}, name, text) => {
+    const { conversationId, nextPosition } = await conversationOf(name);
+
+    await database().query(
+      `INSERT INTO conversation_message (id, conversation_id, position, kind, text, view_at_send, turn_input)
+       VALUES ($1, $2, $3, 'request', $4, $5::jsonb, '')`,
+      [randomUUID(), conversationId, nextPosition, text, JSON.stringify(defaultSearch)],
+    );
   },
 );
 
@@ -158,7 +261,51 @@ When(/^(?:a|o) (\p{L}+) envia o pedido «([^»]+)»$/u, async ({ browser }, name
   await panelOf(page).getByRole("button", { name: "Enviar" }).click();
 });
 
+// The person's own calls, sent again to the server with another session, origin or position.
+
+When(
+  /^(?:a|o) (\p{L}+) reverte a conversa até (?:ao pedido|à posição) (\d+) diretamente ao servidor( com origem externa)?$/u,
+  async ({ browser, request }, name, position, external) => {
+    const known = learnedRevert ?? (learnedRevert = await learnRevert(browser, request));
+
+    await sendDirectly(
+      browser,
+      name,
+      known,
+      withNumberProperty(known.postData, "position", Number(position)),
+      external ? EXTERNAL_ORIGIN : ORIGIN,
+    );
+  },
+);
+
+When(
+  /^(?:a|o) (\p{L}+) inicia uma nova conversa diretamente ao servidor( com origem externa)?$/u,
+  async ({ browser, request }, name, external) => {
+    const known =
+      learnedNewConversation ??
+      (learnedNewConversation = await learnNewConversation(browser, request));
+
+    await sendDirectly(browser, name, known, known.postData, external ? EXTERNAL_ORIGIN : ORIGIN);
+  },
+);
+
 // Observations
+
+Then(
+  /^a conversa d(?:a|o) (\p{L}+) continua com (\d+) (?:mensagem|mensagens)$/u,
+  async ({}, name, count) => {
+    // The database, not the panel: a refused call must leave the rows as they were.
+    const { rows } = await database().query<{ count: number }>(
+      `SELECT COUNT(*)::int AS count FROM conversation_message message
+         JOIN conversation ON conversation.id = message.conversation_id
+         JOIN "user" ON "user".id = conversation.owner_user_id
+        WHERE "user".name = $1`,
+      [name],
+    );
+
+    expect(rows[0]?.count).toBe(Number(count));
+  },
+);
 
 Then(/^o campo do pedido está vazio$/, async ({ browser }) => {
   const { page } = await actorFor(browser, "Ana");
