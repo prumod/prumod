@@ -23,7 +23,12 @@ import {
   CommentTargetOutsideRadius,
 } from "../../../useCases/comment/comment.useCase.js";
 import { contextItemStatusOf } from "./contextItemResponse.js";
-import { confirmChangesStatusOf, sendMessageStatusOf } from "./refusalStatus.js";
+import {
+  confirmChangesStatusOf,
+  newConversationStatusOf,
+  revertStatusOf,
+  sendMessageStatusOf,
+} from "./refusalStatus.js";
 
 describe("the HTTP status of an assistant refusal (#342)", () => {
   it("answers a request the assistant refuses with 429 for the daily limit and 413 for a conversation too large", () => {
@@ -50,6 +55,14 @@ describe("the HTTP status of an assistant refusal (#342)", () => {
   it("answers a confirmation that is no longer pending, or a conflicting position, with 409", () => {
     expect(confirmChangesStatusOf(new ChangeNotPending())).toBe(409);
     expect(confirmChangesStatusOf(new ConversationPositionConflict())).toBe(409);
+  });
+
+  it("answers a Reverter whose message is no longer in the conversation, or that a request holds, with 409", () => {
+    expect(revertStatusOf(new ConversationPositionConflict())).toBe(409);
+  });
+
+  it("answers a «Nova conversa» that a request holds with 409", () => {
+    expect(newConversationStatusOf(new ConversationPositionConflict())).toBe(409);
   });
 
   it("answers a comment, citation, edit or delete on something unknown with 404", () => {
