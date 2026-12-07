@@ -136,7 +136,11 @@ export { DeleteContextItemUseCase } from "./useCases/deleteContextItem/deleteCon
 
 export { ClearUnsentContextUseCase } from "./useCases/clearUnsentContext/clearUnsentContext.useCase.js";
 
-export { GuardedTools, type GuardedToolsOptions } from "./useCases/guardedTools.js";
+export {
+  GuardedTools,
+  SUBREQUEST_LIMIT,
+  type GuardedToolsOptions,
+} from "./useCases/guardedTools.js";
 
 export {
   ModelInput,
@@ -187,6 +191,7 @@ export {
   InvalidMessageInput,
   RequestAborted,
   SendMessageUseCase,
+  subrequestsBeforeLoop,
   type SendMessageDependencies,
   type SendMessageException,
   type SendMessageReply,

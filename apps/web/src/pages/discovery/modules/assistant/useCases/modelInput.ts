@@ -1,3 +1,4 @@
+import { z } from "zod";
 import type { Company } from "../../../../../shared/modules/company/company.js";
 import {
   lisbonDate,
@@ -511,27 +512,55 @@ export class ModelInput {
   }
 
   /**
-   * Deterministic rendering of the cached prefix (instructions, tool definitions, model id) plus
-   * the turn-block shape for evaluation hashing (design A8).
+   * SHA-256 of everything the model reads for one request shape (design «Assistant evaluation»,
+   * Reports and gate): the model id, the instructions, each tool's name, description and input
+   * schema, the turn block rendered for this view, company, listing and clock, and the harness text
+   * that the evaluation's agent runner adds (`harness`). A change to any of them changes the hash.
    */
-  fingerprint(
-    view: DiscoverySearch,
-    company: Company,
-    definitions: readonly ToolDefinition[],
-    modelId: string,
-  ): string {
-    const toolSummary = definitions.map((definition) => ({
-      name: definition.name,
-      description: definition.description,
-    }));
-
-    return JSON.stringify({
-      modelId,
+  async fingerprint(input: ModelFingerprintInput): Promise<string> {
+    const rendered = JSON.stringify({
+      modelId: input.modelId,
       instructions: this.instructions(),
-      tools: toolSummary,
-      companyLocation: company.location.value,
-      companyRadiusKm: company.radius,
-      view,
+      tools: input.definitions.map((definition) => ({
+        name: definition.name,
+        description: definition.description,
+        inputSchema: z.toJSONSchema(definition.inputSchema, { unrepresentable: "any" }),
+      })),
+      turnBlock: buildTurnBlock({
+        company: input.company,
+        now: input.now,
+        view: input.view,
+        currentList: input.currentList,
+        text: "",
+      }),
+      harness: input.harness,
     });
+
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(rendered));
+
+    return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
   }
 }
+
+/** What `ModelInput.fingerprint` hashes, besides the instructions and the turn block's shape. */
+export type ModelFingerprintInput = {
+  readonly modelId: string;
+  readonly company: Company;
+  readonly now: Date;
+  /** The search the turn block shows (`ModelTurnInput.view`). */
+  readonly view: DiscoverySearch;
+  readonly currentList: LoteList;
+  readonly definitions: readonly ToolDefinition[];
+  /**
+   * What the harness adds around the instructions and the tools, as the model receives it: for the
+   * evaluation, OpenCode's own system text and tool list, and the settings that decide them.
+   */
+  readonly harness: HarnessFingerprint;
+};
+
+/** The harness part of the fingerprint: text and tools the harness adds, plus its portable settings. */
+export type HarnessFingerprint = {
+  readonly systemText: string;
+  readonly tools: readonly string[];
+  readonly settings: Readonly<Record<string, string>>;
+};

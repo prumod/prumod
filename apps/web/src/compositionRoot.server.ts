@@ -30,7 +30,11 @@ import {
   DrizzleConversationRepository,
   PostHogAlertClient,
 } from "./pages/discovery/modules/assistant/assistant.server.js";
-import { companyActions, UpdateCompanyProfileUseCase } from "./shared/modules/company/company.js";
+import {
+  companyActions,
+  InMemoryCompanyRepositorySpy,
+  UpdateCompanyProfileUseCase,
+} from "./shared/modules/company/company.js";
 import {
   ChangeViewUseCase,
   concursoActions,
@@ -40,11 +44,17 @@ import {
   GetComparisonUseCase,
   GetCitableConcursoUseCase,
   GetConcursoUseCase,
+  InMemoryLoteCategoriaRepositorySpy,
+  InMemoryLoteRepositorySpy,
+  InMemoryRecolhaRepositorySpy,
   ListLotesUseCase,
   loteCategoriaActions,
   SetLoteCategoriaUseCase,
+  type ConcursoReadModel,
   type DiscoveryActionContext,
   type DiscoveryView,
+  type PublicLoteReadModel,
+  type RecolhaReadModel,
 } from "./shared/modules/discovery/discovery.js";
 import {
   DrizzleLoteCategoriaRepository,
@@ -358,6 +368,43 @@ export function createActionCatalogue(
     ...companyActions(updateCompanyProfile),
     ...(reads?.setLoteCategoria ? loteCategoriaActions<Company>(reads.setLoteCategoria) : []),
   ]);
+}
+
+/** The fixed world of the assistant's evaluation (apps/web/evals/assistant): one company and its public data. */
+export type EvaluationData = {
+  readonly company: Company;
+  readonly lotes: readonly PublicLoteReadModel[];
+  readonly concursos: readonly ConcursoReadModel[];
+  readonly recolhas: readonly RecolhaReadModel[];
+};
+
+/**
+ * The evaluation's wiring: the assistant's action catalogue and listing over in-memory repositories
+ * that hold one world. It builds the same use cases as `createServices` over the database, so the
+ * evaluation runs the actions the assistant runs; the in-memory adapters are built here, as the
+ * composition root builds every adapter.
+ */
+export function createEvaluationServices(data: EvaluationData) {
+  const places = PlaceCatalogue.caop2025();
+  const companies = new InMemoryCompanyRepositorySpy([data.company]);
+  const categorias = new InMemoryLoteCategoriaRepositorySpy();
+  const lotes = new InMemoryLoteRepositorySpy(data.lotes, data.concursos, categorias);
+
+  const listLotes = new ListLotesUseCase({
+    lotes,
+    recolhas: new InMemoryRecolhaRepositorySpy(data.recolhas),
+    places,
+  });
+
+  const catalogue = createActionCatalogue(companies, {
+    listLotes,
+    getComparison: new GetComparisonUseCase({ lotes, places }),
+    getConcurso: new GetConcursoUseCase({ lotes, places }),
+    findConcurso: new FindConcursoUseCase({ lotes, places, listLotes }),
+    setLoteCategoria: new SetLoteCategoriaUseCase({ lotes, categorias, places }),
+  });
+
+  return { catalogue, listLotes };
 }
 
 /**

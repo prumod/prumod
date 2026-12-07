@@ -42,7 +42,7 @@ const REQUEST_CLAIM_MS = 3 * 60_000;
  * batch), the person's mode, the turn block's listing (2 queries: the lotes and the recolha dates; a third looks up
  * chosen entidades the lotes do not hold), and the first model call with its one retry.
  */
-function subrequestsBeforeLoop(view: DiscoveryView): number {
+export function subrequestsBeforeLoop(view: DiscoveryView): number {
   const entidadeLookup = view.search.entidadeIds.length > 0 ? 1 : 0;
 
   return 4 + 1 + 1 + 1 + 2 + entidadeLookup + 2;
