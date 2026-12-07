@@ -6,6 +6,7 @@ import { createDisposableDatabase } from "../../../../../tests/support/disposabl
 import { empreitada, lote } from "../../../../../tests/support/anuncios";
 import { parsedReal, realAnuncios } from "../../../../../tests/support/realAnuncios";
 import { Concurso } from "../../domain/Concurso.entity";
+import { CpvTable } from "../../domain/cpvTable";
 import type { ConcursoRepository } from "./concurso.repository";
 import { entidadeKey } from "../../domain/entidadeAdjudicante";
 import type { ParsedAnuncio, ParsedLote } from "../../domain/anuncio";
@@ -43,6 +44,7 @@ function concursoOf(numero: string, nipcRaw: string | null = "506302970", design
   return Concurso.fromFirstAnuncio(anuncio, {
     entidade: { ...key, id: randomUUID() },
     places,
+    cpvTable: CpvTable.current(),
     collectedAt: new Date("2026-12-02T10:30:00Z"),
     newId: randomUUID,
   });
@@ -56,6 +58,7 @@ function refusedConcurso(change: { texto?: string; lotes?: readonly ParsedLote[]
   return Concurso.fromFirstAnuncio(anuncio, {
     entidade: { ...key, id: randomUUID() },
     places,
+    cpvTable: CpvTable.current(),
     collectedAt: new Date("2026-12-02T10:30:00Z"),
     newId: randomUUID,
   });
@@ -75,7 +78,12 @@ async function saveChanges(harness: Harness, concurso: Concurso) {
   await batch.commit();
 }
 
-const context = { places, collectedAt: new Date("2026-12-03T09:00:00Z"), newId: randomUUID };
+const context = {
+  places,
+  cpvTable: CpvTable.current(),
+  collectedAt: new Date("2026-12-03T09:00:00Z"),
+  newId: randomUUID,
+};
 
 function openedFrom(anuncio: ParsedAnuncio) {
   const key = entidadeKey(anuncio.entidade.designacao, anuncio.entidade.nipcRaw);
@@ -214,6 +222,28 @@ function contract(name: string, createHarness: () => Promise<Harness>) {
       expect(
         (await harness.repository.findByAnuncio("dr", "419928443"))?.props.anuncios,
       ).toHaveLength(1);
+    });
+
+    it("reads the categoria of the CPV again for every lote, and changes nothing else", async () => {
+      const concurso = concursoOf("28442/2026");
+
+      await save(harness, concurso);
+
+      // CPV 45214210 is «1.ª Edifícios»; the other lote's 45000000 is «Por classificar».
+      const table = new CpvTable([
+        { prefix: "45214210", categoria: "5", label: "Escolas" },
+        { prefix: "45000000", categoria: "2", label: "Construção" },
+      ]);
+
+      const batch = harness.batches.open();
+
+      await harness.repository.recomputeCategoriasCpv(table, batch);
+      await batch.commit();
+
+      const found = await harness.repository.findByAnuncio("dr", "419928442");
+
+      expect(found?.props.lotes.map((each) => each.categoriaCpv)).toEqual(["5", "2"]);
+      expect(found?.props).toEqual(concurso.withCategoriasOfCpv(table).props);
     });
 
     it("finds an entidade by its NIPC, and one without a NIPC by its designação", async () => {

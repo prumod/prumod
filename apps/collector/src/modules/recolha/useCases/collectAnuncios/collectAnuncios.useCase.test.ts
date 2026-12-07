@@ -7,9 +7,11 @@ import type { AnuncioSource } from "../../infra/outgoing/anuncioSource/anuncio.s
 import type { EntidadeKey } from "../../domain/entidadeAdjudicante";
 import {
   CollectAnunciosUseCase,
+  CpvTable,
   FixedClock,
   FixtureAnuncioSource,
   InMemoryConcursoRepositorySpy,
+  InMemoryCpvTableStateRepositorySpy,
   InMemoryRecolhaRepositorySpy,
   InMemoryWriteBatchesSpy,
 } from "../../recolha";
@@ -65,7 +67,9 @@ function collector(
       concursos,
       recolhas,
       batches: new InMemoryWriteBatchesSpy(),
+      cpvState: new InMemoryCpvTableStateRepositorySpy(),
       places: PlaceCatalogue.caop2025(),
+      cpvTable: CpvTable.current(),
       clock: new FixedClock(new Date("2026-12-02T10:25:00Z")),
       newId: randomUUID,
     }),

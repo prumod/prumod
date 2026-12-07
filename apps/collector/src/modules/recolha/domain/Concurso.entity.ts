@@ -1,6 +1,6 @@
-import { categoriaOfCpv, POR_CLASSIFICAR } from "@prumod/shared/categorias";
 import type { CategoriaId } from "@prumod/shared/categorias";
 import type { PlaceCatalogue } from "@prumod/shared/places";
+import type { CpvTable } from "./cpvTable";
 import type { AlteredAnuncio, ParsedAnuncio, ParsedLote } from "./anuncio";
 import type { EntidadeAdjudicante } from "./entidadeAdjudicante";
 import { Entity } from "./entity";
@@ -57,20 +57,13 @@ export type ConcursoProps = {
 /** What applying an anúncio needs besides the anúncio. */
 export type AnuncioContext = {
   readonly places: PlaceCatalogue;
+  readonly cpvTable: CpvTable;
   readonly collectedAt: Date;
   readonly newId: () => string;
 };
 
 /** What a new concurso needs besides its first anúncio. */
 export type FirstAnuncioContext = AnuncioContext & { readonly entidade: EntidadeAdjudicante };
-
-function categoriaOf(cpv: string | null): CategoriaId | null {
-  if (cpv === null) return null;
-
-  const categoria = categoriaOfCpv(cpv);
-
-  return categoria === POR_CLASSIFICAR ? null : categoria;
-}
 
 function withoutAccents(text: string) {
   return text.normalize("NFD").replace(/\p{M}/gu, "");
@@ -83,16 +76,16 @@ function cancelsTheConcurso(motivo: string | null) {
   );
 }
 
-function loteOf(parsed: ParsedLote, id: string, places: PlaceCatalogue): Lote {
+function loteOf(parsed: ParsedLote, id: string, context: AnuncioContext): Lote {
   return {
     id,
     numero: parsed.numero,
     obra: parsed.obra,
-    place: placeLote(parsed.locais, places),
+    place: placeLote(parsed.locais, context.places),
     valorCents: parsed.valorCents,
     prazoExecucaoDias: parsed.prazoExecucaoDias,
     cpv: parsed.cpv,
-    categoriaCpv: categoriaOf(parsed.cpv),
+    categoriaCpv: context.cpvTable.categoriaOf(parsed.cpv),
   };
 }
 
@@ -219,7 +212,7 @@ export class Concurso extends Entity {
       intencaoCancelamento: cancelsTheConcurso(anuncio.motivo),
       lotesAlterados: false,
       anuncios,
-      lotes: anuncio.lotes.map((lote) => loteOf(lote, context.newId(), context.places)),
+      lotes: anuncio.lotes.map((lote) => loteOf(lote, context.newId(), context)),
     });
   }
 
@@ -303,7 +296,7 @@ export class Concurso extends Entity {
     const numbers = new Set(parsed.map((lote) => lote.numero));
 
     const matched = parsed.map((lote) =>
-      loteOf(lote, held.get(lote.numero)?.id ?? context.newId(), context.places),
+      loteOf(lote, held.get(lote.numero)?.id ?? context.newId(), context),
     );
 
     const kept = this.props.lotes.filter((lote) => !numbers.has(lote.numero));
@@ -315,10 +308,13 @@ export class Concurso extends Entity {
   }
 
   /** The same concurso with each lote's categoria of the CPV read again from the CPV table. */
-  withCategoriasOfCpv(): Concurso {
+  withCategoriasOfCpv(table: CpvTable): Concurso {
     return new Concurso(this.id, {
       ...this.props,
-      lotes: this.props.lotes.map((lote) => ({ ...lote, categoriaCpv: categoriaOf(lote.cpv) })),
+      lotes: this.props.lotes.map((lote) => ({
+        ...lote,
+        categoriaCpv: table.categoriaOf(lote.cpv),
+      })),
     });
   }
 }

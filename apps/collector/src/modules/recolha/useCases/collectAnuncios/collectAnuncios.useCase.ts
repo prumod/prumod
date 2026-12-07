@@ -4,11 +4,14 @@ import type { ParsedAnuncio } from "../../domain/anuncio";
 import { FeedUnavailable } from "../../infra/outgoing/anuncioSource/anuncio.source";
 import type { AnuncioSource, FeedItem } from "../../infra/outgoing/anuncioSource/anuncio.source";
 import type { Clock } from "../../domain/clock";
+import type { CpvTable } from "../../domain/cpvTable";
 import { lisbonDate } from "../../domain/clock";
 import { CollectionRun } from "../../domain/collectionRun";
 import type { CollectionOutcome, CollectionRunFailureReason } from "../../domain/collectionRun";
 import { Concurso } from "../../domain/Concurso.entity";
 import type { ConcursoRepository } from "../../repos/concurso/concurso.repository";
+import type { CpvTableStateRepository } from "../../repos/cpvTableState/cpvTableState.repository";
+import { CategoriaRecomputeService } from "./categoriaRecompute";
 import { entidadeKey } from "../../domain/entidadeAdjudicante";
 import type {
   RecolhaItem,
@@ -73,7 +76,9 @@ export class CollectAnunciosUseCase {
       concursos: ConcursoRepository;
       recolhas: RecolhaRepository;
       batches: WriteBatches;
+      cpvState: CpvTableStateRepository;
       places: PlaceCatalogue;
+      cpvTable: CpvTable;
       clock: Clock;
       newId: () => string;
     },
@@ -103,6 +108,10 @@ export class CollectAnunciosUseCase {
       recolhas.start(today, startedAt, marking);
       await marking.commit();
     }
+
+    // The first work of a run, after the date reads «falhou»: a changed CPV table gives the lotes
+    // their categorias again before anything new is stored.
+    await new CategoriaRecomputeService(this.dependencies).run();
 
     const started = CollectionRun.start(today);
     let listing;
@@ -225,9 +234,9 @@ export class CollectAnunciosUseCase {
   }
 
   private joiningContext() {
-    const { places, clock, newId } = this.dependencies;
+    const { places, cpvTable, clock, newId } = this.dependencies;
 
-    return { places, collectedAt: clock.now(), newId };
+    return { places, cpvTable, collectedAt: clock.now(), newId };
   }
 
   /** Joins the anúncio to its concurso, or opens one: every empreitada anúncio is merged. */

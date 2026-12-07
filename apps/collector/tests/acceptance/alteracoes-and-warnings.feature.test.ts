@@ -1,6 +1,7 @@
+import { categorias, cpvPrefixTable } from "@prumod/shared/categorias";
 import { expect } from "vitest";
 import { feature } from "../../../../features/recolha/alteracoes-and-warnings.feature";
-import { lisbonDate } from "../../src/modules/recolha/recolha";
+import { CpvTable, lisbonDate } from "../../src/modules/recolha/recolha";
 import type { Concurso, ParsedAnuncio, ParsedLote } from "../../src/modules/recolha/recolha";
 import { cents, empreitada, fields, idIncmOf, isoDate, lote } from "../support/anuncios";
 import {
@@ -69,6 +70,14 @@ function loteOf(concurso: Concurso, numero: number) {
   if (found === undefined) throw new Error(`The concurso has no lote ${numero}.`);
 
   return found;
+}
+
+function categoriaNamed(name: string) {
+  const found = categorias.find((categoria) => categoria.name === name);
+
+  if (found === undefined) throw new Error("Unknown categoria: " + name);
+
+  return found.id;
 }
 
 async function collectedOnce(world: RecolhaWorld) {
@@ -750,5 +759,47 @@ feature
       "empreitada",
     );
     expect(await world.recolhas.porLerReasons("2026-12-02")).toEqual([]);
+  })
+  .scenario(
+    "Quando a tabela de prefixos CPV muda, a recolha seguinte recalcula a categoria do CPV dos lotes existentes",
+  )
+  .given(
+    "que o Prumod tem o lote 1 do concurso «Obra de teste» com o CPV «45453000» e a categoria do CPV «Por classificar»",
+  )(async ({ world }: World) => {
+    const concurso = await world.holds(
+      [empreitada("1001/2026", { titulo: "Obra de teste", lotes: [lote({ cpv: "45453000" })] })],
+      earlierRun,
+    );
+
+    // The recolha before the change ran with the table as it was.
+    await collectedOnce(world);
+    expect(loteOf(concurso, 1)).toMatchObject({ cpv: "45453000", categoriaCpv: null });
+  })
+  .and(
+    "que a tabela de prefixos CPV foi atualizada de modo que o prefixo «45453000» passa a corresponder a «Edifícios e património construído»",
+  )(({ world }: World) => {
+    world.useCpvTable(
+      new CpvTable([
+        ...cpvPrefixTable,
+        {
+          prefix: "45453000",
+          categoria: categoriaNamed("Edifícios e património construído"),
+          label: "Obras de revisão geral e reparação",
+        },
+      ]),
+    );
+  })
+  .when("a recolha de 02/12/2026 corre")(async ({ world }: World) => {
+    // state verification
+    await collectedOnce(world);
+  })
+  .then(
+    "o lote 1 do concurso «Obra de teste» passa a ter a categoria do CPV «Edifícios e património construído»",
+  )(({ world }: World) => {
+    const concurso = concursoTitled(world, "Obra de teste");
+
+    expect(loteOf(concurso, 1).categoriaCpv).toBe(
+      categoriaNamed("Edifícios e património construído"),
+    );
   })
   .run();

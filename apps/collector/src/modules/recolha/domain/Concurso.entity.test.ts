@@ -5,6 +5,7 @@ import { empreitada, lote } from "../../../../tests/support/anuncios";
 import { parsedReal, realAnuncios } from "../../../../tests/support/realAnuncios";
 import type { ParsedAnuncio } from "./anuncio";
 import { Concurso } from "./Concurso.entity";
+import { CpvTable } from "./cpvTable";
 import { entidadeKey } from "./entidadeAdjudicante";
 
 // Typical tests: joining anúncios to a concurso. The pairs of an original and its alteração are
@@ -12,6 +13,7 @@ import { entidadeKey } from "./entidadeAdjudicante";
 
 const context = {
   places: PlaceCatalogue.caop2025(),
+  cpvTable: CpvTable.current(),
   collectedAt: new Date("2026-12-02T10:30:00Z"),
   newId: randomUUID,
 };

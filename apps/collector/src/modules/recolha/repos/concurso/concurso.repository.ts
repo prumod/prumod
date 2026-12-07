@@ -1,4 +1,5 @@
 import type { Concurso } from "../../domain/Concurso.entity";
+import type { CpvTable } from "../../domain/cpvTable";
 import type { EntidadeAdjudicante, EntidadeKey } from "../../domain/entidadeAdjudicante";
 import type { WriteBatch } from "../../domain/writeBatch.unitOfWork";
 
@@ -15,4 +16,10 @@ export interface ConcursoRepository {
    * new and updated when known by id. The entidade does not change.
    */
   save(concurso: Concurso, batch: WriteBatch): void;
+  /**
+   * Queues a new `categoria_cpv` for every lote whose CPV the table now places elsewhere. It
+   * changes nothing else: a company's manual categoria lives in a table this repository never
+   * writes.
+   */
+  recomputeCategoriasCpv(table: CpvTable, batch: WriteBatch): Promise<void>;
 }

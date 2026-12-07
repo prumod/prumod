@@ -139,3 +139,11 @@ Funcionalidade: Alterações de anúncios, lotes com avisos e repetição de an�
       | o lote indica um concelho que a CAOP não tem      | Localização desconhecida                  |
       | o lote não indica o preço base                    | Valor não indicado no anúncio             |
       | o concurso não indica o prazo de entrega          | Prazo de entrega não indicado no anúncio  |
+
+  @backend
+  Cenário: Quando a tabela de prefixos CPV muda, a recolha seguinte recalcula a categoria do CPV dos lotes existentes
+    Dado que o Prumod tem o lote 1 do concurso «Obra de teste» com o CPV «45453000» e a categoria do CPV «Por classificar»
+    E que a tabela de prefixos CPV foi atualizada de modo que o prefixo «45453000» passa a corresponder a «Edifícios e património construído»
+    Quando a recolha de 02/12/2026 corre
+    Então o lote 1 do concurso «Obra de teste» passa a ter a categoria do CPV «Edifícios e património construído»
+

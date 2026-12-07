@@ -5,8 +5,10 @@ import {
   FixedClock,
   FixtureAnuncioSource,
   InMemoryConcursoRepositorySpy,
+  InMemoryCpvTableStateRepositorySpy,
   InMemoryRecolhaRepositorySpy,
   Concurso,
+  CpvTable,
   entidadeKey,
   InMemoryWriteBatchesSpy,
   lisbonDate,
@@ -24,17 +26,28 @@ export class RecolhaWorld {
   readonly recolhas = new InMemoryRecolhaRepositorySpy();
   readonly log: string[] = [];
   readonly places = PlaceCatalogue.caop2025();
+  readonly cpvState = new InMemoryCpvTableStateRepositorySpy();
   private readonly batches = new InMemoryWriteBatchesSpy();
+  private cpvTable = CpvTable.current();
 
-  private readonly useCase = new CollectAnunciosUseCase({
-    source: this.source,
-    concursos: this.concursos,
-    recolhas: this.recolhas,
-    batches: this.batches,
-    places: this.places,
-    clock: this.clock,
-    newId: randomUUID,
-  });
+  private get useCase() {
+    return new CollectAnunciosUseCase({
+      source: this.source,
+      concursos: this.concursos,
+      recolhas: this.recolhas,
+      batches: this.batches,
+      cpvState: this.cpvState,
+      places: this.places,
+      cpvTable: this.cpvTable,
+      clock: this.clock,
+      newId: randomUUID,
+    });
+  }
+
+  /** The CPV table of the next run: the fixed table changed, as a release of the table does. */
+  useCpvTable(table: CpvTable) {
+    this.cpvTable = table;
+  }
 
   /**
    * The concurso an earlier recolha stored from these anúncios, the first an original or an
@@ -43,7 +56,13 @@ export class RecolhaWorld {
    */
   async holds(anuncios: readonly [ParsedAnuncio, ...ParsedAnuncio[]], collectedAt: Date) {
     const [first, ...others] = anuncios;
-    const context = { places: this.places, collectedAt, newId: randomUUID };
+
+    const context = {
+      places: this.places,
+      cpvTable: this.cpvTable,
+      collectedAt,
+      newId: randomUUID,
+    };
 
     const concurso = others.reduce(
       (joined, anuncio) => joined.applyAnuncio(anuncio, context),

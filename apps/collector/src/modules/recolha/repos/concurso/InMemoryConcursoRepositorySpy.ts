@@ -1,5 +1,6 @@
 import { Spy } from "@prumod/shared/model";
 import type { Concurso } from "../../domain/Concurso.entity";
+import type { CpvTable } from "../../domain/cpvTable";
 import type { ConcursoRepository } from "./concurso.repository";
 import type { EntidadeAdjudicante, EntidadeKey } from "../../domain/entidadeAdjudicante";
 import { WriteConflict, WriteRejected } from "../../domain/writeBatch.unitOfWork";
@@ -127,6 +128,15 @@ export class InMemoryConcursoRepositorySpy
         throw new Error("A concurso that was never saved cannot be updated.");
 
       this.stored.set(concurso.id, concurso);
+    });
+  }
+
+  async recomputeCategoriasCpv(table: CpvTable, batch: WriteBatch) {
+    this.record("recomputeCategoriasCpv", table, batch);
+
+    inMemoryBatch(batch).add(this, () => {
+      for (const [id, concurso] of this.stored)
+        this.stored.set(id, concurso.withCategoriasOfCpv(table));
     });
   }
 

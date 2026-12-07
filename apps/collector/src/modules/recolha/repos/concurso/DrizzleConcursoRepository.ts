@@ -7,10 +7,11 @@ import {
   loteTable,
 } from "@prumod/db/schema/concursos";
 import type { CategoriaId } from "@prumod/shared/categorias";
-import { and, asc, eq, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Anuncio, Concurso, Lote } from "../../domain/Concurso.entity";
 import { Concurso as ConcursoEntity } from "../../domain/Concurso.entity";
+import type { CpvTable } from "../../domain/cpvTable";
 import type { ConcursoRepository } from "./concurso.repository";
 import type { EntidadeAdjudicante, EntidadeKey } from "../../domain/entidadeAdjudicante";
 import { lotePlaceKinds } from "../../domain/lotePlace";
@@ -151,6 +152,35 @@ export class DrizzleConcursoRepository implements ConcursoRepository {
       anuncios: anuncios.map(toAnuncio),
       lotes: lotes.map(toLote),
     });
+  }
+
+  async recomputeCategoriasCpv(table: CpvTable, batch: WriteBatch) {
+    const queue = neonBatch(batch);
+    const stored = await this.db.selectDistinct({ cpv: loteTable.cpv }).from(loteTable);
+    const byCategoria = new Map<CategoriaId | null, string[]>();
+
+    for (const { cpv } of stored) {
+      if (cpv === null) continue;
+
+      const categoria = table.categoriaOf(cpv);
+
+      byCategoria.set(categoria, [...(byCategoria.get(categoria) ?? []), cpv]);
+    }
+
+    for (const [categoria, cpvs] of byCategoria)
+      queue.add(
+        this.db
+          .update(loteTable)
+          .set({ categoriaCpv: categoria, updatedAt: sql`now()` })
+          .where(
+            and(
+              inArray(loteTable.cpv, cpvs),
+              categoria === null
+                ? isNotNull(loteTable.categoriaCpv)
+                : or(isNull(loteTable.categoriaCpv), ne(loteTable.categoriaCpv, categoria)),
+            ),
+          ),
+      );
   }
 
   async findEntidade(key: EntidadeKey) {

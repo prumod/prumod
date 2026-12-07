@@ -27,6 +27,8 @@ export type { EntidadeAdjudicante } from "./domain/entidadeAdjudicante";
 
 export { entidadeKey } from "./domain/entidadeAdjudicante";
 
+export { CpvTable } from "./domain/cpvTable";
+
 export { parseAnuncioText } from "./infra/outgoing/anuncioSource/anuncioText";
 
 export type { ConcursoRepository } from "./repos/concurso/concurso.repository";
@@ -48,6 +50,12 @@ export type { DiarioDaRepublicaConfig } from "./infra/outgoing/anuncioSource/Dia
 export { DiarioDaRepublicaSource } from "./infra/outgoing/anuncioSource/DiarioDaRepublicaSource";
 
 export { unappliedMigrations } from "./infra/outgoing/drizzle/unappliedMigrations";
+
+export { DrizzleCpvTableStateRepository } from "./repos/cpvTableState/DrizzleCpvTableStateRepository";
+
+export type { CpvTableStateRepository } from "./repos/cpvTableState/cpvTableState.repository";
+
+export { InMemoryCpvTableStateRepositorySpy } from "./repos/cpvTableState/InMemoryCpvTableStateRepositorySpy";
 
 export { DrizzleRecolhaRepository } from "./repos/recolha/DrizzleRecolhaRepository";
 
