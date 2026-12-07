@@ -10,8 +10,9 @@ export class InvalidDistance extends Exception("InvalidDistance")<{
   }
 }
 
-// The mean Earth radius, in km: the sphere that the radius and the distance filter both measure on.
-const EARTH_RADIUS_KM = 6371.0088;
+// The mean Earth radius, in km: the sphere that the radius, the distance filter and the places map
+// all measure on.
+export const EARTH_RADIUS_KM = 6371.0088;
 
 const radians = (degrees: number) => (degrees * Math.PI) / 180;
 

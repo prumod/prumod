@@ -75,6 +75,7 @@ feature
     expect(company?.profile()).toEqual({
       name: "Prumod de teste",
       locationLabel: "Leiria",
+      location: { latitude: 39.7436, longitude: -8.8071 },
       radiusKm: 50,
       alvara: { subcategorias: 0, categorias: [] },
     });

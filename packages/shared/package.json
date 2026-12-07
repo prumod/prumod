@@ -2,6 +2,7 @@
   "name": "@prumod/shared",
   "type": "module",
   "exports": {
+    "./places/outline": "./src/places/outline.ts",
     "./*": "./src/*/*.ts"
   },
   "scripts": {
@@ -16,9 +17,15 @@
   "devDependencies": {
     "@prumod/config": "workspace:*",
     "@types/polylabel": "2.0.0",
+    "@types/topojson-client": "3.1.5",
+    "@types/topojson-server": "3.0.4",
+    "@types/topojson-simplify": "3.0.3",
     "fflate": "0.8.3",
     "polylabel": "2.1.0",
     "proj4": "2.23.0",
+    "topojson-client": "3.1.0",
+    "topojson-server": "3.0.1",
+    "topojson-simplify": "3.0.3",
     "typescript": "catalog:",
     "zod": "catalog:"
   }
