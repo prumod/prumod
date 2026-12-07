@@ -270,15 +270,17 @@ function bind(createStore: () => Promise<LoteStore>) {
     .when("o assistente aplica o filtro de distância até 5 km")(async ({ world }: World) => {
       const changeView = await world.changeViewUseCase();
 
-      const changed = await changeView.execute(
-        {
-          company: world.company,
-          actor: { kind: "assistant", userId: "ana" },
-          now: world.now,
-          view: world.view,
-        },
-        { name: "setFilters", input: { distanceKm: 5 } },
-      );
+      const changed = (
+        await changeView.execute(
+          {
+            company: world.company,
+            actor: { kind: "assistant", userId: "ana" },
+            now: world.now,
+            view: world.view,
+          },
+          { name: "setFilters", input: { distanceKm: 5 } },
+        )
+      ).getOrThrow();
 
       world.view = changed.view;
 

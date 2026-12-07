@@ -6,13 +6,16 @@ import type { z } from "zod";
 import type { CompanyArea, ListingCompany } from "./domain/searchArea.js";
 import { DiscoveryView } from "./domain/DiscoveryView.value.js";
 import {
+  filterNameRefusal,
   resolveCategorias,
   resolveEntidades,
   resolvePlaces,
-  type FilterRefusal,
+  type FilterNameException,
 } from "./useCases/filterNames.js";
 import {
   ChangeViewUseCase,
+  refusedViewOutput,
+  type ChangeViewOutput,
   type ViewActionContext,
 } from "./useCases/changeView/changeView.useCase.js";
 import {
@@ -278,6 +281,24 @@ function viewContextOf<TCompany extends CompanyArea>(
 }
 
 /**
+ * Runs a view action: an applied call gives its output; a refusal gives the step and result the
+ * person and the model read.
+ */
+async function callView<TCompany extends CompanyArea>(
+  changeView: ChangeViewUseCase,
+  context: DiscoveryActionContext<TCompany>,
+  action: ViewAction,
+): Promise<ChangeViewOutput> {
+  const viewContext = viewContextOf(context);
+  const result = await changeView.execute(viewContext, action);
+
+  return result.match({
+    ok: (output) => output,
+    err: (exception) => refusedViewOutput(viewContext.view, action, exception),
+  });
+}
+
+/**
  * One catalogue entry of a view action that runs through `ChangeViewUseCase`: it keeps its own
  * name, description and Zod input, and tags the input with its name (design «View actions: one use case»).
  */
@@ -303,7 +324,7 @@ function viewEntry<TCompany extends ListingCompany, TInput>(
       return step;
     },
     async call(context, input) {
-      return changeView.execute(viewContextOf(context), spec.action(input));
+      return callView(changeView, context, spec.action(input));
     },
   };
 
@@ -311,19 +332,11 @@ function viewEntry<TCompany extends ListingCompany, TInput>(
   return entry as ActionEntry<DiscoveryActionContext<TCompany>, unknown, DiscoveryView>;
 }
 
-function refusalCallResult(input: SearchLotesInputDto, refusal: FilterRefusal) {
-  const step: Step = {
-    action: "searchLotes",
-    input,
-    outcome: "refused",
-    reason: refusal.reason,
-    effect: refusal.effect,
-  };
+function refusalCallResult(input: SearchLotesInputDto, exception: FilterNameException) {
+  const { reason, effect } = filterNameRefusal(exception);
+  const step: Step = { action: "searchLotes", input, outcome: "refused", reason, effect };
 
-  return {
-    step,
-    result: { outcome: "refused", reason: refusal.reason, effect: refusal.effect },
-  };
+  return { step, result: { outcome: "refused", reason, effect } };
 }
 
 /** Registers the discovery module's read and view actions for the shared ActionCatalogue. */
@@ -350,12 +363,11 @@ export function discoveryActions<TCompany extends ListingCompany = ListingCompan
     async call(context, input) {
       const resolvedPlaces = resolvePlaces(input.places ?? [], places, context.company);
 
-      if ("refusal" in resolvedPlaces) return refusalCallResult(input, resolvedPlaces.refusal);
+      if (!resolvedPlaces.isOk) return refusalCallResult(input, resolvedPlaces.error);
 
       const resolvedCategorias = resolveCategorias(input.categorias ?? [], context.company);
 
-      if ("refusal" in resolvedCategorias)
-        return refusalCallResult(input, resolvedCategorias.refusal);
+      if (!resolvedCategorias.isOk) return refusalCallResult(input, resolvedCategorias.error);
 
       const listingContext = { company: context.company, now: context.now };
 
@@ -363,8 +375,8 @@ export function discoveryActions<TCompany extends ListingCompany = ListingCompan
         await listLotes.execute(
           listingContext,
           toDiscoverySearch(input, {
-            placeIds: resolvedPlaces.placeIds,
-            categorias: resolvedCategorias.categorias,
+            placeIds: resolvedPlaces.value,
+            categorias: resolvedCategorias.value,
           }),
         )
       ).getOrThrow();
@@ -374,16 +386,15 @@ export function discoveryActions<TCompany extends ListingCompany = ListingCompan
       if (input.entidades !== undefined && input.entidades.length > 0) {
         const resolvedEntidades = resolveEntidades(input.entidades, baseList.entidadeOptions);
 
-        if ("refusal" in resolvedEntidades)
-          return refusalCallResult(input, resolvedEntidades.refusal);
+        if (!resolvedEntidades.isOk) return refusalCallResult(input, resolvedEntidades.error);
 
         list = (
           await listLotes.execute(
             listingContext,
             toDiscoverySearch(input, {
-              placeIds: resolvedPlaces.placeIds,
-              entidadeIds: resolvedEntidades.entidadeIds,
-              categorias: resolvedCategorias.categorias,
+              placeIds: resolvedPlaces.value,
+              entidadeIds: resolvedEntidades.value,
+              categorias: resolvedCategorias.value,
             }),
           )
         ).getOrThrow();
@@ -419,7 +430,7 @@ export function discoveryActions<TCompany extends ListingCompany = ListingCompan
       return step;
     },
     async call(context, input) {
-      return changeView.execute(viewContextOf(context), { name: "compareLotes", input });
+      return callView(changeView, context, { name: "compareLotes", input });
     },
   };
 
@@ -439,7 +450,7 @@ export function discoveryActions<TCompany extends ListingCompany = ListingCompan
       return step;
     },
     async call(context, input) {
-      return changeView.execute(viewContextOf(context), { name: "closeComparison", input });
+      return callView(changeView, context, { name: "closeComparison", input });
     },
   };
 
@@ -460,7 +471,7 @@ export function discoveryActions<TCompany extends ListingCompany = ListingCompan
       return step;
     },
     async call(context, input) {
-      return changeView.execute(viewContextOf(context), { name: "selectLotes", input });
+      return callView(changeView, context, { name: "selectLotes", input });
     },
   };
 
@@ -480,7 +491,7 @@ export function discoveryActions<TCompany extends ListingCompany = ListingCompan
       return step;
     },
     async call(context, input) {
-      return changeView.execute(viewContextOf(context), { name: "clearSelection", input });
+      return callView(changeView, context, { name: "clearSelection", input });
     },
   };
 
