@@ -118,7 +118,15 @@ The hourly collector (`.github/workflows/collect.yml`) runs in its own GitHub en
 
 To change the password, repeat steps 1, 2, 3 and 5. Until the deploy runs, the collector keeps signing in with the old password.
 
-A run fails with `collection_failed` reason `anuncioUnreadable` while its date has an anúncio the recolha could not read or store for a reason other than a deliberate deferral: usually the Diário changed its PDF format. The date reads «falhou» on the discovery page. An agent adapts the parser ([#310](https://github.com/prumod/prumod/issues/310)).
+A run fails with `collection_failed` reason `anuncioUnreadable` while its date has an anúncio the recolha could not read or store: usually the Diário changed its PDF format, or the anúncio has `Procedimento com lotes? Sim` and no lote that the parser finds (reason `noLotes`; the collector never invents a lote). The date reads «falhou» on the discovery page. An agent adapts the parser ([#310](https://github.com/prumod/prumod/issues/310)).
+
+### Replay the unread anúncios
+
+Before the complete recolha ([#269](https://github.com/prumod/prumod/issues/269)), the collector stored every alteração and every anúncio with several or unknown places as «por ler». After the deploy that carries #269, replay them once per stage, right after the deploy: until then, the date of an old «por ler» item reads «falhou» on the hourly run.
+
+1. Check out the commit that the stage runs, and run `bun install`.
+2. Run `DATABASE_URL=<the collector's URL> bun run --cwd apps/collector replay`, with the same `COLLECTOR_DATABASE_URL` value as in [Configure the collector](#configure-the-collector). The replay reads each «por ler» item again from its stored link, oldest first, and merges it as the hourly run does. Do not run it while the hourly run is running.
+3. Read the last log line. `{"event":"replay_done","replayed":N}` with exit code 0 means no item is left «por ler». A `collection_failed` line (exit code 1) with reason `anuncioUnavailable` means the Diário did not deliver a PDF this time: run it again. With reason `anuncioUnreadable`, some item is still unread; the parser must read it first.
 
 ### Configure observability inputs
 
