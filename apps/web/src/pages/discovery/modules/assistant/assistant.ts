@@ -101,7 +101,7 @@ export type { ContextItemRepository } from "./repos/contextItem/contextItem.repo
 
 export { InMemoryContextItemRepositorySpy } from "./repos/contextItem/InMemoryContextItemRepositorySpy.js";
 
-export { contextItemRefusalResponse } from "./useCases/contextItemResponse.js";
+export { contextItemRefusalResponse } from "./infra/incoming/http/contextItemResponse.js";
 
 export {
   commentInputSchema,
@@ -159,7 +159,7 @@ export {
   type ConfirmChangesInputDto,
 } from "./useCases/confirmChanges/confirmChanges.schema.js";
 
-export { confirmChangesStatusOf } from "./useCases/confirmChanges/confirmChangesStatus.js";
+export { confirmChangesStatusOf } from "./infra/incoming/http/refusalStatus.js";
 
 export { SetAssistantModeUseCase } from "./useCases/setAssistantMode/setAssistantMode.useCase.js";
 

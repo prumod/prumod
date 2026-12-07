@@ -7,6 +7,7 @@ import type { SignedInPerson } from "../../../domain/SignedInPerson.js";
 import type { AccessRepository } from "../../../repos/access/access.repository.js";
 import type { Database } from "@prumod/db";
 import type { getRuntime } from "../../../../../../runtime.server.js";
+import { HttpStatus } from "../../../../../api/httpStatus.js";
 
 export type RequestRuntime = ReturnType<typeof getRuntime>;
 
@@ -53,10 +54,10 @@ export type ApprovedContext = {
 /** Maps a context refusal exception to the HTTP Response that TanStack Start returns when thrown. */
 export function accessRefusalResponse(refusal: ApprovedRefusal): Response {
   const status = refusal.match({
-    Unauthenticated: () => 401,
-    OriginNotAllowed: () => 403,
-    AccessNotApproved: () => 403,
-    AdministratorRequired: () => 403,
+    Unauthenticated: () => HttpStatus.Unauthorized,
+    OriginNotAllowed: () => HttpStatus.Forbidden,
+    AccessNotApproved: () => HttpStatus.Forbidden,
+    AdministratorRequired: () => HttpStatus.Forbidden,
   });
 
   return Response.json(
