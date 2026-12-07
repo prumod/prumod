@@ -1,7 +1,10 @@
 import { createServerFn } from "@tanstack/react-start";
+import { setResponseStatus } from "@tanstack/react-start/server";
 import type { AlvaraEntry, Company } from "../../company.js";
 import { accessRefusalResponse, approvedContext } from "../../../access/access.server.js";
 import type { RefusalReason, StepOutcome } from "../../../../actions/actions.js";
+import { HttpStatus, type HttpStatusCode } from "../../../../api/httpStatus.js";
+import { updateCompanyProfileStatusOf } from "../../infra/incoming/http/refusalStatus.js";
 import {
   updateCompanyProfileInputSchema,
   type UpdateCompanyProfileInputDto,
@@ -39,7 +42,7 @@ function toViewModel(company: Company): CompanyProfileViewModel {
   };
 }
 
-function refused(status: number, error: string) {
+function refused(status: HttpStatusCode, error: string) {
   return Response.json({ error }, { status, headers: { "Cache-Control": "no-store" } });
 }
 
@@ -67,7 +70,9 @@ export const updateCompanyProfile = createServerFn({ method: "POST" })
 
     const parsed = updateCompanyProfileInputSchema.safeParse(data);
 
-    if (!parsed.success) throw refused(400, "Os dados do perfil da empresa são inválidos.");
+    if (!parsed.success) {
+      throw refused(HttpStatus.BadRequest, "Os dados do perfil da empresa são inválidos.");
+    }
 
     const result = await createServices(context.value.database, ENV).updateCompanyProfile.execute(
       {
@@ -88,15 +93,20 @@ export const updateCompanyProfile = createServerFn({ method: "POST" })
       err: (exception) =>
         exception.match({
           InvalidCompanyProfile: (e) => {
-            throw refused(400, e.message);
+            throw refused(updateCompanyProfileStatusOf(e), e.message);
           },
-          // A refusal the page shows as its message: the company is unchanged, so its profile is too.
-          NothingToChange: (e): UpdateCompanyProfileOutputDto => ({
-            profile: toViewModel(context.value.company),
-            outcome: "refused",
-            reason: "nothingToChange",
-            message: e.message,
-          }),
+          // A refusal sets its HTTP status and returns its typed body: the company is unchanged, so
+          // its profile is too, and the page shows the message.
+          NothingToChange: (e): UpdateCompanyProfileOutputDto => {
+            setResponseStatus(updateCompanyProfileStatusOf(e));
+
+            return {
+              profile: toViewModel(context.value.company),
+              outcome: "refused",
+              reason: "nothingToChange",
+              message: e.message,
+            };
+          },
         }),
     });
   });

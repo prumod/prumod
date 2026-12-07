@@ -1,5 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
-import { getRequest } from "@tanstack/react-start/server";
+import { getRequest, setResponseStatus } from "@tanstack/react-start/server";
 import { ENV } from "../../../../../../env.server.js";
 import {
   createAccessContextRepositories,
@@ -14,9 +14,12 @@ import type {
   DiscoveryViewDto,
   Screen,
 } from "../../../../../../shared/modules/discovery/discovery.js";
+import type { HttpStatusCode } from "../../../../../../shared/api/httpStatus.js";
 import type { ConversationMessageView } from "../../domain/conversation.js";
-import { contextItemRefusalResponse } from "../contextItemResponse.js";
+import { contextItemRefusalResponse } from "../../infra/incoming/http/contextItemResponse.js";
+import { sendMessageStatusOf } from "../../infra/incoming/http/refusalStatus.js";
 import { parseSendMessageInput, type SendMessageWireBody } from "./sendMessage.schema.js";
+import { InvalidMessageInput, type SendMessageException } from "./sendMessage.useCase.js";
 
 export type SendMessageOutputDto =
   | {
@@ -37,8 +40,18 @@ export type SendMessageOutputDto =
       readonly message: string;
     };
 
-function httpError(status: 400 | 409, error: string) {
+function httpError(status: HttpStatusCode, error: string) {
   return Response.json({ error }, { status, headers: { "Cache-Control": "no-store" } });
+}
+
+/** A refusal the person is told about: its status, and its typed body as the reply. */
+function answered(
+  exception: SendMessageException,
+  body: SendMessageOutputDto,
+): SendMessageOutputDto {
+  setResponseStatus(sendMessageStatusOf(exception));
+
+  return body;
 }
 
 export const sendMessage = createServerFn({ method: "POST" })
@@ -55,7 +68,11 @@ export const sendMessage = createServerFn({ method: "POST" })
     const parsed = parseSendMessageInput(data);
 
     if (!parsed.success) {
-      throw httpError(400, parsed.error.issues[0]?.message ?? "Escreva um pedido antes de enviar.");
+      const invalid = new InvalidMessageInput(
+        parsed.error.issues[0]?.message ?? "Escreva um pedido antes de enviar.",
+      );
+
+      throw httpError(sendMessageStatusOf(invalid), invalid.message);
     }
 
     const request = getRequest();
@@ -76,29 +93,17 @@ export const sendMessage = createServerFn({ method: "POST" })
       err: (exception) =>
         exception.match({
           InvalidMessageInput: (e): SendMessageOutputDto => {
-            throw httpError(400, e.message);
+            throw httpError(sendMessageStatusOf(e), e.message);
           },
           ConversationPositionConflict: (e): SendMessageOutputDto => {
-            throw httpError(409, e.message);
+            throw httpError(sendMessageStatusOf(e), e.message);
           },
-          DailyRequestLimitReached: (e): SendMessageOutputDto => ({
-            kind: "refused",
-            reason: "dailyLimit",
-            message: e.message,
-          }),
-          ConversationTooLarge: (e): SendMessageOutputDto => ({
-            kind: "refused",
-            reason: "tooLarge",
-            message: e.message,
-          }),
-          AssistantUnavailable: (e): SendMessageOutputDto => ({
-            kind: "unavailable",
-            message: e.message,
-          }),
-          RequestAborted: (e): SendMessageOutputDto => ({
-            kind: "unavailable",
-            message: e.message,
-          }),
+          DailyRequestLimitReached: (e) =>
+            answered(e, { kind: "refused", reason: "dailyLimit", message: e.message }),
+          ConversationTooLarge: (e) =>
+            answered(e, { kind: "refused", reason: "tooLarge", message: e.message }),
+          AssistantUnavailable: (e) => answered(e, { kind: "unavailable", message: e.message }),
+          RequestAborted: (e) => answered(e, { kind: "unavailable", message: e.message }),
           // A comment message («Enviar ao assistente») refused as the comment itself would be.
           InvalidContextText: (e): SendMessageOutputDto => {
             throw contextItemRefusalResponse(e);

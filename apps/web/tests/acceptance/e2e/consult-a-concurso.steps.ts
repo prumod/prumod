@@ -118,10 +118,28 @@ Then(/^a consulta continua a mostrar o concurso «([^»]+)»$/, async ({ browser
   await expect(consultaRegion(page, titulo)).toBeVisible(SHOW);
 });
 
-Then(/^a descoberta mostra a recusa «([^»]+)»$/, async ({ browser }, message) => {
-  const { page } = await actorFor(browser, "Ana");
+// The HTTP status that each refusal the page shows answers with (#342). The server sets it and still
+// returns the refusal as data, so the page shows the message from a query that resolves.
+const refusalStatus = new Map([
+  ["O concurso já não existe", 404],
+  ["O concurso está fora do raio de pesquisa de 50 km", 403],
+  ["Um lote da comparação está fora do raio de pesquisa de 50 km", 403],
+]);
 
-  await expect(page.getByRole("alert")).toHaveText(message, SHOW);
+Then(/^a descoberta mostra a recusa «([^»]+)»$/, async ({ browser }, message) => {
+  const actor = await actorFor(browser, "Ana");
+
+  await expect(actor.page.getByRole("alert")).toHaveText(message, SHOW);
+
+  const status = refusalStatus.get(message);
+
+  if (status === undefined)
+    throw new Error(`No HTTP status is known for the refusal «${message}».`);
+
+  // One refused request with that status: the query did not retry it.
+  const refused = actor.serverFnResponses.filter((response) => response.status >= 400);
+
+  expect(refused.map((response) => response.status)).toEqual([status]);
 });
 
 Then(/^a descoberta já não mostra nenhuma recusa$/, async ({ browser }) => {
