@@ -104,6 +104,15 @@ async function runCommand(args: readonly string[]) {
     return 2;
   }
 
+  // The fingerprint describes the default model only, so a report of another model would pass the gate.
+  if (options.record && options.model !== DEFAULT_EVAL_MODEL) {
+    console.error(
+      `--record só grava o relatório do modelo ${DEFAULT_EVAL_MODEL}, cuja impressão digital o portão verifica.`,
+    );
+
+    return 2;
+  }
+
   const environment = await checkEnvironment(options.model);
 
   if (!environment.isOk) {
