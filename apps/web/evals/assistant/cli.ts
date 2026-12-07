@@ -20,6 +20,7 @@ import {
   listedModels,
   runRequests,
   type RequestOutcome,
+  type TrialOutcome,
 } from "./runner/evaluation.js";
 
 const REPORTS_DIRECTORY = join(import.meta.dirname, "reports");
@@ -81,8 +82,15 @@ function selectedRequests(only: readonly string[] | null): readonly ReferenceReq
     : REFERENCE_REQUESTS.filter((request) => only.includes(request.id));
 }
 
+/** A trial's status, with the reasons its invalid attempts failed, so a provider limit reads as one. */
+function statusOf(trial: TrialOutcome) {
+  return trial.status === "incomplete"
+    ? `incomplete (${trial.invalidReasons.join(", ")})`
+    : trial.status;
+}
+
 function progressOf(outcome: RequestOutcome) {
-  const statuses = outcome.trials.map((trial) => trial.status).join(" / ");
+  const statuses = outcome.trials.map(statusOf).join(" / ");
 
   console.log(`${outcome.passed ? "passa " : "falha "} ${outcome.requestId} (${statuses})`);
 }
