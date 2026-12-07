@@ -26,9 +26,10 @@ type Line = readonly (readonly number[])[];
  */
 export async function loadCaop2025Topology(): Promise<OutlineTopology> {
   const { default: json } = await loadCaop2025Outline();
+  const file: unknown = json;
 
   // SAFETY: the file is the TopoJSON topology that scripts/importCaop.ts writes from the CAOP2025 GeoPackages.
-  return json as OutlineTopology;
+  return file as OutlineTopology;
 }
 
 /** SVG path data for one line of positions; a closed line, such as a ring, ends where it starts. */
