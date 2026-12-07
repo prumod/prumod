@@ -105,7 +105,6 @@ export function presentOpenConcursoEffect(titulo: string): string {
   return `Abrir o concurso «${titulo}»`;
 }
 
-/** The Portuguese refusal of a concurso that is outside the radius, or one that is gone (PRD story 40). */
 /** The Portuguese effect of `closeConcurso`. */
 export function presentCloseConcursoEffect(): string {
   return "Fechar o concurso";
