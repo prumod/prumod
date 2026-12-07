@@ -1,5 +1,6 @@
 import { err, Exception, type Result } from "@prumod/shared/model";
-import type { Access, AccessChangeRefusal, AccessRepository } from "../../access.js";
+import type { Access, AccessChangeRefusal } from "../../domain/Access.entity.js";
+import type { AccessRepository } from "../../repos/access/access.repository.js";
 
 export type AccessAction = "approve" | "revoke";
 

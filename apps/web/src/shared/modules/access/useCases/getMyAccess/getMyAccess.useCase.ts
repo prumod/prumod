@@ -1,6 +1,7 @@
 import { ok, type Result } from "@prumod/shared/model";
-import { Access } from "../../access.js";
-import type { AccessRepository, SignedInPerson } from "../../access.js";
+import { Access } from "../../domain/Access.entity.js";
+import type { SignedInPerson } from "../../domain/SignedInPerson.js";
+import type { AccessRepository } from "../../repos/access/access.repository.js";
 
 // Finds the caller's access row, or creates it once. The first verified e-mail equal to the
 // bootstrap address becomes the administrator, and only while no administrator exists.

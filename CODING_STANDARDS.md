@@ -40,7 +40,7 @@ The code uses plain object-oriented forms and only the pattern names a junior de
 
 ### Naming rule index
 
-Each rule below enforces a decision in [#339](https://github.com/prumod/prumod/issues/339); the rule's lint message names it. Decision 8 has no rule yet.
+Each rule below enforces a decision in [#339](https://github.com/prumod/prumod/issues/339); the rule's lint message names it.
 
 Scope notes:
 
@@ -57,7 +57,7 @@ Rules:
 - `pattern-naming/in-memory-spy`: decision 4
 - `pattern-naming/composition-root-only`: decision 5
 - `pattern-naming/unit-of-work-file`: decision 6
-- Decision 8 (use cases return `Result<T, Exceptions>`): planned with #342
+- `apps/web/tests/typical/useCaseReturnTypes.test.ts` and `apps/collector/tests/typical/useCaseReturnTypes.test.ts`: decision 8
 - `.dependency-cruiser.cjs` rules `view-models-only-under-pages`, `view-models-only-under-pages-orphan` and `shared-cannot-import-view-models`: decision 9
 - `pattern-naming/known-file-suffix`: decision 10
 - `pattern-naming/no-event-file`: decision 11
@@ -72,7 +72,7 @@ Base: [What properties should the code have, and not have?](https://github.com/p
 - **A seam only where two adapters exist.** Declare an `interface` with swappable adapters only where two adapters really exist, such as a Drizzle and an in-memory repository, a real and a fake clock, or a real and a fake model. Elsewhere, use the class directly, and extract the interface when the second adapter arrives.
 - **Constructor injection, wired by hand.** A class receives its dependencies through its constructor. One composition file per app builds the objects with plain `new`; there is no DI container. Only the composition file branches on environment or configuration: it takes a Zod-parsed, typed `env`, handles a choice with several values as a union in an exhaustive `switch`, and picks the adapters. Classes never read `process.env` or bindings. The web app composes inside the request handler with that request's `env`; an app with a single process composes once at start.
 - **Who changes what.** An entity changes only through its own methods, and its repository saves it. A value object never changes. View state and the selection return a new value on each change.
-- **Use case shape.** A use case class takes its dependencies in its constructor and has one `execute(context, input)` method, the same shape for every action. The context holds the company, the actor and the current time; a view action's context also holds the current view, and the action returns `{ view, step }`. The view actions share one use case, `ChangeViewUseCase`, whose input is `{ name, input }` and whose body is one exhaustive `switch`. No input carries the company. The input is the action's Zod input, nothing more; for `ChangeViewUseCase`, that input tagged with its action name. Base: [What is the program design inside each Now module?](https://github.com/prumod/prumod/issues/235#issuecomment-6726996956).
+- **Use case shape.** A use case class takes its dependencies in its constructor and has one `execute(context, input)` method, the same shape for every action. The context holds the company, the actor and the current time; a view action's context also holds the current view, and the action returns `Promise<Result<{ view, step }, Exceptions>>`. Every use case's `execute` returns `Promise<Result<T, Exceptions>>`, and each refusal is an `Exception(tag)` that its controller or the action catalogue matches with `exception.match`. The view actions share one use case, `ChangeViewUseCase`, whose input is `{ name, input }` and whose body is one exhaustive `switch`. No input carries the company. The input is the action's Zod input, nothing more; for `ChangeViewUseCase`, that input tagged with its action name. Base: [What is the program design inside each Now module?](https://github.com/prumod/prumod/issues/235#issuecomment-6726996956).
 - **One write per request.** Repositories queue their writes on the request's `WriteBatch`, and the request commits it once, as one database batch. A read in the same request does not see the queued writes, so code uses what a use case returns, not a read back.
 - **Imports between modules.** A use case or domain file imports another module only through that module's public, framework-free root file, or through `src/shared/actions`. It never imports another module's infra. Inside a module, a use case may import the `useCases/` root helpers and receive another use case of the same module through its constructor, with an `import type`. `lint:boundaries` enforces these rules ([Project structure](docs/reference/project-structure.md#currently-enforced-module-privacy-and-dependency-boundaries)).
 - **What tests reach.** High-value tests reach only a module's interface (its entry point and the adapters at its seams), with real collaborators and no mocks. A typical test may import a private file of its own module, colocated with it, only to check a technical detail faster or more precisely. See [Testing](TESTING.md).
