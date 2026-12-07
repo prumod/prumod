@@ -8,6 +8,8 @@ export type ConcursoReadModel = {
   readonly entidade: string;
   /** Null is «a plataforma não indicada». */
   readonly plataforma: string | null;
+  /** The current anúncio's text without section 28. */
+  readonly texto: string;
   /** YYYY-MM-DD, Lisbon: the first anúncio's date. */
   readonly publicationDate: string;
   /** Null is «Prazo de entrega não indicado no anúncio». */

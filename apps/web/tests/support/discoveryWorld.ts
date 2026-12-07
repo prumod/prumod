@@ -79,11 +79,15 @@ export type AnuncioSeed = {
   publicationDate: string;
   link: string | null;
   motivo: string | null;
+  /** The alteração's «descrição das alterações», when it has one. */
+  descricaoAlteracoes?: string | null;
 };
 
 export type ConcursoSeed = {
   entidade: string;
   plataforma: string | null;
+  /** The current anúncio's text, without section 28. */
+  texto?: string;
   publicationDate: string;
   deadline: Date | null;
   intencaoCancelamento: boolean;
@@ -217,7 +221,7 @@ export class DatabaseLoteStore implements LoteStore {
         entidadeId: entidadeOf.get(concurso.entidade)!,
         titulo: concurso.titulo,
         plataforma: concurso.plataforma,
-        texto: "",
+        texto: concurso.texto,
         publicationDate: concurso.publicationDate,
         deadline: concurso.deadline,
         alterado: concurso.alterado,
@@ -477,6 +481,7 @@ export class DiscoveryWorld {
   private readonly recolhas = new Map<string, RecolhaRun>();
   private readonly ids = new Map<string, string>();
   private readonly loteIds = new Map<string, string>();
+  private readonly anuncioIds = new Map<string, string>();
   private readonly entidadeIds = new Map<string, string>();
   /** What the store holds now: the world saves again only when a Given changed it. */
   private saved: string | undefined;
@@ -566,12 +571,23 @@ export class DiscoveryWorld {
     return found;
   }
 
+  /** Stable UUID for one seeded anúncio, shared between Given setup and persisted queries. */
+  anuncioIdOf(concurso: string, numero: string | null): string {
+    const key = `${concurso}#${numero ?? ""}`;
+    const found = this.anuncioIds.get(key) ?? randomUUID();
+
+    this.anuncioIds.set(key, found);
+
+    return found;
+  }
+
   private concursoRecords(): ConcursoReadModel[] {
     return [...this.concursos].map(([titulo, seed]) => ({
       id: this.idOf(titulo),
       titulo,
       entidade: seed.entidade,
       plataforma: seed.plataforma,
+      texto: seed.texto ?? "",
       publicationDate: seed.publicationDate,
       deadline: seed.deadline,
       alterado: seed.anuncios.some((anuncio) => anuncio.altera),
@@ -579,13 +595,16 @@ export class DiscoveryWorld {
       lotesAlterados: seed.lotesAlterados,
       anuncios: seed.anuncios
         .toSorted((one, other) => one.publicationDate.localeCompare(other.publicationDate))
-        .map((anuncio): AnuncioRecord => ({
+        .map((anuncio, index, all): AnuncioRecord => ({
+          id: this.anuncioIdOf(titulo, anuncio.numero),
+          // The chain head: the last anúncio in publication order (the DatabaseLoteStore marks the same one).
+          isCurrent: index === all.length - 1,
           numero: anuncio.numero,
           publicationDate: anuncio.publicationDate,
           link: anuncio.link,
           altera: anuncio.altera,
           motivo: anuncio.motivo,
-          descricaoAlteracoes: null,
+          descricaoAlteracoes: anuncio.descricaoAlteracoes ?? null,
         })),
     }));
   }

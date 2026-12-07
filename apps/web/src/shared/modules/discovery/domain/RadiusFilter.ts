@@ -4,6 +4,12 @@ import { Distance } from "./Distance.value.js";
 import type { LoteFilter } from "./lote.filter.js";
 import type { SearchArea } from "./searchArea.js";
 
+/** The place of a lote, which is all the radius reads of it. */
+export type RadiusLote = Pick<
+  PublicLoteReadModel,
+  "placeKind" | "placeId" | "distritoCode" | "latitude" | "longitude"
+>;
+
 /**
  * The company's search radius: the one limit for the lotes the person sees (design #195). A lote
  * with a point is inside when its distance, in whole km, does not pass the radius. «Todo o país»
@@ -18,7 +24,7 @@ export class RadiusFilter implements LoteFilter {
     private readonly places: PlaceCatalogue,
   ) {}
 
-  admits(lote: PublicLoteReadModel) {
+  admits(lote: RadiusLote) {
     switch (lote.placeKind) {
       case "todoPais":
       case "variosLocais":
@@ -69,7 +75,7 @@ export class RadiusFilter implements LoteFilter {
   }
 
   /** The distance from the company, in whole km, of a lote with a point. */
-  distanceKmOf(lote: PublicLoteReadModel) {
+  distanceKmOf(lote: RadiusLote) {
     if (lote.latitude === null || lote.longitude === null) return null;
 
     return Distance.rounded(

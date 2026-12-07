@@ -1,13 +1,18 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
+  CiteUseCase,
+  type CommentItemView,
   CommentUseCase,
   EditContextItemUseCase,
   GetContextUseCase,
   contextItemRefusalResponse,
   type ContextView,
 } from "../../../src/pages/discovery/modules/assistant/assistant.js";
-import { FindLotesUseCase } from "../../../src/shared/modules/discovery/discovery.js";
+import {
+  FindLotesUseCase,
+  GetCitableConcursoUseCase,
+} from "../../../src/shared/modules/discovery/discovery.js";
 import { Company, SearchRadius } from "../../../src/shared/modules/company/company.js";
 import { createActionCatalogue } from "../../../src/compositionRoot.server.js";
 import { winterInstant } from "../../support/discoveryWorld.js";
@@ -75,16 +80,23 @@ function worldOf(store: AssistantStore): World {
   return world;
 }
 
+/** The comments of a view: this file's tests cover comments, so they read them as comments. */
+function commentsOf(view: ContextView): CommentItemView[] {
+  return view.items.flatMap((item) => (item.kind === "comment" ? [item] : []));
+}
+
 function services(world: World) {
   const contexts = world.store.contexts();
   const findLotes = new FindLotesUseCase({ lotes: world.store.lotes(), places });
   const comment = new CommentUseCase({ contexts, findLotes, places, newId: randomUUID });
+  const concursos = new GetCitableConcursoUseCase({ lotes: world.store.lotes(), places });
+  const cite = new CiteUseCase({ contexts, concursos, newId: randomUUID });
 
   return {
     contexts,
     comment,
-    getContext: new GetContextUseCase({ contexts, findLotes, places }),
-    catalogue: createActionCatalogue(world.store.companies(), undefined, comment),
+    getContext: new GetContextUseCase({ contexts, findLotes, places, concursos }),
+    catalogue: createActionCatalogue(world.store.companies(), undefined, { comment, cite }),
   };
 }
 
@@ -303,7 +315,7 @@ function bind(createStore: () => Promise<AssistantStore>) {
       await world.store.renameConcurso(MERCADO, "Mercado Municipal de Pombal (alterado)");
 
       const shown = await view(world);
-      const [onLotes] = shown.items.filter((item) => item.targetKind === "lotes");
+      const [onLotes] = commentsOf(shown).filter((item) => item.targetKind === "lotes");
 
       expect(onLotes?.targets.map((target) => target.label)).toEqual([
         "Lote 1 de «Mercado Municipal de Pombal (alterado)»",
@@ -317,7 +329,7 @@ function bind(createStore: () => Promise<AssistantStore>) {
       await commented(world);
 
       const shown = await view(world, withRadius(world.company, 10));
-      const loteItem = shown.items.find((item) => item.targetKind === "lotes");
+      const loteItem = commentsOf(shown).find((item) => item.targetKind === "lotes");
 
       expect(loteItem?.targets).toHaveLength(1);
       expect(loteItem?.targets[0]).toMatchObject({
@@ -337,7 +349,7 @@ function bind(createStore: () => Promise<AssistantStore>) {
       await commented(world);
 
       const shown = await view(world, withRadius(world.company, 10));
-      const placeItem = shown.items.find((item) => item.targetKind === "places");
+      const placeItem = commentsOf(shown).find((item) => item.targetKind === "places");
 
       expect(placeItem?.targets.map(({ id, outsideRadius }) => ({ id, outsideRadius }))).toEqual(
         expect.arrayContaining([

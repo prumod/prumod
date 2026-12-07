@@ -170,8 +170,8 @@
     "packages/shared": {
       "name": "@prumod/shared",
       "dependencies": {
-        "@primitivestack/core": "2.0.1",
-        "@primitivestack/domain": "^2.0.0",
+        "@primitivestack/core": "2.1.0",
+        "@primitivestack/domain": "^2.2.0",
         "effect": "4.2.0",
       },
       "devDependencies": {
@@ -759,7 +759,7 @@
 
     "@posthog/types": ["@posthog/types@1.418.0", "", {}, "sha512-WqDXUWH1R8OilBp2PfDpQIRZSCs3QyOnw7H3YK7lvZLCMIsOqSZAKJrrqYWt4f7FvnVCACRuNGCC0HKh3J/HWw=="],
 
-    "@primitivestack/core": ["@primitivestack/core@2.0.1", "", {}, "sha512-5bCWeWede+fnIUutRR148Cs7I8DYb8XcCd+xQ64X6XtztvFlDmPKsRAT8mcTpCYKoadyXyMhb2r17y6F8TXEzw=="],
+    "@primitivestack/core": ["@primitivestack/core@2.1.0", "", {}, "sha512-PeY6vWz1KYc+F89KM0xD5OO8JSFaglnwFbKBdWm7JIqsa5mDO3FY4/TtwTBe6/jYgad5r1j9dMSeh1e+DdHCpQ=="],
 
     "@prisma/debug": ["@prisma/debug@7.2.0", "", {}, "sha512-YSGTiSlBAVJPzX4ONZmMotL+ozJwQjRmZweQNIq/ER0tQJKJynNkRB3kyvt37eOfsbMCXk3gnLF6J9OJ4QWftw=="],
 
@@ -1913,7 +1913,7 @@
 
     "@prumod/infra/effect": ["effect@4.0.6", "", {}, "sha512-Tc3mkzuLR6t6P9dhLt0D2GrxYtmU5td4XEJEiXCmILz53IRIfJyHsKZWjTA3xEjiwpNTtXBgI4iqYPxMztBDrw=="],
 
-    "@prumod/shared/@primitivestack/domain": ["@primitivestack/domain@2.0.0", "", { "peerDependencies": { "effect": "^4.2.0" } }, "sha512-I2v/pGeupvW6BjN5HZDegJpfOhMMXTcAFpgJwBo0bbh4uA0D/6WJqhK70T2A6v/AKjWsnkN5iGMVuqhXGOUNKA=="],
+    "@prumod/shared/@primitivestack/domain": ["@primitivestack/domain@2.2.0", "", { "peerDependencies": { "effect": "^4.2.0" } }, "sha512-TTBTIELOe/0pHzCg9Zbt/C9wsDv67PDgSGO8NspcKK+rnyi8363oXQuQq4h3boSzaWZWpzTkdQkKvrgLUwCuEQ=="],
 
     "@prumod/shared/effect": ["effect@4.2.0", "", {}, "sha512-F5lnrhVrAME4UWzeguo4Wi7PEKzWB9hLWa23FU1ZN5j3mY0EgJkLw0Oi+7Xu06IS+ek6Lyhop1lT3mN0+f6yvQ=="],
 

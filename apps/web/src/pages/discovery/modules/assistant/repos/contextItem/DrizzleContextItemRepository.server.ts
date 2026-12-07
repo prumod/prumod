@@ -1,8 +1,11 @@
 import { and, asc, eq } from "drizzle-orm";
 import type { Database } from "@prumod/db";
+import { Citation } from "../../domain/Citation.value.js";
+import { CitationSource, type CitableField } from "../../domain/CitationSource.value.js";
 import {
   ContextItem,
   type ContextAuthor,
+  type ContextContent,
   type ContextTargets,
 } from "../../domain/ContextItem.entity.js";
 import {
@@ -13,6 +16,8 @@ import type { ContextItemRepository } from "./contextItem.repository.js";
 
 type StoredContextTarget = typeof contextItemTargetTable.$inferSelect;
 
+type StoredContextItem = typeof contextItemTable.$inferSelect;
+
 function targetsOf(rows: readonly StoredContextTarget[]): ContextTargets {
   const loteIds = rows.flatMap((row) => (row.loteId === null ? [] : [row.loteId]));
 
@@ -21,10 +26,27 @@ function targetsOf(rows: readonly StoredContextTarget[]): ContextTargets {
     : { kind: "places", ids: rows.flatMap((row) => (row.placeId === null ? [] : [row.placeId])) };
 }
 
-function toItem(
-  row: typeof contextItemTable.$inferSelect,
+/** The content a row holds. A citation row was checked by its table's check, so its origin is complete. */
+function contentOf(
+  row: StoredContextItem,
   targets: readonly StoredContextTarget[],
-) {
+): ContextContent {
+  if (row.kind === "citation") {
+    // SAFETY: context_item_citation_check gives a citation row its concurso, anúncio, field and excerpt.
+    const source = CitationSource.make({
+      field: row.field as CitableField,
+      concursoId: row.concursoId!,
+      anuncioId: row.anuncioId!,
+      loteId: row.loteId,
+    });
+
+    return { kind: "citation", citation: Citation.make({ source, excerpt: row.excerpt! }) };
+  }
+
+  return { kind: "comment", targets: targetsOf(targets) };
+}
+
+function toItem(row: StoredContextItem, targets: readonly StoredContextTarget[]) {
   return new ContextItem(
     row.id,
     row.companyId,
@@ -33,7 +55,7 @@ function toItem(
     // SAFETY: the table's author_check allows only these two values.
     row.author as ContextAuthor,
     row.text,
-    targetsOf(targets),
+    contentOf(row, targets),
     row.createdAt,
     row.updatedAt,
   );
@@ -44,24 +66,45 @@ export class DrizzleContextItemRepository implements ContextItemRepository {
   constructor(private readonly db: Database) {}
 
   async add(item: ContextItem) {
-    const targets = item.targets.ids.map((id) => ({
-      itemId: item.id,
-      loteId: item.targets.kind === "lotes" ? id : null,
-      placeId: item.targets.kind === "places" ? id : null,
-    }));
+    const row = {
+      id: item.id,
+      companyId: item.companyId,
+      ownerUserId: item.ownerUserId,
+      kind: item.kind,
+      author: item.author,
+      text: item.text,
+      createdAt: item.createdAt,
+      updatedAt: item.updatedAt,
+    };
+
+    if (item.content.kind === "citation") {
+      const { source, value: excerpt } = item.content.citation;
+
+      await this.db.batch([
+        this.db.insert(contextItemTable).values({
+          ...row,
+          concursoId: source.concursoId,
+          anuncioId: source.anuncioId,
+          loteId: source.loteId,
+          field: source.field,
+          excerpt,
+        }),
+      ]);
+
+      return;
+    }
+
+    const { targets } = item.content;
 
     await this.db.batch([
-      this.db.insert(contextItemTable).values({
-        id: item.id,
-        companyId: item.companyId,
-        ownerUserId: item.ownerUserId,
-        kind: item.kind,
-        author: item.author,
-        text: item.text,
-        createdAt: item.createdAt,
-        updatedAt: item.updatedAt,
-      }),
-      this.db.insert(contextItemTargetTable).values(targets),
+      this.db.insert(contextItemTable).values(row),
+      this.db.insert(contextItemTargetTable).values(
+        targets.ids.map((id) => ({
+          itemId: item.id,
+          loteId: targets.kind === "lotes" ? id : null,
+          placeId: targets.kind === "places" ? id : null,
+        })),
+      ),
     ]);
   }
 

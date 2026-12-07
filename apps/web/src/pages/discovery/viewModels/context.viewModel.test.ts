@@ -1,8 +1,51 @@
 import { describe, expect, it } from "vitest";
-import type { ContextItemView } from "../modules/assistant/assistant.js";
-import { ContextViewModel } from "./context.viewModel.js";
+import type {
+  CitationItemView,
+  CommentItemView,
+  ContextItemView,
+} from "../modules/assistant/assistant.js";
+import {
+  ContextViewModel,
+  type CitationRowViewModel,
+  type CommentRowViewModel,
+  type ContextItemViewModel,
+} from "./context.viewModel.js";
 
-const item = (overrides: Partial<ContextItemView> = {}): ContextItemView => ({
+// Typical test (risk decision; design «Limits» and «Comments and citations (context)»): a citation
+// whose concurso the radius leaves outside keeps no excerpt, and its row says so.
+describe("a citation that the radius leaves outside", () => {
+  it("keeps no excerpt and says that it is outside the radius", () => {
+    const outside: CitationItemView = {
+      id: "22222222-2222-4222-8222-222222222222",
+      kind: "citation",
+      author: "person",
+      text: "",
+      createdAt: "2026-12-02T10:00:00.000Z",
+      updatedAt: "2026-12-02T10:00:00.000Z",
+      field: "titulo",
+      origin: "«Mercado Municipal de Pombal» · fora do raio (27 km; raio de 10 km)",
+      excerpt: null,
+      outsideRadius: true,
+    };
+
+    const [row] = ContextViewModel.fromDomain({
+      items: [outside],
+      marks: { loteIds: [], placeIds: [] },
+    }).items;
+
+    if (row?.kind !== "citation") throw new Error("Expected a citation row.");
+
+    const shown: CitationRowViewModel = row;
+
+    expect(shown.excerpt).toBeNull();
+    expect(shown.outsideRadius).toBe(true);
+    expect(shown.origin).toBe(
+      "«Mercado Municipal de Pombal» · fora do raio (27 km; raio de 10 km)",
+    );
+  });
+});
+
+const item = (overrides: Partial<CommentItemView> = {}): ContextItemView => ({
   id: "11111111-1111-4111-8111-111111111111",
   kind: "comment",
   author: "person",
@@ -21,6 +64,13 @@ const item = (overrides: Partial<ContextItemView> = {}): ContextItemView => ({
   ...overrides,
 });
 
+/** The row of a comment: these tests read the lotes or places a comment lists. */
+const commentRowOf = (row: ContextItemViewModel | undefined): CommentRowViewModel => {
+  if (row?.kind !== "comment") throw new Error("Expected a comment row.");
+
+  return row;
+};
+
 const viewOf = (view: ContextItemView) =>
   ContextViewModel.fromDomain({ items: [view], marks: { loteIds: [], placeIds: [] } });
 
@@ -35,7 +85,7 @@ describe("ContextViewModel", () => {
       }),
     ).items;
 
-    expect(shown?.targets).toEqual([
+    expect(commentRowOf(shown).targets).toEqual([
       { id: "lote-1", label: "Lote 1 de «Escola»" },
       { id: "lote-2", label: "Lote 1 de «Escola»" },
     ]);
@@ -66,8 +116,8 @@ describe("ContextViewModel", () => {
       }),
     ).items;
 
-    expect(shown?.count).toBe("2 lotes (1 fora do raio)");
-    expect(shown?.targets.map((target) => target.label)).toEqual([
+    expect(commentRowOf(shown).count).toBe("2 lotes (1 fora do raio)");
+    expect(commentRowOf(shown).targets.map((target) => target.label)).toEqual([
       "Lote 1 de «Escola»",
       "«Mercado» · fora do raio (27 km; raio de 10 km)",
     ]);
@@ -86,7 +136,7 @@ describe("ContextViewModel", () => {
       }),
     ).items;
 
-    expect(shown?.count).toBe("1 local (1 fora do raio)");
+    expect(commentRowOf(shown).count).toBe("1 local (1 fora do raio)");
   });
 
   it("asks before deleting without «sobre» when no target is left to name", () => {

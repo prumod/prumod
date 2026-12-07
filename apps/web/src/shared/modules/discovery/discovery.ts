@@ -170,6 +170,21 @@ export {
 
 export { RadiusFilter } from "./domain/RadiusFilter.js";
 
+export {
+  GetCitableConcursoUseCase,
+  type CitableAnuncio,
+  type CitableConcurso,
+  type CitableConcursoOutcome,
+  type CitableConcursoSummary,
+  type CitableLote,
+  type OutsideLote,
+} from "./useCases/getCitableConcurso/getCitableConcurso.useCase.js";
+
+export type {
+  ConcursoSummaryReadModel,
+  LoteSummaryReadModel,
+} from "./domain/concursoSummary.readModel.js";
+
 export type { CompanyArea, ListingCompany, SearchArea } from "./domain/searchArea.js";
 
 export { InMemoryLoteRepositorySpy } from "./repos/lote/InMemoryLoteRepositorySpy.js";

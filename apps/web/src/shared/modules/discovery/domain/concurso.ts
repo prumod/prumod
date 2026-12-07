@@ -3,6 +3,9 @@ import type { ListedLote } from "./loteList.js";
 
 /** One anúncio of a concurso, as the consulta lists it (PRD rule 17). */
 export type AnuncioRecord = {
+  readonly id: string;
+  /** True for the chain head: the anúncio no other anúncio alters. */
+  readonly isCurrent: boolean;
   readonly numero: string | null;
   /** YYYY-MM-DD, Lisbon. */
   readonly publicationDate: string;
