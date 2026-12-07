@@ -7,6 +7,9 @@ import { withRequestClaim } from "../requestClaim.js";
 
 export type RevertException = ConversationPositionConflict;
 
+/** What the page gets back: the text of the reverted message, for the request field. */
+export type RevertOutputDto = { readonly text: string };
+
 /**
  * Reverter (story 46): the person edits a message they sent and sends it again. The message at
  * `position` and every message after it are deleted with their replies, and the items that went
@@ -21,14 +24,14 @@ export class RevertUseCase {
   async execute(
     context: ActionContext<Company>,
     input: { readonly position: number },
-  ): Promise<Result<{ readonly text: string }, RevertException>> {
+  ): Promise<Result<RevertOutputDto, RevertException>> {
     return withRequestClaim(this.conversations, context, () => this.revert(context, input));
   }
 
   private async revert(
     context: ActionContext<Company>,
     input: { readonly position: number },
-  ): Promise<Result<{ readonly text: string }, RevertException>> {
+  ): Promise<Result<RevertOutputDto, RevertException>> {
     const { messages } = await this.conversations.history(context.company.id, context.actor.userId);
     const message = messages.find((each) => each.position === input.position);
 
