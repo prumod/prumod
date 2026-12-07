@@ -61,13 +61,25 @@ When(/^(?:a|o) (\p{L}+) abre a página de privacidade$/u, async ({ browser }, na
 
 // Observations
 
+// The HTTP status that the assistant's refusals shown in the panel answer with (#342): the server sets
+// it and still returns the refusal as data, so the panel shows the message of a request that resolves.
+const refusalStatus = new Map([["O assistente não está disponível agora.", 503]]);
+
 Then(
   /^(?:a|o) (\p{L}+) vê no painel do assistente «([^»]+)»$/u,
   async ({ browser }, name: string, text: string) => {
-    const { page } = await actorFor(browser, name);
-    const panel = page.getByRole("region", { name: "Assistente" });
+    const actor = await actorFor(browser, name);
+    const panel = actor.page.getByRole("region", { name: "Assistente" });
 
     await expect(panel.getByRole("alert")).toHaveText(text, SHOW);
+
+    const status = refusalStatus.get(text);
+
+    if (status === undefined) return;
+
+    const refused = actor.serverFnResponses.filter((response) => response.status >= 400);
+
+    expect(refused.map((response) => response.status)).toEqual([status]);
   },
 );
 

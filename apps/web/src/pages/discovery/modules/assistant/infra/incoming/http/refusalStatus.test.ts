@@ -8,6 +8,20 @@ import {
   InvalidMessageInput,
   RequestAborted,
 } from "../../../useCases/sendMessage/sendMessage.useCase.js";
+import { InvalidCitationExcerpt } from "../../../domain/Citation.value.js";
+import { InvalidCitationTarget } from "../../../domain/CitationSource.value.js";
+import { InvalidContextText } from "../../../domain/ContextItem.entity.js";
+import { ContextItemNotFound } from "../../../domain/exceptions/contextItemNotFound.exception.js";
+import { ExcerptNotInField } from "../../../domain/exceptions/excerptNotInField.exception.js";
+import {
+  CitationOutsideRadius,
+  CitationTargetNotFound,
+} from "../../../useCases/cite/cite.useCase.js";
+import {
+  CommentTargetNotFound,
+  CommentTargetOutsideRadius,
+} from "../../../useCases/comment/comment.useCase.js";
+import { contextItemStatusOf } from "./contextItemResponse.js";
 import { confirmChangesStatusOf, sendMessageStatusOf } from "./refusalStatus.js";
 
 describe("the HTTP status of an assistant refusal (#342)", () => {
@@ -16,9 +30,9 @@ describe("the HTTP status of an assistant refusal (#342)", () => {
     expect(sendMessageStatusOf(new ConversationTooLarge("x"))).toBe(413);
   });
 
-  it("answers an unavailable assistant, or a request aborted before it answered, with 503", () => {
+  it("answers an unavailable assistant with 503, and a request closed before it answered with 499", () => {
     expect(sendMessageStatusOf(new AssistantUnavailable())).toBe(503);
-    expect(sendMessageStatusOf(new RequestAborted())).toBe(503);
+    expect(sendMessageStatusOf(new RequestAborted())).toBe(499);
   });
 
   it("answers an invalid request with 400 and a conflicting position with 409", () => {
@@ -29,5 +43,23 @@ describe("the HTTP status of an assistant refusal (#342)", () => {
   it("answers a confirmation that is no longer pending, or a conflicting position, with 409", () => {
     expect(confirmChangesStatusOf(new ChangeNotPending())).toBe(409);
     expect(confirmChangesStatusOf(new ConversationPositionConflict())).toBe(409);
+  });
+
+  it("answers a comment, citation, edit or delete on something unknown with 404", () => {
+    expect(contextItemStatusOf(new ContextItemNotFound())).toBe(404);
+    expect(contextItemStatusOf(new CommentTargetNotFound("lotes", 1))).toBe(404);
+    expect(contextItemStatusOf(new CitationTargetNotFound())).toBe(404);
+  });
+
+  it("answers a comment or citation on something outside the search radius with 403", () => {
+    expect(contextItemStatusOf(new CommentTargetOutsideRadius(["x"]))).toBe(403);
+    expect(contextItemStatusOf(new CitationOutsideRadius("lote"))).toBe(403);
+  });
+
+  it("answers an invalid comment text, citation excerpt or target, and an excerpt that is not in its field, with 400", () => {
+    expect(contextItemStatusOf(new InvalidContextText("x"))).toBe(400);
+    expect(contextItemStatusOf(new InvalidCitationExcerpt())).toBe(400);
+    expect(contextItemStatusOf(new InvalidCitationTarget("titulo"))).toBe(400);
+    expect(contextItemStatusOf(new ExcerptNotInField())).toBe(400);
   });
 });

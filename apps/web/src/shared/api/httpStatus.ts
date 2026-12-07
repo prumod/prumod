@@ -11,6 +11,8 @@ export const HttpStatus = {
   PayloadTooLarge: 413,
   UnprocessableContent: 422,
   TooManyRequests: 429,
+  /** Not standard: the status that Cloudflare and nginx log when the client closed the request. */
+  ClientClosedRequest: 499,
   ServiceUnavailable: 503,
 } as const;
 

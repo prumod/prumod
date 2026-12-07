@@ -213,7 +213,7 @@ Slice 14 ([#268](https://github.com/prumod/prumod/issues/268)) adds the assistan
 - Typical tests kept by the design's safeguards: `PostHogAlertClient.server.test.ts` (an alert sends only its allowed keys) and `apps/web/tests/typical/integration/assistantProduction.test.ts` (the composition's Anthropic runtime asks for effort `low`, puts the cache breakpoints on the instructions and the last message, logs one `assistant_model_call` line per call; each unavailable reason raises its alert and stores nothing).
 - Not built: the CPU test of a 10-call loop. Measured on Node, the loop exceeds the design's 10 ms budget (see #268).
 
-Slice #342 keeps the HTTP status tests by a risk decision, with no scenario: `refusalStatus.test.ts` in each module's `infra/incoming/http/` (the status of each refusal, and a `@ts-expect-error` case that shows a status mapping which misses a refusal does not compile). The browser step «a descoberta mostra a recusa» (`consult-a-concurso.steps.ts`) also checks the status that reached the page and that the query sent the refused request once.
+Slice #342 keeps the HTTP status tests by a risk decision, with no scenario: `refusalStatus.test.ts` in each module's `infra/incoming/http/` (the status of each refusal; in `discovery` also a `@ts-expect-error` case that shows a status mapping which misses a refusal does not compile). The browser step «a descoberta mostra a recusa» (`consult-a-concurso.steps.ts`) also checks the status that reached the page and that the query sent the refused request once.
 
 Lint rejects module mocking (`vi.mock`); tests inject fake dependencies through the public interface instead.
 

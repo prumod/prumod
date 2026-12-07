@@ -1,4 +1,4 @@
-import { HttpStatus } from "../../../../../../../shared/api/httpStatus.js";
+import { HttpStatus, type HttpStatusCode } from "../../../../../../../shared/api/httpStatus.js";
 import type { InvalidCitationExcerpt } from "../../../domain/Citation.value.js";
 import type { InvalidCitationTarget } from "../../../domain/CitationSource.value.js";
 import type { InvalidContextText } from "../../../domain/ContextItem.entity.js";
@@ -28,7 +28,7 @@ type ContextItemRefusal =
  * The HTTP status of a refused comment, citation, edit or delete. An item that is not the person's
  * reads as unknown (404), the same answer as one that never existed.
  */
-export function contextItemStatusOf(refusal: ContextItemRefusal) {
+export function contextItemStatusOf(refusal: ContextItemRefusal): HttpStatusCode {
   return refusal.match({
     ContextItemNotFound: () => HttpStatus.NotFound,
     CommentTargetNotFound: () => HttpStatus.NotFound,

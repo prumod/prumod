@@ -4,7 +4,8 @@ import type { SendMessageException } from "../../../useCases/sendMessage/sendMes
 
 /**
  * The HTTP status of a refused request to the assistant. A daily limit is 429, a conversation too
- * large for the model 413, an unavailable assistant (or a request it could not finish) 503.
+ * large for the model 413, an unavailable assistant 503, and a request that the person closed before
+ * the assistant answered 499 (the client is gone: it is not a server error).
  */
 export function sendMessageStatusOf(refusal: SendMessageException): HttpStatusCode {
   return refusal.match({
@@ -13,7 +14,7 @@ export function sendMessageStatusOf(refusal: SendMessageException): HttpStatusCo
     DailyRequestLimitReached: () => HttpStatus.TooManyRequests,
     ConversationTooLarge: () => HttpStatus.PayloadTooLarge,
     AssistantUnavailable: () => HttpStatus.ServiceUnavailable,
-    RequestAborted: () => HttpStatus.ServiceUnavailable,
+    RequestAborted: () => HttpStatus.ClientClosedRequest,
   });
 }
 
