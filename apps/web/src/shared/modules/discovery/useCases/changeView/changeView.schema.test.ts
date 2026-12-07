@@ -31,6 +31,27 @@ describe("setFiltersInputSchema", () => {
     },
   );
 
+  it.each(["0000-01-01", "0001-06-15", "1899-12-31", "9999-01-01", "9999-12-31"])(
+    "refuses the date «%s», outside the years 1900 to 9998 that the listing and the database both read",
+    (date) => {
+      // result verification
+      expect(setFiltersInputSchema.safeParse({ publicationDate: { from: date } }).success).toBe(
+        false,
+      );
+      expect(setFiltersInputSchema.safeParse({ deadline: { to: date } }).success).toBe(false);
+    },
+  );
+
+  it.each(["1900-01-01", "2026-12-02", "9998-12-31"])(
+    "accepts the date «%s», inside the years 1900 to 9998",
+    (date) => {
+      // result verification
+      expect(setFiltersInputSchema.safeParse({ publicationDate: { from: date } }).success).toBe(
+        true,
+      );
+    },
+  );
+
   it("accepts a real calendar day, the 29th of February of a leap year included", () => {
     // result verification
     expect(
