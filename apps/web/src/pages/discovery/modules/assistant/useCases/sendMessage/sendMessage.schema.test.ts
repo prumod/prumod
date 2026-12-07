@@ -19,6 +19,17 @@ function requestWith(itemIds: string[]) {
   };
 }
 
+describe("a body that is not an object", () => {
+  // The wire carries any JSON value: such a body is refused as a request, with a sentence (HTTP 400),
+  // and never throws (HTTP 500).
+  it.each([null, "texto", 7, true, []])("is refused, not thrown, for the body %j", (body) => {
+    const parsed = parseSendMessageInput(body);
+
+    // result verification
+    expect(parsed.success).toBe(false);
+  });
+});
+
 describe("a request's attached items", () => {
   it("is refused above the limit, with the sentence that names it", () => {
     const parsed = parseSendMessageInput(

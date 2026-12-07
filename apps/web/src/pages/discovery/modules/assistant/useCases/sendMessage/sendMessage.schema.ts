@@ -45,13 +45,27 @@ const commentSendSchema = z
   })
   .strict();
 
+/** The body as the wire carries it: a send's input, or any other JSON value, which the parse refuses. */
+export type SendMessageWireBody =
+  | SendMessageInputDto
+  | null
+  | string
+  | number
+  | boolean
+  | readonly never[];
+
+/** An object with a `comment` key, whatever the key holds: the object that a comment on its own is. */
+const commentKey = z.looseObject({ comment: z.custom((value) => value !== undefined) });
+
 /**
  * Parses what the browser sends: a comment sent on its own (it has a `comment` key), or a request.
  * Each has its own schema, so a refusal carries the message of the one the person sent, not a union's
- * «Invalid input».
+ * «Invalid input». A body that is no object is parsed as a request, and refused as one.
  */
-export function parseSendMessageInput(data: SendMessageInputDto) {
-  return "comment" in data ? commentSendSchema.safeParse(data) : requestSchema.safeParse(data);
+export function parseSendMessageInput(data: SendMessageWireBody) {
+  return commentKey.safeParse(data).success
+    ? commentSendSchema.safeParse(data)
+    : requestSchema.safeParse(data);
 }
 
 /** The input as the browser or a test sends it; the use case parses it with `parseSendMessageInput`. */

@@ -37,6 +37,12 @@ interface TurnOwner {
   readonly userId: string;
 }
 
+/** The items that a turn writes with its reply, and the reply's message id. */
+interface TurnWrites {
+  readonly messageId: string;
+  readonly items: readonly ContextItem[];
+}
+
 interface ContextItemFixture {
   companyA: string;
   companyB: string;
@@ -56,8 +62,11 @@ interface ContextItemFixture {
   storedCount(): Promise<number>;
   /** Marks the person's unsent item as sent with a message, as a request's turn does. */
   sendItem(item: ContextItem): Promise<void>;
-  /** A request's turn of the owner that sends the given item ids, whoever wrote them. */
-  sendTurn(owner: TurnOwner, sentIds: readonly string[]): Promise<void>;
+  /**
+   * A request's turn of the owner that sends the given item ids, whoever wrote them; with `writes`,
+   * the turn's reply also writes those items.
+   */
+  sendTurn(owner: TurnOwner, sentIds: readonly string[], writes?: TurnWrites): Promise<void>;
   close(): Promise<void>;
 }
 
@@ -73,12 +82,12 @@ function targetsOf(item: ContextItem | undefined): ContextTargets | undefined {
 function createInMemoryFixture(): ContextItemFixture {
   let repo = new InMemoryContextItemRepositorySpy();
 
-  const sendTurn = async (owner: TurnOwner, sentIds: readonly string[]) => {
+  const sendTurn = async (owner: TurnOwner, sentIds: readonly string[], writes?: TurnWrites) => {
     repo.attachTurn({
       companyId: owner.companyId,
       ownerUserId: owner.userId,
-      messageId: randomUUID(),
-      added: [],
+      messageId: writes?.messageId ?? randomUUID(),
+      added: writes?.items ?? [],
       sentIds,
     });
   };
@@ -208,7 +217,7 @@ async function createDrizzleFixture(): Promise<
 
   await seed();
 
-  const sendTurn = async (owner: TurnOwner, sentIds: readonly string[]) => {
+  const sendTurn = async (owner: TurnOwner, sentIds: readonly string[], writes?: TurnWrites) => {
     const key = `${owner.companyId}:${owner.userId}`;
     const open = conversations.get(key);
     const conversation = { id: open?.id ?? randomUUID(), position: (open?.messages ?? 0) + 1 };
@@ -216,7 +225,7 @@ async function createDrizzleFixture(): Promise<
     conversations.set(key, { id: conversation.id, messages: conversation.position });
 
     const saved = await new DrizzleConversationRepository(webDb).saveTurn(
-      turnSending(owner, sentIds, conversation),
+      turnSending(owner, sentIds, conversation, writes),
     );
 
     if (!saved.isOk) throw new Error(saved.error.message);
@@ -353,6 +362,7 @@ function turnSending(
   owner: TurnOwner,
   sentIds: readonly string[],
   conversation: { readonly id: string; readonly position: number },
+  writes?: TurnWrites,
 ): SaveTurnRecord {
   return {
     companyId: owner.companyId,
@@ -360,7 +370,7 @@ function turnSending(
     conversationId: conversation.id,
     createConversation: conversation.position === 1,
     message: {
-      id: randomUUID(),
+      id: writes?.messageId ?? randomUUID(),
       position: conversation.position,
       kind: "request",
       text: "Pedido",
@@ -377,7 +387,7 @@ function turnSending(
       createdAt: T0,
     },
     steps: [],
-    contextItems: { added: [], sentIds },
+    contextItems: { added: [...(writes?.items ?? [])], sentIds },
     usageDay: "2026-12-02",
     claimUntil: new Date("2026-12-02T10:03:00Z"),
   };
@@ -760,6 +770,28 @@ function describeContract(name: string, createFixture: () => Promise<ContextItem
         expect((await repo.sentOf(fixture.companyA, fixture.userA)).map((item) => item.id)).toEqual(
           [sent.id],
         );
+      });
+    });
+
+    describe("an assistant's item", () => {
+      it("is no longer written by its reply once the person edits it, on both adapters", async () => {
+        const repo = fixture.repository();
+        const messageId = randomUUID();
+        const item = commentOf(fixture, ana(), { author: "assistant" });
+
+        await fixture.sendTurn(ana(), [], { messageId, items: [item.writtenIn(messageId)] });
+
+        const edited = item.edit("Corrigido pela Ana", T1);
+
+        if (!edited.isOk) throw new Error(edited.error.message);
+
+        await repo.save(edited.value);
+
+        const found = await repo.find(fixture.companyA, fixture.userA, item.id);
+
+        // result verification: the edit clears the reply that wrote the item, and the store keeps that
+        expect(found?.writtenInMessageId).toBeNull();
+        expect(found?.author).toBe("person");
       });
     });
 

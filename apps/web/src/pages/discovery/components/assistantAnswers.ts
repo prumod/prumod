@@ -33,6 +33,24 @@ export function shownByReply(reply: {
   return { view: DiscoveryView.of(reply.view.search, reply.view.selection), screen: reply.screen };
 }
 
+/** A comment the assistant did not take: its message is the sentence the server gives the person. */
+export class CommentNotSent extends Error {}
+
+/** The server's answer to a comment sent on its own: the reply, or the refusal with its sentence. */
+type CommentReply =
+  | { readonly kind: "replied"; readonly view: DiscoveryViewDto; readonly screen: Screen | null }
+  | { readonly kind: "refused" | "unavailable"; readonly message: string };
+
+/**
+ * The view and the screen that a comment's reply shows. A refused or unavailable comment throws
+ * `CommentNotSent` with the server's sentence, so the person reads the same message as a request's.
+ */
+export function shownByCommentReply(reply: CommentReply): ShownView {
+  if (reply.kind !== "replied") throw new CommentNotSent(reply.message);
+
+  return shownByReply(reply);
+}
+
 /**
  * The reply a comment sent on its own shows on the page: the reply's view and screen, when they
  * change what is shown and the person still shows the view the comment was sent with (`live`).
@@ -49,16 +67,21 @@ export function commentReplyToShow(
 const DATA_QUERY_KEYS = ["listLotes", "getConcurso", "getComparison", "companyProfile"] as const;
 
 /**
- * The queries a confirmation makes stale: the page's data when a data change applied (the company's
- * profile and radius, a lote's categoria, a consulta or comparison open), and always the unsent list,
- * because the request the confirmation continues may write comments and citations.
+ * The queries a confirmation makes stale: the page's data and the conversation when a data change
+ * applied (the company's profile and radius, a lote's categoria, a consulta or comparison open; the
+ * conversation's sent items show that data), and always the unsent list, because the request the
+ * confirmation continues may write comments and citations.
  */
 export function staleAfterConfirm(message: {
   readonly steps: readonly { readonly kind: string; readonly outcome: string }[];
 }): readonly (readonly unknown[])[] {
   const applied = message.steps.some((step) => step.kind === "data" && step.outcome === "applied");
 
-  return [...(applied ? DATA_QUERY_KEYS.map((key) => [key]) : []), contextQueryKey];
+  const dataKeys = applied
+    ? [...DATA_QUERY_KEYS.map((key) => [key]), ["assistantConversation"]]
+    : [];
+
+  return [...dataKeys, contextQueryKey];
 }
 
 /**

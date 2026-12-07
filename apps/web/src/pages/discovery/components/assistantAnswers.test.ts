@@ -8,14 +8,22 @@ import {
   answersToSend,
   attachedItemIds,
   changesWhatIsShown,
+  CommentNotSent,
   commentReplyToShow,
+  shownByCommentReply,
   shownByReply,
   staleAfterConfirm,
   supersededPending,
   tooManyItemsRefusal,
 } from "./assistantAnswers.js";
 import { contextQueryKey } from "./context/contextList.js";
-import { MAX_ATTACHED_ITEMS, TOO_MANY_ATTACHED_ITEMS } from "../modules/assistant/assistant.js";
+import {
+  AssistantUnavailable,
+  ConversationTooLarge,
+  DailyRequestLimitReached,
+  MAX_ATTACHED_ITEMS,
+  TOO_MANY_ATTACHED_ITEMS,
+} from "../modules/assistant/assistant.js";
 
 // Typical tests of what the assistant panel does with the pending data changes it shows (#280).
 
@@ -137,6 +145,54 @@ describe("the unsent items a request sends", () => {
   });
 });
 
+describe("what a comment's reply shows, or why it was not sent", () => {
+  it("shows the reply's view and screen", () => {
+    const view = DiscoveryView.initial();
+
+    const shown = shownByCommentReply({
+      kind: "replied",
+      view: viewDtoOf(view),
+      screen: "empresa",
+    });
+
+    // result verification
+    expect(DiscoveryView.same(shown.view, view)).toBe(true);
+    expect(shown.screen).toBe("empresa");
+  });
+
+  // A refusal reaches the person as the server's own sentence, as a normal send shows it.
+  it("says that the daily limit was reached, with the server's sentence", () => {
+    const sentence = new DailyRequestLimitReached().message;
+
+    // result verification
+    expect(() => shownByCommentReply({ kind: "refused", message: sentence })).toThrow(
+      CommentNotSent,
+    );
+    expect(() => shownByCommentReply({ kind: "refused", message: sentence })).toThrow(sentence);
+  });
+
+  it("says that the turn is too large, with the server's sentence", () => {
+    const sentence = new ConversationTooLarge("A conversa é grande demais; comece uma nova.")
+      .message;
+
+    // result verification
+    expect(() => shownByCommentReply({ kind: "refused", message: sentence })).toThrow(
+      CommentNotSent,
+    );
+    expect(() => shownByCommentReply({ kind: "refused", message: sentence })).toThrow(sentence);
+  });
+
+  it("says that the assistant is unavailable, with the server's sentence", () => {
+    const sentence = new AssistantUnavailable().message;
+
+    // result verification
+    expect(() => shownByCommentReply({ kind: "unavailable", message: sentence })).toThrow(
+      CommentNotSent,
+    );
+    expect(() => shownByCommentReply({ kind: "unavailable", message: sentence })).toThrow(sentence);
+  });
+});
+
 describe("what a confirmation makes stale", () => {
   it("is the page's data and the unsent list, after a data change applied", () => {
     const message = { steps: [{ ...step("data-1"), outcome: "applied" as const }] };
@@ -147,8 +203,16 @@ describe("what a confirmation makes stale", () => {
       ["getConcurso"],
       ["getComparison"],
       ["companyProfile"],
+      ["assistantConversation"],
       contextQueryKey,
     ]);
+  });
+
+  it("is also the conversation, after a data change applied: its sent items show the changed data", () => {
+    const message = { steps: [{ ...step("data-1"), outcome: "applied" as const }] };
+
+    // result verification
+    expect(staleAfterConfirm(message)).toContainEqual(["assistantConversation"]);
   });
 
   it("is still the unsent list, when the answer changed no data: the resumed request may write comments", () => {

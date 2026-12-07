@@ -97,4 +97,13 @@ describe("a comment message", () => {
 
     expect(opened).toHaveBeenCalledTimes(1);
   });
+
+  it("is named by its label and then its text, separated by a space", () => {
+    render(<CommentMessage comment={comment()} text="Ver isto" onOpen={vi.fn()} />);
+
+    // result verification: the person-facing name of the bubble, with no word run into the next
+    expect(
+      screen.getByRole("button", { name: `${commentLabel(comment())} Ver isto` }),
+    ).toBeDefined();
+  });
 });

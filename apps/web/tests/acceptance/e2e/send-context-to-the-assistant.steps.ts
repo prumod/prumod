@@ -252,7 +252,8 @@ When(
 When(/^(?:a|o) (\p{L}+) clica na mensagem «([^»]+)»$/u, async ({ browser }, name, label) => {
   const { page } = await actorFor(browser, name);
 
-  await conversation(page).getByRole("button", { name: label, exact: true }).click();
+  // The bubble's name is its label, then its text: the label alone matches the bubble.
+  await conversation(page).getByRole("button", { name: label }).click();
 });
 
 // Assertions
@@ -270,9 +271,10 @@ Then(
   async ({ browser }, label, text) => {
     const { page } = await actorFor(browser, "Ana");
 
-    await expect(conversation(page).getByRole("button", { name: label, exact: true })).toBeVisible(
-      SHOW,
-    );
+    // The bubble's accessible name: its label, a space, then its text.
+    await expect(
+      conversation(page).getByRole("button", { name: `${label} ${text}`, exact: true }),
+    ).toBeVisible(SHOW);
     await expect(conversation(page)).toContainText(text, SHOW);
   },
 );

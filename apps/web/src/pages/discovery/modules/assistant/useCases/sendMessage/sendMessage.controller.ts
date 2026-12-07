@@ -16,7 +16,7 @@ import type {
 } from "../../../../../../shared/modules/discovery/discovery.js";
 import type { ConversationMessageView } from "../../domain/conversation.js";
 import { contextItemRefusalResponse } from "../contextItemResponse.js";
-import { parseSendMessageInput, type SendMessageInputDto } from "./sendMessage.schema.js";
+import { parseSendMessageInput, type SendMessageWireBody } from "./sendMessage.schema.js";
 
 export type SendMessageOutputDto =
   | {
@@ -42,7 +42,7 @@ function httpError(status: 400 | 409, error: string) {
 }
 
 export const sendMessage = createServerFn({ method: "POST" })
-  .validator((raw: SendMessageInputDto) => raw)
+  .validator((raw: SendMessageWireBody) => raw)
   .handler(async ({ data }): Promise<SendMessageOutputDto> => {
     const runtime = getRuntime();
 

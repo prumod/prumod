@@ -37,6 +37,21 @@ describe("rule 10 of the instructions", () => {
   });
 });
 
+// Typical test of the instruction that keeps a comment's or a citation's text out of the reply: the
+// model does not repeat it, because the person already sees the unsent item on the page (#279 re-check).
+describe("the instruction on what a reply repeats", () => {
+  it("tells the model not to repeat the text of a comment or the excerpt of a citation in its reply", () => {
+    const line = new ModelInput()
+      .instructions()
+      .split("\n")
+      .find((each) => each.startsWith("When you call comment or cite"));
+
+    // result verification
+    expect(line).toContain("do not repeat");
+    expect(line).toContain("excerpt");
+  });
+});
+
 // Typical tests of the layout of a turn input and of the messages built from it; the scenarios in
 // features/assistant/summarise-the-conversation.feature cover the same behaviour through the use case.
 const company = new Company(

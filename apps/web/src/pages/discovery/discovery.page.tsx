@@ -10,7 +10,7 @@ import type { ViewChange } from "./components/filterControls.js";
 import { CommentBox } from "./components/context/commentBox.js";
 import { contextQueryKey } from "./components/context/contextList.js";
 import { refusalMessage } from "./components/context/refusalMessage.js";
-import { commentReplyToShow } from "./components/assistantAnswers.js";
+import { CommentNotSent, commentReplyToShow } from "./components/assistantAnswers.js";
 import { sendCommentToAssistant } from "./components/assistantCommentSend.js";
 import { PlacesFilter } from "./components/placesFilter.js";
 import { SearchProfileHeader } from "./components/searchProfile.js";
@@ -319,6 +319,9 @@ export function DiscoveryPage() {
 
     const reply = await sendCommentToAssistant(queryClient, sent, input).catch(
       async (refusal: Error | Response) => {
+        // The server's sentence for a comment it did not take reaches the person as it is.
+        if (refusal instanceof CommentNotSent) throw refusal;
+
         throw await refusalMessage(refusal, "Não foi possível enviar o comentário.");
       },
     );

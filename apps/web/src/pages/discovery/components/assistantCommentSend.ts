@@ -6,7 +6,7 @@ import {
 } from "../../../shared/modules/discovery/discovery.js";
 import { getConversation } from "../modules/assistant/useCases/getConversation/getConversation.controller.js";
 import { sendMessage } from "../modules/assistant/useCases/sendMessage/sendMessage.controller.js";
-import { shownByReply } from "./assistantAnswers.js";
+import { shownByCommentReply } from "./assistantAnswers.js";
 import { contextQueryKey } from "./context/contextList.js";
 
 /** The lotes or the places a comment is about: one kind, by id. */
@@ -37,7 +37,5 @@ export async function sendCommentToAssistant(
     queryClient.invalidateQueries({ queryKey: contextQueryKey }),
   ]);
 
-  if (reply.kind !== "replied") throw new Error(reply.message);
-
-  return shownByReply(reply);
+  return shownByCommentReply(reply);
 }
