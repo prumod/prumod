@@ -1,6 +1,5 @@
 import { afterAll, beforeAll, describe, expect } from "vitest";
 import { feature } from "../../../../../features/discovery/places-map.feature";
-import { PlaceCatalogue } from "@prumod/shared/places";
 import { DiscoveryView, pathTo } from "../../../src/shared/modules/discovery/discovery.js";
 import type { LoteList, PlaceNode } from "../../../src/shared/modules/discovery/discovery.js";
 import {
@@ -12,8 +11,6 @@ import {
 import type { LoteStore } from "../../support/discoveryWorld.js";
 import { applyFilters } from "../../support/filters.js";
 import { placeIdOf } from "../../support/places.js";
-
-const places = PlaceCatalogue.caop2025();
 
 // High-value unit tests: the places of the map through ListLotesUseCase, with a real RadiusFilter
 // and PlaceCatalogue, on both adapters of LoteRepository. The browser suite binds the scenarios

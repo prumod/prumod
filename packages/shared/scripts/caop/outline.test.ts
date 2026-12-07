@@ -43,11 +43,12 @@ describe("the CAOP outline topology", () => {
     const north = squareAt("0102", "01", 0, 1);
     const outline = outlineOf([west, east, north], 1);
 
-    const border = mesh(outline, outline.objects["concelhos"]!, (a, b) => {
-      // SAFETY: each concelho carries its distrito as a property, which the import sets.
-      const distritoOf = (geometry: object) => geometry as { properties: { distrito: string } };
+    const distritoOf = (geometry: {
+      readonly properties?: { readonly distrito?: string } | null;
+    }) => geometry.properties?.distrito;
 
-      return distritoOf(a).properties.distrito !== distritoOf(b).properties.distrito;
+    const border = mesh(outline, outline.objects["concelhos"]!, (a, b) => {
+      return distritoOf(a) !== distritoOf(b);
     });
 
     // Every point of the distrito border lies on the line x = 1: the shared edge with the east
