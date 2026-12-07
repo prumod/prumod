@@ -1,10 +1,10 @@
 import { categorias } from "@prumod/shared/categorias";
 import { expect } from "vitest";
 import { feature } from "../../../../features/recolha/empreitadas-only.feature";
-import { lisbonWallTime } from "../../src/modules/recolha/recolha";
-import type { AnuncioRead, Concurso } from "../../src/modules/recolha/recolha";
+import type { AnuncioRead } from "../../src/modules/recolha/recolha";
 import { expectContentFreeAlert } from "../support/alerts";
 import { cents, empreitada, fields, idIncmOf, isoDate, lote } from "../support/anuncios";
+import { concursoTitled, deadlineOf, single } from "../support/concursos";
 import { estadoNamed, RecolhaWorld } from "../support/recolhaWorld";
 
 // High-value unit tests: CollectAnunciosUseCase through runRecolha, with the in-memory repositories
@@ -12,77 +12,6 @@ import { estadoNamed, RecolhaWorld } from "../support/recolhaWorld";
 // end to end, and the one scenario that needs a real database.
 
 type World = { world: RecolhaWorld };
-
-function readOf(caso: string): AnuncioRead {
-  const numero = "28460/2026";
-
-  switch (caso) {
-    case "é de empreitada e altera o anúncio 27310/2026":
-      return {
-        kind: "empreitada",
-        anuncio: empreitada(numero, {
-          alters: {
-            identificacao: idIncmOf("27310/2026"),
-            numero: "27310/2026",
-            publicationDate: "2026-11-18",
-          },
-        }),
-      };
-    case "é de empreitada e tem um lote em vários locais":
-      return {
-        kind: "empreitada",
-        anuncio: empreitada(numero, {
-          lotes: [
-            lote({
-              locais: [
-                {
-                  distrito: "Setúbal",
-                  concelho: "Alcácer do Sal",
-                  freguesia: "Freguesia de Santa Susana",
-                },
-                {
-                  distrito: "Setúbal",
-                  concelho: "Alcácer do Sal",
-                  freguesia: "Freguesia de Alcácer do Sal (Santiago)",
-                },
-              ],
-            }),
-          ],
-        }),
-      };
-    case "é de empreitada e tem um lote num concelho que a CAOP não tem":
-      return {
-        kind: "empreitada",
-        anuncio: empreitada(numero, {
-          lotes: [
-            lote({ locais: [{ distrito: "Aveiro", concelho: "Atlântida", freguesia: "Todas" }] }),
-          ],
-        }),
-      };
-    case "é de empreitada e não tem nenhum lote":
-      return { kind: "empreitada", anuncio: empreitada(numero, { lotes: [] }) };
-    default:
-      throw new Error("Unknown case: " + caso);
-  }
-}
-
-function single<T>(items: readonly T[]): T {
-  expect(items).toHaveLength(1);
-
-  return items[0]!;
-}
-
-function concursoTitled(world: RecolhaWorld, titulo: string): Concurso {
-  return single(world.concursos.all().filter((concurso) => concurso.props.titulo === titulo));
-}
-
-function deadlineOf(text: string) {
-  const [date, time] = text.split(" ");
-  const [day, month, year] = (date ?? "").split("/").map(Number);
-  const [hour, minute] = (time ?? "").split(":").map(Number);
-
-  return lisbonWallTime(year!, month!, day!, hour!, minute!).getOrThrow();
-}
 
 async function collectOnce(world: RecolhaWorld, numero: string, read: AnuncioRead) {
   world.publish(numero, read);
@@ -259,29 +188,6 @@ feature
   })
   .and("o Prumod não tem o anúncio 28443/2026")(async ({ world }: World) => {
     expect(await world.concursoWith("28443/2026")).toBeUndefined();
-  })
-  .scenario("Um anúncio que a recolha ainda não junta fica por ler, com a sua ligação")
-  .given("que o Diário da República publicou em 02/12/2026 o anúncio 28460/2026, que <caso>")(
-    ({ world }: World, { rawExample }) => {
-      world.publish("28460/2026", readOf(rawExample.caso!));
-    },
-  )
-  .when("a recolha de 02/12/2026 corre")(async ({ world }: World) => {
-    // state verification
-    expect(await world.collect()).toBe(0);
-  })
-  .then(
-    "a recolha de 02/12/2026 tem o anúncio 28460/2026 por ler, com a sua ligação ao Diário da República",
-  )(async ({ world }: World) => {
-    const item = await world.recolhas.findItem("dr", idIncmOf("28460/2026"));
-
-    expect(item?.status).toBe("porLer");
-    expect(item?.publicationDate).toBe("2026-12-02");
-    expect(item?.link).toBe(world.source.linkOf(idIncmOf("28460/2026")));
-  })
-  .and("o Prumod não tem nenhum concurso com o anúncio 28460/2026")(async ({ world }: World) => {
-    expect(await world.concursoWith("28460/2026")).toBeUndefined();
-    expect(world.concursos.all()).toHaveLength(0);
   })
   .scenario(
     "Um anúncio que a recolha não consegue ler ou guardar fica por ler, e a recolha guarda os outros, falha e avisa",

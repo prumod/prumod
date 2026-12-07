@@ -220,6 +220,7 @@ export function seedConcursos(concursos: readonly ConcursoInput[]) {
       entidadeDesignacao: entidade,
       publicationDate: item.publicationDate,
       deadline,
+      alterado: false,
       intencaoCancelamento: false,
       lotesAlterados: false,
     };

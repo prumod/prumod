@@ -14,6 +14,8 @@ function warningsOf(lote: CandidateLoteReadModel): LoteWarning[] {
 
   if (lote.concurso.lotesAlterados) warnings.push("lotesAlterados");
 
+  if (lote.concurso.deadline === null) warnings.push("prazoNaoIndicado");
+
   return warnings;
 }
 

@@ -20,6 +20,7 @@ export const warningLabels = {
   localizacaoDesconhecida: "Localização desconhecida",
   valorNaoIndicado: "Valor não indicado no anúncio",
   lotesAlterados: "Lotes alterados no anúncio",
+  prazoNaoIndicado: "Prazo de entrega não indicado no anúncio",
 } as const satisfies Record<LoteWarning, string>;
 
 const euroFormat = new Intl.NumberFormat("pt-PT", {

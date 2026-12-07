@@ -19,9 +19,17 @@ export {
   SystemClock,
 } from "./domain/clock";
 
-export type { Anuncio, Concurso, Lote } from "./domain/Concurso.entity";
+export type { Anuncio, AnuncioContext, Lote } from "./domain/Concurso.entity";
+
+export { Concurso } from "./domain/Concurso.entity";
 
 export type { EntidadeAdjudicante } from "./domain/entidadeAdjudicante";
+
+export { entidadeKey } from "./domain/entidadeAdjudicante";
+
+export { CpvTable } from "./domain/cpvTable";
+
+export { parseAnuncioText } from "./infra/outgoing/anuncioSource/anuncioText";
 
 export type { ConcursoRepository } from "./repos/concurso/concurso.repository";
 
@@ -43,6 +51,12 @@ export { DiarioDaRepublicaSource } from "./infra/outgoing/anuncioSource/DiarioDa
 
 export { unappliedMigrations } from "./infra/outgoing/drizzle/unappliedMigrations";
 
+export { DrizzleCpvTableStateRepository } from "./repos/cpvTableState/DrizzleCpvTableStateRepository";
+
+export type { CpvTableStateRepository } from "./repos/cpvTableState/cpvTableState.repository";
+
+export { InMemoryCpvTableStateRepositorySpy } from "./repos/cpvTableState/InMemoryCpvTableStateRepositorySpy";
+
 export { DrizzleRecolhaRepository } from "./repos/recolha/DrizzleRecolhaRepository";
 
 export { NeonWriteBatches } from "./infra/outgoing/writeBatch/NeonWriteBatches";
@@ -56,6 +70,10 @@ export { InMemoryWriteBatchesSpy } from "./infra/outgoing/writeBatch/InMemoryWri
 export { CollectAnunciosUseCase } from "./useCases/collectAnuncios/collectAnuncios.useCase";
 
 export { runRecolha } from "./useCases/collectAnuncios/runRecolha";
+
+export { ReplayUnreadUseCase } from "./useCases/collectAnuncios/replayUnread.useCase";
+
+export { runReplay } from "./useCases/collectAnuncios/runReplay";
 
 export type { CollectionFailureReason } from "./domain/collectionFailed";
 

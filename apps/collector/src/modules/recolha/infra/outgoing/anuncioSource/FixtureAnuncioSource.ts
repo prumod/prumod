@@ -11,6 +11,7 @@ export class FixtureAnuncioSource implements AnuncioSource {
   private readonly reads = new Map<string, number>();
   private unavailable = false;
   private listingError: Error | null = null;
+  private readonly readErrors = new Map<string, Error>();
 
   constructor(private readonly publicationDate: string) {}
 
@@ -33,6 +34,12 @@ export class FixtureAnuncioSource implements AnuncioSource {
   /** From now on, listing throws `error`, an error the source does not expect. */
   failListingWith(error: Error) {
     this.listingError = error;
+  }
+
+  /** From now on, reading this item throws `error`, or reads it again as before when null. */
+  failReadingWith(identificacao: string, error: Error | null) {
+    if (error === null) this.readErrors.delete(identificacao);
+    else this.readErrors.set(identificacao, error);
   }
 
   readCount(identificacao: string) {
@@ -60,6 +67,10 @@ export class FixtureAnuncioSource implements AnuncioSource {
   }
 
   async read(item: FeedItem): Promise<AnuncioRead> {
+    const failure = this.readErrors.get(item.identificacao);
+
+    if (failure !== undefined) throw failure;
+
     const published = this.published.get(item.identificacao);
 
     if (published === undefined) return { kind: "unreadable", reason: "notFound" };

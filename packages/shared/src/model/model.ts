@@ -8,3 +8,7 @@ export { Value } from "./value";
 export { err, ok, Result } from "@primitivestack/core";
 
 export { Spy } from "./internal/spy";
+
+export { WatchedList } from "./internal/watchedList";
+
+export type { ItemKind } from "./internal/watchedList";

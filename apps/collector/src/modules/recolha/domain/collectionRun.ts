@@ -1,5 +1,3 @@
-import { notMergedYetReasons } from "./Concurso.entity";
-
 /** The reasons a run can fail with: the ones its state machine produces. */
 export type CollectionRunFailureReason =
   | "feedUnavailable"
@@ -34,17 +32,16 @@ export type CollectionRunEvent =
       readonly porLerReasons: readonly (string | null)[];
     };
 
-const deferredReasons: readonly (string | null)[] = notMergedYetReasons;
-
 export const CollectionRun = {
   start(today: string): CollectionRun {
     return { phase: "started", today };
   },
 
   /**
-   * The run's next phase. A «por ler» reason this slice does not defer on purpose means the
-   * source's format changed, so the date fails until the parser reads the item again (#310). An
-   * event the phase does not accept is a broken invariant and throws.
+   * The run's next phase. Every empreitada anúncio is merged, so a «por ler» item, whatever its
+   * reason, means the source's format changed or the database refused the data: the date fails
+   * until the item is read again (#310). An event the phase does not accept is a broken invariant
+   * and throws.
    */
   next(run: CollectionRun, event: CollectionRunEvent): CollectionRun {
     if (run.phase === "started" && event.type === "feedUnavailable")
@@ -59,7 +56,7 @@ export const CollectionRun = {
       if (event.unavailableItems > 0)
         return finished({ outcome: "failed", publicationDate, reason: "anuncioUnavailable" });
 
-      if (event.porLerReasons.some((reason) => !deferredReasons.includes(reason)))
+      if (event.porLerReasons.length > 0)
         return finished({ outcome: "failed", publicationDate, reason: "anuncioUnreadable" });
 
       return finished({ outcome: "ok", publicationDate });

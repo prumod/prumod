@@ -7,10 +7,11 @@ import {
   loteTable,
 } from "@prumod/db/schema/concursos";
 import type { CategoriaId } from "@prumod/shared/categorias";
-import { and, asc, eq, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Anuncio, Concurso, Lote } from "../../domain/Concurso.entity";
 import { Concurso as ConcursoEntity } from "../../domain/Concurso.entity";
+import type { CpvTable } from "../../domain/cpvTable";
 import type { ConcursoRepository } from "./concurso.repository";
 import type { EntidadeAdjudicante, EntidadeKey } from "../../domain/entidadeAdjudicante";
 import { lotePlaceKinds } from "../../domain/lotePlace";
@@ -36,8 +37,8 @@ function toEntidade(row: typeof entidadeAdjudicanteTable.$inferSelect): Entidade
 }
 
 function toAnuncio(row: typeof anuncioTable.$inferSelect): Anuncio {
-  if (row.fonte !== "dr" || row.numero === null || row.link === null || row.collectedAt === null)
-    throw new Error("This slice reads only collected Diário da República anúncios: " + row.id);
+  if (row.fonte !== "dr" || row.numero === null)
+    throw new Error("This slice reads only Diário da República anúncios: " + row.id);
 
   return {
     id: row.id,
@@ -47,7 +48,36 @@ function toAnuncio(row: typeof anuncioTable.$inferSelect): Anuncio {
     publicationDate: row.publicationDate,
     link: row.link,
     collectedAt: row.collectedAt,
+    altersAnuncioId: row.altersAnuncioId,
+    motivo: row.motivo,
+    descricaoAlteracoes: row.descricaoAlteracoes,
     isCurrent: row.isCurrent,
+  };
+}
+
+function anuncioRow(concursoId: string, anuncio: Anuncio): typeof anuncioTable.$inferInsert {
+  return { ...anuncio, concursoId };
+}
+
+function loteRow(concursoId: string, lote: Lote): typeof loteTable.$inferInsert {
+  return {
+    id: lote.id,
+    concursoId,
+    numero: lote.numero,
+    obra: lote.obra,
+    placeKind: lote.place.kind,
+    placeId: lote.place.placeId,
+    distritoCode: lote.place.distritoCode,
+    concelhoCode: lote.place.concelhoCode,
+    freguesiaCode: lote.place.freguesiaCode,
+    localAnuncio: lote.place.localAnuncio,
+    latitude: lote.place.point?.latitude ?? null,
+    longitude: lote.place.point?.longitude ?? null,
+    pointApproximate: lote.place.pointApproximate,
+    valorCents: lote.valorCents,
+    prazoExecucaoDias: lote.prazoExecucaoDias,
+    cpv: lote.cpv,
+    categoriaCpv: lote.categoriaCpv,
   };
 }
 
@@ -101,7 +131,12 @@ export class DrizzleConcursoRepository implements ConcursoRepository {
       .select()
       .from(anuncioTable)
       .where(eq(anuncioTable.concursoId, concurso.id))
-      .orderBy(asc(anuncioTable.publicationDate), asc(anuncioTable.identificacao));
+      .orderBy(
+        asc(anuncioTable.publicationDate),
+        // The IdIncm is a number written as text: 99999 comes before 100000.
+        asc(sql`length(${anuncioTable.identificacao})`),
+        asc(anuncioTable.identificacao),
+      );
 
     const lotes = await this.db
       .select()
@@ -122,6 +157,43 @@ export class DrizzleConcursoRepository implements ConcursoRepository {
       anuncios: anuncios.map(toAnuncio),
       lotes: lotes.map(toLote),
     });
+  }
+
+  async recomputeCategoriasCpv(table: CpvTable, batch: WriteBatch) {
+    const queue = neonBatch(batch);
+    const stored = await this.db.selectDistinct({ cpv: loteTable.cpv }).from(loteTable);
+    const byCategoria = new Map<CategoriaId | null, string[]>();
+
+    // A lote without a CPV has no categoria of the CPV, whatever the table says.
+    queue.add(
+      this.db
+        .update(loteTable)
+        .set({ categoriaCpv: null, updatedAt: sql`now()` })
+        .where(and(isNull(loteTable.cpv), isNotNull(loteTable.categoriaCpv))),
+    );
+
+    for (const { cpv } of stored) {
+      if (cpv === null) continue;
+
+      const categoria = table.categoriaOf(cpv);
+
+      byCategoria.set(categoria, [...(byCategoria.get(categoria) ?? []), cpv]);
+    }
+
+    for (const [categoria, cpvs] of byCategoria)
+      queue.add(
+        this.db
+          .update(loteTable)
+          .set({ categoriaCpv: categoria, updatedAt: sql`now()` })
+          .where(
+            and(
+              inArray(loteTable.cpv, cpvs),
+              categoria === null
+                ? isNotNull(loteTable.categoriaCpv)
+                : or(isNull(loteTable.categoriaCpv), ne(loteTable.categoriaCpv, categoria)),
+            ),
+          ),
+      );
   }
 
   async findEntidade(key: EntidadeKey) {
@@ -191,40 +263,93 @@ export class DrizzleConcursoRepository implements ConcursoRepository {
       }),
     );
     queue.add(
-      this.db.insert(anuncioTable).values(
-        props.anuncios.map((anuncio) => ({
-          ...anuncio,
-          concursoId: concurso.id,
-          altersAnuncioId: null,
-          motivo: null,
-          descricaoAlteracoes: null,
-        })),
-      ),
+      this.db
+        .insert(anuncioTable)
+        .values(props.anuncios.map((each) => anuncioRow(concurso.id, each))),
     );
 
-    if (props.lotes.length > 0)
+    queue.add(
+      this.db.insert(loteTable).values(props.lotes.map((each) => loteRow(concurso.id, each))),
+    );
+  }
+
+  save(concurso: Concurso, batch: WriteBatch) {
+    const queue = neonBatch(batch);
+    const { entidade: _entidade, anuncios: _anuncios, lotes: _lotes, ...props } = concurso.props;
+    const { newAnuncios, updatedAnuncios, newLotes, updatedLotes } = concurso.changes();
+
+    queue.add(
+      this.db
+        .update(concursoTable)
+        .set({
+          titulo: props.titulo,
+          plataforma: props.plataforma,
+          texto: props.texto,
+          publicationDate: props.publicationDate,
+          deadline: props.deadline,
+          alterado: props.alterado,
+          intencaoCancelamento: props.intencaoCancelamento,
+          lotesAlterados: props.lotesAlterados,
+          updatedAt: sql`now()`,
+        })
+        .where(eq(concursoTable.id, concurso.id)),
+    );
+
+    // Only what changed is written. The chain head moves in the second statement: the partial
+    // unique key allows one current anúncio, so the one that stops being current goes first.
+    const anuncios = [...newAnuncios, ...updatedAnuncios];
+
+    for (const rows of [
+      anuncios.filter((each) => !each.isCurrent),
+      anuncios.filter((each) => each.isCurrent),
+    ])
+      if (rows.length > 0)
+        queue.add(
+          this.db
+            .insert(anuncioTable)
+            .values(rows.map((each) => anuncioRow(concurso.id, each)))
+            .onConflictDoUpdate({
+              target: anuncioTable.id,
+              set: {
+                numero: sql`excluded.numero`,
+                publicationDate: sql`excluded.publication_date`,
+                link: sql`excluded.link`,
+                collectedAt: sql`excluded.collected_at`,
+                altersAnuncioId: sql`excluded.alters_anuncio_id`,
+                motivo: sql`excluded.motivo`,
+                descricaoAlteracoes: sql`excluded.descricao_alteracoes`,
+                isCurrent: sql`excluded.is_current`,
+              },
+            }),
+        );
+
+    const lotes = [...newLotes, ...updatedLotes];
+
+    if (lotes.length > 0)
       queue.add(
-        this.db.insert(loteTable).values(
-          props.lotes.map((lote) => ({
-            id: lote.id,
-            concursoId: concurso.id,
-            numero: lote.numero,
-            obra: lote.obra,
-            placeKind: lote.place.kind,
-            placeId: lote.place.placeId,
-            distritoCode: lote.place.distritoCode,
-            concelhoCode: lote.place.concelhoCode,
-            freguesiaCode: lote.place.freguesiaCode,
-            localAnuncio: lote.place.localAnuncio,
-            latitude: lote.place.point?.latitude ?? null,
-            longitude: lote.place.point?.longitude ?? null,
-            pointApproximate: lote.place.pointApproximate,
-            valorCents: lote.valorCents,
-            prazoExecucaoDias: lote.prazoExecucaoDias,
-            cpv: lote.cpv,
-            categoriaCpv: lote.categoriaCpv,
-          })),
-        ),
+        this.db
+          .insert(loteTable)
+          .values(lotes.map((each) => loteRow(concurso.id, each)))
+          .onConflictDoUpdate({
+            target: loteTable.id,
+            set: {
+              obra: sql`excluded.obra`,
+              placeKind: sql`excluded.place_kind`,
+              placeId: sql`excluded.place_id`,
+              distritoCode: sql`excluded.distrito_code`,
+              concelhoCode: sql`excluded.concelho_code`,
+              freguesiaCode: sql`excluded.freguesia_code`,
+              localAnuncio: sql`excluded.local_anuncio`,
+              latitude: sql`excluded.latitude`,
+              longitude: sql`excluded.longitude`,
+              pointApproximate: sql`excluded.point_approximate`,
+              valorCents: sql`excluded.valor_cents`,
+              prazoExecucaoDias: sql`excluded.prazo_execucao_dias`,
+              cpv: sql`excluded.cpv`,
+              categoriaCpv: sql`excluded.categoria_cpv`,
+              updatedAt: sql`now()`,
+            },
+          }),
       );
   }
 }

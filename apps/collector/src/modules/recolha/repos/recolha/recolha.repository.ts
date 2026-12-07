@@ -34,6 +34,10 @@ export interface RecolhaRepository {
   countItems(publicationDate: string, status: RecolhaItemStatus): Promise<number>;
   /** The distinct `lastError` codes of the date's «por ler» items. */
   porLerReasons(publicationDate: string): Promise<(string | null)[]>;
+  /** The dates whose count of empreitadas differs from the number of their empreitada items. */
+  staleCountDates(): Promise<string[]>;
+  /** Every «por ler» item, whatever its date, oldest first: by date, then by IdIncm. */
+  listPorLer(): Promise<RecolhaItem[]>;
   /**
    * Marks the date's run failed, creating its row when missing, so a run that stops before
    * `recordRun` reads «falhou» even after an earlier run that went well. Keeps the count.

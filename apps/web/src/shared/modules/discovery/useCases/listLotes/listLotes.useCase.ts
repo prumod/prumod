@@ -250,6 +250,7 @@ export class ListLotesUseCase {
         publicationDate: concurso.publicationDate,
         deadline: concurso.deadline === null ? null : concurso.deadline.toISOString(),
         estado: estadoOf(concurso, context.now),
+        alterado: concurso.alterado,
         lotes: listed.sort((one, other) => one.numero - other.numero),
       }));
 
