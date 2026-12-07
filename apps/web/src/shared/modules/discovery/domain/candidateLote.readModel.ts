@@ -41,6 +41,8 @@ export type PublicLoteReadModel = {
     readonly publicationDate: string;
     /** Null is «Prazo de entrega não indicado no anúncio». */
     readonly deadline: Date | null;
+    /** More than one anúncio. */
+    readonly alterado: boolean;
     readonly intencaoCancelamento: boolean;
     readonly lotesAlterados: boolean;
   };

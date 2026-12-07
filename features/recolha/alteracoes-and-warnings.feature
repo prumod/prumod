@@ -155,3 +155,25 @@ Funcionalidade: Alterações de anúncios, lotes com avisos e repetição de an�
     Então o concurso do anúncio 1001/2026 fica marcado como «Alterado» com o anúncio 2002/2026
     E o Prumod tem o concurso do anúncio 28460/2026 com ⚠ «Vários locais»
     E não resta nenhum anúncio por ler
+
+  Cenário: Um concurso alterado mostra «Alterado» na tabela e a sequência de anúncios na consulta
+    Dado que o Prumod tem o concurso «Requalificação do Moinho» com o lote 1 em Leiria, Leiria, Marrazes e Barosa e os anúncios:
+      | tipo      | número    | data de publicação | motivo               | descrição das alterações | ligação                                           |
+      | Anúncio   | 1001/2026 | 25/11/2026         |                      |                          | sem ligação                                       |
+      | Alteração | 2002/2026 | 02/12/2026         | Prorrogação do prazo | Novo prazo de entrega    | https://diariodarepublica.pt/dr/detalhe/2002-2026 |
+    E que a Ana tem o e-mail verificado "ana@exemplo.test" e o acesso aprovado
+    E a Ana tem sessão iniciada
+    E a Ana abriu a descoberta
+    Quando a Ana abre o concurso «Requalificação do Moinho» na tabela
+    Então a Ana vê a marca «Alterado» na linha do concurso na tabela
+    E a Ana vê na consulta a marca «Alterado»
+    E a Ana vê na consulta os anúncios 1001/2026 (sem ligação) e 2002/2026 (com motivo «Prorrogação do prazo», descrição «Novo prazo de entrega» e ligação), por esta ordem
+
+  Cenário: Um lote com avisos mostra ⚠ e os motivos na tabela e na consulta
+    Dado que o Prumod tem o concurso «Obra com Avisos» com prazo de entrega não indicado, marca «Lotes alterados no anúncio», e o lote 1 com o local «Vários locais» e valor anunciado não indicado
+    E que a Ana tem o e-mail verificado "ana@exemplo.test" e o acesso aprovado
+    E a Ana tem sessão iniciada
+    E a Ana abriu a descoberta
+    Quando a Ana abre o concurso «Obra com Avisos» na tabela
+    Então a Ana vê na linha do lote na tabela o valor «—» e os avisos ⚠ «Vários locais», «Valor não indicado no anúncio», «Lotes alterados no anúncio» e «Prazo de entrega não indicado no anúncio»
+    E a Ana vê na consulta o valor «—» e os avisos ⚠ «Vários locais», «Valor não indicado no anúncio», «Lotes alterados no anúncio» e «Prazo de entrega não indicado no anúncio»

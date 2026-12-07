@@ -55,6 +55,7 @@ const publicColumns = {
   entidadeDesignacao: entidadeAdjudicanteTable.designacao,
   publicationDate: sql<string>`to_char(${concursoTable.publicationDate}, 'YYYY-MM-DD')`,
   deadline: concursoTable.deadline,
+  alterado: concursoTable.alterado,
   intencaoCancelamento: concursoTable.intencaoCancelamento,
   lotesAlterados: concursoTable.lotesAlterados,
 };
@@ -81,6 +82,7 @@ type PublicRecord = {
   entidadeDesignacao: string;
   publicationDate: string;
   deadline: Date | null;
+  alterado: boolean;
   intencaoCancelamento: boolean;
   lotesAlterados: boolean;
 };
@@ -109,6 +111,7 @@ function publicLoteOf(row: PublicRecord): PublicLoteReadModel {
       entidadeDesignacao: row.entidadeDesignacao,
       publicationDate: row.publicationDate,
       deadline: row.deadline,
+      alterado: row.alterado,
       intencaoCancelamento: row.intencaoCancelamento,
       lotesAlterados: row.lotesAlterados,
     },

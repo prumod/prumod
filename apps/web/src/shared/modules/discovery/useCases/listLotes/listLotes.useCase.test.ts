@@ -30,6 +30,7 @@ describe("ListLotesUseCase over 10 000 lotes", () => {
         entidadeDesignacao: "Município " + (index % 20),
         publicationDate: "2026-12-02",
         deadline: null,
+        alterado: false,
         intencaoCancelamento: false,
         lotesAlterados: false,
       },

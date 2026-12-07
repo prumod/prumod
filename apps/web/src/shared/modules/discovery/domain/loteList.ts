@@ -22,7 +22,8 @@ export type LoteWarning =
   | "variosLocais"
   | "localizacaoDesconhecida"
   | "valorNaoIndicado"
-  | "lotesAlterados";
+  | "lotesAlterados"
+  | "prazoNaoIndicado";
 
 export type ListedLote = {
   readonly id: string;
@@ -53,6 +54,8 @@ export type ConcursoGroup = {
   /** An ISO 8601 instant; null is «Prazo de entrega não indicado no anúncio». */
   readonly deadline: string | null;
   readonly estado: Estado;
+  /** The concurso has more than one anúncio: the mark «Alterado». */
+  readonly alterado: boolean;
   readonly lotes: readonly ListedLote[];
 };
 

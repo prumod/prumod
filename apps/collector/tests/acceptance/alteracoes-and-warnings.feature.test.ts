@@ -863,4 +863,4 @@ feature
   .and("não resta nenhum anúncio por ler")(async ({ world }: World) => {
     expect(await world.recolhas.listPorLer()).toEqual([]);
   })
-  .run();
+  .run({ includeTags: ["@backend"] });

@@ -34,6 +34,7 @@ function loteAt(
       entidadeDesignacao: "Município de teste",
       publicationDate: "2026-12-02",
       deadline: null,
+      alterado: false,
       intencaoCancelamento: false,
       lotesAlterados: false,
     },

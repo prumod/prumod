@@ -35,6 +35,7 @@ describe("the text of the table", () => {
             publicationDate: "2026-12-02",
             deadline: null,
             estado: "prazoNaoIndicado",
+            alterado: false,
             lotes: [
               {
                 id: "l",
@@ -61,4 +62,40 @@ describe("the text of the table", () => {
       expect(LoteTableViewModel.fromDomain(list).groups[0]?.lotes[0]?.distancia).toBe(text);
     },
   );
+
+  it("marks a group «Alterado» only when its concurso has more than one anúncio", () => {
+    // result verification
+    const group = {
+      concursoId: "c",
+      titulo: "Obra",
+      publicationDate: "2026-12-02",
+      deadline: null,
+      estado: "prazoNaoIndicado",
+      lotes: [],
+    } as const;
+
+    const list = {
+      filters: {
+        distanceKm: 50,
+        valorApplied: false,
+        entidadeIds: [],
+        categorias: [],
+        placeIds: [],
+      },
+      placeTree: { id: "pais:todo", kind: "todoPais", name: "Todo o país", lotes: 0, children: [] },
+      entidadeOptions: [],
+      categoriaOptions: ["porClassificar"],
+      count: 0,
+      groups: [
+        { ...group, alterado: true },
+        { ...group, concursoId: "d", alterado: false },
+      ],
+      recolhas: [],
+    } satisfies LoteList;
+
+    expect(LoteTableViewModel.fromDomain(list).groups.map((each) => each.alterado)).toEqual([
+      true,
+      false,
+    ]);
+  });
 });
