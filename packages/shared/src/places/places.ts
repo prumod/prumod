@@ -5,6 +5,15 @@ import { concelhoKey, distritoKey, freguesiaKeys } from "./internal/normalizeNam
 export type { Attribution } from "./internal/caopData";
 
 /**
+ * The simplified outline of Portugal's concelhos, from the same CAOP2025 edition as the catalogue:
+ * one TopoJSON topology that `scripts/importCaop.ts` writes. It is a separate chunk, so a page that
+ * shows the map loads it when the map first opens.
+ */
+export function loadCaop2025Outline() {
+  return import("./internal/caop2025.topo.json");
+}
+
+/**
  * A place's stable id. A distrito, concelho and freguesia use their CAOP code (2, 4 and 6 digits,
  * so the lengths never collide); each autonomous region is one distrito-level node, «RAA» or
  * «RAM»; a special leaf is its parent's id + «:todo» or «:porIdentificar», or «pais:todo».
