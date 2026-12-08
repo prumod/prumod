@@ -98,6 +98,18 @@ Funcionalidade: Comentar lotes e locais para preparar o contexto do assistente
     Então o contexto por enviar mostra o comentário com o texto «Estas interessam, mas a equipa está ocupada até dezembro»
     E o lote 1 de «Escola Básica de Marrazes» e o lote 1 de «Pavilhão Desportivo» mostram a marca de comentado
 
+  Cenário: Só com o teclado, a Ana seleciona um lote, comenta-o e guarda o comentário
+    Dado que o Prumod tem os concursos, cada um com o lote 1 em Leiria, Leiria, Marrazes e Barosa:
+      | concurso                  |
+      | Escola Básica de Marrazes |
+    E que a Ana tem o e-mail verificado "ana@exemplo.test" e o acesso aprovado
+    E a Ana tem sessão iniciada
+    E a Ana abriu a descoberta
+    E o foco está na tabela de lotes
+    Quando a Ana, só com o teclado, seleciona o lote 1 de «Escola Básica de Marrazes», abre «Comentar», escreve «Ver com a equipa» e guarda
+    Então o contexto por enviar mostra o comentário com o texto «Ver com a equipa»
+    E o lote 1 de «Escola Básica de Marrazes» mostra a marca de comentado
+
   Cenário: Comentar um local selecionado marca o local na árvore de locais
     Dado que o Prumod tem os concursos, cada um com o lote 1 em Leiria, Leiria, Marrazes e Barosa:
       | concurso                  |
