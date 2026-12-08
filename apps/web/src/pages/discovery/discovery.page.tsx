@@ -101,15 +101,20 @@ export function DiscoveryPage() {
   });
 
   // The places ticked in the location filter. They are in memory, so a reload empties them.
-  const [selection, setSelection] = useState<readonly string[]>([]);
+  const [selection, setRawSelection] = useState<readonly string[]>([]);
 
   // The lote selection and the collapsed groups are in memory too, apart from the places (PRD
   // rule 3). Only the lotes the table shows can stay selected (PRD rule 2).
   const [rawLoteSelection, setRawLoteSelection] = useState(SelectionGestures.empty);
 
-  // Counts the person's changes of the selection. The assistant's result waits for a listing read:
-  // it applies only if the count is the one it started with.
+  // Counts the person's changes of the selections, of lotes and of places. The assistant's result
+  // waits for a listing read: it applies only if the count is the one it started with.
   const selectionChanges = useRef(0);
+
+  function setSelection(next: readonly string[]) {
+    selectionChanges.current += 1;
+    setRawSelection(next);
+  }
 
   // The notice about the size of the selection answers the selection it was given: when the
   // selection changes, it goes.
