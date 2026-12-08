@@ -122,7 +122,7 @@ unset PGHOST PGPORT PGSSLMODE PGUSER PGDATABASE PGPASSWORD PGPW
 
 ## Retenção e alertas
 
-- **Retenção.** Nada é apagado: todas as releases `backup-AAAA-MM-DD` ficam. A poda do desenho (as últimas 30 e a primeira de cada mês, só depois de um envio bem-sucedido) ainda não existe, e [apps/backup/workflow/daily-backup.yml](../../apps/backup/workflow/daily-backup.yml) diz o mesmo.
+- **Retenção.** Nada é apagado: todas as releases `backup-AAAA-MM-DD` ficam. A poda do desenho (as últimas 30 e a primeira de cada mês, só depois de um envio bem-sucedido) ainda não existe ([#345](https://github.com/prumod/prumod/issues/345)), e [apps/backup/workflow/daily-backup.yml](../../apps/backup/workflow/daily-backup.yml) diz o mesmo.
 - **Alerta por falha.** Um dia que falha (dump, verificação, publicação ou a base acima de 400 MB) deixa a execução do workflow em erro, e o GitHub envia o seu e-mail de execução falhada. Se o segredo `HEALTHCHECKS_PING_URL` estiver definido no repositório privado, o workflow também envia `/fail` ao Healthchecks.io.
 - **Alerta por falta.** Só o Healthchecks.io avisa de um dia em que o workflow nem chegou a correr (por exemplo, um workflow agendado que o GitHub desativou): cada envio verificado faz um ping, e a verificação (período de 24 h, tolerância de 2 h) avisa 26 h depois do último. Sem o segredo, nada avisa desse caso. Este repositório não verifica se o segredo existe.
 - **Tamanho.** A execução falha quando a base de dados ocupa mais de 400 MB, para avisar antes de o Neon Free (0,5 GB) deixar de aceitar escritas. Nesse dia não há cópia: o limite é verificado antes do dump.
