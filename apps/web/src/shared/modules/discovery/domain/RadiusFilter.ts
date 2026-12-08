@@ -86,6 +86,13 @@ export class RadiusFilter implements LoteFilter {
     );
   }
 
+  /** The distance in whole km of the nearest of these lotes with a point; null when none has one. */
+  nearestDistanceKmOf(lotes: readonly RadiusLote[]): number | null {
+    const distances = lotes.flatMap((lote) => this.distanceKmOf(lote) ?? []);
+
+    return distances.length === 0 ? null : Math.min(...distances);
+  }
+
   /** Whether a point is inside the radius, by the rule that judges a lote with a point. */
   admitsPoint(point: { latitude: number; longitude: number }): boolean {
     return Distance.rounded(Distance.between(this.area.location, point)) <= this.area.radius;

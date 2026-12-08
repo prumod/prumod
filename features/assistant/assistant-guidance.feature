@@ -29,6 +29,7 @@ Funcionalidade: Orientação, prazos mais urgentes e respeito pelo raio no assis
     E que o Prumod tem o concurso «Biblioteca Municipal de Coimbra», da entidade «Município de Coimbra», com o lote 1 a 62 km da empresa e valor anunciado 950 000 €
     Quando o assistente lê o concurso «Biblioteca Municipal de Coimbra» através de «getConcurso»
     Então o passo «getConcurso» é recusado com o motivo «outsideRadius»
+    E o resultado diz que o concurso está a 62 km, fora do raio de pesquisa de 50 km
     E o resultado não inclui «Município de Coimbra» nem «950 000 €»
 
   @backend

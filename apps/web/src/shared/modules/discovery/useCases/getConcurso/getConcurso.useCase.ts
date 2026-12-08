@@ -34,7 +34,9 @@ export class GetConcursoUseCase {
       .filter((lote) => radius.admits(lote))
       .toSorted((one, other) => one.numero - other.numero);
 
-    if (inside.length === 0) return err(new ConcursoOutsideRadius(radiusKm));
+    if (inside.length === 0) {
+      return err(new ConcursoOutsideRadius(radiusKm, radius.nearestDistanceKmOf(found.lotes)));
+    }
 
     const { concurso } = found;
 

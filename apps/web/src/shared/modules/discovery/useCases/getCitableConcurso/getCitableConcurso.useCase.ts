@@ -83,7 +83,11 @@ export class GetCitableConcursoUseCase {
       .filter((lote) => !radius.admits(lote))
       .map((lote) => ({ id: lote.id, distanceKm: radius.distanceKmOf(lote) }));
 
-    if (inside.length === 0) return err(new ConcursoOutsideRadius(context.company.radius));
+    if (inside.length === 0) {
+      return err(
+        new ConcursoOutsideRadius(context.company.radius, radius.nearestDistanceKmOf(found.lotes)),
+      );
+    }
 
     const { concurso } = found;
 

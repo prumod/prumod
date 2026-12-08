@@ -52,6 +52,15 @@ Funcionalidade: Enviar comentários e citações ao assistente
     E a Ana tem 1 comentário por enviar com o autor «Assistente»
 
   @backend
+  Cenário: O assistente cita um excerto de um concurso, que fica por enviar com o autor «Assistente»
+    Dado que são 10:00 de 02/12/2026, hora de Lisboa
+    E que o Prumod tem o concurso «Escola Básica de Marrazes» com o lote 1 em Leiria, Leiria, Marrazes e Barosa
+    E que o modelo do assistente pede a ação «cite» do excerto «Município de Leiria» do campo «entidade adjudicante» de «Escola Básica de Marrazes»
+    Quando a Ana pergunta ao assistente «cita a entidade da Escola»
+    Então o passo «cite» termina com o resultado «applied»
+    E a Ana tem 1 citação por enviar com o autor «Assistente» e o excerto «Município de Leiria»
+
+  @backend
   Cenário: Editar um comentário escrito pelo assistente passa a mostrar a pessoa como autora
     Dado que são 10:00 de 02/12/2026, hora de Lisboa
     E que o Prumod tem o concurso «Escola Básica de Marrazes» com o lote 1 em Leiria, Leiria, Marrazes e Barosa

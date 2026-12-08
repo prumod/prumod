@@ -208,6 +208,14 @@ function bind(createStore: () => Promise<LoteStore>) {
       expect(stepOf(world).outcome).toBe("refused");
       expect(stepOf(world).reason).toBe("outsideRadius");
     })
+    .and("o resultado diz que o concurso está a 62 km, fora do raio de pesquisa de 50 km")(
+      ({ world }: Context) => {
+        // result verification
+        expect(resultText(world)).toContain(
+          "O concurso está a 62 km, fora do raio de pesquisa de 50 km.",
+        );
+      },
+    )
     .and("o resultado não inclui «Município de Coimbra» nem «950 000 €»")(({ world }: Context) => {
       // result verification
       expect(resultText(world)).not.toContain("Município de Coimbra");

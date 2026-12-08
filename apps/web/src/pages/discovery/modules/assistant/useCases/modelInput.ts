@@ -1,7 +1,10 @@
 import type { Company } from "../../../../../shared/modules/company/company.js";
 import {
+  categoriaFilterLabel,
   lisbonDate,
   lisbonDateTime,
+  pathTo,
+  placeLabelOf,
   presentListingSummary,
   type DiscoverySearch,
   type LoteList,
@@ -232,12 +235,35 @@ function buildTurnBlock(turn: ModelTurnInput): string {
     `Localização da empresa: ${inline(turn.company.location.value)}`,
     `Raio de pesquisa: ${turn.company.radius} km`,
     `Alvará: ${inline(formatAlvaraSummary(turn.company))}`,
-    `Vista atual: ${inline(JSON.stringify(turn.view))}`,
+    `Vista atual: ${inline(JSON.stringify(namedView(turn.view, turn.currentList)))}`,
     `Resumo da listagem atual: ${inline(JSON.stringify(listingSummary))}`,
     TURN_BLOCK_END,
   ];
 
   return lines.join("\n");
+}
+
+/**
+ * The view as the model reads it: the chosen places, entidades and categorias by the names a person
+ * reads, never by their ids (design «Model input», turn block). A chosen place or entidade that the
+ * listing does not know drops out, as it drops out of the listing.
+ */
+function namedView(view: DiscoverySearch, list: LoteList) {
+  const { placeIds, entidadeIds, categorias, ...rest } = view;
+
+  return {
+    ...rest,
+    locais: placeIds.flatMap((id) => {
+      const path = pathTo(list.placeTree, id) ?? [];
+      const place = path.at(-1);
+
+      return place === undefined ? [] : [placeLabelOf(place, path.at(-2))];
+    }),
+    entidades: entidadeIds.flatMap(
+      (id) => list.entidadeOptions.find((option) => option.id === id)?.designacao ?? [],
+    ),
+    categorias: categorias.map(categoriaFilterLabel),
+  };
 }
 
 /** Quoted text cannot close or open a data block: a run of three or more dashes becomes a dash. */

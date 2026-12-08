@@ -721,6 +721,8 @@ export type World = {
   customRuntime?: AssistantRuntime;
   dailyLimit: number;
   dailyUsageSeed?: number;
+  /** The Lisbon day (YYYY-MM-DD) of the seeded usage; 2026-12-02 when absent. */
+  dailyUsageDay?: string;
   lastResult?: SendMessageOutcome;
   /** The outcome of the person's last answer to a pending data change. */
   confirmed?: ConfirmChangesOutcome;
@@ -781,7 +783,12 @@ export async function ensureSeeded(world: World) {
   await world.store.reset(world.company, world.concursos);
 
   if (world.dailyUsageSeed !== undefined) {
-    await world.store.setDailyUsage(world.company.id, ANA_ID, "2026-12-02", world.dailyUsageSeed);
+    await world.store.setDailyUsage(
+      world.company.id,
+      ANA_ID,
+      world.dailyUsageDay ?? "2026-12-02",
+      world.dailyUsageSeed,
+    );
   }
 
   world.seeded = true;

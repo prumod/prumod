@@ -59,6 +59,14 @@ Funcionalidade: Limites do assistente e indisponibilidade sem parar a página
     Quando a Ana pergunta ao assistente «o que há hoje até 30 km?»
     Então o pedido da Ana é aceite e o modelo do assistente é chamado para ela
 
+  @backend
+  Cenário: No verão, o limite diário recomeça à meia-noite de Lisboa, quando em UTC ainda é o dia anterior
+    Dado que o limite diário de pedidos ao assistente é de 20
+    E que a Ana fez 20 pedidos ao assistente em 14/07/2026
+    E que são 00:05 de 15/07/2026, hora de Lisboa, e 23:05 de 14/07/2026 em UTC
+    Quando a Ana pergunta ao assistente «o que há hoje até 30 km?»
+    Então o pedido da Ana é aceite e o modelo do assistente é chamado para ela
+
   # OPEN: Os exemplos de limite mensal de gastos e limite diário de utilização precisam de respostas reais gravadas dos fornecedores antes de vincular os passos (ver decisions.md #268-2).
   Esquema do Cenário: Com o assistente indisponível, o painel mostra o motivo e a tabela continua a filtrar
     Dado que o Prumod tem os lotes:

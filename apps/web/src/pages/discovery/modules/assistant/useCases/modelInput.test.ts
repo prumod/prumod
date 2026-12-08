@@ -644,3 +644,46 @@ describe("ModelInput", () => {
 function usage() {
   return { day: "2026-12-02", requests: 0 };
 }
+
+// Typical test of the turn block's «Vista atual»: the view's filters reach the model by the names a
+// person reads, as the design's turn block lists them, never by their ids (spec review B LOW 9).
+describe("the turn block's «Vista atual»", () => {
+  it("names the chosen places, entidades and categorias, and holds none of their ids", async () => {
+    const plain = await turn("o que há?");
+
+    const pombal = plain.currentList.placeTree.children
+      .flatMap((distrito) => distrito.children)
+      .find((place) => place.kind === "concelho" && place.name === "Pombal");
+
+    if (pombal === undefined) throw new Error("The radius must hold the concelho of Pombal.");
+
+    const entidadeId = randomUUID();
+
+    const built = new ModelInput().build(
+      { conversationId: null, messages: [], summary: null, nextPosition: 1, usage: usage() },
+      {
+        ...plain,
+        view: {
+          ...defaultSearch,
+          placeIds: [pombal.id],
+          entidadeIds: [entidadeId],
+          categorias: ["1"],
+        },
+        currentList: {
+          ...plain.currentList,
+          entidadeOptions: [{ id: entidadeId, designacao: "Município de Leiria", lotes: 0 }],
+        },
+      },
+    );
+
+    const line = built.turnInput.split("\n").find((each) => each.startsWith("Vista atual:"));
+
+    // result verification
+    expect(line).toContain("concelho de Pombal");
+    expect(line).toContain("Município de Leiria");
+    expect(line).toContain("1.ª Edifícios e património construído");
+    expect(line).not.toContain(pombal.id);
+    expect(line).not.toContain(entidadeId);
+    expect(line).not.toContain('"1"');
+  });
+});

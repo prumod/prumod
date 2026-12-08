@@ -482,6 +482,48 @@ function bind(createStore: () => Promise<AssistantStore>) {
       // state verification
       expect(items.map((item) => item.author)).toEqual(["assistant"]);
     })
+    .scenario(
+      "O assistente cita um excerto de um concurso, que fica por enviar com o autor «Assistente»",
+    )
+    .given("que são 10:00 de 02/12/2026, hora de Lisboa")(at10)
+    .and(
+      "que o Prumod tem o concurso «Escola Básica de Marrazes» com o lote 1 em Leiria, Leiria, Marrazes e Barosa",
+    )(concursoOf(ESCOLA))
+    .and(
+      "que o modelo do assistente pede a ação «cite» do excerto «Município de Leiria» do campo «entidade adjudicante» de «Escola Básica de Marrazes»",
+    )((world: SendWorld) => {
+      world.customRuntime = new ScriptedAssistantRuntime(async (request) => {
+        const called = await request.tools.call("cite", {
+          concursoId: await concursoIdOf(world, ESCOLA),
+          field: "entidade",
+          excerpt: "Município de Leiria",
+        });
+
+        world.step = called.step;
+
+        return repliedTo("Citei a entidade.");
+      });
+    })
+    .when("a Ana pergunta ao assistente «cita a entidade da Escola»")((world: SendWorld) =>
+      ask(world, "cita a entidade da Escola"),
+    )
+    .then("o passo «cite» termina com o resultado «applied»")((world: SendWorld) => {
+      // result verification
+      expect(world.step?.outcome).toBe("applied");
+    })
+    .and(
+      "a Ana tem 1 citação por enviar com o autor «Assistente» e o excerto «Município de Leiria»",
+    )(async (world: SendWorld) => {
+      const items = await unsentOf(world);
+
+      // state verification
+      expect(
+        items.map((item) => ({
+          author: item.author,
+          excerpt: item.content.kind === "citation" ? item.content.citation.value : null,
+        })),
+      ).toEqual([{ author: "assistant", excerpt: "Município de Leiria" }]);
+    })
     .scenario("Editar um comentário escrito pelo assistente passa a mostrar a pessoa como autora")
     .given("que são 10:00 de 02/12/2026, hora de Lisboa")(at10)
     .and(

@@ -190,6 +190,15 @@ Funcionalidade: Reverter uma mensagem, começar uma «Nova conversa» e ver a co
     E esse comentário mostra «Assistente» como autor
 
   @backend
+  Cenário: Nova conversa apaga os comentários e as citações enviados, e a marca de comentado que o comentário punha
+    Dado que são 10:00 de 02/12/2026, hora de Lisboa
+    E que a conversa da Ana com o assistente já tem 2 pedidos de ontem
+    E que o pedido 1 foi enviado com o comentário «Estas interessam, mas a equipa está ocupada até dezembro» sobre a Escola e com a citação «Município de Leiria» da Escola
+    Quando a Ana inicia uma nova conversa
+    Então a Ana não tem comentários nem citações enviados
+    E o lote 1 de «Escola Básica de Marrazes» deixa de ter a marca de comentado para a Ana
+
+  @backend
   Esquema do Cenário: <ação> não repõe o limite diário de pedidos ao assistente
     Dado que são 10:00 de 02/12/2026, hora de Lisboa
     E que a Ana já fez 20 pedidos ao assistente hoje, sendo o pedido 1 «o que há hoje até 30 km?»

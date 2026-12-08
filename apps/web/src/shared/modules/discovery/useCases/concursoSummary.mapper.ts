@@ -71,8 +71,15 @@ export function presentGetConcurso(
 
   return outcome.error.match({
     ConcursoNotFound: (e) => presentRefusal("notFound", e.message),
-    ConcursoOutsideRadius: (e) => presentRefusal("outsideRadius", e.message),
+    ConcursoOutsideRadius: (e) => presentRefusal("outsideRadius", outsideRadiusText(e)),
   });
+}
+
+/** The assistant's refusal of a concurso outside the radius: its distance too, when it has one. */
+function outsideRadiusText(refusal: ConcursoOutsideRadius): string {
+  return refusal.distanceKm === null
+    ? refusal.message
+    : `O concurso está a ${refusal.distanceKm} km, fora do raio de pesquisa de ${refusal.radiusKm} km.`;
 }
 
 function presentRefusal(
