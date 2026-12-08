@@ -1,5 +1,8 @@
 import { err, Exception, ok, type Result } from "@prumod/shared/model";
-import type { Company } from "../../../../../../shared/modules/company/company.js";
+import type {
+  Company,
+  CompanyRepository,
+} from "../../../../../../shared/modules/company/company.js";
 import type { ActionCatalogue, ActionContext } from "../../../../../../shared/actions/actions.js";
 import {
   DiscoveryView,
@@ -24,6 +27,7 @@ import type { ConversationMessageView, StoredAssistantStep } from "../../domain/
 import { stepViewOf } from "../conversationView.js";
 import { storedDataChangesOf } from "../storedDataChanges.js";
 import { ConversationPositionConflict } from "../../domain/exceptions/conversationPositionConflict.exception.js";
+import { settledConversation } from "../confirmedChanges.js";
 import { GuardedTools, SUBREQUEST_LIMIT } from "../guardedTools.js";
 import { ModelInput } from "../modelInput.js";
 import { withRequestClaim } from "../requestClaim.js";
@@ -99,6 +103,8 @@ const ALERT_FOR: Readonly<Record<AssistantUnavailableReason, AssistantAlert | nu
 
 export type SendMessageDependencies = {
   readonly conversations: ConversationRepository;
+  /** Where a request reads the company before it settles a change an earlier confirmation left unfinished. */
+  readonly companies: CompanyRepository;
   readonly preferences: AssistantPreferenceRepository;
   readonly contexts: ContextItemRepository;
   readonly comment: CommentUseCase;
@@ -253,11 +259,22 @@ export class SendMessageUseCase {
       unsent: written,
     });
 
+    // A confirmed change an earlier confirmation left unfinished is settled before the model reads
+    // the conversation (design «Confirmar?»).
+    const settled = await settledConversation(this.dependencies, tools, loaded, {
+      companyId: context.company.id,
+      ownerUserId: context.actor.userId,
+      claimUntil,
+      mode,
+    });
+
+    if (!settled.isOk) return err(settled.error);
+
     let loopResult;
 
     try {
       loopResult = await this.loop.run({
-        conversation: loaded,
+        conversation: settled.value,
         turn: {
           company: context.company,
           now: context.now,

@@ -126,8 +126,9 @@ export class GuidanceWorld {
     const { lotes, recolhas } = await this.discovery.repositories();
     const { company, now } = this.discovery;
     const listLotes = new ListLotesUseCase({ lotes, recolhas, places });
+    const companies = new InMemoryCompanyRepositorySpy([company]);
 
-    const catalogue = createActionCatalogue(new InMemoryCompanyRepositorySpy([company]), {
+    const catalogue = createActionCatalogue(companies, {
       listLotes,
       getComparison: new GetComparisonUseCase({ lotes, places }),
       getConcurso: new GetConcursoUseCase({ lotes, places }),
@@ -140,7 +141,7 @@ export class GuidanceWorld {
       now,
     };
 
-    return { catalogue, context, listLotes };
+    return { catalogue, companies, context, listLotes };
   }
 
   /** The assistant calls one tool, through the guard that every request uses. */
@@ -176,11 +177,12 @@ export class GuidanceWorld {
 
   /** The person writes a request to the assistant, as the panel would send the first one. */
   async ask(text: string) {
-    const { catalogue, context, listLotes } = await this.composed();
+    const { catalogue, companies, context, listLotes } = await this.composed();
 
     const sent = await new SendMessageUseCase({
       ...(await this.contextDependencies()),
       conversations: this.conversations,
+      companies,
       preferences: new InMemoryAssistantPreferenceRepositorySpy(),
       alerts: new InMemoryAlertClientSpy(),
       listLotes,
@@ -196,7 +198,7 @@ export class GuidanceWorld {
 
   /** A request whose view is not the one the page sends: the use case's answer, refused or not. */
   async askWithWireView(text: string, view: ActionInputPayload) {
-    const { catalogue, context, listLotes } = await this.composed();
+    const { catalogue, companies, context, listLotes } = await this.composed();
 
     // SAFETY: the test sends what a forged client sends; the use case parses it at its boundary.
     const forged: SendMessageInputDto = {
@@ -208,6 +210,7 @@ export class GuidanceWorld {
     return new SendMessageUseCase({
       ...(await this.contextDependencies()),
       conversations: this.conversations,
+      companies,
       preferences: new InMemoryAssistantPreferenceRepositorySpy(),
       alerts: new InMemoryAlertClientSpy(),
       listLotes,

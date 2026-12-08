@@ -34,9 +34,11 @@ export type AssistantModelMessage =
 
 /**
  * Where a data change stands: waiting for the person's answer, answered, or left without an answer
- * when the person made a new request («Não confirmada»).
+ * when the person made a new request («Não confirmada»). `applying` is a confirmed change whose
+ * write may not have finished: the step holds the outcome it was planned to have, and the next
+ * request that holds the conversation settles it against the data (design «Confirmar?»).
  */
-export type StepConfirmation = "pending" | "confirmed" | "cancelled" | "naoConfirmada";
+export type StepConfirmation = "pending" | "applying" | "confirmed" | "cancelled" | "naoConfirmada";
 
 /** A `DataChange` as it is stored with its step, and as the panel shows it (design «Action catalogue»). */
 export type StoredDataChange = {

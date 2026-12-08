@@ -17,12 +17,13 @@ import type {
   StepAnswer,
 } from "../../repos/conversation/conversation.repository.js";
 import type { AssistantMode } from "../../domain/assistantMode.js";
-import type { RecordedStep, StoredAssistantStep } from "../../domain/conversation.js";
+import type { StoredAssistantStep } from "../../domain/conversation.js";
 import { ConversationPositionConflict } from "../../domain/exceptions/conversationPositionConflict.exception.js";
 import { AssistantLoop } from "../assistantLoop.js";
 import { stepViewOf } from "../conversationView.js";
 import { storedDataChangesOf } from "../storedDataChanges.js";
-import { GuardedTools, SUBREQUEST_LIMIT } from "../guardedTools.js";
+import { ConfirmedChanges, confirmedAnswer, useCurrentCompany } from "../confirmedChanges.js";
+import { dataChangesOffStep, GuardedTools, SUBREQUEST_LIMIT } from "../guardedTools.js";
 import { describeAnswer, ModelInput } from "../modelInput.js";
 import { withRequestClaim } from "../requestClaim.js";
 import { RequestContextItems } from "../requestContextItems.js";
@@ -122,15 +123,21 @@ export class ConfirmChangesUseCase {
 
     if (message === undefined || lastRun === undefined) return err(new ChangeNotPending());
 
-    const pending = lastRun.steps.filter((step) => step.confirmation === "pending");
+    // A change left `applying` by a confirmation that failed is settled with the answers: the page
+    // may still show it waiting, so it may be named, and it need not be.
+    const unfinished = lastRun.steps.filter(
+      (step) => step.confirmation === "pending" || step.confirmation === "applying",
+    );
+
+    const unfinishedIds = new Set(unfinished.map((step) => step.id));
     const answeredIds = new Set(input.answers.map((answer) => answer.stepId));
 
-    // Every pending change is answered, once each, and nothing else.
+    // Every pending change is answered, once each, and nothing that is already answered.
     if (
-      pending.length === 0 ||
+      unfinished.length === 0 ||
       answeredIds.size !== input.answers.length ||
-      pending.length !== answeredIds.size ||
-      !pending.every((step) => answeredIds.has(step.id))
+      !input.answers.every((answer) => unfinishedIds.has(answer.stepId)) ||
+      !unfinished.every((step) => step.confirmation === "applying" || answeredIds.has(step.id))
     ) {
       return err(new ChangeNotPending());
     }
@@ -161,49 +168,44 @@ export class ConfirmChangesUseCase {
 
     const confirmedByStep = new Map(input.answers.map((each) => [each.stepId, each.confirmed]));
 
+    const changes = new ConfirmedChanges(this.dependencies, tools, {
+      companyId: context.company.id,
+      ownerUserId: context.actor.userId,
+      messageId: message.id,
+      claimUntil: until,
+    });
+
     const answered: Answered[] = [];
 
-    // Each answer is stored as soon as its change has been applied, before the next change and
-    // before the model resumes: a failure later on cannot leave an applied change shown as pending.
-    for (const step of pending) {
-      // The claim's lease is 3 minutes. A request that lost the conversation to another one writes
-      // nothing more (a 409): the changes it already applied keep their stored outcome.
-      tools.spend(1);
+    // One change at a time, each recorded before the next: a failure later on cannot leave an
+    // applied change shown as pending, and a request that lost its claim writes nothing more.
+    for (const step of unfinished) {
+      const answer =
+        step.confirmation === "applying"
+          ? await changes.settle(step, "write", mode)
+          : await this.answerStep(
+              changes,
+              tools,
+              step,
+              mode,
+              confirmedByStep.get(step.id) === true,
+            );
 
-      if (!(await conversations.holdsClaim(context.company.id, context.actor.userId, until))) {
-        return err(new ConversationPositionConflict());
-      }
+      if (!answer.isOk) return err(answer.error);
 
-      const answer = await this.answerStep(
-        tools,
-        step,
-        mode,
-        confirmedByStep.get(step.id) === true,
-      );
-
-      await conversations.recordAnswer({
-        companyId: context.company.id,
-        ownerUserId: context.actor.userId,
-        messageId: message.id,
-        answer,
-      });
-
-      // The stored answer is one more write of the request.
-      tools.spend(1);
-
-      answered.push(answer);
+      answered.push(answer.value);
     }
 
     // The resumed run reads and limits by the company as the applied changes left it: only an
     // edit of the company changes it.
-    const editedCompany = pending.some(
+    const editedCompany = unfinished.some(
       (step, index) =>
         step.action === "updateCompanyProfile" && answered[index]?.outcome === "applied",
     );
 
     if (editedCompany) await this.refreshCompany(tools);
 
-    const answers = pending.map((step, index) =>
+    const answers = unfinished.map((step, index) =>
       describeAnswer({ action: step.action, ...answered[index]! }),
     );
 
@@ -275,46 +277,45 @@ export class ConfirmChangesUseCase {
   }
 
   /** The company as it is now: another change, or another person's edit, may have altered it. */
-  private async refreshCompany(tools: GuardedTools) {
-    const { companies } = this.dependencies;
-    const current = await companies.get(tools.companyId());
-
-    if (current === undefined) throw new Error("The company of the conversation no longer exists.");
-
-    tools.useCompany(current);
+  private refreshCompany(tools: GuardedTools) {
+    return useCurrentCompany(this.dependencies.companies, tools);
   }
 
-  /** A confirmed change applies now, with its old value read now; a cancelled one stays as asked. */
+  /**
+   * A confirmed change applies now, with its old value read now; a cancelled one stays as asked.
+   * Each answer's first write holds the request's claim (`ConfirmedChanges`).
+   */
   private async answerStep(
+    changes: ConfirmedChanges,
     tools: GuardedTools,
     step: StoredAssistantStep,
     mode: AssistantMode,
     confirmed: boolean,
-  ): Promise<Answered> {
+  ): Promise<Result<Answered, ConversationPositionConflict>> {
     if (!confirmed) {
-      return {
+      return changes.record({
         stepId: step.id,
         confirmation: "cancelled",
         outcome: step.outcome,
         reason: step.reason,
         effect: step.effect,
         dataChanges: step.dataChanges ?? [],
-      };
+      });
     }
 
     // «Desligado» refuses the change without reading anything.
-    if (mode !== "off") await this.refreshCompany(tools);
+    if (mode === "off") {
+      return changes.record(confirmedAnswer(step.id, dataChangesOffStep(step.action, step.input)));
+    }
 
-    const { step: applied }: { step: RecordedStep } = await tools.apply(step.action, step.input);
+    await this.refreshCompany(tools);
 
-    return {
-      stepId: step.id,
-      confirmation: "confirmed",
-      outcome: applied.outcome,
-      reason: applied.reason,
-      effect: applied.effect,
-      dataChanges: storedDataChangesOf(applied.dataChanges) ?? [],
-    };
+    const prepared = await tools.prepare(step.action, step.input);
+
+    if (prepared.write === undefined)
+      return changes.record(confirmedAnswer(step.id, prepared.step));
+
+    return changes.write(step, { ...prepared, write: prepared.write });
   }
 }
 

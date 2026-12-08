@@ -1,7 +1,7 @@
 {
   "version": "8",
   "dialect": "postgres",
-  "id": "fb91b8a1-aa73-4428-8b40-96c289d1ed97",
+  "id": "bda3c4e2-366a-4807-bf08-ae09f73147b8",
   "prevIds": ["8647ca31-59dd-4141-b5c6-e36ec3c89119", "aaa28fe0-ee45-4c0f-81a3-d146a1955125"],
   "ddl": [
     {
@@ -2319,6 +2319,19 @@
       "table": "assistant_step"
     },
     {
+      "type": "boolean",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "false",
+      "generated": null,
+      "identity": null,
+      "name": "applying",
+      "entityType": "columns",
+      "schema": "public",
+      "table": "assistant_step"
+    },
+    {
       "type": "jsonb",
       "typeSchema": null,
       "notNull": false,
@@ -4183,6 +4196,13 @@
     {
       "value": "\"confirmation\" IS NULL OR \"confirmation\" IN ('pending', 'confirmed', 'cancelled', 'naoConfirmada')",
       "name": "assistant_step_confirmation_check",
+      "entityType": "checks",
+      "schema": "public",
+      "table": "assistant_step"
+    },
+    {
+      "value": "NOT \"applying\" OR \"confirmation\" = 'confirmed'",
+      "name": "assistant_step_applying_check",
       "entityType": "checks",
       "schema": "public",
       "table": "assistant_step"

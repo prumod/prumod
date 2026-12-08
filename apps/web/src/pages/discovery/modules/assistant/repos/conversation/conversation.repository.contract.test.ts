@@ -277,7 +277,10 @@ function confirmationOf(
   };
 }
 
-/** The person's answer to the turn's pending step, as the use case records it once the change applied. */
+/**
+ * The person's answer to the turn's pending step, as the use case records it once the change
+ * applied, under the claim `claimOfConfirmation` takes.
+ */
 function answerOf(
   turn: ReturnType<typeof pendingTurn>,
   as: { companyId: string; ownerUserId: string },
@@ -291,6 +294,37 @@ function answerOf(
       outcome: "applied",
       effect: "Nome mudado.",
       dataChanges: [],
+    },
+    claimUntil: new Date("2026-12-02T10:03:00Z"),
+  };
+}
+
+/** The data change the confirmation of `pendingTurn`'s step plans, from its old to its new name. */
+const RENAME = {
+  entity: "company",
+  entityId: "company-a",
+  field: "name",
+  oldValue: "Prumod de teste",
+  newValue: "Prumod Leiria",
+  label: "nome",
+  from: { text: "Prumod de teste" },
+  to: { text: "Prumod Leiria" },
+};
+
+/** The intent a confirmation records before it writes: the planned outcome, `applying`. */
+function intentOf(
+  turn: ReturnType<typeof pendingTurn>,
+  as: { companyId: string; ownerUserId: string },
+): RecordAnswerRecord {
+  const answer = answerOf(turn, as);
+
+  return {
+    ...answer,
+    answer: {
+      ...answer.answer,
+      confirmation: "applying",
+      effect: "Perfil da empresa atualizado (nome).",
+      dataChanges: [RENAME],
     },
   };
 }
@@ -421,13 +455,17 @@ function describeContract(name: string, createFixture: () => Promise<Conversatio
       const repo = fixture.repository();
       const turn = pendingTurn(fixture.companyA, fixture.userA, randomUUID());
 
+      const as = { companyId: fixture.companyA, ownerUserId: fixture.userA };
+
       await repo.saveTurn(turn);
-      await repo.recordAnswer(
-        answerOf(turn, { companyId: fixture.companyA, ownerUserId: fixture.userA }),
-      );
+      await claimOfConfirmation(repo, as);
+
+      const stored = await repo.recordAnswer(answerOf(turn, as));
 
       const [message] = (await repo.load(fixture.companyA, fixture.userA, "2026-12-02")).messages;
 
+      // result verification
+      expect(stored).toBe(true);
       // state verification
       expect(message?.runs).toHaveLength(1);
       expect(message?.runs[0]?.steps[0]).toMatchObject({
@@ -443,6 +481,7 @@ function describeContract(name: string, createFixture: () => Promise<Conversatio
       const as = { companyId: fixture.companyA, ownerUserId: fixture.userA };
 
       await repo.saveTurn(turn);
+      await claimOfConfirmation(repo, as);
       await repo.recordAnswer(answerOf(turn, as));
 
       const again = answerOf(turn, as);
@@ -468,11 +507,11 @@ function describeContract(name: string, createFixture: () => Promise<Conversatio
     ] as const)("records no answer for %s", async (_name, company, user) => {
       const repo = fixture.repository();
       const turn = pendingTurn(fixture.companyA, fixture.userA, randomUUID());
+      const as = { companyId: fixture[company], ownerUserId: fixture[user] };
 
       await repo.saveTurn(turn);
-      await repo.recordAnswer(
-        answerOf(turn, { companyId: fixture[company], ownerUserId: fixture[user] }),
-      );
+      await claimOfConfirmation(repo, as);
+      await repo.recordAnswer(answerOf(turn, as));
 
       const [message] = (await repo.load(fixture.companyA, fixture.userA, "2026-12-02")).messages;
 
@@ -493,6 +532,7 @@ function describeContract(name: string, createFixture: () => Promise<Conversatio
       await repo.saveTurn(first);
       await repo.saveTurn(second);
       await fixture.reopenPendingStepsOf(first.message.id);
+      await claimOfConfirmation(repo, as);
 
       // The answer is for the second message, but names the first message's step.
       await repo.recordAnswer({ ...answerOf(first, as), messageId: second.message.id });
@@ -502,6 +542,157 @@ function describeContract(name: string, createFixture: () => Promise<Conversatio
 
       // state verification
       expect(firstMessage?.runs[0]?.steps[0]?.confirmation).toBe("pending");
+    });
+
+    it("records a confirmed change's intent before its write, and its outcome after (review D, finding 1)", async () => {
+      const repo = fixture.repository();
+      const turn = pendingTurn(fixture.companyA, fixture.userA, randomUUID());
+      const as = { companyId: fixture.companyA, ownerUserId: fixture.userA };
+
+      await repo.saveTurn(turn);
+      await claimOfConfirmation(repo, as);
+
+      const intended = await repo.recordAnswer(intentOf(turn, as));
+      const [applying] = (await repo.load(fixture.companyA, fixture.userA, "2026-12-02")).messages;
+      const [shown] = (await repo.history(fixture.companyA, fixture.userA)).messages;
+      const { claimUntil: _claimUntil, ...outcome } = answerOf(turn, as);
+
+      await repo.recordOutcome({
+        ...outcome,
+        answer: { ...outcome.answer, confirmation: "confirmed", dataChanges: [RENAME] },
+      });
+
+      const [message] = (await repo.load(fixture.companyA, fixture.userA, "2026-12-02")).messages;
+
+      // result verification
+      expect(intended).toBe(true);
+      // state verification: the planned outcome is stored, then the write's outcome replaces it
+      expect(applying?.runs[0]?.steps[0]).toMatchObject({
+        confirmation: "applying",
+        outcome: "applied",
+        effect: "Perfil da empresa atualizado (nome).",
+        dataChanges: [RENAME],
+      });
+      expect(shown?.runs[0]?.steps[0]?.confirmation).toBe("applying");
+      expect(message?.runs[0]?.steps[0]).toMatchObject({
+        confirmation: "confirmed",
+        outcome: "applied",
+        effect: "Nome mudado.",
+        dataChanges: [RENAME],
+      });
+    });
+
+    it("records no answer and no intent once the request's claim is another request's (review D, finding 2)", async () => {
+      const repo = fixture.repository();
+      const turn = pendingTurn(fixture.companyA, fixture.userA, randomUUID());
+      const as = { companyId: fixture.companyA, ownerUserId: fixture.userA };
+
+      await repo.saveTurn(turn);
+      await claimOfConfirmation(repo, as);
+      // The lease ran out and a later request took the conversation.
+      await claimOfConfirmation(
+        repo,
+        as,
+        new Date("2026-12-02T10:04:00Z"),
+        new Date("2026-12-02T10:07:00Z"),
+      );
+
+      const intended = await repo.recordAnswer(intentOf(turn, as));
+      const answered = await repo.recordAnswer(answerOf(turn, as));
+
+      const [message] = (await repo.load(fixture.companyA, fixture.userA, "2026-12-02")).messages;
+
+      // result verification
+      expect([intended, answered]).toEqual([false, false]);
+      // state verification
+      expect(message?.runs[0]?.steps[0]).toMatchObject({
+        confirmation: "pending",
+        outcome: "awaitingConfirmation",
+      });
+    });
+
+    it("records an outcome only for a change that is applying", async () => {
+      const repo = fixture.repository();
+      const turn = pendingTurn(fixture.companyA, fixture.userA, randomUUID());
+      const as = { companyId: fixture.companyA, ownerUserId: fixture.userA };
+      const { claimUntil: _claimUntil, ...outcome } = answerOf(turn, as);
+
+      await repo.saveTurn(turn);
+      await repo.recordOutcome({
+        ...outcome,
+        answer: { ...outcome.answer, confirmation: "confirmed" },
+      });
+
+      const [message] = (await repo.load(fixture.companyA, fixture.userA, "2026-12-02")).messages;
+
+      // state verification: a change still waiting for the person takes no outcome
+      expect(message?.runs[0]?.steps[0]).toMatchObject({
+        confirmation: "pending",
+        outcome: "awaitingConfirmation",
+      });
+    });
+
+    it("records the outcome of an applying change whoever holds the conversation by now", async () => {
+      const repo = fixture.repository();
+      const turn = pendingTurn(fixture.companyA, fixture.userA, randomUUID());
+      const as = { companyId: fixture.companyA, ownerUserId: fixture.userA };
+      const { claimUntil: _claimUntil, ...outcome } = answerOf(turn, as);
+
+      await repo.saveTurn(turn);
+      await claimOfConfirmation(repo, as);
+      await repo.recordAnswer(intentOf(turn, as));
+      await repo.releaseRequest(as.companyId, as.ownerUserId, new Date("2026-12-02T10:03:00Z"));
+      await repo.recordOutcome({
+        ...outcome,
+        answer: { ...outcome.answer, confirmation: "confirmed" },
+      });
+
+      const [message] = (await repo.load(fixture.companyA, fixture.userA, "2026-12-02")).messages;
+
+      // state verification: the write happened, so its outcome is stored
+      expect(message?.runs[0]?.steps[0]).toMatchObject({
+        confirmation: "confirmed",
+        outcome: "applied",
+        effect: "Nome mudado.",
+      });
+    });
+
+    it("settles an applying change with an answer under the claim, and leaves it applying when a new turn is saved", async () => {
+      const repo = fixture.repository();
+      const conversationId = randomUUID();
+      const turn = pendingTurn(fixture.companyA, fixture.userA, conversationId);
+      const as = { companyId: fixture.companyA, ownerUserId: fixture.userA };
+
+      await repo.saveTurn(turn);
+      await claimOfConfirmation(repo, as);
+      await repo.recordAnswer(intentOf(turn, as));
+      await repo.saveTurn(sampleTurn(as.companyId, as.ownerUserId, conversationId, 2, false));
+
+      const [afterTurn] = (await repo.load(fixture.companyA, fixture.userA, "2026-12-02")).messages;
+
+      await claimOfConfirmation(repo, as);
+
+      const settled = await repo.recordAnswer({
+        ...answerOf(turn, as),
+        answer: {
+          ...answerOf(turn, as).answer,
+          outcome: "refused",
+          reason: "changedMeanwhile",
+          effect: "Não se sabe.",
+        },
+      });
+
+      const [message] = (await repo.load(fixture.companyA, fixture.userA, "2026-12-02")).messages;
+
+      // result verification
+      expect(settled).toBe(true);
+      // state verification: a new turn leaves «Não confirmada» only the changes still waiting
+      expect(afterTurn?.runs[0]?.steps[0]?.confirmation).toBe("applying");
+      expect(message?.runs[0]?.steps[0]).toMatchObject({
+        confirmation: "confirmed",
+        outcome: "refused",
+        reason: "changedMeanwhile",
+      });
     });
 
     it("refuses a confirmation for a message that does not exist and leaves the conversation as it was", async () => {

@@ -1,5 +1,6 @@
 import { isNotNull, sql } from "drizzle-orm";
 import {
+  boolean,
   check,
   date,
   index,
@@ -125,6 +126,13 @@ export const assistantStepTable = pgTable(
     effect: text("effect").notNull(),
     /** Only a data change has one: pending, confirmed, cancelled or naoConfirmada. */
     confirmation: text("confirmation"),
+    /**
+     * A confirmed change whose write may not have finished (`applying` in the code): the person's
+     * answer and the planned outcome are stored, and the write's outcome replaces them. It is a
+     * column of its own because adding a value to `assistant_step_confirmation_check` would drop
+     * and recreate that check in this release.
+     */
+    applying: boolean("applying").notNull().default(false),
     /** The `DataChange`s of a data step, in Prumod's format; null for the other kinds. */
     dataChanges: jsonb("data_changes"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -136,6 +144,10 @@ export const assistantStepTable = pgTable(
     check(
       "assistant_step_confirmation_check",
       sql`${table.confirmation} IS NULL OR ${table.confirmation} IN ('pending', 'confirmed', 'cancelled', 'naoConfirmada')`,
+    ),
+    check(
+      "assistant_step_applying_check",
+      sql`NOT ${table.applying} OR ${table.confirmation} = 'confirmed'`,
     ),
     check("assistant_step_kind_check", sql`${table.kind} IN ('read', 'view', 'context', 'data')`),
     check(

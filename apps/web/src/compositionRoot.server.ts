@@ -486,6 +486,7 @@ export function createServices(database: Database, env: AssistantEnvironment, re
 
       return new SendMessageUseCase({
         conversations,
+        companies,
         preferences,
         contexts,
         comment,

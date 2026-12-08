@@ -51,8 +51,10 @@ const stepOutcomeLabel = {
   awaitingConfirmation: "",
 } as const satisfies Record<StepOutcome, string>;
 
-// What a data change that is no longer waiting says about itself.
+// What a data change that is no longer waiting says about itself. A change still `applying` was
+// confirmed, and the request that wrote it failed before it could tell: the next request settles it.
 const confirmationLabel = {
+  applying: " (por verificar)",
   confirmed: "",
   cancelled: " (Cancelada)",
   naoConfirmada: " (Não confirmada)",
@@ -144,7 +146,11 @@ function StepList({
         >
           <span className="font-mono text-muted">{index + 1}</span>
           <span className="min-w-0 flex-1 break-words">
-            <span className={`font-semibold ${stepOutcomeTone[step.outcome]}`}>{step.effect}</span>
+            <span
+              className={`font-semibold ${stepOutcomeTone[step.confirmation === "applying" ? "awaitingConfirmation" : step.outcome]}`}
+            >
+              {step.effect}
+            </span>
             {stepLabelOf(step) ? <span className="text-muted">{stepLabelOf(step)}</span> : null}
             <DataChangeList changes={step.dataChanges} />
           </span>

@@ -207,13 +207,16 @@ function sendMessage(options: {
     places,
   });
 
+  const companies = new InMemoryCompanyRepositorySpy([company]);
+
   return new SendMessageUseCase({
     ...contextDependencies(options.lotes),
     conversations: options.conversations,
     preferences: new InMemoryAssistantPreferenceRepositorySpy(),
     alerts: options.alerts ?? new InMemoryAlertClientSpy(),
     listLotes,
-    catalogue: createActionCatalogue(new InMemoryCompanyRepositorySpy([company]), {
+    companies,
+    catalogue: createActionCatalogue(companies, {
       listLotes,
       getComparison: new GetComparisonUseCase({ lotes: options.lotes, places }),
       getConcurso: new GetConcursoUseCase({ lotes: options.lotes, places }),
@@ -599,8 +602,8 @@ describe("the end of a request's tool calls", () => {
       ["reading the company again", (tools: GuardedTools) => tools.useCompany(company), 6],
       ["counting a call of the loop", (tools: GuardedTools) => tools.spend(2), 5],
       [
-        "applying a confirmed change",
-        (tools: GuardedTools) => tools.apply("updateCompanyProfile", { name: "Novo nome" }),
+        "preparing a confirmed change",
+        (tools: GuardedTools) => tools.prepare("updateCompanyProfile", { name: "Novo nome" }),
         4,
       ],
     ] as const)("stops tool calls once %s reaches the reserve", async (_name, spend, before) => {
@@ -621,7 +624,7 @@ describe("the end of a request's tool calls", () => {
 
       tools.useCompany(company);
       tools.spend(2);
-      await tools.apply("updateCompanyProfile", { name: "Novo nome" });
+      await tools.prepare("updateCompanyProfile", { name: "Novo nome" });
 
       // result verification: 1 + 2 + 3 = 6, and 6 + 3 < 10
       expect(tools.limitRefused()).toBe(false);

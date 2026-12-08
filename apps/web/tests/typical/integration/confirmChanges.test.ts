@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   confirmChangesInputSchema,
   ConversationPositionConflict,
@@ -10,7 +10,9 @@ import {
 import { winterInstant } from "../../support/discoveryWorld.js";
 import {
   ANA_ID,
+  DatabaseAssistantStore,
   MemoryAssistantStore,
+  type AssistantStore,
   answer,
   askAna,
   askNext,
@@ -21,6 +23,7 @@ import {
 import { InMemoryCompanyRepositorySpy } from "../../../src/shared/modules/company/company.js";
 import { DiscoveryView, defaultSearch } from "../../../src/shared/modules/discovery/discovery.js";
 import {
+  ChangeNotPending,
   chooseMode,
   companyName,
   confirmedMessage,
@@ -293,7 +296,8 @@ describe("a confirmed change is recorded as soon as it is applied (risk gate 3, 
 
     await expect(confirmAll(world)).rejects.toThrow("The second write failed.");
 
-    // state verification: the first change keeps its outcome, the second still waits for the person
+    // state verification: the first change keeps its outcome; the second was not written, and says so
+    // (review D, finding 1b) with the values read when it was confirmed
     expect(await companyName(world)).toBe("Primeiro");
     expect(await stepsOf(world)).toEqual([
       {
@@ -302,13 +306,352 @@ describe("a confirmed change is recorded as soon as it is applied (risk gate 3, 
         changes: [{ from: { text: "Prumod de teste" }, to: { text: "Primeiro" } }],
       },
       {
-        confirmation: "pending",
-        outcome: "awaitingConfirmation",
-        changes: [{ from: { text: "Prumod de teste" }, to: { text: "Segundo" } }],
+        confirmation: "confirmed",
+        outcome: "refused",
+        changes: [{ from: { text: "Primeiro" }, to: { text: "Segundo" } }],
       },
     ]);
   });
 });
+
+describe.each([
+  ["in memory", async (): Promise<AssistantStore> => new MemoryAssistantStore()],
+  ["on the database", (): Promise<AssistantStore> => DatabaseAssistantStore.create()],
+] as const)(
+  "a confirmed change is recorded before its write and settled after a failure, %s (review D, finding 1)",
+  (_name, createStore) => {
+    let store: AssistantStore;
+
+    beforeAll(async () => {
+      store = await createStore();
+    });
+
+    afterAll(async () => {
+      await store?.close();
+    });
+
+    // The store, and so its repositories, outlive each test: so would a spy on them.
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    const rename = (...names: string[]) => {
+      const world = worldWith([], async (request) => {
+        if (isResumed(request)) return done();
+
+        for (const name of names) await request.tools.call("updateCompanyProfile", { name });
+
+        return waiting(request);
+      });
+
+      world.store = store;
+
+      return world;
+    };
+
+    const stepsOf = async (world: DataWorld) =>
+      (await lastMessageOf(world)).steps
+        .filter((step) => step.kind === "data")
+        .map(({ confirmation, outcome, reason, effect, dataChanges }) => ({
+          confirmation,
+          outcome,
+          reason,
+          effect,
+          changes: dataChanges.map(({ from, to }) => ({ from, to })),
+        }));
+
+    const RENAMED = {
+      confirmation: "confirmed",
+      outcome: "applied",
+      reason: undefined,
+      effect: "Perfil da empresa atualizado (nome).",
+      changes: [{ from: { text: "Prumod de teste" }, to: { text: "Prumod Leiria" } }],
+    };
+
+    /** The company's writes from now on: each one still runs. */
+    function countWrites(world: DataWorld) {
+      const companies = world.store.companies();
+      const save = companies.save.bind(companies);
+      let writes = 0;
+
+      vi.spyOn(companies, "save").mockImplementation(async (update) => {
+        writes += 1;
+
+        return save(update);
+      });
+
+      return () => writes;
+    }
+
+    /** Every record of a write's outcome fails, as the step's own update did in the review's probe. */
+    async function refuseOutcomeRecords(world: DataWorld) {
+      if (world.store instanceof DatabaseAssistantStore) {
+        return world.store.refuseStepUpdates("OLD.applying AND NOT NEW.applying");
+      }
+
+      const refused = vi
+        .spyOn(world.store.conversations(), "recordOutcome")
+        .mockRejectedValue(new Error("The outcome's update failed."));
+
+      return async () => refused.mockRestore();
+    }
+
+    /**
+     * A confirmation that recorded its intent and stopped before its write (a Worker that died): the
+     * step is `applying`, with the change it planned, and its claim is gone.
+     */
+    async function stopBeforeTheWrite(world: DataWorld) {
+      const conversations = world.store.conversations();
+      const loaded = await conversations.load(world.company.id, ANA_ID, "2026-12-02");
+      const message = loaded.messages.at(-1)!;
+      const step = message.runs.at(-1)!.steps[0]!;
+      const claimUntil = new Date(world.now.getTime() + 3 * 60_000);
+
+      await conversations.claimRequest({
+        companyId: world.company.id,
+        ownerUserId: ANA_ID,
+        usageDay: "2026-12-02",
+        now: world.now,
+        until: claimUntil,
+      });
+      await conversations.recordAnswer({
+        companyId: world.company.id,
+        ownerUserId: ANA_ID,
+        messageId: message.id,
+        claimUntil,
+        answer: {
+          stepId: step.id,
+          confirmation: "applying",
+          outcome: "applied",
+          effect: "Perfil da empresa atualizado (nome).",
+          dataChanges: step.dataChanges ?? [],
+        },
+      });
+      await conversations.releaseRequest(world.company.id, ANA_ID, claimUntil);
+    }
+
+    it("settles a change whose outcome could not be recorded after its write: applied, on the page's retry, with no second write", async () => {
+      const world = rename("Prumod Leiria");
+
+      await askAna(world, "muda o nome da empresa para Prumod Leiria");
+
+      const { stepIds, position } = await pendingStepIds(world);
+      const restore = await refuseOutcomeRecords(world);
+
+      await expect(answer(world, stepIds, true, position)).rejects.toThrow();
+      await restore();
+
+      const afterFailure = await stepsOf(world);
+      const writes = countWrites(world);
+
+      // The page still shows the change waiting, and answers it again.
+      await answer(world, stepIds, true, position);
+
+      // result verification
+      expect(world.confirmed?.isOk).toBe(true);
+      // state verification: written once, never shown waiting, and its own outcome kept
+      expect(afterFailure).toEqual([{ ...RENAMED, confirmation: "applying" }]);
+      expect(await companyName(world)).toBe("Prumod Leiria");
+      expect(writes()).toBe(0);
+      expect(await stepsOf(world)).toEqual([RENAMED]);
+    });
+
+    it("settles that change on the person's next request as well", async () => {
+      const world = rename("Prumod Leiria");
+
+      await askAna(world, "muda o nome da empresa para Prumod Leiria");
+
+      const { stepIds, position } = await pendingStepIds(world);
+      const restore = await refuseOutcomeRecords(world);
+
+      await expect(answer(world, stepIds, true, position)).rejects.toThrow();
+      await restore();
+
+      const writes = countWrites(world);
+
+      world.runtime = new ScriptedAssistantRuntime();
+      await askNext(world, "mostra o que há hoje");
+
+      const [first] = (await conversationOf(world)).messages;
+
+      // state verification
+      expect(writes()).toBe(0);
+      expect(first?.steps.find((step) => step.kind === "data")).toMatchObject({
+        confirmation: "confirmed",
+        outcome: "applied",
+        effect: RENAMED.effect,
+      });
+    });
+
+    it("records a write that failed as refused, with nothing changed, and not as still applying", async () => {
+      const world = rename("Prumod Leiria");
+
+      await askAna(world, "muda o nome da empresa para Prumod Leiria");
+      await ensureSeeded(world);
+
+      vi.spyOn(world.store.companies(), "save").mockRejectedValueOnce(
+        new Error("The write failed."),
+      );
+
+      await expect(confirmAll(world)).rejects.toThrow("The write failed.");
+
+      // state verification
+      expect(await companyName(world)).toBe("Prumod de teste");
+      expect(await stepsOf(world)).toEqual([
+        {
+          ...RENAMED,
+          outcome: "refused",
+          reason: "writeFailed",
+          effect:
+            "A alteração não foi guardada porque houve um erro ao gravá-la. Pode pedi-la de novo.",
+        },
+      ]);
+    });
+
+    it("records a write whose answer was lost after it was written as applied", async () => {
+      const world = rename("Prumod Leiria");
+
+      await askAna(world, "muda o nome da empresa para Prumod Leiria");
+      await ensureSeeded(world);
+
+      const companies = world.store.companies();
+      const save = companies.save.bind(companies);
+
+      vi.spyOn(companies, "save").mockImplementationOnce(async (update) => {
+        await save(update);
+
+        throw new Error("The answer of the write was lost.");
+      });
+
+      await expect(confirmAll(world)).rejects.toThrow("The answer of the write was lost.");
+
+      // state verification
+      expect(await companyName(world)).toBe("Prumod Leiria");
+      expect(await stepsOf(world)).toEqual([RENAMED]);
+    });
+
+    it("writes, once, on the page's retry, a confirmed change whose write never ran", async () => {
+      const world = rename("Prumod Leiria");
+
+      await askAna(world, "muda o nome da empresa para Prumod Leiria");
+
+      const { stepIds, position } = await pendingStepIds(world);
+
+      await stopBeforeTheWrite(world);
+
+      const writes = countWrites(world);
+
+      await answer(world, stepIds, true, position);
+
+      // result verification
+      expect(world.confirmed?.isOk).toBe(true);
+      // state verification
+      expect(writes()).toBe(1);
+      expect(await companyName(world)).toBe("Prumod Leiria");
+      expect(await stepsOf(world)).toEqual([RENAMED]);
+    });
+
+    it("refuses a change whose write may have run when the data changed since, and writes nothing", async () => {
+      const world = rename("Prumod Leiria");
+
+      await askAna(world, "muda o nome da empresa para Prumod Leiria");
+
+      const { stepIds, position } = await pendingStepIds(world);
+
+      await stopBeforeTheWrite(world);
+
+      const company = await world.store.companies().get(world.company.id);
+
+      await world.store
+        .companies()
+        .save(company!.updateProfile({ name: "Outro nome" }).getOrThrow());
+
+      const writes = countWrites(world);
+
+      await answer(world, stepIds, true, position);
+
+      // state verification
+      expect(writes()).toBe(0);
+      expect(await companyName(world)).toBe("Outro nome");
+      expect(await stepsOf(world)).toEqual([
+        {
+          ...RENAMED,
+          outcome: "refused",
+          reason: "changedMeanwhile",
+          effect:
+            "Não foi possível saber se a alteração ficou guardada, porque os dados mudaram entretanto.",
+        },
+      ]);
+    });
+
+    it("refuses with 409 a retry that answers a change already answered, and writes nothing", async () => {
+      const world = rename("Prumod Leiria");
+
+      await askAna(world, "muda o nome da empresa para Prumod Leiria");
+
+      const { stepIds, position } = await pendingStepIds(world);
+
+      // The change is answered, and the run that continues the message is not saved: the answered
+      // change is still in the message's last run when the page retries.
+      vi.spyOn(world.store.conversations(), "saveConfirmation").mockRejectedValueOnce(
+        new Error("The final batch failed."),
+      );
+      await expect(answer(world, stepIds, true, position)).rejects.toThrow();
+
+      const writes = countWrites(world);
+
+      await answer(world, stepIds, true, position);
+
+      // result verification
+      expect(world.confirmed?.isOk ? null : world.confirmed?.error).toBeInstanceOf(
+        ChangeNotPending,
+      );
+      // state verification
+      expect(writes()).toBe(0);
+      expect(await stepsOf(world)).toEqual([RENAMED]);
+    });
+
+    it("refuses with 409, and writes nothing, a change whose claim a later request took before it was recorded (review D, finding 2)", async () => {
+      const world = rename("Prumod Leiria");
+
+      await askAna(world, "muda o nome da empresa para Prumod Leiria");
+      await ensureSeeded(world);
+
+      const companies = world.store.companies();
+      const get = companies.get.bind(companies);
+      const laterUntil = new Date(world.now.getTime() + 7 * 60_000);
+
+      // The confirmation reads the company, stalls past its lease, and a later request claims.
+      vi.spyOn(companies, "get").mockImplementationOnce(async (id) => {
+        await world.store.conversations().claimRequest({
+          companyId: world.company.id,
+          ownerUserId: ANA_ID,
+          usageDay: "2026-12-02",
+          now: new Date(laterUntil.getTime() - 3 * 60_000),
+          until: laterUntil,
+        });
+
+        return get(id);
+      });
+
+      const writes = countWrites(world);
+
+      await confirmAll(world).catch(() => undefined);
+
+      // result verification
+      expect(world.confirmed?.isOk ? null : world.confirmed?.error).toBeInstanceOf(
+        ConversationPositionConflict,
+      );
+      // state verification: nothing written, the change still waits, the claim is the later one's
+      expect(writes()).toBe(0);
+      expect(await companyName(world)).toBe("Prumod de teste");
+      expect(await stepsOf(world)).toMatchObject([{ confirmation: "pending" }]);
+      expect(
+        await world.store.conversations().holdsClaim(world.company.id, ANA_ID, laterUntil),
+      ).toBe(true);
+    });
+  },
+);
 
 describe("a confirmation whose claim is no longer its own (risk gate 3, review of fix A, finding 5)", () => {
   const rename = (...names: string[]) =>

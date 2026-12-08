@@ -59,28 +59,42 @@ export type SaveTurnRecord = {
   readonly claimUntil: Date;
 };
 
-/** The person's answer to one pending data change, with the outcome of the change it applied. */
+/**
+ * The person's answer to one data change, with the outcome of the change it applied. An `applying`
+ * answer is the intent a confirmation records before it writes: the outcome the change is planned
+ * to have, with its old and new values read just before the write.
+ */
 export type StepAnswer = {
   readonly stepId: string;
-  readonly confirmation: Extract<StepConfirmation, "confirmed" | "cancelled">;
+  readonly confirmation: Extract<StepConfirmation, "applying" | "confirmed" | "cancelled">;
   readonly outcome: StoredAssistantStep["outcome"];
   readonly reason?: StoredAssistantStep["reason"];
   readonly effect: string;
   readonly dataChanges: readonly StoredDataChange[];
 };
 
-/** One answer, stored on its own as soon as the change it answers has been applied. */
+/** One answer, stored on its own, before the change it confirms is written or once it was not. */
 export type RecordAnswerRecord = {
   readonly companyId: string;
   readonly ownerUserId: string;
   readonly messageId: string;
   readonly answer: StepAnswer;
+  /** The end of the request's claim: the answer is stored only while the claim is still its own. */
+  readonly claimUntil: Date;
+};
+
+/** What the write of a change that was `applying` did, stored once it returned. */
+export type RecordOutcomeRecord = {
+  readonly companyId: string;
+  readonly ownerUserId: string;
+  readonly messageId: string;
+  readonly answer: StepAnswer & { readonly confirmation: "confirmed" };
 };
 
 /**
  * The run that continues a message after the person's answers (design «Assistant loop»,
- * «Confirmar?»). The answers themselves are stored one by one through `recordAnswer`, before the
- * model resumes.
+ * «Confirmar?»). The answers themselves are stored one by one through `recordAnswer` and
+ * `recordOutcome`, before the model resumes.
  */
 export type SaveConfirmationRecord = {
   readonly companyId: string;
@@ -136,8 +150,7 @@ export interface ConversationRepository {
   claimRequest(claim: RequestClaim): Promise<boolean>;
   /**
    * Whether `until` still names the person's claim: false once the lease ran out and another
-   * request took the conversation, or after a release. A confirmation asks before each change, so
-   * a request that lost its claim writes nothing more.
+   * request took the conversation, or after a release.
    */
   holdsClaim(companyId: string, ownerUserId: string, until: Date): Promise<boolean>;
   /**
@@ -151,11 +164,18 @@ export interface ConversationRepository {
    */
   saveTurn(turn: SaveTurnRecord): Promise<Result<void, ConversationPositionConflict>>;
   /**
-   * Stores the person's answer to one pending data change of their own message, in its own write,
-   * so a change that is applied is never shown as waiting. It touches only a step that still waits:
-   * a step already answered keeps its outcome.
+   * Stores the person's answer to one unfinished data change (`pending`, or `applying` when an
+   * earlier request did not finish it) of their own message, in its own write and only while the
+   * request's claim (`claimUntil`) is still its own. An `applying` answer is the intent recorded
+   * before the change is written, so a request that lost its claim before then writes nothing. A
+   * step already answered keeps its outcome. Returns whether the answer was stored.
    */
-  recordAnswer(record: RecordAnswerRecord): Promise<void>;
+  recordAnswer(record: RecordAnswerRecord): Promise<boolean>;
+  /**
+   * Stores what the write of an `applying` change did, whoever holds the conversation by now: the
+   * write happened. A step that is not `applying` keeps what it holds.
+   */
+  recordOutcome(record: RecordOutcomeRecord): Promise<void>;
   /**
    * Commits the run that continues a message after the answers (see `recordAnswer`) and its
    * comments and citations in one write, and ends the request's claim; it does not count a request.

@@ -3,6 +3,7 @@ import type {
   ConversationRepository,
   RequestClaim,
   RecordAnswerRecord,
+  RecordOutcomeRecord,
   SaveConfirmationRecord,
   SaveTurnRecord,
 } from "./conversation.repository.js";
@@ -205,6 +206,11 @@ export class InMemoryConversationRepositorySpy
   async holdsClaim(companyId: string, ownerUserId: string, until: Date): Promise<boolean> {
     this.record("holdsClaim", companyId, ownerUserId, until);
 
+    return this.claimHeld(companyId, ownerUserId, until);
+  }
+
+  /** The person's usage still holds the claim that ends at `until`. */
+  private claimHeld(companyId: string, ownerUserId: string, until: Date): boolean {
     const usage = this.usage.get(ownerUserId);
 
     return usage?.companyId === companyId && usage.inFlightUntil?.getTime() === until.getTime();
@@ -318,20 +324,43 @@ export class InMemoryConversationRepositorySpy
     return ok(undefined);
   }
 
-  async recordAnswer(record: RecordAnswerRecord): Promise<void> {
+  async recordAnswer(record: RecordAnswerRecord): Promise<boolean> {
     this.record("recordAnswer", record);
 
+    if (!this.claimHeld(record.companyId, record.ownerUserId, record.claimUntil)) return false;
+
+    // Only an unfinished step takes an answer, as the Drizzle update's filter.
+    return this.answerStep(record, (step) =>
+      ["pending", "applying"].includes(step.confirmation ?? ""),
+    );
+  }
+
+  async recordOutcome(record: RecordOutcomeRecord): Promise<void> {
+    this.record("recordOutcome", record);
+
+    this.answerStep(record, (step) => step.confirmation === "applying");
+  }
+
+  /** Stores the answer on the named step of the person's message when `takes` admits it. */
+  private answerStep(
+    record: RecordOutcomeRecord | RecordAnswerRecord,
+    takes: (step: StoredAssistantStep) => boolean,
+  ): boolean {
     const { answer } = record;
     const conversation = this.findByOwner(record.companyId, record.ownerUserId);
+    const message = conversation?.messages.find((each) => each.id === record.messageId);
 
-    if (conversation === undefined) return;
+    const step = message?.runs
+      .flatMap((run) => run.steps)
+      .find((each) => each.id === answer.stepId);
 
-    // Only a step still waiting for the person takes an answer, as the Drizzle update's filter.
-    const answered = (step: StoredAssistantStep) =>
-      step.id !== answer.stepId || step.confirmation !== "pending"
-        ? step
+    if (conversation === undefined || step === undefined || !takes(step)) return false;
+
+    const answered = (each: StoredAssistantStep): StoredAssistantStep =>
+      each.id !== answer.stepId
+        ? each
         : {
-            ...step,
+            ...each,
             confirmation: answer.confirmation,
             outcome: answer.outcome,
             reason: answer.reason,
@@ -339,14 +368,13 @@ export class InMemoryConversationRepositorySpy
             dataChanges: answer.dataChanges,
           };
 
-    conversation.messages = conversation.messages.map((message) =>
-      message.id !== record.messageId
-        ? message
-        : {
-            ...message,
-            runs: message.runs.map((run) => ({ ...run, steps: run.steps.map(answered) })),
-          },
+    conversation.messages = conversation.messages.map((each) =>
+      each.id !== record.messageId
+        ? each
+        : { ...each, runs: each.runs.map((run) => ({ ...run, steps: run.steps.map(answered) })) },
     );
+
+    return true;
   }
 
   async saveConfirmation(

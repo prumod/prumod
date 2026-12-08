@@ -55,6 +55,24 @@ export type ActionsExhaustedBy = "actionLimit" | "subrequestLimit";
 
 type GuardedCall = { readonly result: ActionInputPayload; readonly step: RecordedStep };
 
+/** A confirmed change as it would apply now: its step, and the write that applies it (none for a refusal). */
+export type PreparedStep = {
+  readonly step: RecordedStep;
+  readonly write?: () => Promise<void>;
+};
+
+/** The step of a confirmed change that «Desligado» refuses: nothing is read or written. */
+export function dataChangesOffStep(action: string, input: ActionInputPayload): RecordedStep {
+  return {
+    action,
+    kind: "data",
+    input,
+    outcome: "refused",
+    reason: "dataChangesOff",
+    effect: DATA_CHANGES_OFF_EFFECT,
+  };
+}
+
 type DiscoveryActionEntry = ActionEntry<DiscoveryActionContext<Company>, unknown, DiscoveryView>;
 
 export type GuardedToolsOptions = {
@@ -268,54 +286,33 @@ export class GuardedTools implements ToolExecutor {
   }
 
   /**
-   * Applies a data change the person confirmed, with the input the run stored: the old value is
-   * read now, and «Desligado» by now refuses it. It takes no slot of its own, because the pending
-   * step already holds one.
+   * The change a confirmed step makes, planned now from the data as it is, with the input the run
+   * stored, and the write that applies it (none for a refusal). It reads whatever the mode: the
+   * confirmation decides what «Desligado» allows, and settling an unfinished change needs the data
+   * either way. It takes no slot of its own, because the pending step already holds one.
    */
-  async apply(
-    name: string,
-    rawInput: ActionInputPayload,
-  ): Promise<{ readonly result: ActionInputPayload; readonly step: RecordedStep }> {
+  async prepare(name: string, rawInput: ActionInputPayload): Promise<PreparedStep> {
     const entry = this.catalogue.get(name);
 
     if (entry === undefined || entry.kind !== "data") {
-      const step: RecordedStep = {
-        action: name,
-        kind: "data",
-        input: rawInput,
-        outcome: "refused",
-        reason: "notFound",
-        effect: `Ação desconhecida: ${name}.`,
-      };
-
-      return { step, result: { outcome: "refused", reason: "notFound", effect: step.effect } };
-    }
-
-    if (this.mode === "off") {
-      const step: RecordedStep = {
-        action: name,
-        kind: "data",
-        input: rawInput,
-        outcome: "refused",
-        reason: "dataChangesOff",
-        effect: DATA_CHANGES_OFF_EFFECT,
-      };
-
       return {
-        step,
-        result: { outcome: "refused", reason: "dataChangesOff", effect: step.effect },
+        step: {
+          action: name,
+          kind: "data",
+          input: rawInput,
+          outcome: "refused",
+          reason: "notFound",
+          effect: `Ação desconhecida: ${name}.`,
+        },
       };
     }
 
     this.pay(1 + QUERIES_PER_TOOL_CALL);
 
-    const callContext: DiscoveryActionContext<Company> = this.context;
-    const executed = await this.catalogue.call(name, callContext, rawInput);
+    const prepared = await this.catalogue.prepare(name, this.context, rawInput);
+    const step = recordedStep(prepared.step, rawInput, "data");
 
-    return {
-      step: recordedStep(executed.step, rawInput, "data"),
-      result: capResult(executed.result),
-    };
+    return prepared.write === undefined ? { step } : { step, write: prepared.write };
   }
 
   /**

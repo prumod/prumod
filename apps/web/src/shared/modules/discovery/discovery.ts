@@ -679,6 +679,7 @@ export function loteCategoriaActions<TCompany extends CompanyArea = CompanyArea>
       });
     },
     preview: (context, input) => setLoteCategoria.preview(context, input),
+    prepare: (context, input) => setLoteCategoria.prepare(context, input),
   };
 
   // SAFETY: ActionCatalogue validates raw input with entry.inputSchema before invoking execute.

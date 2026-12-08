@@ -180,7 +180,9 @@ function answeredChangesOf(run: StoredAssistantRun, pendingIsDenied: boolean): s
     const confirmation =
       step.confirmation === "pending" && pendingIsDenied ? "naoConfirmada" : step.confirmation;
 
-    if (confirmation === undefined || confirmation === "pending") return [];
+    // A change still `applying` is settled, and told, by the request that reads it.
+    if (confirmation === undefined || confirmation === "pending" || confirmation === "applying")
+      return [];
 
     return [
       describeAnswer({

@@ -29,6 +29,7 @@ import type {
   ConversationRepository,
   RequestClaim,
   RecordAnswerRecord,
+  RecordOutcomeRecord,
   SaveConfirmationRecord,
   SaveTurnRecord,
 } from "./conversation.repository.js";
@@ -128,6 +129,8 @@ const refusalReasonSchema = z.enum([
   "nothingToChange",
   "invalidInput",
   "actionLimit",
+  "writeFailed",
+  "changedMeanwhile",
 ]);
 
 const pgErrorSchema = z.object({
@@ -179,6 +182,16 @@ function isPositionConflictError(error: Error): boolean {
   return false;
 }
 
+/**
+ * How a step's confirmation is stored: `applying` is a `confirmed` row with `applying` set (see
+ * `assistantStepTable.applying`).
+ */
+function confirmationColumns(confirmation: StepConfirmation | undefined) {
+  return confirmation === "applying"
+    ? { confirmation: "confirmed", applying: true }
+    : { confirmation: confirmation ?? null, applying: false };
+}
+
 function stepSummaryOf(row: {
   id: string;
   position: number;
@@ -188,6 +201,7 @@ function stepSummaryOf(row: {
   reason: string | null;
   effect: string;
   confirmation: string | null;
+  applying: boolean;
   dataChanges: unknown;
 }): StoredStepSummary {
   const kind: ActionKind = actionKindSchema.parse(row.kind);
@@ -196,8 +210,11 @@ function stepSummaryOf(row: {
   const reason: RefusalReason | undefined =
     row.reason === null ? undefined : refusalReasonSchema.parse(row.reason);
 
-  const confirmation: StepConfirmation | undefined =
-    row.confirmation === null ? undefined : confirmationSchema.parse(row.confirmation);
+  const confirmation: StepConfirmation | undefined = row.applying
+    ? "applying"
+    : row.confirmation === null
+      ? undefined
+      : confirmationSchema.parse(row.confirmation);
 
   return {
     id: row.id,
@@ -389,6 +406,7 @@ export class DrizzleConversationRepository implements ConversationRepository {
           reason: assistantStepTable.reason,
           effect: assistantStepTable.effect,
           confirmation: assistantStepTable.confirmation,
+          applying: assistantStepTable.applying,
           dataChanges: assistantStepTable.dataChanges,
         })
         .from(assistantStepTable)
@@ -682,7 +700,7 @@ export class DrizzleConversationRepository implements ConversationRepository {
             outcome: step.outcome,
             reason: step.reason ?? null,
             effect: step.effect,
-            confirmation: step.confirmation ?? null,
+            ...confirmationColumns(step.confirmation),
             dataChanges: step.dataChanges ?? null,
             createdAt: turn.run.createdAt,
           })),
@@ -727,7 +745,38 @@ export class DrizzleConversationRepository implements ConversationRepository {
     }
   }
 
-  async recordAnswer({ companyId, ownerUserId, messageId, answer }: RecordAnswerRecord) {
+  async recordAnswer(record: RecordAnswerRecord): Promise<boolean> {
+    const { companyId, ownerUserId, claimUntil } = record;
+
+    // Only while the request's claim is its own: a request that lost the conversation to another
+    // one stores no answer, and so writes no change after it (design «Confirmar?»).
+    const claimHeld = exists(
+      this.db
+        .select({ one: sql`1` })
+        .from(assistantUsageTable)
+        .where(this.claimHeld(companyId, ownerUserId, claimUntil)),
+    );
+
+    const stored = await this.answerStep(
+      record,
+      and(
+        or(eq(assistantStepTable.confirmation, "pending"), eq(assistantStepTable.applying, true)),
+        claimHeld,
+      ),
+    );
+
+    return stored.length === 1;
+  }
+
+  async recordOutcome(record: RecordOutcomeRecord): Promise<void> {
+    await this.answerStep(record, eq(assistantStepTable.applying, true));
+  }
+
+  /** Stores the answer on the named step of the person's message, when `where` admits the step. */
+  private answerStep(
+    { companyId, ownerUserId, messageId, answer }: RecordOutcomeRecord | RecordAnswerRecord,
+    where: SQL | undefined,
+  ) {
     const { messages } = this.ownedBy(companyId, ownerUserId);
 
     // The steps an answer can reach are those of the runs of the person's own message.
@@ -741,10 +790,10 @@ export class DrizzleConversationRepository implements ConversationRepository {
         ),
       );
 
-    await this.db
+    return this.db
       .update(assistantStepTable)
       .set({
-        confirmation: answer.confirmation,
+        ...confirmationColumns(answer.confirmation),
         outcome: answer.outcome,
         reason: answer.reason ?? null,
         effect: answer.effect,
@@ -753,10 +802,11 @@ export class DrizzleConversationRepository implements ConversationRepository {
       .where(
         and(
           eq(assistantStepTable.id, answer.stepId),
-          eq(assistantStepTable.confirmation, "pending"),
           inArray(assistantStepTable.runId, messageRuns),
+          where,
         ),
-      );
+      )
+      .returning({ id: assistantStepTable.id });
   }
 
   async saveConfirmation(
@@ -820,7 +870,7 @@ export class DrizzleConversationRepository implements ConversationRepository {
             outcome: step.outcome,
             reason: step.reason ?? null,
             effect: step.effect,
-            confirmation: step.confirmation ?? null,
+            ...confirmationColumns(step.confirmation),
             dataChanges: step.dataChanges ?? null,
             createdAt: run.createdAt,
           })),

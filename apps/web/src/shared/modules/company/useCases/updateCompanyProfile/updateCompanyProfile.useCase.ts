@@ -6,7 +6,7 @@ import { InvalidCompanyProfile } from "../../domain/exceptions/invalidCompanyPro
 import { NothingToChange } from "../../domain/exceptions/nothingToChange.exception.js";
 import type { CompanyRepository } from "../../repos/company/company.repository.js";
 import { DataChange } from "../../../../actions/actions.js";
-import type { ActionContext, Step } from "../../../../actions/actions.js";
+import type { ActionContext, PreparedChange, Step } from "../../../../actions/actions.js";
 import {
   presentCompanyChange,
   presentUpdateCompanyProfilePending,
@@ -76,6 +76,18 @@ export class UpdateCompanyProfileUseCase {
     if (toSave !== undefined) await this.companies.save(toSave);
 
     return ok({ company, step });
+  }
+
+  /**
+   * `execute` in two parts: the step an applied update gives, planned from the context's company,
+   * and the save that applies it; a refusal has no save. A confirmation records the step first.
+   */
+  prepare(context: ActionContext<Company>, input: UpdateCompanyProfileInputDto): PreparedChange {
+    return this.plan(context, input, "applied").match({
+      ok: ({ step, toSave }): PreparedChange =>
+        toSave === undefined ? { step } : { step, write: () => this.companies.save(toSave) },
+      err: (exception): PreparedChange => ({ step: profileRefusalStep(input, exception) }),
+    });
   }
 
   /** What `execute` would do with this input, with nothing saved (the assistant's «Confirmar?»). */
