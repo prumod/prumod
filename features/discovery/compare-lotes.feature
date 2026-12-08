@@ -165,6 +165,17 @@ Funcionalidade: Comparar de 2 a 4 lotes
     E a Ana vê a descoberta ordenada por prazo de entrega
     E a Ana vê o filtro de distância em 30 km
 
+  Cenário: Voltar atrás no navegador, depois de alterar a ordem com a comparação aberta, fecha a comparação e mantém a ordem
+    Dado que o Prumod tem o concurso «Escola Básica de Marrazes» com o lote 1 em Leiria, Leiria, Marrazes e Barosa, e o concurso «Requalificação do Moinho» com o lote 1 em Leiria, Pombal, Todas
+    E que a Ana tem o e-mail verificado "ana@exemplo.test" e o acesso aprovado
+    E a Ana tem sessão iniciada
+    E a Ana abriu a descoberta
+    E a comparação do lote 1 de «Escola Básica de Marrazes» e do lote 1 de «Requalificação do Moinho» está aberta
+    Quando a Ana ordena a descoberta por prazo de entrega
+    E a Ana volta atrás no navegador
+    Então a comparação fecha-se
+    E a Ana vê a descoberta ordenada por prazo de entrega
+
   Cenário: Recarregar a página mantém a comparação aberta
     Dado que o Prumod tem o concurso «Escola Básica de Marrazes» com o lote 1 em Leiria, Leiria, Marrazes e Barosa, e o concurso «Requalificação do Moinho» com o lote 1 em Leiria, Pombal, Todas
     E que a Ana tem o e-mail verificado "ana@exemplo.test" e o acesso aprovado

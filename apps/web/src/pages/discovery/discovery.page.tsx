@@ -18,6 +18,7 @@ import { LoteTableView } from "./components/loteTable.js";
 import type { TableSelection } from "./components/loteTable.js";
 import { SelectionBar } from "./components/selection/selectionBar.js";
 import { SelectionGestures } from "./components/selection/SelectionGestures.js";
+import { useKeepFiltersOnBack } from "./useKeepFiltersOnBack.js";
 import {
   pathTo,
   placeLabelOf,
@@ -51,7 +52,8 @@ const comparisonSizeNotice = "Comparar aceita 2 a 4 lotes";
 // The first screen of Now: the lotes within the company's radius in one table, and the concurso
 // open in the consulta and the comparison open beside it. The filters, the sort, the consulta and
 // the comparison are the URL's search. Filters and the sort replace the history entry; opening or
-// closing the consulta or the comparison adds one, so Back undoes it.
+// closing the consulta or the comparison adds one, so Back undoes it. Back only closes or opens the
+// consulta and the comparison: `useKeepFiltersOnBack` keeps the filters and the sort as they are.
 export function DiscoveryPage() {
   const {
     distanceKm,
@@ -222,6 +224,8 @@ export function DiscoveryPage() {
   useEffect(() => {
     liveShown.current = shown;
   });
+
+  useKeepFiltersOnBack(shown);
 
   useEffect(() => {
     mounted.current = true;
