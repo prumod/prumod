@@ -28,10 +28,10 @@ Funcionalidade: Enviar comentários e citações ao assistente
   Cenário: Um comentário ou uma citação enviados com um pedido só entram nesse turno
     Dado que são 10:00 de 02/12/2026, hora de Lisboa
     E que o Prumod tem o concurso «Escola Básica de Marrazes» com o lote 1 em Leiria, Leiria, Marrazes e Barosa
-    E que a Ana enviou o comentário «Estas interessam, mas a equipa está ocupada até dezembro» com o pedido «o que há hoje até 30 km?»
+    E que a Ana enviou o comentário «Estas interessam, mas a equipa está ocupada até dezembro» e a citação «Município de Leiria» do campo «entidade adjudicante» de «Escola Básica de Marrazes» com o pedido «o que há hoje até 30 km?»
     Quando a Ana pergunta ao assistente «e os de Leiria?»
-    Então o modelo do assistente não recebe o comentário «Estas interessam, mas a equipa está ocupada até dezembro» no bloco de contexto enviado do segundo pedido
-    E o comentário continua ligado à primeira mensagem
+    Então o modelo do assistente não recebe o comentário «Estas interessam, mas a equipa está ocupada até dezembro» nem a citação «Município de Leiria» no bloco de contexto enviado do segundo pedido
+    E o comentário e a citação continuam ligados à primeira mensagem
 
   @backend
   Cenário: Um comentário guardado durante um pedido fica por enviar e fica fora da entrada do modelo

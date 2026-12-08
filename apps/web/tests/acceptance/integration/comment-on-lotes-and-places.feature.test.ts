@@ -245,11 +245,12 @@ function bind(createStore: () => Promise<AssistantStore>) {
       async (world: CommentWorld) => {
         const item = await onlyCommentOf(world);
         const stored = JSON.stringify(item);
+        const targets = targetsOfItem(item);
 
-        // state verification
-        expect(targetsOfItem(item)).toEqual({
+        // state verification: the targets are the two lote ids and nothing else
+        expect({ ...targets, ids: [...targets.ids].sort() }).toStrictEqual({
           kind: "lotes",
-          ids: [...targetsOfItem(item).ids],
+          ids: [await loteIdOf(world, ESCOLA), await loteIdOf(world, PAVILHAO)].sort(),
         });
         expect(stored).not.toContain(ESCOLA);
         expect(stored).not.toContain(PAVILHAO);
@@ -302,8 +303,12 @@ function bind(createStore: () => Promise<AssistantStore>) {
     })
     .and("o lote 1 de «Escola Básica de Marrazes» não tem marca de comentado para o Bruno")(
       async (world: CommentWorld) => {
-        // result verification
-        expect(world.brunoContext?.marks.loteIds).not.toContain(await loteIdOf(world, ESCOLA));
+        const bruno = world.brunoContext;
+
+        if (bruno === undefined) throw new Error("Bruno's context was not read.");
+
+        // result verification: the lote is listed, and unmarked
+        expect(bruno.marks.loteIds).not.toContain(await loteIdOf(world, ESCOLA));
       },
     )
     .scenario("Editar ou apagar um comentário de outra pessoa responde como se não existisse")

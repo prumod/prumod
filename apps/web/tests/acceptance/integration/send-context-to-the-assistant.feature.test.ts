@@ -372,10 +372,17 @@ function bind(createStore: () => Promise<AssistantStore>) {
       "que o Prumod tem o concurso «Escola Básica de Marrazes» com o lote 1 em Leiria, Leiria, Marrazes e Barosa",
     )(concursoOf(ESCOLA))
     .and(
-      "que a Ana enviou o comentário «Estas interessam, mas a equipa está ocupada até dezembro» com o pedido «o que há hoje até 30 km?»",
+      "que a Ana enviou o comentário «Estas interessam, mas a equipa está ocupada até dezembro» e a citação «Município de Leiria» do campo «entidade adjudicante» de «Escola Básica de Marrazes» com o pedido «o que há hoje até 30 km?»",
     )(async (world: SendWorld) => {
       await commentAs(world, [ESCOLA], "Estas interessam, mas a equipa está ocupada até dezembro");
+      await citeEntidade(world, ESCOLA, "Município de Leiria");
       await ask(world, "o que há hoje até 30 km?", "all");
+
+      // fixture verification: both items went with the first request
+      expect(sentContextOf(world)).toContain(
+        "Estas interessam, mas a equipa está ocupada até dezembro",
+      );
+      expect(sentContextOf(world)).toContain("Município de Leiria");
     })
     .when("a Ana pergunta ao assistente «e os de Leiria?»")(async (world: SendWorld) => {
       // The comment is already sent, so the id names an item that is no longer unsent: the request
@@ -389,20 +396,25 @@ function bind(createStore: () => Promise<AssistantStore>) {
       );
     })
     .then(
-      "o modelo do assistente não recebe o comentário «Estas interessam, mas a equipa está ocupada até dezembro» no bloco de contexto enviado do segundo pedido",
+      "o modelo do assistente não recebe o comentário «Estas interessam, mas a equipa está ocupada até dezembro» nem a citação «Município de Leiria» no bloco de contexto enviado do segundo pedido",
     )((world: SendWorld) => {
       // communication verification
       expect(sentContextOf(world)).not.toContain(
         "Estas interessam, mas a equipa está ocupada até dezembro",
       );
+      expect(sentContextOf(world)).not.toContain("Município de Leiria");
     })
-    .and("o comentário continua ligado à primeira mensagem")(async (world: SendWorld) => {
-      const sent = await world.store.contexts().sentOf(world.company.id, ANA_ID);
-      const history = await world.store.conversations().history(world.company.id, ANA_ID);
+    .and("o comentário e a citação continuam ligados à primeira mensagem")(
+      async (world: SendWorld) => {
+        const sent = await world.store.contexts().sentOf(world.company.id, ANA_ID);
+        const history = await world.store.conversations().history(world.company.id, ANA_ID);
+        const first = history.messages[0]?.id;
 
-      // state verification
-      expect(sent.map((item) => item.sentWithMessageId)).toEqual([history.messages[0]?.id]);
-    })
+        // state verification
+        expect(sent.map((item) => item.content.kind).sort()).toEqual(["citation", "comment"]);
+        expect(sent.map((item) => item.sentWithMessageId)).toEqual([first, first]);
+      },
+    )
     .scenario(
       "Um comentário guardado durante um pedido fica por enviar e fica fora da entrada do modelo",
     )

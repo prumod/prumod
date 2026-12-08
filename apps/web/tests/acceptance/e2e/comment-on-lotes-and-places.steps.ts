@@ -269,9 +269,14 @@ Then(
     const lotes = [[numero, titulo], ...(otherNumero ? [[otherNumero, otherTitulo]] : [])];
 
     for (const [each, eachTitulo] of lotes) {
-      const mark = loteRow(page, each!, eachTitulo!).getByRole("img", { name: "Comentado" });
+      const row = loteRow(page, each!, eachTitulo!);
 
-      await expect(mark).toHaveCount(shows === "não mostra" ? 0 : 1, SHOW);
+      // The row must be listed: a missing row has no mark either.
+      await expect(row).toBeVisible(SHOW);
+      await expect(row.getByRole("img", { name: "Comentado" })).toHaveCount(
+        shows === "não mostra" ? 0 : 1,
+        SHOW,
+      );
     }
   },
 );
