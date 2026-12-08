@@ -223,7 +223,11 @@ export type { ListLotesContext } from "./useCases/listLotes/listLotes.useCase.js
 
 export { ListLotesUseCase } from "./useCases/listLotes/listLotes.useCase.js";
 
-export type { LoteRepository, Narrowing, NearestConcursos } from "./repos/lote/lote.repository.js";
+export type { LoteRepository, Narrowing } from "./repos/lote/lote.repository.js";
+
+export type { NearestConcursos } from "./domain/titleSearch.js";
+
+export type { TitleMatchesReadModel } from "./domain/titleMatches.readModel.js";
 
 export type {
   AnuncioRecord,
@@ -253,6 +257,7 @@ export {
 export {
   FindConcursoUseCase,
   MAX_CANDIDATES,
+  MAX_LOTES_PER_CONCURSO,
 } from "./useCases/findConcurso/findConcurso.useCase.js";
 
 export { nameWords } from "./domain/concursoName.js";

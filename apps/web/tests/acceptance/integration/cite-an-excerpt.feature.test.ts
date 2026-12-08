@@ -153,9 +153,9 @@ function services(world: CiteWorld) {
 async function concursoIdOf(world: CiteWorld, titulo: string) {
   await ensureSeeded(world);
 
-  const lote = (await world.store.lotes().findByTitleWords(nameWords(titulo), EVERY_CONCURSO)).find(
-    (each) => each.concurso.titulo === titulo,
-  );
+  const lote = (
+    await world.store.lotes().findByTitleWords(nameWords(titulo), EVERY_CONCURSO)
+  ).lotes.find((each) => each.concurso.titulo === titulo);
 
   if (lote === undefined) throw new Error(`The store has no concurso «${titulo}».`);
 
@@ -177,9 +177,9 @@ async function shownOf(world: CiteWorld, titulo: string): Promise<CitableConcurs
 async function loteIdOf(world: CiteWorld, titulo: string, numero = 1) {
   await ensureSeeded(world);
 
-  const lote = (await world.store.lotes().findByTitleWords(nameWords(titulo), EVERY_CONCURSO)).find(
-    (each) => each.concurso.titulo === titulo && each.numero === numero,
-  );
+  const lote = (
+    await world.store.lotes().findByTitleWords(nameWords(titulo), EVERY_CONCURSO)
+  ).lotes.find((each) => each.concurso.titulo === titulo && each.numero === numero);
 
   if (lote === undefined) throw new Error(`The store has no lote ${numero} of «${titulo}».`);
 

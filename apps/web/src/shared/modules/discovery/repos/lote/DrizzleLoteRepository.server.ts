@@ -24,7 +24,9 @@ import type { ConcursoSummaryReadModel } from "../../domain/concursoSummary.read
 import type { EntidadeReadModel } from "../../domain/entidade.readModel.js";
 import { loteCategoriaManualTable } from "../../infra/outgoing/drizzle/loteCategoriaManualTable.server.js";
 import { EARTH_RADIUS_KM } from "../../domain/Distance.value.js";
-import type { LoteRepository, Narrowing, NearestConcursos } from "./lote.repository.js";
+import type { LoteRepository, Narrowing } from "./lote.repository.js";
+import type { NearestConcursos } from "../../domain/titleSearch.js";
+import type { TitleMatchesReadModel } from "../../domain/titleMatches.readModel.js";
 
 function placeKindOf(value: string): LotePlaceKind {
   const kind = lotePlaceKinds.find((each) => each === value);
@@ -228,44 +230,92 @@ export class DrizzleLoteRepository implements LoteRepository {
   async findByTitleWords(
     words: readonly string[],
     nearest: NearestConcursos,
-  ): Promise<PublicLoteReadModel[]> {
-    if (words.length === 0) return [];
+  ): Promise<TitleMatchesReadModel> {
+    if (words.length === 0) return { lotes: [], omittedLotes: 0 };
 
     // The title is folded as `foldTitle` does: accents removed, then lower case.
     const folded = sql`lower(translate(${concursoTable.titulo}, ${accentedLetters}, ${plainLetters}))`;
 
-    // The haversine distance of `Distance.between`; a lote without a point has none (null). The
-    // parameters are cast, or the server types a whole number such as 38 as an integer.
+    // The parameters are cast, or the server types a whole number such as 38 as an integer.
     const fromLatitude = sql`cast(${nearest.to.latitude} as double precision)`;
     const fromLongitude = sql`cast(${nearest.to.longitude} as double precision)`;
     const earthRadius = sql`cast(${EARTH_RADIUS_KM} as double precision)`;
+    const radius = sql`cast(${nearest.radiusKm} as double precision)`;
 
-    const distanceKm = sql<number | null>`2 * ${earthRadius} * asin(sqrt(least(1,
+    const hasPoint = sql`(${loteTable.latitude} is not null and ${loteTable.longitude} is not null)`;
+
+    // The haversine distance of `Distance.between`; a lote without a point has none (null), where
+    // `least(1, null)` would give it the distance to the far side of the Earth.
+    const distanceKm = sql<
+      number | null
+    >`case when ${hasPoint} then 2 * ${earthRadius} * asin(sqrt(least(1,
       power(sin(radians(${loteTable.latitude} - ${fromLatitude}) / 2), 2)
       + cos(radians(${fromLatitude})) * cos(radians(${loteTable.latitude}))
-        * power(sin(radians(${loteTable.longitude} - ${fromLongitude}) / 2), 2))))`;
+        * power(sin(radians(${loteTable.longitude} - ${fromLongitude}) / 2), 2)))) end`;
 
-    // The nearest concursos first, one with no point last, so the query reads `limit` of them.
+    const distrito = sql`coalesce(${loteTable.distritoCode}, split_part(${loteTable.placeId}, ':', 1))`;
+
+    const distritoIsInside =
+      nearest.insideDistritos.length === 0
+        ? sql`false`
+        : inArray(distrito, [...nearest.insideDistritos]);
+
+    // 0 when the radius admits the lote and 1 when it does not, as `RadiusFilter` decides.
+    const outsideTheRadius = sql<number>`case
+      when ${loteTable.placeKind} in ('todoPais', 'variosLocais', 'localizacaoDesconhecida') then 0
+      when ${loteTable.placeKind} = 'todoDistrito' then (case when ${distritoIsInside} then 0 else 1 end)
+      when not ${hasPoint} then 0
+      when floor(${distanceKm} + 0.5) <= ${radius} then 0
+      else 1 end`;
+
+    // A concurso inside the radius first, then the nearest, one with no point last, so the query
+    // reads `limit` of them and a nearer one outside never displaces one inside.
     const nearestConcursos = this.db
       .select({ id: concursoTable.id })
       .from(concursoTable)
       .innerJoin(loteTable, eq(loteTable.concursoId, concursoTable.id))
       .where(and(...words.map((word) => sql`${folded} like ${`%${escapeLike(word)}%`}`)))
       .groupBy(concursoTable.id)
-      .orderBy(sql`min(${distanceKm}) asc nulls last`, asc(concursoTable.id))
+      .orderBy(
+        sql`min(${outsideTheRadius}) asc`,
+        sql`min(${distanceKm}) asc nulls last`,
+        asc(concursoTable.id),
+      )
       .limit(nearest.limit);
 
-    const rows = await this.db
-      .select(publicColumns)
+    // Of each concurso the nearest `lotesPerConcurso` lotes with a point, and one lote for each
+    // place without one; `total` is how many lotes the concurso has.
+    const ranked = this.db
+      .select({
+        id: loteTable.id,
+        keep: sql<boolean>`row_number() over (
+          partition by ${loteTable.concursoId}, ${hasPoint},
+            case when ${hasPoint} then '' else ${loteTable.placeKind} || '|' || ${distrito} end
+          order by ${distanceKm} asc nulls last, ${loteTable.id}
+        ) <= case when ${hasPoint} then ${nearest.lotesPerConcurso} else 1 end`.as("keep"),
+        total: sql<string>`count(*) over (partition by ${loteTable.concursoId})`.as("total"),
+      })
       .from(loteTable)
+      .where(inArray(loteTable.concursoId, nearestConcursos))
+      .as("ranked");
+
+    const rows = await this.db
+      .select({ ...publicColumns, total: ranked.total })
+      .from(ranked)
+      .innerJoin(loteTable, eq(loteTable.id, ranked.id))
       .innerJoin(concursoTable, eq(concursoTable.id, loteTable.concursoId))
       .innerJoin(
         entidadeAdjudicanteTable,
         eq(entidadeAdjudicanteTable.id, concursoTable.entidadeId),
       )
-      .where(inArray(concursoTable.id, nearestConcursos));
+      .where(eq(ranked.keep, true));
 
-    return rows.map(publicLoteOf);
+    const totals = new Map(rows.map((row) => [row.concursoId, Number(row.total)]));
+
+    return {
+      lotes: rows.map(publicLoteOf),
+      omittedLotes: [...totals.values()].reduce((sum, total) => sum + total, 0) - rows.length,
+    };
   }
 
   async findEntidades(ids: readonly string[]): Promise<EntidadeReadModel[]> {

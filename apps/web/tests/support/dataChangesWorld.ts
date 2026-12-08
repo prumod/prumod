@@ -60,7 +60,7 @@ export function stepOf(message: ConversationMessageView, action: string): Conver
 export async function loteOf(world: World, titulo: string, numero: number) {
   const words = titulo.normalize("NFD").replaceAll(/\p{M}/gu, "").toLowerCase().split(" ");
 
-  const lote = (await world.store.lotes().findByTitleWords(words, EVERY_CONCURSO)).find(
+  const lote = (await world.store.lotes().findByTitleWords(words, EVERY_CONCURSO)).lotes.find(
     (each) => each.numero === numero,
   );
 

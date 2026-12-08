@@ -8,6 +8,7 @@ import type {
 } from "../../domain/concursoCandidates.js";
 import { nameWords } from "../../domain/concursoName.js";
 import { defaultSearch, type DiscoverySearch } from "../../domain/discoverySearch.js";
+import { groupedBy } from "../../domain/titleSearch.js";
 import { RadiusFilter } from "../../domain/RadiusFilter.js";
 import type { LoteRepository } from "../../repos/lote/lote.repository.js";
 import type { ListLotesContext, ListLotesUseCase } from "../listLotes/listLotes.useCase.js";
@@ -20,6 +21,12 @@ export const MAX_CANDIDATES = 10;
  * a search can tell that a name matches more than it reads.
  */
 export const MAX_SEARCHED = 50;
+
+/**
+ * The most lotes with a point that one search reads of a concurso, the nearest first, besides one
+ * lote for each place without a point: a concurso can have thousands of lotes.
+ */
+export const MAX_LOTES_PER_CONCURSO = 10;
 
 type Nearest = { readonly distanceKm: number; readonly pointApproximate: boolean };
 
@@ -61,14 +68,13 @@ export class FindConcursoUseCase {
 
     const found = await lotes.findByTitleWords(nameWords(name), {
       to: context.company.location,
+      radiusKm: context.company.radius,
+      insideDistritos: radius.insideDistritos(),
       limit: MAX_SEARCHED + 1,
+      lotesPerConcurso: MAX_LOTES_PER_CONCURSO,
     });
 
-    const groups = found.reduce(
-      (byConcurso, lote) =>
-        byConcurso.set(lote.concurso.id, [...(byConcurso.get(lote.concurso.id) ?? []), lote]),
-      new Map<string, PublicLoteReadModel[]>(),
-    );
+    const groups = groupedBy(found.lotes, (lote) => lote.concurso.id);
 
     const concursos = [...groups.values()].map((group) => ({
       concurso: group[0]!.concurso,
@@ -130,6 +136,7 @@ export class FindConcursoUseCase {
         groups.size > MAX_SEARCHED ||
         insideAll.length > MAX_CANDIDATES ||
         outsideAll.length > MAX_CANDIDATES,
+      omittedLotes: found.omittedLotes,
     });
   }
 }

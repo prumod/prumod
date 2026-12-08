@@ -8,6 +8,8 @@ import type { ConcursoWithLotesReadModel } from "../../domain/concurso.readModel
 import type { ConcursoSummaryReadModel } from "../../domain/concursoSummary.readModel.js";
 import type { DateRange } from "../../domain/discoverySearch.js";
 import type { EntidadeReadModel } from "../../domain/entidade.readModel.js";
+import type { NearestConcursos } from "../../domain/titleSearch.js";
+import type { TitleMatchesReadModel } from "../../domain/titleMatches.readModel.js";
 
 /** What the database may narrow by: a loose bound, never a decision (design #195). */
 export type Narrowing = {
@@ -19,12 +21,6 @@ export type Narrowing = {
    * intenção de cancelamento, can never be listed. A concurso without a prazo always stays.
    */
   readonly deadlineNotBefore: Date | null;
-};
-
-/** How many concursos a title search reads, and from where it ranks them: the nearest come first. */
-export type NearestConcursos = {
-  readonly to: { readonly latitude: number; readonly longitude: number };
-  readonly limit: number;
 };
 
 export interface LoteRepository {
@@ -45,18 +41,20 @@ export interface LoteRepository {
   findEntidades(ids: readonly string[]): Promise<EntidadeReadModel[]>;
 
   /**
-   * Every lote of the `nearest.limit` concursos nearest to `nearest.to` whose title holds all of
-   * these words, in any order and ignoring case and accents (`nameWords` makes them). A concurso
-   * is as near as its nearest lote with a point; one with no point comes after every one with a
-   * point, so a search never reads more than `limit` concursos, however many match. No words find
-   * nothing. The radius does not narrow it: the caller tells a concurso inside the radius from one
-   * outside. The lotes are public: they carry no company's categoria, so a lote outside the radius
-   * never has company data.
+   * The lotes of the `nearest.limit` concursos whose title holds all of these words, in any order
+   * and ignoring case and accents (`nameWords` makes them). A concurso inside the radius ranks
+   * before one outside it, and within each kind by its nearest lote with a point, a concurso with
+   * none last, so a search never reads more than `limit` concursos, however many match. Of each
+   * concurso it reads the `lotesPerConcurso` lotes with a point nearest to `nearest.to` and one
+   * lote per place without one, so the radius test and the distance of the concurso are those of
+   * all its lotes; `omittedLotes` counts the lotes it left out. No words find nothing. The lotes
+   * are public: they carry no company's categoria, so a lote outside the radius never has company
+   * data.
    */
   findByTitleWords(
     words: readonly string[],
     nearest: NearestConcursos,
-  ): Promise<PublicLoteReadModel[]>;
+  ): Promise<TitleMatchesReadModel>;
 
   /**
    * The concurso and every one of its lotes, with this company's manual categorias, or null when

@@ -27,4 +27,6 @@ export type ConcursoCandidates = {
   readonly outside: readonly OutsideCandidate[];
   /** More concursos match the name than the lists hold: the name is too common to list them all. */
   readonly cut: boolean;
+  /** The lotes of the concursos found that the search did not read: only the nearest of each are. */
+  readonly omittedLotes: number;
 };

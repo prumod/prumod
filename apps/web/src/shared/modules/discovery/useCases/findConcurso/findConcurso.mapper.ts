@@ -7,6 +7,9 @@ import type { FindConcursoInputDto } from "./findConcurso.schema.js";
 const cutNotice =
   "há mais concursos com este nome do que os mostrados; use um nome mais específico";
 
+const omittedLotesNotice = (omittedLotes: number) =>
+  `não li ${omittedLotes} ${omittedLotes === 1 ? "lote" : "lotes"} destes concursos, só os mais próximos de cada um`;
+
 const outsideDistanceText = (distanceKm: number | null) =>
   distanceKm === null ? "distância desconhecida" : `${distanceKm} km`;
 
@@ -29,7 +32,14 @@ export function presentCandidates(found: ConcursoCandidates): ActionInputPayload
     })),
   };
 
-  return found.cut ? { ...candidates, aviso: `Atenção: ${cutNotice}.` } : candidates;
+  const notices = [
+    ...(found.cut ? [cutNotice] : []),
+    ...(found.omittedLotes > 0 ? [omittedLotesNotice(found.omittedLotes)] : []),
+  ];
+
+  return notices.length === 0
+    ? candidates
+    : { ...candidates, aviso: `Atenção: ${notices.join("; ")}.` };
 }
 
 /** The Portuguese effect of one `findConcurso` call, which the panel shows as a step. */
@@ -58,5 +68,10 @@ export function presentFindConcursoEffect(
       : [`fora do raio de ${found.radiusKm} km: ${outside.join("; ")}`]),
   ];
 
-  return `Procurar concurso «${input.name}» → ${[...parts, ...(found.cut ? [cutNotice] : [])].join(". ")}`;
+  const notices = [
+    ...(found.cut ? [cutNotice] : []),
+    ...(found.omittedLotes > 0 ? [omittedLotesNotice(found.omittedLotes)] : []),
+  ];
+
+  return `Procurar concurso «${input.name}» → ${[...parts, ...notices].join(". ")}`;
 }

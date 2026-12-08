@@ -12,8 +12,10 @@ import { titleHoldsWords } from "../../domain/concursoName.js";
 import type { ConcursoSummaryReadModel } from "../../domain/concursoSummary.readModel.js";
 import type { EntidadeReadModel } from "../../domain/entidade.readModel.js";
 import type { InMemoryLoteCategoriaRepositorySpy } from "../loteCategoria/InMemoryLoteCategoriaRepositorySpy.js";
-import { Distance } from "../../domain/Distance.value.js";
-import type { LoteRepository, Narrowing, NearestConcursos } from "./lote.repository.js";
+import { distanceOf, groupedBy, insideTheRadius, lotesReadOf } from "../../domain/titleSearch.js";
+import type { LoteRepository, Narrowing } from "./lote.repository.js";
+import type { NearestConcursos } from "../../domain/titleSearch.js";
+import type { TitleMatchesReadModel } from "../../domain/titleMatches.readModel.js";
 
 /**
  * Holds the lotes and concursos in memory and narrows nothing: it returns every one, as the
@@ -71,35 +73,37 @@ export class InMemoryLoteRepositorySpy extends Spy<LoteRepository> implements Lo
   async findByTitleWords(
     words: readonly string[],
     nearest: NearestConcursos,
-  ): Promise<PublicLoteReadModel[]> {
+  ): Promise<TitleMatchesReadModel> {
     this.record("findByTitleWords", words, nearest);
 
-    const matching = this.lotes.filter((lote) => titleHoldsWords(lote.concurso.titulo, words));
+    const concursos = [
+      ...groupedBy(
+        this.lotes.filter((lote) => titleHoldsWords(lote.concurso.titulo, words)),
+        (lote) => lote.concurso.id,
+      ),
+    ].map(([id, lotes]) => ({
+      id,
+      lotes,
+      outside: lotes.some((lote) => insideTheRadius(lote, nearest)) ? 0 : 1,
+      distance: Math.min(...lotes.map((lote) => distanceOf(lote, nearest) ?? Infinity)),
+    }));
 
-    const distanceOf = (lote: PublicLoteReadModel) =>
-      lote.latitude === null || lote.longitude === null
-        ? Infinity
-        : Distance.between(nearest.to, { latitude: lote.latitude, longitude: lote.longitude });
+    const kept = concursos
+      .toSorted(
+        (one, other) =>
+          one.outside - other.outside ||
+          (one.distance === other.distance ? 0 : one.distance - other.distance) ||
+          one.id.localeCompare(other.id),
+      )
+      .slice(0, nearest.limit);
 
-    const nearestDistances = matching.reduce(
-      (byConcurso, lote) =>
-        byConcurso.set(
-          lote.concurso.id,
-          Math.min(byConcurso.get(lote.concurso.id) ?? Infinity, distanceOf(lote)),
-        ),
-      new Map<string, number>(),
-    );
+    const read = kept.flatMap((concurso) => lotesReadOf(concurso.lotes, nearest));
 
-    const kept = new Set(
-      [...nearestDistances]
-        .toSorted(([oneId, one], [otherId, other]) =>
-          one === other ? oneId.localeCompare(otherId) : one - other,
-        )
-        .slice(0, nearest.limit)
-        .map(([id]) => id),
-    );
-
-    return matching.filter((lote) => kept.has(lote.concurso.id));
+    return {
+      lotes: read,
+      omittedLotes:
+        kept.reduce((total, concurso) => total + concurso.lotes.length, 0) - read.length,
+    };
   }
 
   async findConcurso(

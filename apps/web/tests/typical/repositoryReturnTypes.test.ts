@@ -15,6 +15,7 @@ import type {
   PublicLoteReadModel,
   RecolhaReadModel,
   RecolhaRepository,
+  TitleMatchesReadModel,
 } from "../../src/shared/modules/discovery/discovery.js";
 import type {
   ConversationHistoryReadModel,
@@ -54,7 +55,11 @@ const _companyRepository: AssertRepository<CompanyRepository> = true;
 
 const _loteRepository: AssertRepository<
   LoteRepository,
-  PublicLoteReadModel | ConcursoWithLotesReadModel | ConcursoSummaryReadModel | EntidadeReadModel
+  | PublicLoteReadModel
+  | ConcursoWithLotesReadModel
+  | ConcursoSummaryReadModel
+  | EntidadeReadModel
+  | TitleMatchesReadModel
 > = true;
 
 const _loteCategoriaRepository: AssertRepository<LoteCategoriaRepository> = true;
