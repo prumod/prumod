@@ -1,10 +1,10 @@
 import { Spy } from "@prumod/shared/model";
+import type { RecolhaRepository } from "./recolha.repository";
 import type {
-  Recolha,
-  RecolhaItem,
+  RecolhaItemReadModel,
   RecolhaItemStatus,
-  RecolhaRepository,
-} from "./recolha.repository";
+  RecolhaReadModel,
+} from "../../domain/recolha.readModel";
 import type { WriteBatch } from "../../domain/writeBatch.unitOfWork";
 import { inMemoryBatch } from "../../infra/outgoing/writeBatch/InMemoryWriteBatchesSpy";
 import type { Restorable } from "../../infra/outgoing/writeBatch/InMemoryWriteBatchesSpy";
@@ -13,8 +13,8 @@ export class InMemoryRecolhaRepositorySpy
   extends Spy<RecolhaRepository>
   implements RecolhaRepository, Restorable
 {
-  private readonly recolhas = new Map<string, Recolha>();
-  private readonly items = new Map<string, RecolhaItem>();
+  private readonly recolhas = new Map<string, RecolhaReadModel>();
+  private readonly items = new Map<string, RecolhaItemReadModel>();
 
   async find(publicationDate: string) {
     this.record("find", publicationDate);
@@ -93,7 +93,7 @@ export class InMemoryRecolhaRepositorySpy
     });
   }
 
-  saveItem(item: RecolhaItem, batch: WriteBatch) {
+  saveItem(item: RecolhaItemReadModel, batch: WriteBatch) {
     this.record("saveItem", item, batch);
 
     inMemoryBatch(batch).add(this, () => {
@@ -104,7 +104,7 @@ export class InMemoryRecolhaRepositorySpy
     });
   }
 
-  recordRun(recolha: Omit<Recolha, "closedAt">, batch: WriteBatch) {
+  recordRun(recolha: Omit<RecolhaReadModel, "closedAt">, batch: WriteBatch) {
     this.record("recordRun", recolha, batch);
 
     inMemoryBatch(batch).add(this, () => {

@@ -10,11 +10,8 @@ import { WriteConflict, WriteRejected } from "../../domain/writeBatch.unitOfWork
 import type { WriteBatches } from "../../domain/writeBatch.unitOfWork";
 import type { FeedItem } from "../../infra/outgoing/anuncioSource/anuncio.source";
 import type { ConcursoRepository } from "../../repos/concurso/concurso.repository";
-import type {
-  RecolhaItem,
-  RecolhaItemStatus,
-  RecolhaRepository,
-} from "../../repos/recolha/recolha.repository";
+import type { RecolhaItemReadModel, RecolhaItemStatus } from "../../domain/recolha.readModel";
+import type { RecolhaRepository } from "../../repos/recolha/recolha.repository";
 
 /**
  * An anúncio whose own concurso and the concurso of the anúncio it alters are two: joining them
@@ -55,7 +52,7 @@ export class AnuncioStore {
   async store(
     item: FeedItem,
     read: AnuncioRead,
-    previous?: RecolhaItem,
+    previous?: RecolhaItemReadModel,
   ): Promise<"collected" | "unavailable"> {
     switch (read.kind) {
       case "unavailable":
@@ -81,7 +78,7 @@ export class AnuncioStore {
   }
 
   /** Joins the anúncio to its concurso, or opens one: every empreitada anúncio is merged. */
-  private async merge(item: FeedItem, anuncio: ParsedAnuncio, previous?: RecolhaItem) {
+  private async merge(item: FeedItem, anuncio: ParsedAnuncio, previous?: RecolhaItemReadModel) {
     const { concursos } = this.dependencies;
     const bySelf = await concursos.findByAnuncio("dr", anuncio.identificacao);
 
@@ -104,7 +101,7 @@ export class AnuncioStore {
     item: FeedItem,
     anuncio: ParsedAnuncio,
     known: Concurso,
-    previous?: RecolhaItem,
+    previous?: RecolhaItemReadModel,
   ) {
     const { concursos, recolhas, batches } = this.dependencies;
     const result = known.applyAnuncio(anuncio, this.joiningContext());
@@ -131,7 +128,7 @@ export class AnuncioStore {
     }
   }
 
-  private async open(item: FeedItem, anuncio: ParsedAnuncio, previous?: RecolhaItem) {
+  private async open(item: FeedItem, anuncio: ParsedAnuncio, previous?: RecolhaItemReadModel) {
     const { concursos, newId, batches, recolhas } = this.dependencies;
     const key = entidadeKey(anuncio.entidade.designacao, anuncio.entidade.nipcRaw);
     const existing = await concursos.findEntidade(key);
@@ -170,7 +167,7 @@ export class AnuncioStore {
   private refuse(
     item: FeedItem,
     exception: AnuncioBridgesConcursos | AlteracaoCycle,
-    previous?: RecolhaItem,
+    previous?: RecolhaItemReadModel,
   ) {
     return this.record(
       item,
@@ -184,7 +181,7 @@ export class AnuncioStore {
   }
 
   /** The database refused the anúncio's data: it stays «por ler» and the run goes on. */
-  private setAside(item: FeedItem, error: WriteRejected, previous?: RecolhaItem) {
+  private setAside(item: FeedItem, error: WriteRejected, previous?: RecolhaItemReadModel) {
     // Only the SQLSTATE: the stored reason never quotes the anúncio.
     return this.record(item, "porLer", "writeRejected " + error.sqlState, previous);
   }
@@ -193,7 +190,7 @@ export class AnuncioStore {
     item: FeedItem,
     status: RecolhaItemStatus,
     lastError: string | null,
-    previous?: RecolhaItem,
+    previous?: RecolhaItemReadModel,
   ) {
     const batch = this.dependencies.batches.open();
 
@@ -205,8 +202,8 @@ export class AnuncioStore {
     item: FeedItem,
     status: RecolhaItemStatus,
     lastError: string | null,
-    previous?: RecolhaItem,
-  ): RecolhaItem {
+    previous?: RecolhaItemReadModel,
+  ): RecolhaItemReadModel {
     const now = this.dependencies.clock.now();
 
     return {

@@ -1,7 +1,8 @@
 import { createDb } from "@prumod/db";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createDisposableDatabase } from "../../../../../tests/support/disposableDatabase";
-import type { RecolhaItem, RecolhaRepository } from "./recolha.repository";
+import type { RecolhaItemReadModel } from "../../domain/recolha.readModel";
+import type { RecolhaRepository } from "./recolha.repository";
 import type { WriteBatch, WriteBatches } from "../../domain/writeBatch.unitOfWork";
 import { InMemoryRecolhaRepositorySpy } from "./InMemoryRecolhaRepositorySpy";
 import { DrizzleRecolhaRepository } from "./DrizzleRecolhaRepository";
@@ -15,7 +16,10 @@ type Harness = { repository: RecolhaRepository; batches: WriteBatches; close(): 
 const morning = new Date("2026-12-02T08:25:00Z");
 const noon = new Date("2026-12-02T12:25:00Z");
 
-function item(identificacao: string, overrides: Partial<RecolhaItem> = {}): RecolhaItem {
+function item(
+  identificacao: string,
+  overrides: Partial<RecolhaItemReadModel> = {},
+): RecolhaItemReadModel {
   return {
     fonte: "dr",
     identificacao,
