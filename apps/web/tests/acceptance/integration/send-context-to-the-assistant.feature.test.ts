@@ -22,6 +22,7 @@ import type { Step } from "../../../src/shared/actions/actions.js";
 import { createActionCatalogue } from "../../../src/compositionRoot.server.js";
 import { Company, SearchRadius } from "../../../src/shared/modules/company/company.js";
 import { winterInstant } from "../../support/discoveryWorld.js";
+import { placeIdOf } from "../../support/places.js";
 import { isoDate } from "../../support/tables.js";
 import {
   ANA_ID,
@@ -54,14 +55,13 @@ const ESCOLA = "Escola Básica de Marrazes";
 const PAVILHAO = "Pavilhão Desportivo";
 const MOINHO = "Requalificação do Moinho";
 
-/** The sent context of a turn, between the markers ModelInput writes around it. */
-const TURN_BLOCK_END = "--- Fim do bloco do turno ---";
-
 type SendWorld = World & {
   step?: Step;
   lastResult?: SendMessageOutcome;
   /** The lote the page selects when the request is sent (the view's selection). */
   selectedLote?: string;
+  /** The place the page selects when the request is sent (the view's place selection). */
+  selectedPlace?: string;
 };
 
 function addConcursos(world: SendWorld, titulos: readonly string[]) {
@@ -102,12 +102,33 @@ function between(text: string, start: string, end: string): string {
   return from === -1 || to === -1 ? "" : text.slice(from, to + end.length);
 }
 
-function sentContextOf(world: SendWorld): string {
-  return between(lastTurnInput(world), ModelInput.SENT_CONTEXT_START, ModelInput.SENT_CONTEXT_END);
+/**
+ * Everything the model received in the last run, except what it reads rather than is told: the
+ * tool results and the turn block's «Resumo da listagem atual» line, which names every listed lote
+ * with its id, the selected one included. The instructions and the rest of every message stay, so
+ * the selection can be in none of them (decision #279-1).
+ */
+function wholeInputOf(world: SendWorld): string {
+  const call = scriptedOf(world).calls.at(-1);
+
+  if (call === undefined) throw new Error("The model was not called.");
+
+  const withoutListing = (text: string) =>
+    text
+      .split("\n")
+      .filter((line) => !line.startsWith("Resumo da listagem atual:"))
+      .join("\n");
+
+  return JSON.stringify({
+    instructions: call.instructions,
+    messages: call.messages.flatMap((message) =>
+      message.role === "tool" ? [] : [{ ...message, content: withoutListing(message.content) }],
+    ),
+  });
 }
 
-function turnBlockOf(world: SendWorld): string {
-  return between(lastTurnInput(world), "--- Bloco do turno ---", TURN_BLOCK_END);
+function sentContextOf(world: SendWorld): string {
+  return between(lastTurnInput(world), ModelInput.SENT_CONTEXT_START, ModelInput.SENT_CONTEXT_END);
 }
 
 async function loteIdOf(world: SendWorld, titulo: string, numero = 1) {
@@ -200,6 +221,7 @@ async function ask(
   text: string,
   attached: "all" | readonly string[] = [],
   selection: readonly string[] = [],
+  selectedPlaces: readonly string[] = [],
 ) {
   await ensureSeeded(world);
 
@@ -210,7 +232,9 @@ async function ask(
   world.lastResult = await makeSendUseCase(world).execute(contextFor(world), {
     text,
     itemIds: [...itemIds],
-    view: viewDtoOf(DiscoveryView.of(defaultSearch, { loteIds: [...selection], placeIds: [] })),
+    view: viewDtoOf(
+      DiscoveryView.of(defaultSearch, { loteIds: [...selection], placeIds: [...selectedPlaces] }),
+    ),
     position: loaded.nextPosition,
   });
 }
@@ -301,12 +325,16 @@ function bind(createStore: () => Promise<AssistantStore>) {
         world.selectedLote = await loteIdOf(world, MOINHO);
       },
     )
+    .and("que a seleção de locais atual tem o concelho de Leiria")((world: SendWorld) => {
+      world.selectedPlace = placeIdOf("concelho de Leiria");
+    })
     .when("a Ana pergunta ao assistente «resume o que comentei»")(async (world: SendWorld) => {
       await ask(
         world,
         "resume o que comentei",
         "all",
         world.selectedLote ? [world.selectedLote] : [],
+        world.selectedPlace ? [world.selectedPlace] : [],
       );
     })
     .then(
@@ -324,10 +352,18 @@ function bind(createStore: () => Promise<AssistantStore>) {
       expect(sentContextOf(world)).toContain("Município de Leiria");
     })
     .but(
-      "o modelo do assistente não recebe a seleção de lotes no bloco do turno, nem como contexto enviado",
+      "o modelo do assistente não recebe a seleção de lotes nem a de locais em nenhuma mensagem da sua entrada",
     )((world: SendWorld) => {
-      // communication verification: the view that the turn block shows carries no selection
-      expect(turnBlockOf(world)).not.toContain("selection");
+      // fixture verification: both selections were really sent with the request
+      expect(world.selectedLote).toBeDefined();
+      expect(world.selectedPlace).toBeDefined();
+
+      // communication verification: neither selected lote id nor selected place id appears in
+      // the instructions or any message of the run, not only in the turn block
+      const input = wholeInputOf(world);
+
+      expect(input).not.toContain(world.selectedLote!);
+      expect(input).not.toContain(world.selectedPlace!);
       expect(sentContextOf(world)).not.toContain(MOINHO);
     })
     .scenario("Um comentário ou uma citação enviados com um pedido só entram nesse turno")

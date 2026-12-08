@@ -18,10 +18,11 @@ Funcionalidade: Enviar comentários e citações ao assistente
     E que a Ana tem o comentário «Estas interessam, mas a equipa está ocupada até dezembro» sobre o lote 1 de «Escola Básica de Marrazes» e o lote 1 de «Pavilhão Desportivo»
     E que a Ana tem a citação «Município de Leiria» do campo «entidade adjudicante» de «Escola Básica de Marrazes» por enviar
     E que a seleção de lotes atual tem o lote 1 de «Requalificação do Moinho»
+    E que a seleção de locais atual tem o concelho de Leiria
     Quando a Ana pergunta ao assistente «resume o que comentei»
     Então o modelo do assistente recebe o comentário «Estas interessam, mas a equipa está ocupada até dezembro» no bloco de contexto enviado
     E o modelo do assistente recebe a citação «Município de Leiria» no bloco de contexto enviado
-    Mas o modelo do assistente não recebe a seleção de lotes no bloco do turno, nem como contexto enviado
+    Mas o modelo do assistente não recebe a seleção de lotes nem a de locais em nenhuma mensagem da sua entrada
 
   @backend
   Cenário: Um comentário ou uma citação enviados com um pedido só entram nesse turno
