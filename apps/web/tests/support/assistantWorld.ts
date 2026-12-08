@@ -873,6 +873,12 @@ class CountingConversationRepository implements ConversationRepository {
     return this.inner.claimRequest(...args);
   }
 
+  holdsClaim(...args: Parameters<ConversationRepository["holdsClaim"]>) {
+    this.count();
+
+    return this.inner.holdsClaim(...args);
+  }
+
   releaseRequest(...args: Parameters<ConversationRepository["releaseRequest"]>) {
     this.count();
 

@@ -202,6 +202,14 @@ export class InMemoryConversationRepositorySpy
     return true;
   }
 
+  async holdsClaim(companyId: string, ownerUserId: string, until: Date): Promise<boolean> {
+    this.record("holdsClaim", companyId, ownerUserId, until);
+
+    const usage = this.usage.get(ownerUserId);
+
+    return usage?.companyId === companyId && usage.inFlightUntil?.getTime() === until.getTime();
+  }
+
   async releaseRequest(companyId: string, ownerUserId: string, until: Date): Promise<void> {
     this.record("releaseRequest", companyId, ownerUserId, until);
 
@@ -352,6 +360,11 @@ export class InMemoryConversationRepositorySpy
     if (
       conversation === undefined ||
       message === undefined ||
+      !(await this.holdsClaim(
+        confirmation.companyId,
+        confirmation.ownerUserId,
+        confirmation.claimUntil,
+      )) ||
       message.runs.some((run) => run.position === confirmation.run.position)
     ) {
       return err(new ConversationPositionConflict());

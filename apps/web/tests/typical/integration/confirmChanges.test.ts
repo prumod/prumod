@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import {
   confirmChangesInputSchema,
+  ConversationPositionConflict,
   ScriptedAssistantRuntime,
   type AssistantRunOutput,
   type ScriptedRunHandler,
@@ -306,6 +307,85 @@ describe("a confirmed change is recorded as soon as it is applied (risk gate 3, 
         changes: [{ from: { text: "Prumod de teste" }, to: { text: "Segundo" } }],
       },
     ]);
+  });
+});
+
+describe("a confirmation whose claim is no longer its own (risk gate 3, review of fix A, finding 5)", () => {
+  const rename = (...names: string[]) =>
+    worldWith([], async (request) => {
+      if (isResumed(request)) return done();
+
+      for (const name of names) await request.tools.call("updateCompanyProfile", { name });
+
+      return waiting(request);
+    });
+
+  /** The first confirmed write returns after the claim's lease ran out and another request took it. */
+  function takeTheClaimAfterTheFirstWrite(world: DataWorld, laterUntil: Date) {
+    const companies = world.store.companies();
+    const save = companies.save.bind(companies);
+
+    vi.spyOn(companies, "save").mockImplementation(async (company) => {
+      await save(company);
+      await world.store.conversations().claimRequest({
+        companyId: world.company.id,
+        ownerUserId: ANA_ID,
+        usageDay: "2026-12-02",
+        now: new Date(laterUntil.getTime() - 3 * 60_000),
+        until: laterUntil,
+      });
+    });
+  }
+
+  const stepsOf = async (world: DataWorld) =>
+    (await lastMessageOf(world)).steps
+      .filter((step) => step.kind === "data")
+      .map(({ confirmation, outcome }) => ({ confirmation, outcome }));
+
+  it("stops before the next change: no further write, a 409, and the outcome of the first kept", async () => {
+    const world = rename("Primeiro", "Segundo");
+
+    await askAna(world, "muda o nome duas vezes");
+    await ensureSeeded(world);
+    takeTheClaimAfterTheFirstWrite(world, new Date(world.now.getTime() + 7 * 60_000));
+
+    await confirmAll(world).catch(() => undefined);
+
+    // result verification
+    expect(world.confirmed?.isOk ? null : world.confirmed?.error).toBeInstanceOf(
+      ConversationPositionConflict,
+    );
+    // state verification: the second change was not applied, and the first keeps its outcome
+    expect(await companyName(world)).toBe("Primeiro");
+    expect(await stepsOf(world)).toEqual([
+      { confirmation: "confirmed", outcome: "applied" },
+      { confirmation: "pending", outcome: "awaitingConfirmation" },
+    ]);
+    expect((await lastMessageOf(world)).nextRunPosition).toBe(2);
+  });
+
+  it("stores no run, and leaves the later request's claim, when the claim was lost during the last write", async () => {
+    const world = rename("Prumod Leiria");
+
+    await askAna(world, "muda o nome da empresa para Prumod Leiria");
+    await ensureSeeded(world);
+
+    const laterUntil = new Date(world.now.getTime() + 7 * 60_000);
+
+    takeTheClaimAfterTheFirstWrite(world, laterUntil);
+
+    await confirmAll(world).catch(() => undefined);
+
+    // result verification
+    expect(world.confirmed?.isOk ? null : world.confirmed?.error).toBeInstanceOf(
+      ConversationPositionConflict,
+    );
+    // state verification: the applied change keeps its outcome, no run follows, the claim is the later one's
+    expect(await stepsOf(world)).toEqual([{ confirmation: "confirmed", outcome: "applied" }]);
+    expect((await lastMessageOf(world)).nextRunPosition).toBe(2);
+    expect(await world.store.conversations().holdsClaim(world.company.id, ANA_ID, laterUntil)).toBe(
+      true,
+    );
   });
 });
 

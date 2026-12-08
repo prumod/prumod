@@ -295,6 +295,16 @@ function answerOf(
   };
 }
 
+/** The claim that `confirmationOf` was made under: taken at 10:00, held until 10:03. */
+function claimOfConfirmation(
+  repo: ConversationRepository,
+  as: { companyId: string; ownerUserId: string },
+  at = new Date("2026-12-02T10:00:00Z"),
+  until = new Date("2026-12-02T10:03:00Z"),
+) {
+  return repo.claimRequest({ ...as, usageDay: "2026-12-02", now: at, until });
+}
+
 function describeContract(name: string, createFixture: () => Promise<ConversationFixture>) {
   describe(name, () => {
     let fixture: ConversationFixture;
@@ -343,6 +353,7 @@ function describeContract(name: string, createFixture: () => Promise<Conversatio
       const as = { companyId: fixture.companyA, ownerUserId: fixture.userA };
 
       await repo.saveTurn(turn);
+      await claimOfConfirmation(repo, as);
       await repo.recordAnswer(answerOf(turn, as));
 
       const saved = await repo.saveConfirmation(confirmationOf(turn, as));
@@ -687,42 +698,68 @@ function describeContract(name: string, createFixture: () => Promise<Conversatio
       );
     });
 
-    it("ends only the confirming request's own claim, never a later request's (risk N1)", async () => {
+    it("refuses a confirmation whose claim a later request took, and leaves that request's claim (risk N1, gate 3)", async () => {
       const repo = fixture.repository();
       const first = new Date("2026-12-02T10:00:00Z");
       const firstUntil = new Date("2026-12-02T10:03:00Z");
       const later = new Date("2026-12-02T10:04:00Z");
       const laterUntil = new Date("2026-12-02T10:07:00Z");
       const turn = pendingTurn(fixture.companyA, fixture.userA, randomUUID());
+      const as = { companyId: fixture.companyA, ownerUserId: fixture.userA };
 
       await repo.saveTurn(turn);
 
-      const claim = (at: Date, until: Date) =>
-        repo.claimRequest({
-          companyId: fixture.companyA,
-          ownerUserId: fixture.userA,
-          usageDay: "2026-12-02",
-          now: at,
-          until,
-        });
-
-      expect(await claim(first, firstUntil)).toBe(true);
+      expect(await claimOfConfirmation(repo, as, first, firstUntil)).toBe(true);
       // The confirmation stalls past its claim; a later request claims the conversation.
-      expect(await claim(later, laterUntil)).toBe(true);
+      expect(await claimOfConfirmation(repo, as, later, laterUntil)).toBe(true);
 
-      // The stalled confirmation answers at last and saves: the later claim stays.
+      // The stalled confirmation answers at last and tries to save: the claim is no longer its own.
       const saved = await repo.saveConfirmation({
-        ...confirmationOf(turn, { companyId: fixture.companyA, ownerUserId: fixture.userA }),
+        ...confirmationOf(turn, as),
         claimUntil: firstUntil,
       });
 
-      // result verification
-      expect(saved.isOk).toBe(true);
-      expect(await claim(later, new Date(later.getTime() + 180_000))).toBe(false);
+      const [message] = (await repo.load(fixture.companyA, fixture.userA, "2026-12-02")).messages;
 
-      // state verification: its own claim does end with it
+      // result verification
+      expect(saved.isOk ? null : saved.error).toBeInstanceOf(ConversationPositionConflict);
+      // state verification: no run was stored, and the later claim stays
+      expect(message?.runs).toHaveLength(1);
+      expect(await claimOfConfirmation(repo, as, later, new Date(later.getTime() + 180_000))).toBe(
+        false,
+      );
+
       await repo.releaseRequest(fixture.companyA, fixture.userA, laterUntil);
-      expect(await claim(later, new Date(later.getTime() + 180_000))).toBe(true);
+      expect(await claimOfConfirmation(repo, as, later, new Date(later.getTime() + 180_000))).toBe(
+        true,
+      );
+    });
+
+    it("tells whether a claim is still the request's own", async () => {
+      const repo = fixture.repository();
+      const as = { companyId: fixture.companyA, ownerUserId: fixture.userA };
+      const firstUntil = new Date("2026-12-02T10:03:00Z");
+      const later = new Date("2026-12-02T10:04:00Z");
+
+      expect(await repo.holdsClaim(as.companyId, as.ownerUserId, firstUntil)).toBe(false);
+
+      await claimOfConfirmation(repo, as);
+
+      // result verification
+      expect(await repo.holdsClaim(as.companyId, as.ownerUserId, firstUntil)).toBe(true);
+      expect(
+        await repo.holdsClaim(as.companyId, as.ownerUserId, new Date("2026-12-02T10:05:00Z")),
+      ).toBe(false);
+
+      await claimOfConfirmation(repo, as, later, new Date(later.getTime() + 180_000));
+
+      // The later request's claim replaced it.
+      expect(await repo.holdsClaim(as.companyId, as.ownerUserId, firstUntil)).toBe(false);
+
+      await repo.releaseRequest(as.companyId, as.ownerUserId, new Date(later.getTime() + 180_000));
+      expect(
+        await repo.holdsClaim(as.companyId, as.ownerUserId, new Date(later.getTime() + 180_000)),
+      ).toBe(false);
     });
 
     it("ends the confirming request's own claim", async () => {

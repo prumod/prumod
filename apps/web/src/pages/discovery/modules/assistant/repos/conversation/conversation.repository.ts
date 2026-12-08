@@ -135,6 +135,12 @@ export interface ConversationRepository {
    */
   claimRequest(claim: RequestClaim): Promise<boolean>;
   /**
+   * Whether `until` still names the person's claim: false once the lease ran out and another
+   * request took the conversation, or after a release. A confirmation asks before each change, so
+   * a request that lost its claim writes nothing more.
+   */
+  holdsClaim(companyId: string, ownerUserId: string, until: Date): Promise<boolean>;
+  /**
    * Ends the request's own claim, the one that expires at `until`. A request that outlived its
    * claim leaves a later request's claim in place.
    */
@@ -153,7 +159,9 @@ export interface ConversationRepository {
   /**
    * Commits the run that continues a message after the answers (see `recordAnswer`) and its
    * comments and citations in one write, and ends the request's claim; it does not count a request.
-   * A run already stored at that position of the message is a conflict.
+   * A run already stored at that position of the message is a conflict, and so is a request whose
+   * claim (`claimUntil`) is no longer the person's: nothing is stored then, and the claim that
+   * replaced it stays.
    */
   saveConfirmation(
     confirmation: SaveConfirmationRecord,

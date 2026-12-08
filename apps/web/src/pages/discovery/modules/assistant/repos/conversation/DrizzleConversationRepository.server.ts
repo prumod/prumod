@@ -3,6 +3,7 @@ import {
   and,
   asc,
   eq,
+  exists,
   gt,
   gte,
   inArray,
@@ -533,6 +534,24 @@ export class DrizzleConversationRepository implements ConversationRepository {
     return claimed.length === 1;
   }
 
+  async holdsClaim(companyId: string, ownerUserId: string, until: Date): Promise<boolean> {
+    const held = await this.db
+      .select({ userId: assistantUsageTable.userId })
+      .from(assistantUsageTable)
+      .where(this.claimHeld(companyId, ownerUserId, until));
+
+    return held.length === 1;
+  }
+
+  /** The person's usage row still holds the claim that ends at `until`. */
+  private claimHeld(companyId: string, ownerUserId: string, until: Date) {
+    return and(
+      eq(assistantUsageTable.companyId, companyId),
+      eq(assistantUsageTable.userId, ownerUserId),
+      eq(assistantUsageTable.inFlightUntil, until),
+    );
+  }
+
   async releaseRequest(companyId: string, ownerUserId: string, until: Date): Promise<void> {
     await this.db
       .update(assistantUsageTable)
@@ -756,6 +775,20 @@ export class DrizzleConversationRepository implements ConversationRepository {
         and(
           eq(conversationMessageTable.id, confirmation.messageId),
           inArray(conversationMessageTable.id, messages),
+          // Only the request that still holds the claim stores its run: another request took the
+          // conversation once the lease ran out, and the claim it holds stays.
+          exists(
+            this.db
+              .select({ one: sql`1` })
+              .from(assistantUsageTable)
+              .where(
+                this.claimHeld(
+                  confirmation.companyId,
+                  confirmation.ownerUserId,
+                  confirmation.claimUntil,
+                ),
+              ),
+          ),
         ),
       )})`;
 

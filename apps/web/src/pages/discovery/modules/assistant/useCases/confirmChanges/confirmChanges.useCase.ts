@@ -166,6 +166,14 @@ export class ConfirmChangesUseCase {
     // Each answer is stored as soon as its change has been applied, before the next change and
     // before the model resumes: a failure later on cannot leave an applied change shown as pending.
     for (const step of pending) {
+      // The claim's lease is 3 minutes. A request that lost the conversation to another one writes
+      // nothing more (a 409): the changes it already applied keep their stored outcome.
+      tools.spend(1);
+
+      if (!(await conversations.holdsClaim(context.company.id, context.actor.userId, until))) {
+        return err(new ConversationPositionConflict());
+      }
+
       const answer = await this.answerStep(
         tools,
         step,
