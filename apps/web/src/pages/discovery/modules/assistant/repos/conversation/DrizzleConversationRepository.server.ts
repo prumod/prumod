@@ -1,5 +1,19 @@
 import { err, ok, type Result } from "@prumod/shared/model";
-import { and, asc, eq, gte, inArray, isNull, lte, or, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  eq,
+  gt,
+  gte,
+  inArray,
+  isNotNull,
+  isNull,
+  lte,
+  notInArray,
+  or,
+  sql,
+  type SQL,
+} from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import type { Database } from "@prumod/db";
 import { z } from "zod";
@@ -793,24 +807,151 @@ export class DrizzleConversationRepository implements ConversationRepository {
     }
   }
 
+  /** The person's conversations: their messages are reached only through them. */
+  private ownConversationIds(companyId: string, ownerUserId: string) {
+    return this.db
+      .select({ id: conversationTable.id })
+      .from(conversationTable)
+      .where(
+        and(
+          eq(conversationTable.companyId, companyId),
+          eq(conversationTable.ownerUserId, ownerUserId),
+        ),
+      );
+  }
+
+  /** The ids of the person's messages that match `where`. */
+  private ownMessageIds(companyId: string, ownerUserId: string, where: SQL | undefined) {
+    return this.db
+      .select({ id: conversationMessageTable.id })
+      .from(conversationMessageTable)
+      .where(
+        and(
+          inArray(
+            conversationMessageTable.conversationId,
+            this.ownConversationIds(companyId, ownerUserId),
+          ),
+          where,
+        ),
+      );
+  }
+
+  // Reverter's batch (design «Comments and citations (context)»; the FK rule is in «Decisions made without the user», #281). The returning
+  // items leave their message before the messages are deleted: the FK is SET NULL, so a forgotten
+  // statement would return the rest to unsent instead of deleting them. The runs, steps and summary
+  // of the deleted messages go with them (ON DELETE CASCADE).
   async discardFrom(companyId: string, ownerUserId: string, fromPosition: number): Promise<void> {
-    // The runs, the steps and the summary of these messages go with them (ON DELETE CASCADE).
-    await this.db.delete(conversationMessageTable).where(
-      and(
-        gte(conversationMessageTable.position, fromPosition),
-        inArray(
-          conversationMessageTable.conversationId,
-          this.db
-            .select({ id: conversationTable.id })
-            .from(conversationTable)
-            .where(
-              and(
-                eq(conversationTable.companyId, companyId),
-                eq(conversationTable.ownerUserId, ownerUserId),
+    const owned = and(
+      eq(contextItemTable.companyId, companyId),
+      eq(contextItemTable.ownerUserId, ownerUserId),
+    );
+
+    const statements: [BatchItem<"pg">, ...BatchItem<"pg">[]] = [
+      this.db
+        .update(contextItemTable)
+        .set({ sentWithMessageId: null })
+        .where(
+          and(
+            owned,
+            inArray(
+              contextItemTable.sentWithMessageId,
+              this.ownMessageIds(
+                companyId,
+                ownerUserId,
+                eq(conversationMessageTable.position, fromPosition),
               ),
             ),
+            or(
+              isNull(contextItemTable.writtenInMessageId),
+              notInArray(
+                contextItemTable.writtenInMessageId,
+                this.ownMessageIds(
+                  companyId,
+                  ownerUserId,
+                  gte(conversationMessageTable.position, fromPosition),
+                ),
+              ),
+            ),
+          ),
         ),
-      ),
+      this.db
+        .delete(contextItemTable)
+        .where(
+          and(
+            owned,
+            inArray(
+              contextItemTable.sentWithMessageId,
+              this.ownMessageIds(
+                companyId,
+                ownerUserId,
+                gt(conversationMessageTable.position, fromPosition),
+              ),
+            ),
+          ),
+        ),
+      this.db
+        .delete(contextItemTable)
+        .where(
+          and(
+            owned,
+            inArray(
+              contextItemTable.writtenInMessageId,
+              this.ownMessageIds(
+                companyId,
+                ownerUserId,
+                gte(conversationMessageTable.position, fromPosition),
+              ),
+            ),
+          ),
+        ),
+      this.db
+        .delete(conversationMessageTable)
+        .where(
+          and(
+            gte(conversationMessageTable.position, fromPosition),
+            inArray(
+              conversationMessageTable.conversationId,
+              this.ownConversationIds(companyId, ownerUserId),
+            ),
+          ),
+        ),
+    ];
+
+    await this.db.batch(statements);
+  }
+
+  // «Nova conversa»'s batch (A33). The assistant's unsent items stay, as the person's, and the sent
+  // items go with the conversation: deleted here, not by the cascade, for the same reason as above.
+  async discardConversation(companyId: string, ownerUserId: string): Promise<void> {
+    const owned = and(
+      eq(contextItemTable.companyId, companyId),
+      eq(contextItemTable.ownerUserId, ownerUserId),
     );
+
+    const statements: [BatchItem<"pg">, ...BatchItem<"pg">[]] = [
+      this.db
+        .update(contextItemTable)
+        .set({ writtenInMessageId: null })
+        .where(
+          and(
+            owned,
+            isNull(contextItemTable.sentWithMessageId),
+            isNotNull(contextItemTable.writtenInMessageId),
+          ),
+        ),
+      this.db
+        .delete(contextItemTable)
+        .where(and(owned, isNotNull(contextItemTable.sentWithMessageId))),
+      this.db
+        .delete(conversationTable)
+        .where(
+          and(
+            eq(conversationTable.companyId, companyId),
+            eq(conversationTable.ownerUserId, ownerUserId),
+          ),
+        ),
+    ];
+
+    await this.db.batch(statements);
   }
 }

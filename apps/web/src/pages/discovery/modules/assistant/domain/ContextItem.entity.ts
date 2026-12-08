@@ -79,6 +79,16 @@ export class ContextItem extends Entity {
     return this.with({ writtenInMessageId: messageId });
   }
 
+  /** The same item, unsent again: the person takes it back from the message it went with (Reverter). */
+  returnToUnsent(): ContextItem {
+    return this.with({ sentWithMessageId: null });
+  }
+
+  /** The same item, no longer written in a reply: it stays with the person as unsent («Nova conversa»). */
+  leaveReply(): ContextItem {
+    return this.with({ writtenInMessageId: null });
+  }
+
   static comment(input: {
     readonly id: string;
     readonly companyId: string;

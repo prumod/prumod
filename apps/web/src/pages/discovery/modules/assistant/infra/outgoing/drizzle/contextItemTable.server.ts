@@ -38,9 +38,11 @@ export const contextItemTable = pgTable(
         onDelete: "cascade",
       },
     ),
-    // The message the item went with; the item is unsent while it is null.
+    // The message the item went with; the item is unsent while it is null. Deleting that message
+    // makes the item unsent, never deleted: Reverter and «Nova conversa» delete sent items on purpose,
+    // in their batch, before they delete the messages (a forgotten delete then keeps the person's item).
     sentWithMessageId: uuid("sent_with_message_id").references(() => conversationMessageTable.id, {
-      onDelete: "cascade",
+      onDelete: "set null",
     }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),

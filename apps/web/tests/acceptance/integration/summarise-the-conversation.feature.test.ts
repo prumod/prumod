@@ -4,6 +4,7 @@ import { feature } from "../../../../../features/assistant/summarise-the-convers
 import {
   AssistantUnavailable,
   ModelInput,
+  NewConversationUseCase,
   SCRIPTED_SUMMARY_TEXT,
   ScriptedAssistantRuntime,
   type AssistantModelMessage,
@@ -677,7 +678,11 @@ function bind(createStore: () => Promise<AssistantStore>) {
       },
     )
     .when("a Ana inicia uma nova conversa")(async (world: World) => {
-      await world.store.conversations().discardFrom(world.company.id, ANA_ID, 1);
+      (
+        await new NewConversationUseCase(world.store.conversations()).execute(
+          contextFor(world, ANA_ID),
+        )
+      ).getOrThrow();
     })
     .then("a conversa da Ana tem 0 mensagens e não tem resumo")(async (world: World) => {
       const conversation = (

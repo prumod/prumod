@@ -92,7 +92,7 @@ Then(
 // learned from the page, then sent again straight to the server by a person, with another
 // session, another origin or another person's change.
 
-type LearnedRequest = {
+export type LearnedRequest = {
   url: string;
   headers: Record<string, string>;
   postData: string;
@@ -105,7 +105,7 @@ const EXTERNAL_ORIGIN = "https://origem-externa.exemplo";
 const learned = new Map<"mode" | "confirmation", LearnedRequest>();
 
 /** Takes the next write the page makes to the server and drops it, so nothing is applied. */
-async function captureNextWrite(page: Page, act: () => Promise<void>) {
+export async function captureNextWrite(page: Page, act: () => Promise<void>) {
   let resolveCaptured: (found: LearnedRequest) => void = () => {};
 
   const captured = new Promise<LearnedRequest>((resolve) => {

@@ -66,7 +66,7 @@ async function loteIdsNamed(lotes: readonly (readonly [string, string])[]) {
 }
 
 /** Ana's conversation in the company, created when she has none, and the next position in it. */
-async function conversationOf(person: string) {
+export async function conversationOf(person: string) {
   const { rows: users } = await database().query<{ id: string }>(
     'SELECT id FROM "user" WHERE name = $1',
     [person],
@@ -99,7 +99,7 @@ async function conversationOf(person: string) {
 }
 
 /** A comment's text and lotes, stored as the person's own, unsent or sent with a message. */
-async function storeComment(
+export async function storeComment(
   person: string,
   text: string,
   lotes: readonly (readonly [string, string])[],
@@ -142,7 +142,7 @@ async function sendCommentMessage(
   await storeComment(person, text, lotes, messageId);
 }
 
-async function reloadWithItems(page: Page) {
+export async function reloadWithItems(page: Page) {
   await page.reload();
   await expect(assistantPanel(page)).toBeVisible(SHOW);
 }

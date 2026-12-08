@@ -43,6 +43,7 @@ export type {
   StoredAssistantStep,
   StoredConversationMessage,
   StoredConversationSummary,
+  StoredDataChange,
 } from "./domain/conversation.js";
 
 export type { ConversationHistoryReadModel } from "./domain/conversationHistory.readModel.js";
@@ -218,3 +219,9 @@ export {
   type ScriptedRunHandler,
   type ScriptedSummarizeHandler,
 } from "./infra/outgoing/assistantRuntime/ScriptedAssistantRuntime.js";
+
+export { RevertUseCase, type RevertException } from "./useCases/revert/revert.useCase.js";
+
+export { NewConversationUseCase } from "./useCases/newConversation/newConversation.useCase.js";
+
+export { revertStatusOf } from "./infra/incoming/http/refusalStatus.js";

@@ -358,6 +358,19 @@ export class InMemoryConversationRepositorySpy
 
     if (conversation === undefined) return;
 
+    const idsWhere = (matches: (position: number) => boolean) =>
+      conversation.messages
+        .filter((message) => matches(message.position))
+        .map((message) => message.id);
+
+    this.contextItems?.applyRevert({
+      companyId,
+      ownerUserId,
+      revertedMessageId: idsWhere((position) => position === fromPosition)[0],
+      laterMessageIds: idsWhere((position) => position > fromPosition),
+      fromMessageIds: idsWhere((position) => position >= fromPosition),
+    });
+
     conversation.messages = conversation.messages.filter(
       (message) => message.position < fromPosition,
     );
@@ -368,15 +381,26 @@ export class InMemoryConversationRepositorySpy
     }
   }
 
+  async discardConversation(companyId: string, ownerUserId: string): Promise<void> {
+    this.record("discardConversation", companyId, ownerUserId);
+
+    this.contextItems?.applyNewConversation(companyId, ownerUserId);
+
+    const conversation = this.findByOwner(companyId, ownerUserId);
+
+    if (conversation !== undefined) this.conversations.delete(conversation.id);
+  }
+
   /**
-   * Simulates account removal (`ON DELETE SET NULL` on conversation, `CASCADE` on usage): the
-   * conversation and its text stay, without an owner.
+   * Simulates account removal (`ON DELETE SET NULL` on conversation and context item, `CASCADE` on
+   * usage): the conversation, its text and its items stay, without an owner.
    */
   anonymizeOwner(ownerUserId: string): void {
     for (const conversation of this.conversations.values()) {
       if (conversation.ownerUserId === ownerUserId) conversation.ownerUserId = null;
     }
 
+    this.contextItems?.anonymizeOwner(ownerUserId);
     this.usage.delete(ownerUserId);
   }
 
