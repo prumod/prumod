@@ -160,7 +160,7 @@ export class ConfirmChangesUseCase {
       allowedKinds: ["read", "view", "context", "data"],
       mode,
       maxActions: this.maxActions,
-      actionsRun: message.runs.reduce((total, run) => total + run.steps.length, 0),
+      earlierSteps: message.runs.flatMap((run) => run.steps),
       subrequestsSpent: subrequestsBeforeLoop(view),
       subrequestLimit: this.dependencies.subrequestLimit ?? SUBREQUEST_LIMIT,
       unsent: written,
@@ -229,6 +229,7 @@ export class ConfirmChangesUseCase {
       effect: step.effect,
       confirmation: step.confirmation,
       dataChanges: storedDataChangesOf(step.dataChanges),
+      refusedByGuard: step.refusedByGuard,
     }));
 
     const saved = await conversations.saveConfirmation({

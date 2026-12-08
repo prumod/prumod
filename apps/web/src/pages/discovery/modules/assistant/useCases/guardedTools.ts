@@ -17,7 +17,7 @@ import type {
   ToolExecutor,
 } from "../infra/outgoing/assistantRuntime/assistant.runtime.js";
 import type { AssistantMode } from "../domain/assistantMode.js";
-import type { RecordedStep } from "../domain/conversation.js";
+import type { RecordedStep, StoredAssistantStep } from "../domain/conversation.js";
 import type { ContextItemSink } from "../repos/contextItem/contextItem.repository.js";
 import type { ContextActionContext } from "./requestContextItems.js";
 
@@ -84,8 +84,11 @@ export type GuardedToolsOptions = {
   /** What the person chose for data changes; «Confirmar» when not given. */
   readonly mode?: AssistantMode;
   readonly maxActions?: number;
-  /** The actions the request's message already ran before this run: a confirmation resumes within them. */
-  readonly actionsRun?: number;
+  /**
+   * The steps the request's message already took before this run: a confirmation resumes within
+   * their slots, and counts as actions those that reached their action.
+   */
+  readonly earlierSteps?: readonly Pick<StoredAssistantStep, "refusedByGuard">[];
   /** Subrequests the request has already made or reserved before the first tool call. */
   readonly subrequestsSpent?: number;
   /** The subrequests the whole request may make; the Worker's limit unless a test lowers it. */
@@ -122,14 +125,13 @@ export class GuardedTools implements ToolExecutor {
   private readonly allowedKinds: ReadonlySet<ActionKind>;
   private readonly maxActions: number;
   private readonly mode: AssistantMode;
+  private readonly slotsBefore: number;
   private readonly actionsBefore: number;
   /** One slot per call, taken synchronously; a slot stays empty until its call finishes. */
   private readonly slots: (RecordedStep | undefined)[] = [];
   private readonly subrequestLimit: number;
   private subrequestsSpent: number;
   private subrequestsExhausted = false;
-  /** The calls a guard refused: they took a slot of the limit, and no action ran. */
-  private refusedByGuard = 0;
 
   constructor(options: GuardedToolsOptions) {
     this.catalogue = options.catalogue;
@@ -143,7 +145,8 @@ export class GuardedTools implements ToolExecutor {
     this.allowedKinds = new Set(options.allowedKinds ?? DEFAULT_ALLOWED_KINDS);
     this.maxActions = options.maxActions ?? DEFAULT_MAX_ACTIONS;
     this.mode = options.mode ?? "confirm";
-    this.actionsBefore = options.actionsRun ?? 0;
+    this.slotsBefore = options.earlierSteps?.length ?? 0;
+    this.actionsBefore = ranActions(options.earlierSteps ?? []);
     this.subrequestLimit = options.subrequestLimit ?? SUBREQUEST_LIMIT;
     this.subrequestsSpent = options.subrequestsSpent ?? 0;
   }
@@ -188,7 +191,7 @@ export class GuardedTools implements ToolExecutor {
    * whatever its domain answered. A call that a guard refused did not run.
    */
   actionsRun(): number {
-    return this.actionsBefore + this.slots.length - this.refusedByGuard;
+    return this.actionsBefore + ranActions(this.slots);
   }
 
   steps(): readonly RecordedStep[] {
@@ -200,14 +203,14 @@ export class GuardedTools implements ToolExecutor {
    * budget. Only the final reply is left; the model has read why its call did not run.
    */
   limitRefused(): boolean {
-    return this.subrequestsExhausted || this.actionsBefore + this.slots.length > this.maxActions;
+    return this.subrequestsExhausted || this.slotsBefore + this.slots.length > this.maxActions;
   }
 
   /** Zero once the action ceiling or the subrequest budget is reached: only the final reply is left. */
   remainingActions(): number {
     if (this.subrequestsExhausted) return 0;
 
-    return Math.max(0, this.maxActions - this.actionsBefore - this.slots.length);
+    return Math.max(0, this.maxActions - this.slotsBefore - this.slots.length);
   }
 
   hasPendingConfirmation(): boolean {
@@ -218,7 +221,7 @@ export class GuardedTools implements ToolExecutor {
   exhaustedBy(): ActionsExhaustedBy | null {
     if (this.subrequestsExhausted) return "subrequestLimit";
 
-    return this.actionsBefore + this.slots.length >= this.maxActions ? "actionLimit" : null;
+    return this.slotsBefore + this.slots.length >= this.maxActions ? "actionLimit" : null;
   }
 
   /** Subrequests counted so far, for the request's alert and for tests. */
@@ -338,7 +341,7 @@ export class GuardedTools implements ToolExecutor {
     const entry = this.catalogue.get(name);
     const kind: ActionKind = entry?.kind ?? "read";
 
-    if (this.actionsBefore + this.slots.length >= this.maxActions) {
+    if (this.slotsBefore + this.slots.length >= this.maxActions) {
       return {
         refused: this.refuse(
           name,
@@ -383,10 +386,10 @@ export class GuardedTools implements ToolExecutor {
       outcome: "refused",
       reason,
       effect,
+      refusedByGuard: true,
     };
 
     this.slots.push(step);
-    this.refusedByGuard += 1;
     // The model call that reads this refusal; refusals spend too.
     this.pay(1);
 
@@ -421,4 +424,9 @@ function capResult(result: ActionInputPayload): ActionInputPayload {
   }
 
   return { ...capped, partial };
+}
+
+/** The steps that reached their action, whatever it answered; a slot still running counts. */
+function ranActions(steps: readonly (Pick<RecordedStep, "refusedByGuard"> | undefined)[]): number {
+  return steps.filter((step) => step?.refusedByGuard !== true).length;
 }

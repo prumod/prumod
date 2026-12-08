@@ -933,6 +933,51 @@ describe("the reply when the limit ends a request (review fix A, finding 6)", ()
   });
 });
 
+describe.each([
+  ["in memory", async (): Promise<AssistantStore> => new MemoryAssistantStore()],
+  ["on the database", (): Promise<AssistantStore> => DatabaseAssistantStore.create()],
+] as const)("the actions a confirmation counts, %s (review D, finding 5)", (_name, createStore) => {
+  let store: AssistantStore;
+
+  beforeAll(async () => {
+    store = await createStore();
+  });
+
+  afterAll(async () => {
+    await store?.close();
+  });
+
+  it("does not count as an action a call that a guard refused before the confirmation", async () => {
+    const world = worldWith([], async (request) => {
+      if (isResumed(request)) {
+        await request.tools.call("searchLotes", { distanceKm: 20 });
+
+        return { outcome: "completed", reply: "", modelMessages: [] };
+      }
+
+      await request.tools.call("searchLotes", { distanceKm: "vinte" });
+
+      for (let index = 1; index <= 8; index++) {
+        await request.tools.call("searchLotes", { distanceKm: index });
+      }
+
+      await request.tools.call("updateCompanyProfile", { name: "Prumod Leiria" });
+
+      return waiting(request);
+    });
+
+    world.store = store;
+
+    await askAna(world, "pesquisa oito vezes e muda o nome");
+
+    // result verification: the unreadable search took a slot and ran nothing; 8 searches and the
+    // confirmed change ran, and the resumed run's search was refused
+    expect((await confirmAll(world)).reply).toBe(
+      "Fiz 9 ações, que os passos acima mostram. Atingi o limite de 10 ações neste pedido, por isso 1 ação pedida ficou por fazer, e com ela o resto do pedido.",
+    );
+  });
+});
+
 describe("the scripted model's reply to the answers", () => {
   it("keeps the whole account of a cancelled change", async () => {
     const world = worldWith([], async () => done());

@@ -332,6 +332,7 @@ export class SendMessageUseCase {
       effect: step.effect,
       confirmation: step.confirmation,
       dataChanges: storedDataChangesOf(step.dataChanges),
+      refusedByGuard: step.refusedByGuard,
     }));
 
     const saved = await this.dependencies.conversations.saveTurn({

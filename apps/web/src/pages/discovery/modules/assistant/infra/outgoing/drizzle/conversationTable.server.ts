@@ -133,6 +133,11 @@ export const assistantStepTable = pgTable(
      * and recreate that check in this release.
      */
     applying: boolean("applying").notNull().default(false),
+    /**
+     * A call a guard refused before it reached its action (a limit, an unknown action or input it
+     * could not read): it took one of the message's 10 slots, and ran nothing.
+     */
+    refusedByGuard: boolean("refused_by_guard").notNull().default(false),
     /** The `DataChange`s of a data step, in Prumod's format; null for the other kinds. */
     dataChanges: jsonb("data_changes"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -148,6 +153,10 @@ export const assistantStepTable = pgTable(
     check(
       "assistant_step_applying_check",
       sql`NOT ${table.applying} OR ${table.confirmation} = 'confirmed'`,
+    ),
+    check(
+      "assistant_step_refused_by_guard_check",
+      sql`NOT ${table.refusedByGuard} OR ${table.outcome} = 'refused'`,
     ),
     check("assistant_step_kind_check", sql`${table.kind} IN ('read', 'view', 'context', 'data')`),
     check(

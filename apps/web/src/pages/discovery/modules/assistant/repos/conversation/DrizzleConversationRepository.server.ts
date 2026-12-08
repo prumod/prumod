@@ -320,7 +320,11 @@ export class DrizzleConversationRepository implements ConversationRepository {
     for (const row of stepRows) {
       const list = stepsByRun.get(row.runId) ?? [];
 
-      list.push({ ...stepSummaryOf(row), input: jsonPayloadSchema.parse(row.input) });
+      list.push({
+        ...stepSummaryOf(row),
+        input: jsonPayloadSchema.parse(row.input),
+        refusedByGuard: row.refusedByGuard || undefined,
+      });
       stepsByRun.set(row.runId, list);
     }
 
@@ -701,6 +705,7 @@ export class DrizzleConversationRepository implements ConversationRepository {
             reason: step.reason ?? null,
             effect: step.effect,
             ...confirmationColumns(step.confirmation),
+            refusedByGuard: step.refusedByGuard === true,
             dataChanges: step.dataChanges ?? null,
             createdAt: turn.run.createdAt,
           })),
@@ -871,6 +876,7 @@ export class DrizzleConversationRepository implements ConversationRepository {
             reason: step.reason ?? null,
             effect: step.effect,
             ...confirmationColumns(step.confirmation),
+            refusedByGuard: step.refusedByGuard === true,
             dataChanges: step.dataChanges ?? null,
             createdAt: run.createdAt,
           })),

@@ -1,7 +1,7 @@
 {
   "version": "8",
   "dialect": "postgres",
-  "id": "bda3c4e2-366a-4807-bf08-ae09f73147b8",
+  "id": "1a343c88-5275-4377-b690-3512c108d4d8",
   "prevIds": ["8647ca31-59dd-4141-b5c6-e36ec3c89119", "aaa28fe0-ee45-4c0f-81a3-d146a1955125"],
   "ddl": [
     {
@@ -2332,6 +2332,19 @@
       "table": "assistant_step"
     },
     {
+      "type": "boolean",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "false",
+      "generated": null,
+      "identity": null,
+      "name": "refused_by_guard",
+      "entityType": "columns",
+      "schema": "public",
+      "table": "assistant_step"
+    },
+    {
       "type": "jsonb",
       "typeSchema": null,
       "notNull": false,
@@ -4203,6 +4216,13 @@
     {
       "value": "NOT \"applying\" OR \"confirmation\" = 'confirmed'",
       "name": "assistant_step_applying_check",
+      "entityType": "checks",
+      "schema": "public",
+      "table": "assistant_step"
+    },
+    {
+      "value": "NOT \"refused_by_guard\" OR \"outcome\" = 'refused'",
+      "name": "assistant_step_refused_by_guard_check",
       "entityType": "checks",
       "schema": "public",
       "table": "assistant_step"

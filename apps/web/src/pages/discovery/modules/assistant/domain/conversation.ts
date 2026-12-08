@@ -58,6 +58,8 @@ export type RecordedStep = Omit<Step, "input"> & {
   readonly input: ActionInputPayload;
   /** Set on a data change that waits for the person: `pending`. */
   readonly confirmation?: StepConfirmation;
+  /** Set on a call a guard refused before it reached its action: it took a slot, and ran nothing. */
+  readonly refusedByGuard?: true;
 };
 
 /** What the panel draws of a data change: the field, and its old and new value. */
@@ -80,6 +82,8 @@ export type StoredAssistantStep = {
   readonly effect: string;
   readonly confirmation?: StepConfirmation;
   readonly dataChanges?: readonly StoredDataChange[];
+  /** As `RecordedStep.refusedByGuard`: a confirmation counts the actions its message ran with it. */
+  readonly refusedByGuard?: true;
 };
 
 /** A step as the panel shows it: everything but the input the model sent. */
