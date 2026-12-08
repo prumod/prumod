@@ -1,8 +1,9 @@
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { dumpCollection } from "../../src/dump";
+import { storageLimitBytes } from "../../src/storage";
 import { collectionTables, dumpFileName, manifestFileName, sha256Of } from "../../src/manifest";
 import { runTool } from "../../src/pgTool";
 import {
@@ -81,6 +82,26 @@ describe("#270 daily dump of the collection tables", () => {
 
     expect(entries).toHaveLength(collectionTables.length);
     expect(tableData.sort()).toEqual([...collectionTables].sort());
+  });
+
+  test("the run fails when the database uses more than the storage limit, and writes no dump (design «Backup»: 400 MB)", async () => {
+    const folder = join(root, "too-big");
+
+    await expect(
+      dumpCollection({
+        databaseUrl: database.backupUrl,
+        migrationsFolder,
+        outFolder: folder,
+        date: "2026-12-06",
+        storageLimitBytes: 1,
+      }),
+    ).rejects.toThrow(/uses \d+(\.\d+)? MB, above the 0(\.\d+)? MB limit/);
+
+    expect(await readdir(folder)).toEqual([]);
+  });
+
+  test("the storage limit is 400 MB", () => {
+    expect(storageLimitBytes).toBe(400 * 1024 * 1024);
   });
 
   test("cairn_backup reads exactly the collection tables, and the database holds no unclassified public table", async () => {

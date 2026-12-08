@@ -16,6 +16,7 @@ import {
 } from "./manifest";
 import { lastMigration } from "./migrations";
 import { runTool } from "./pgTool";
+import { assertWithinStorageLimit, storageLimitBytes } from "./storage";
 
 export type DumpOptions = {
   /** cairn_backup's connection string. It is never printed. */
@@ -27,21 +28,31 @@ export type DumpOptions = {
   date: string;
   /** The pg_dump client; its major version must be at least the server's. */
   pgDump?: string;
+  /** The database size above which the run fails before it dumps anything. Defaults to 400 MB. */
+  storageLimitBytes?: number;
 };
 
 /**
  * Dumps the collection tables, data only, through the connection's role. The row counts and the dump
  * come from one snapshot, so the manifest describes the rows in the dump even while the collector writes.
+ * A database above the storage limit fails the run before it dumps anything.
  */
 export async function dumpCollection(options: DumpOptions): Promise<Manifest> {
-  const { databaseUrl, migrationsFolder, outFolder, date, pgDump = "pg_dump" } = options;
+  const {
+    databaseUrl,
+    migrationsFolder,
+    outFolder,
+    date,
+    pgDump = "pg_dump",
+    storageLimitBytes: limitBytes = storageLimitBytes,
+  } = options;
   const dumpPath = join(outFolder, dumpFileName);
   // Refuses a malformed URL before anything connects or runs.
   const connection = parseConnection(databaseUrl);
 
   await mkdir(outFolder, { recursive: true });
 
-  const rowCounts = await dumpInSnapshot(databaseUrl, connection, pgDump, dumpPath);
+  const rowCounts = await dumpInSnapshot(databaseUrl, connection, pgDump, dumpPath, limitBytes);
 
   const manifest = manifestSchema.parse({
     date,
@@ -60,12 +71,14 @@ async function dumpInSnapshot(
   connection: Connection,
   pgDump: string,
   dumpPath: string,
+  limitBytes: number,
 ): Promise<RowCounts> {
   const client = new pg.Client({ connectionString: databaseUrl });
 
   await client.connect();
 
   try {
+    await assertWithinStorageLimit(client, limitBytes);
     await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
 
     const { rows } = await client.query<{ snapshot: string }>(
