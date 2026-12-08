@@ -1,6 +1,12 @@
 import type { ActionInputPayload } from "../../../../actions/actions.js";
 import { lisbonDateTime } from "../../domain/lisbon.js";
-import { categoriaName, distanceText, formatEuros, EMPTY } from "../../domain/loteFormat.js";
+import {
+  categoriaName,
+  distanceText,
+  formatEuros,
+  plural,
+  EMPTY,
+} from "../../domain/loteFormat.js";
 import type { LoteList } from "../../domain/loteList.js";
 import type { ComparedLote } from "../getComparison/getComparison.useCase.js";
 import type {
@@ -11,10 +17,6 @@ import type {
   SetFiltersInputDto,
   SetSortInputDto,
 } from "./changeView.schema.js";
-
-function plural(count: number, singular: string, pluralWord: string): string {
-  return `${count} ${count === 1 ? singular : pluralWord}`;
-}
 
 /** The Portuguese effect of an applied `compareLotes` view action. */
 export function presentCompareLotesEffect(count: number): string {

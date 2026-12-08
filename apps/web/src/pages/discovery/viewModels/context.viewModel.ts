@@ -5,6 +5,7 @@ import {
   type ContextItemView,
   type ContextView,
 } from "../modules/assistant/assistant.js";
+import { plural } from "../../../shared/modules/discovery/discovery.js";
 
 export type ContextTargetViewModel = { readonly id: string; readonly label: string };
 
@@ -49,10 +50,6 @@ export type ContextViewModel = {
   /** The confirmation before «Limpar tudo». */
   readonly clearMessage: string;
 };
-
-function plural(count: number, one: string, many: string) {
-  return `${count} ${count === 1 ? one : many}`;
-}
 
 /** The names of the lotes or places, each once: «Escola Básica de Marrazes, Pavilhão Desportivo». */
 export function namesOf(targets: CommentItemView["targets"]) {
