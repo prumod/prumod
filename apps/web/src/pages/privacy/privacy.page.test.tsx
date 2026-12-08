@@ -37,4 +37,27 @@ describe("the privacy page", () => {
       expect(text).toContain("As conversas com o assistente ficam guardadas na base de dados");
     },
   );
+
+  // Risk gate 3, should-fix 8: what the person attaches to a request goes to the provider too.
+  it.each(["workers-ai", "anthropic", "anthropic-compatible"] as const)(
+    "names the sent comments, citation notes and excerpts as inputs sent to the provider (%s)",
+    (provider) => {
+      const text = renderToStaticMarkup(<PrivacyPage provider={provider} />);
+
+      // result verification
+      expect(text).toContain("os comentários");
+      expect(text).toContain("as notas e os excertos das citações");
+      expect(text).toContain("que a pessoa envia com o pedido");
+    },
+  );
+
+  it("names a configured Anthropic-compatible service generically, with no address", () => {
+    // result verification
+    const text = renderToStaticMarkup(<PrivacyPage provider="anthropic-compatible" />);
+
+    expect(text).toContain("serviço compatível com a API da Anthropic");
+    expect(text).toContain("configurado para este ambiente");
+    expect(text).not.toContain("http");
+    expect(text).not.toContain("Workers AI");
+  });
 });
