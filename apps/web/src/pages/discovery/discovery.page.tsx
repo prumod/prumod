@@ -59,11 +59,9 @@ const listingQuery = (listing: ReturnType<typeof DiscoveryView.listing>) => ({
   queryFn: () => listLotes({ data: listing }),
 });
 
-/** A notice about the lote selection, and the selection it answered. */
-type SelectionNotice = { readonly text: string; readonly selectionKey: string };
-
-const selectionKeyOf = (selection: { readonly loteIds: readonly string[] }) =>
-  selection.loteIds.join(",");
+/** Whether two selections hold the same lotes, in the same order (the focus does not count). */
+const sameLotes = (one: { readonly loteIds: readonly string[] }, other: typeof one) =>
+  one.loteIds.join(",") === other.loteIds.join(",");
 
 // The first screen of Now: the lotes within the company's radius in one table, and the concurso
 // open in the consulta and the comparison open beside it. The filters, the sort, the consulta and
@@ -113,8 +111,13 @@ export function DiscoveryPage() {
   // it applies only if the count is the one it started with.
   const selectionChanges = useRef(0);
 
+  // The notice about the size of the selection answers the selection it was given: when the
+  // selection changes, it goes.
   function setLoteSelection(next: typeof rawLoteSelection) {
     selectionChanges.current += 1;
+
+    if (!sameLotes(next, rawLoteSelection)) setNotice(null);
+
     setRawLoteSelection(next);
   }
 
@@ -145,7 +148,7 @@ export function DiscoveryPage() {
 
   const [refusal, setRefusal] = useState<string | null>(null);
   const [comparisonRefusal, setComparisonRefusal] = useState<string | null>(null);
-  const [notice, setNotice] = useState<SelectionNotice | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
 
   // The company's categoria of a lote changes the table, the filter and the consulta alike, so
   // both reads are fetched again; a refusal shows why, such as a lote outside the radius.
@@ -182,7 +185,11 @@ export function DiscoveryPage() {
 
   // A lote that a filter or a collapsed group hides leaves the selection for good.
   useEffect(() => {
-    if (loteSelection !== rawLoteSelection) setRawLoteSelection(loteSelection);
+    if (loteSelection === rawLoteSelection) return;
+
+    if (!sameLotes(loteSelection, rawLoteSelection)) setNotice(null);
+
+    setRawLoteSelection(loteSelection);
   }, [loteSelection, rawLoteSelection]);
 
   // A concurso that does not open shows why, and the URL drops it (design «Stale ids»). The
@@ -263,10 +270,6 @@ export function DiscoveryPage() {
   if (result.isError) return <p role="alert">Não foi possível carregar os lotes.</p>;
 
   const table = LoteTableViewModel.fromDomain(result.data.list);
-
-  // The notice answers the selection it was given; once the selection changes, it is gone.
-  const shownNotice =
-    notice !== null && notice.selectionKey === selectionKeyOf(loteSelection) ? notice.text : null;
 
   const tree = result.data.list.placeTree;
 
@@ -446,7 +449,7 @@ export function DiscoveryPage() {
       return;
     }
 
-    setNotice({ text: comparisonSizeNotice, selectionKey: selectionKeyOf(loteSelection) });
+    setNotice(comparisonSizeNotice);
   }
 
   const tableSelection: TableSelection = {
@@ -504,9 +507,9 @@ export function DiscoveryPage() {
             {comparisonRefusal}
           </p>
         )}
-        {shownNotice === null ? null : (
+        {notice === null ? null : (
           <p role="alert" className="mb-4 text-amber">
-            {shownNotice}
+            {notice}
           </p>
         )}
         {consultaId !== undefined && outcome?.outcome === "shown" ? (
