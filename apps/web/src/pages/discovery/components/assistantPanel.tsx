@@ -28,6 +28,7 @@ import {
   attachedItemIds,
   changesWhatIsShown,
   staleAfterConfirm,
+  staleAfterFailedConfirm,
   supersededPending,
   tooManyItemsRefusal,
 } from "./assistantAnswers.js";
@@ -452,14 +453,15 @@ export function AssistantPanel({
     onError: (error) => {
       setAnswers(new Map());
 
-      if (error instanceof Response && error.status === 409) {
-        setNotice("A conversa foi atualizada por outro pedido. Tente novamente.");
-        void queryClient.invalidateQueries({ queryKey: ["assistantConversation"] });
+      // The page shows what the server kept, whatever the error.
+      for (const queryKey of staleAfterFailedConfirm())
+        void queryClient.invalidateQueries({ queryKey });
 
-        return;
-      }
-
-      setNotice("Não foi possível enviar a resposta ao assistente.");
+      setNotice(
+        error instanceof Response && error.status === 409
+          ? "A conversa foi atualizada por outro pedido. Tente novamente."
+          : "Houve um erro ao enviar a resposta ao assistente. O painel mostra o que ficou guardado.",
+      );
     },
   });
 

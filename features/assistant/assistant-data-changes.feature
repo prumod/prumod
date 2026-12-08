@@ -219,6 +219,18 @@ Funcionalidade: Alterações de dados pelo assistente, com confirmação ou desl
     Quando a Ana clica em «Confirmar» no painel do assistente
     Então a Ana vê no cabeçalho da descoberta o nome «Prumod Leiria»
 
+  Cenário: Quando a resposta a uma confirmação se perde depois de o servidor a guardar, o painel e o cabeçalho mostram a alteração aplicada sem recarregar a página
+    Dado que a Ana tem o e-mail verificado "ana@exemplo.test" e o acesso aprovado
+    E a Ana tem sessão iniciada
+    E a Ana abriu a descoberta
+    E a Ana enviou ao assistente o pedido «muda o nome da empresa para Prumod Leiria»
+    E a resposta à próxima confirmação da Ana perde-se depois de o servidor a guardar
+    Quando a Ana clica em «Confirmar» no painel do assistente
+    Então a Ana vê no painel do assistente o aviso «Houve um erro ao enviar a resposta ao assistente. O painel mostra o que ficou guardado.»
+    E a Ana vê no painel do assistente o passo com a alteração de «Prumod de teste» para «Prumod Leiria»
+    E a Ana não vê os botões «Confirmar» e «Cancelar» no painel do assistente
+    E a Ana vê no cabeçalho da descoberta o nome «Prumod Leiria»
+
   Cenário: Depois de confirmar no painel, a descoberta mostra a vista que o assistente deixou
     Dado que a Ana tem o e-mail verificado "ana@exemplo.test" e o acesso aprovado
     E a Ana tem sessão iniciada

@@ -7,7 +7,7 @@ import { recordRefusalStatus, resetRefusalStatus } from "./support/refusal.js";
 
 const SHOW = { timeout: 30_000 };
 
-const { Before, When, Then } = createBdd();
+const { Before, Given, When, Then } = createBdd();
 
 function panelOf(page: Page) {
   return page.getByRole("region", { name: "Assistente" });
@@ -306,5 +306,37 @@ Then(
     await expect(
       profile.locator('xpath=.//dt[normalize-space()="Nome"]/following-sibling::dd'),
     ).toHaveText(company, SHOW);
+  },
+);
+
+Given(
+  /^a resposta à próxima confirmação d[ao] (\p{L}+) perde-se depois de o servidor a guardar$/u,
+  async ({ browser }, name) => {
+    const { page } = await actorFor(browser, name);
+    let lost = false;
+
+    // The confirmation reaches the server, which applies and stores it; its answer never reaches
+    // the page, which gets an error instead.
+    await page.route("**/_serverFn/**", async (route) => {
+      const request = route.request();
+
+      if (lost || request.method() !== "POST" || !(request.postData() ?? "").includes("answers")) {
+        return route.fallback();
+      }
+
+      lost = true;
+      await route.fetch();
+
+      return route.fulfill({ status: 500, body: "A resposta perdeu-se." });
+    });
+  },
+);
+
+Then(
+  /^(?:a|o) (\p{L}+) vê no painel do assistente o aviso «([^»]+)»$/u,
+  async ({ browser }, name, notice) => {
+    const { page } = await actorFor(browser, name);
+
+    await expect(panelOf(page).getByText(notice, { exact: true })).toBeVisible(SHOW);
   },
 );

@@ -90,6 +90,14 @@ export function staleAfterConfirm(message: {
 }
 
 /**
+ * The queries a confirmation that failed makes stale: all of them, because the server may have
+ * applied some of its changes, or the whole confirmation, before the page got the error.
+ */
+export function staleAfterFailedConfirm(): readonly (readonly unknown[])[] {
+  return [...DATA_QUERY_KEYS.map((key) => [key]), ["assistantConversation"], contextQueryKey];
+}
+
+/**
  * The unsent items a request sends with it: every citation, and each comment with text (a comment
  * without text is not context yet, PRD story 32). Undefined until the list has loaded, so a request
  * never goes without the items the person sees.
