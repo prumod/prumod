@@ -110,7 +110,7 @@ Given(/^(?:a|o) (\p{L}+) filtrou os lotes por:$/u, async ({ browser }, name, tab
 });
 
 Given(
-  /^(?:a|o) (\p{L}+) ordenou a descoberta por prazo de entrega$/u,
+  /^(?:a|o) (\p{L}+) (?:ordena|ordenou) a descoberta por prazo de entrega$/u,
   async ({ browser }, name) => {
     const { page } = await actorFor(browser, name);
 
