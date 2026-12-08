@@ -172,6 +172,8 @@ export class InMemoryConversationRepositorySpy
       return true;
     }
 
+    if (usage.companyId !== claim.companyId) return false;
+
     if (usage.inFlightUntil !== null && usage.inFlightUntil > claim.now) return false;
 
     usage.inFlightUntil = claim.until;
@@ -346,7 +348,12 @@ export class InMemoryConversationRepositorySpy
 
     const usage = this.usage.get(confirmation.ownerUserId);
 
-    if (usage?.companyId === confirmation.companyId) usage.inFlightUntil = null;
+    // Ends this request's claim only; a later request's claim stays (as releaseRequest).
+    if (
+      usage?.companyId === confirmation.companyId &&
+      usage.inFlightUntil?.getTime() === confirmation.claimUntil.getTime()
+    )
+      usage.inFlightUntil = null;
 
     return ok(undefined);
   }

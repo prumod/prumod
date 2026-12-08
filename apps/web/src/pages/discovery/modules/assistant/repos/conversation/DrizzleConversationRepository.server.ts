@@ -519,9 +519,12 @@ export class DrizzleConversationRepository implements ConversationRepository {
       .onConflictDoUpdate({
         target: assistantUsageTable.userId,
         set: { inFlightUntil: claim.until },
-        setWhere: or(
-          isNull(assistantUsageTable.inFlightUntil),
-          lte(assistantUsageTable.inFlightUntil, claim.now),
+        setWhere: and(
+          eq(assistantUsageTable.companyId, claim.companyId),
+          or(
+            isNull(assistantUsageTable.inFlightUntil),
+            lte(assistantUsageTable.inFlightUntil, claim.now),
+          ),
         ),
       })
       .returning({ userId: assistantUsageTable.userId });
@@ -790,6 +793,7 @@ export class DrizzleConversationRepository implements ConversationRepository {
           and(
             eq(assistantUsageTable.companyId, confirmation.companyId),
             eq(assistantUsageTable.userId, confirmation.ownerUserId),
+            eq(assistantUsageTable.inFlightUntil, confirmation.claimUntil),
           ),
         ),
     );

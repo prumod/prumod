@@ -78,6 +78,8 @@ export type SaveConfirmationRecord = {
   /** The run that continues the message, at the position after its last run. */
   readonly run: SaveTurnRecord["run"];
   readonly steps: readonly StoredAssistantStep[];
+  /** The end of the claim this request took; saving ends that claim only, as `releaseRequest` does. */
+  readonly claimUntil: Date;
 };
 
 /** A request's claim on its person's conversation (design «One request at a time per conversation»). */
@@ -114,7 +116,9 @@ export interface ConversationRepository {
   history(companyId: string, ownerUserId: string): Promise<ConversationHistoryReadModel>;
   /**
    * Claims the person's conversation for one request before any model call. Returns false while
-   * another unexpired claim holds it. saveTurn and releaseRequest end the claim.
+   * another unexpired claim holds it, and when the person's usage belongs to another company, as
+   * `releaseRequest` would not end that claim. saveTurn, saveConfirmation and releaseRequest end
+   * the claim.
    */
   claimRequest(claim: RequestClaim): Promise<boolean>;
   /**

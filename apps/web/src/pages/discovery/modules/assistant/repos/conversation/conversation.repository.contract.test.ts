@@ -278,6 +278,8 @@ function confirmationOf(
       createdAt: new Date("2026-12-02T10:01:00Z"),
     },
     steps: [],
+    // The claim of a confirmation clicked at 10:00.
+    claimUntil: new Date("2026-12-02T10:03:00Z"),
   };
 }
 
@@ -609,6 +611,99 @@ function describeContract(name: string, createFixture: () => Promise<Conversatio
       expect((await repo.load(fixture.companyA, fixture.userA, "2026-12-02")).usage.requests).toBe(
         1,
       );
+    });
+
+    it("ends only the confirming request's own claim, never a later request's (risk N1)", async () => {
+      const repo = fixture.repository();
+      const first = new Date("2026-12-02T10:00:00Z");
+      const firstUntil = new Date("2026-12-02T10:03:00Z");
+      const later = new Date("2026-12-02T10:04:00Z");
+      const laterUntil = new Date("2026-12-02T10:07:00Z");
+      const turn = pendingTurn(fixture.companyA, fixture.userA, randomUUID());
+
+      await repo.saveTurn(turn);
+
+      const claim = (at: Date, until: Date) =>
+        repo.claimRequest({
+          companyId: fixture.companyA,
+          ownerUserId: fixture.userA,
+          usageDay: "2026-12-02",
+          now: at,
+          until,
+        });
+
+      expect(await claim(first, firstUntil)).toBe(true);
+      // The confirmation stalls past its claim; a later request claims the conversation.
+      expect(await claim(later, laterUntil)).toBe(true);
+
+      // The stalled confirmation answers at last and saves: the later claim stays.
+      const saved = await repo.saveConfirmation({
+        ...confirmationOf(turn, { companyId: fixture.companyA, ownerUserId: fixture.userA }),
+        claimUntil: firstUntil,
+      });
+
+      // result verification
+      expect(saved.isOk).toBe(true);
+      expect(await claim(later, new Date(later.getTime() + 180_000))).toBe(false);
+
+      // state verification: its own claim does end with it
+      await repo.releaseRequest(fixture.companyA, fixture.userA, laterUntil);
+      expect(await claim(later, new Date(later.getTime() + 180_000))).toBe(true);
+    });
+
+    it("ends the confirming request's own claim", async () => {
+      const repo = fixture.repository();
+      const now = new Date("2026-12-02T10:00:00Z");
+      const until = new Date("2026-12-02T10:03:00Z");
+      const turn = pendingTurn(fixture.companyA, fixture.userA, randomUUID());
+
+      await repo.saveTurn(turn);
+
+      const claim = () =>
+        repo.claimRequest({
+          companyId: fixture.companyA,
+          ownerUserId: fixture.userA,
+          usageDay: "2026-12-02",
+          now,
+          until,
+        });
+
+      expect(await claim()).toBe(true);
+
+      (
+        await repo.saveConfirmation({
+          ...confirmationOf(turn, { companyId: fixture.companyA, ownerUserId: fixture.userA }),
+          claimUntil: until,
+        })
+      ).getOrThrow();
+
+      // result verification: the conversation can be claimed again at once
+      expect(await claim()).toBe(true);
+    });
+
+    it("claims and releases a person's conversation in the same company only (risk N2)", async () => {
+      const repo = fixture.repository();
+      const now = new Date("2026-12-02T10:00:00Z");
+      const until = new Date("2026-12-02T10:03:00Z");
+
+      const claimIn = (companyId: string) =>
+        repo.claimRequest({
+          companyId,
+          ownerUserId: fixture.userA,
+          usageDay: "2026-12-02",
+          now,
+          until,
+        });
+
+      expect(await claimIn(fixture.companyA)).toBe(true);
+      await repo.releaseRequest(fixture.companyA, fixture.userA, until);
+
+      // result verification: the person's usage belongs to company A, so company B's request is
+      // refused, rather than taking a claim that only company A's release could end
+      expect(await claimIn(fixture.companyB)).toBe(false);
+
+      // state verification: the refusal left the conversation free for company A
+      expect(await claimIn(fixture.companyA)).toBe(true);
     });
 
     it("gives the panel each message with its latest reply and steps, and nothing the model input needs", async () => {

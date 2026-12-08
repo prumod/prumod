@@ -104,7 +104,7 @@ export class ConfirmChangesUseCase {
     let result: ConfirmChangesOutcome | undefined;
 
     try {
-      result = await this.answer(context, input, signal);
+      result = await this.answer(context, input, until, signal);
 
       return result;
     } finally {
@@ -117,6 +117,7 @@ export class ConfirmChangesUseCase {
   private async answer(
     context: ActionContext<Company>,
     input: ConfirmChangesInputDto,
+    until: Date,
     signal: AbortSignal | undefined,
   ): Promise<ConfirmChangesOutcome> {
     const { conversations, preferences } = this.dependencies;
@@ -208,6 +209,7 @@ export class ConfirmChangesUseCase {
     }));
 
     const saved = await conversations.saveConfirmation({
+      claimUntil: until,
       companyId: context.company.id,
       ownerUserId: context.actor.userId,
       messageId: message.id,
