@@ -484,6 +484,7 @@ export function createServices(database: Database, env: AssistantEnvironment, re
         conversations,
         preferences,
         companies,
+        listLotes,
         catalogue: assistantCatalogue(),
         runtime,
         modelInput: new ModelInput(historyTokenLimit),

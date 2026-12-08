@@ -1049,6 +1049,7 @@ export function makeConfirmUseCase(
     conversations: countedConversations(world),
     preferences: countedPreferences(world),
     companies: world.store.companies(),
+    listLotes: makeListLotes(world),
     catalogue: makeCatalogue(world, makeListLotes(world)),
     runtime,
     modelInput: world.modelInput,
@@ -1197,9 +1198,11 @@ export async function answer(
   stepIds: readonly string[],
   confirmed: boolean,
   position: number,
+  view: DiscoveryView = DiscoveryView.initial(),
 ) {
   world.confirmed = await makeConfirmUseCase(world).execute(contextFor(world), {
     answers: stepIds.map((stepId) => ({ stepId, confirmed })),
+    view: viewDtoOf(view),
     position,
   });
 }

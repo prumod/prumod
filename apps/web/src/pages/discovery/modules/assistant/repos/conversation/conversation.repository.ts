@@ -80,6 +80,8 @@ export type SaveConfirmationRecord = {
   readonly steps: readonly StoredAssistantStep[];
   /** The end of the claim this request took; saving ends that claim only, as `releaseRequest` does. */
   readonly claimUntil: Date;
+  /** The comments and citations the resumed run wrote: the assistant's, written in this message. */
+  readonly contextItems?: { readonly added: readonly ContextItem[] };
 };
 
 /** A request's claim on its person's conversation (design «One request at a time per conversation»). */

@@ -4,6 +4,7 @@ import type { StepOutcome } from "../../../shared/actions/actions.js";
 import {
   DiscoveryView,
   viewDtoOf,
+  type DiscoveryViewDto,
   type Screen,
 } from "../../../shared/modules/discovery/discovery.js";
 import type {
@@ -328,6 +329,24 @@ export function AssistantPanel({
   // The unsent list a request sends with it: until it has loaded, the page does not send without it.
   const context = useQuery({ queryKey: contextQueryKey, queryFn: () => contextOperations.load() });
 
+  // A reply's view goes to the page when the person's view is still the one the request carried;
+  // otherwise the person keeps theirs and the panel offers the result (PRD story 37).
+  function showReply(
+    reply: { readonly view: DiscoveryViewDto; readonly screen: Screen | null },
+    sent: DiscoveryView,
+  ) {
+    const result: AssistantViewChange = {
+      view: DiscoveryView.of(reply.view.search, reply.view.selection),
+      screen: reply.screen,
+    };
+
+    // A reply that changed neither the view nor the screen has nothing to show or to offer.
+    if (!changesWhatIsShown(result, sent) || !mounted.current) return;
+
+    if (DiscoveryView.same(shown.current, sent)) void onShow(result);
+    else setOfferedResult(result);
+  }
+
   const send = useMutation({
     mutationFn: async (payload: {
       text: string;
@@ -347,19 +366,7 @@ export function AssistantPanel({
       setPendingText(null);
 
       if (response.kind === "replied") {
-        const result: AssistantViewChange = {
-          view: DiscoveryView.of(response.view.search, response.view.selection),
-          screen: response.screen,
-        };
-
-        // A reply that changed neither the view nor the screen has nothing to show or to offer.
-        const changed = changesWhatIsShown(result, variables.sent);
-
-        // The person's view is theirs when it changed meanwhile: the reply never replaces it.
-        if (changed && mounted.current) {
-          if (DiscoveryView.same(shown.current, variables.sent)) void onShow(result);
-          else setOfferedResult(result);
-        }
+        showReply(response, variables.sent);
 
         setDraft("");
         setNotice(null);
@@ -405,16 +412,21 @@ export function AssistantPanel({
     mutationFn: async (payload: {
       answers: ReadonlyMap<string, boolean>;
       message: ConversationMessageView;
+      sent: DiscoveryView;
     }) =>
       confirmChanges({
         data: {
           answers: answersToSend(payload.message, payload.answers),
+          view: viewDtoOf(payload.sent),
           position: payload.message.nextRunPosition,
         },
       }),
-    onSuccess: (response) => {
+    onSuccess: (response, variables) => {
       setAnswers(new Map());
       setNotice(null);
+
+      // The resumed request may have changed the view or opened a screen, as a send's reply does.
+      showReply(response, variables.sent);
 
       // A confirmed change alters what the page shows, and the resumed request may write comments and
       // citations: the queries it makes stale are read again.
@@ -526,7 +538,8 @@ export function AssistantPanel({
 
     setAnswers(next);
 
-    if (pending.every((step) => next.has(step.id))) confirm.mutate({ answers: next, message });
+    if (pending.every((step) => next.has(step.id)))
+      confirm.mutate({ answers: next, message, sent: view });
   }
 
   function submit(text: string) {

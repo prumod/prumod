@@ -65,6 +65,26 @@ export class InMemoryConversationRepositorySpy
     });
   }
 
+  private attachConfirmationItems(confirmation: SaveConfirmationRecord): void {
+    const added = confirmation.contextItems?.added ?? [];
+
+    if (added.length === 0) return;
+
+    if (this.contextItems === undefined) {
+      throw new Error(
+        "This conversation spy has no context item store for the confirmation's items.",
+      );
+    }
+
+    this.contextItems.attachTurn({
+      companyId: confirmation.companyId,
+      ownerUserId: confirmation.ownerUserId,
+      messageId: confirmation.messageId,
+      added,
+      sentIds: [],
+    });
+  }
+
   private findByOwner(companyId: string, ownerUserId: string): StoredConversation | undefined {
     for (const conversation of this.conversations.values()) {
       if (conversation.companyId === companyId && conversation.ownerUserId === ownerUserId) {
@@ -347,6 +367,8 @@ export class InMemoryConversationRepositorySpy
     );
 
     const usage = this.usage.get(confirmation.ownerUserId);
+
+    this.attachConfirmationItems(confirmation);
 
     // Ends this request's claim only; a later request's claim stays (as releaseRequest).
     if (

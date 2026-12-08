@@ -11,12 +11,20 @@ import {
   approvedContext,
 } from "../../../../../../shared/modules/access/access.server.js";
 import { HttpStatus, type HttpStatusCode } from "../../../../../../shared/api/httpStatus.js";
+import type {
+  DiscoveryViewDto,
+  Screen,
+} from "../../../../../../shared/modules/discovery/discovery.js";
 import type { ConversationMessageView } from "../../domain/conversation.js";
 import { confirmChangesInputSchema, type ConfirmChangesInputDto } from "./confirmChanges.schema.js";
 import { confirmChangesStatusOf } from "../../infra/incoming/http/refusalStatus.js";
 
 export type ConfirmChangesOutputDto = {
   readonly message: ConversationMessageView;
+  /** The view after the resumed run's view actions: the browser applies it unless the person changed theirs meanwhile. */
+  readonly view: DiscoveryViewDto;
+  /** The screen the resumed run opened, if it did. */
+  readonly screen: Screen | null;
   readonly nextPosition: number;
   readonly summarizedThrough: number | null;
 };

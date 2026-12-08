@@ -7,8 +7,9 @@ import type { ActionCatalogue, ActionContext } from "../../../../../../shared/ac
 import type {
   DiscoveryActionContext,
   DiscoveryView,
+  ListLotesUseCase,
 } from "../../../../../../shared/modules/discovery/discovery.js";
-import { lisbonDate } from "../../../../../../shared/modules/discovery/discovery.js";
+import { lisbonDate, viewDtoOf } from "../../../../../../shared/modules/discovery/discovery.js";
 import type { AssistantRuntime } from "../../infra/outgoing/assistantRuntime/assistant.runtime.js";
 import type { AssistantPreferenceRepository } from "../../repos/assistantPreference/assistantPreference.repository.js";
 import type {
@@ -23,14 +24,13 @@ import { stepViewOf } from "../conversationView.js";
 import { storedDataChangesOf } from "../storedDataChanges.js";
 import { GuardedTools, SUBREQUEST_LIMIT } from "../guardedTools.js";
 import { describeAnswer, ModelInput } from "../modelInput.js";
+import { RequestContextItems } from "../requestContextItems.js";
+import { requestViewOf, screenOpenedBy, subrequestsBeforeLoop } from "../requestView.js";
 import { storedSteps } from "../storedHistory.js";
 import type { SendMessageReply } from "../sendMessage/sendMessage.useCase.js";
 import type { ConfirmChangesInputDto } from "./confirmChanges.schema.js";
 
 const DEFAULT_MAX_ACTIONS = 10;
-
-/** As for a send: the sign-in (4), the claim, `load`, the person's mode, and the model call with its retry. */
-const SUBREQUESTS_BEFORE_LOOP = 4 + 1 + 1 + 1 + 2;
 
 const UNAVAILABLE_REPLY = "O assistente não está disponível agora.";
 
@@ -48,6 +48,8 @@ export type ConfirmChangesDependencies = {
   readonly preferences: AssistantPreferenceRepository;
   /** Where a confirmation reads the company as it is when the change applies. */
   readonly companies: CompanyRepository;
+  /** The listing the confirmation's view is checked against, as a send checks its own. */
+  readonly listLotes: ListLotesUseCase;
   readonly catalogue: ActionCatalogue<DiscoveryActionContext<Company>, DiscoveryView>;
   readonly runtime: AssistantRuntime;
   readonly modelInput?: ModelInput;
@@ -56,8 +58,11 @@ export type ConfirmChangesDependencies = {
   readonly subrequestLimit?: number;
 };
 
-/** A confirmation applies data changes only: it carries no view and opens no screen. */
-export type ConfirmChangesReply = Omit<SendMessageReply, "view" | "screen">;
+/**
+ * What a send answers: the reply of the resumed request, the view it ends with and the screen it
+ * opened, because the resumed run may act on the view and may write comments and citations.
+ */
+export type ConfirmChangesReply = SendMessageReply;
 
 export type ConfirmChangesOutcome = Result<ConfirmChangesReply, ConfirmChangesException>;
 
@@ -66,7 +71,9 @@ type Answered = SaveConfirmationRecord["answered"][number];
 /**
  * Applies the data changes the person confirmed and continues the same request within its 10
  * actions (design «Assistant loop», «Confirmar?»). The pending steps and their inputs are the
- * stored ones: only the person's answers come with the call. An answer to a step that is not
+ * stored ones: only the person's answers and the view they have come with the call. The resumed run
+ * does what a send's run does: the view actions apply at once on that view, and the assistant may
+ * comment and cite (the items wait unsent, written in this message). An answer to a step that is not
  * pending fails the whole call, so nothing applies twice. «Desligado» by now refuses a confirmed
  * change. The assistant's reply to the answers is stored even when the model is unavailable,
  * because the confirmed changes are already applied.
@@ -152,15 +159,22 @@ export class ConfirmChangesUseCase {
 
     const mode = await preferences.modeOf(context.company.id, context.actor.userId);
 
+    const { view } = await requestViewOf(this.dependencies.listLotes, context, input.view);
+
+    // The assistant's own comments and citations are written with the message they continue.
+    const written = new RequestContextItems(message.id);
+
     const tools = new GuardedTools({
       catalogue: this.dependencies.catalogue,
       context,
-      allowedKinds: ["read", "data"],
+      view,
+      allowedKinds: ["read", "view", "context", "data"],
       mode,
       maxActions: this.maxActions,
       actionsRun: message.runs.reduce((total, run) => total + run.steps.length, 0),
-      subrequestsSpent: SUBREQUESTS_BEFORE_LOOP,
+      subrequestsSpent: subrequestsBeforeLoop(view),
       subrequestLimit: this.dependencies.subrequestLimit ?? SUBREQUEST_LIMIT,
+      unsent: written,
     });
 
     const confirmedByStep = new Map(input.answers.map((each) => [each.stepId, each.confirmed]));
@@ -223,6 +237,7 @@ export class ConfirmChangesUseCase {
         createdAt: context.now,
       },
       steps: runSteps,
+      contextItems: { added: written.items() },
     });
 
     if (!saved.isOk) return err(saved.error);
@@ -235,6 +250,8 @@ export class ConfirmChangesUseCase {
     ];
 
     return ok({
+      view: viewDtoOf(tools.view() ?? view),
+      screen: screenOpenedBy(runSteps),
       nextPosition: loaded.nextPosition,
       summarizedThrough: loaded.summary?.throughPosition ?? null,
       message: {

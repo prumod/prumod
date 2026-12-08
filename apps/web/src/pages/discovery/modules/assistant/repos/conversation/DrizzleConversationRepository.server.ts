@@ -762,6 +762,9 @@ export class DrizzleConversationRepository implements ConversationRepository {
         createdAt: run.createdAt,
       }),
       ...answers,
+      ...(confirmation.contextItems?.added ?? []).flatMap((item) =>
+        contextItemInserts(this.db, item),
+      ),
     ];
 
     if (confirmation.steps.length > 0) {

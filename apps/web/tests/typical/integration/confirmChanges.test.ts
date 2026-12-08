@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import {
   ScriptedAssistantRuntime,
@@ -16,6 +17,8 @@ import {
   type ConcursoInput,
 } from "../../support/assistantWorld.js";
 import { InMemoryCompanyRepositorySpy } from "../../../src/shared/modules/company/company.js";
+import { DiscoveryView, defaultSearch } from "../../../src/shared/modules/discovery/discovery.js";
+import { confirmChangesInputSchema } from "../../../src/pages/discovery/modules/assistant/useCases/confirmChanges/confirmChanges.schema.js";
 import {
   chooseMode,
   companyName,
@@ -374,5 +377,125 @@ describe("the scripted model's reply to the answers", () => {
     expect(confirmedMessage(world).reply).toBe(
       "«updateCompanyProfile»: a pessoa cancelou; nada foi alterado.",
     );
+  });
+});
+
+describe("the view a confirmation carries (PRD story 37, design «Confirmar?»)", () => {
+  const resumedWith = (call: (request: Parameters<ScriptedRunHandler>[0]) => Promise<void>) =>
+    worldWith([pombal], async (request) => {
+      if (isResumed(request)) {
+        await call(request);
+
+        return done();
+      }
+
+      await request.tools.call("updateCompanyProfile", { name: "Prumod Leiria" });
+
+      return waiting(request);
+    });
+
+  async function confirmWith(world: DataWorld, view: DiscoveryView) {
+    const { stepIds, position } = await pendingStepIds(world);
+
+    await answer(world, stepIds, true, position, view);
+
+    if (!world.confirmed?.isOk)
+      throw new Error("Expected the confirmation to continue the request.");
+
+    return world.confirmed.value;
+  }
+
+  it("is required: a confirmation without a view is refused", () => {
+    // result verification
+    expect(
+      confirmChangesInputSchema.safeParse({
+        answers: [{ stepId: randomUUID(), confirmed: true }],
+        position: 2,
+      }).success,
+    ).toBe(false);
+  });
+
+  it("applies a view action of the resumed run on the view the person has, and returns it", async () => {
+    const world = resumedWith(async (request) => {
+      await request.tools.call("setSort", { sort: "deadline" });
+    });
+
+    await askAna(world, "muda o nome e ordena por prazo");
+
+    const reply = await confirmWith(
+      world,
+      DiscoveryView.of({ ...defaultSearch, distanceKm: 10 }, { loteIds: [], placeIds: [] }),
+    );
+
+    // result verification: the action applied at once, on top of the filter the person had
+    expect(reply.message.steps.find((step) => step.action === "setSort")?.outcome).toBe("applied");
+    expect(reply.view.search.sort).toBe("deadline");
+    expect(reply.view.search.distanceKm).toBe(10);
+  });
+
+  it("returns the view unchanged, and no screen, when the resumed run changes nothing", async () => {
+    const world = resumedWith(async () => undefined);
+
+    await askAna(world, "muda o nome");
+
+    const view = DiscoveryView.of(
+      { ...defaultSearch, distanceKm: 10 },
+      { loteIds: [], placeIds: [] },
+    );
+
+    const reply = await confirmWith(world, view);
+
+    // result verification
+    expect(
+      DiscoveryView.same(DiscoveryView.of(reply.view.search, reply.view.selection), view),
+    ).toBe(true);
+    expect(reply.screen).toBeNull();
+  });
+
+  it("drops a selected lote that the table does not list, as a send does", async () => {
+    const world = resumedWith(async () => undefined);
+
+    await askAna(world, "muda o nome");
+
+    const reply = await confirmWith(
+      world,
+      DiscoveryView.of(defaultSearch, { loteIds: [randomUUID()], placeIds: [] }),
+    );
+
+    // result verification
+    expect(reply.view.selection.loteIds).toEqual([]);
+  });
+
+  it("keeps the assistant's comment (a «context» action, as its citation) in the resumed run, unsent and written in the message", async () => {
+    let loteId = "";
+
+    const world = resumedWith(async (request) => {
+      await request.tools.call("comment", { loteIds: [loteId], text: "Ver o prazo" });
+    });
+
+    await askAna(world, "muda o nome e comenta o lote");
+
+    loteId = (await loteOf(world, "Escola de Pombal", 1)).id;
+
+    const reply = await confirmWith(world, DiscoveryView.initial());
+    const unsent = await world.store.contexts().unsentOf(world.company.id, ANA_ID);
+
+    // result verification: the step applied, and the comment waits unsent for the person
+    expect(reply.message.steps.find((step) => step.action === "comment")?.outcome).toBe("applied");
+    expect(
+      unsent.map(({ author, text, sentWithMessageId, writtenInMessageId }) => ({
+        author,
+        text,
+        sentWithMessageId,
+        writtenInMessageId,
+      })),
+    ).toEqual([
+      {
+        author: "assistant",
+        text: "Ver o prazo",
+        sentWithMessageId: null,
+        writtenInMessageId: reply.message.id,
+      },
+    ]);
   });
 });
