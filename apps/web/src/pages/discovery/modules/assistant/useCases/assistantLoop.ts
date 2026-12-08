@@ -68,8 +68,11 @@ const LIMIT_NAME: Readonly<Record<ActionsExhaustedBy, string>> = {
  * The reply when the final step wrote no text: what ran, the limit that ended the tool calls, and
  * what that limit left undone (the calls it refused, and the rest of the request).
  */
-function limitReply(exhaustedBy: ActionsExhaustedBy, steps: readonly RecordedStep[]): string {
-  const ran = steps.filter((step) => step.outcome !== "refused").length;
+function limitReply(
+  exhaustedBy: ActionsExhaustedBy,
+  ran: number,
+  steps: readonly RecordedStep[],
+): string {
   const left = steps.filter((step) => step.reason === "actionLimit").length;
 
   const done =
@@ -206,7 +209,10 @@ export class AssistantLoop {
 
     return {
       outcome: "completed" as const,
-      reply: reply.length === 0 && exhaustedBy !== null ? limitReply(exhaustedBy, steps) : reply,
+      reply:
+        reply.length === 0 && exhaustedBy !== null
+          ? limitReply(exhaustedBy, input.tools.actionsRun(), steps)
+          : reply,
       steps,
       modelMessages: result.modelMessages,
     };

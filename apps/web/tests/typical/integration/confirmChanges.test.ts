@@ -361,6 +361,54 @@ describe("the request that a confirmation continues", () => {
   });
 });
 
+describe("the reply when the limit ends a request (review fix A, finding 6)", () => {
+  it("counts an action that ran and was refused by its domain (a lote the table does not list) as an action that ran", async () => {
+    const world = worldWith([], async (request) => {
+      await request.tools.call("selectLotes", { loteIds: [randomUUID()], mode: "replace" });
+
+      for (let index = 1; index <= 9; index++) {
+        await request.tools.call("searchLotes", { distanceKm: index });
+      }
+
+      await request.tools.call("searchLotes", { distanceKm: 20 });
+
+      return { outcome: "completed", reply: "", modelMessages: [] };
+    });
+
+    await askAna(world, "seleciona um lote e pesquisa nove vezes");
+
+    // result verification: the selection ran and was refused, so 10 actions ran, not 9
+    expect((await lastMessageOf(world)).reply).toBe(
+      "Fiz 10 ações, que os passos acima mostram. Atingi o limite de 10 ações neste pedido, por isso 1 ação pedida ficou por fazer, e com ela o resto do pedido.",
+    );
+  });
+
+  it("counts the actions that the request ran before a confirmation, not only those of the resumed run", async () => {
+    const world = worldWith([], async (request) => {
+      if (isResumed(request)) {
+        await request.tools.call("searchLotes", { distanceKm: 20 });
+
+        return { outcome: "completed", reply: "", modelMessages: [] };
+      }
+
+      for (let index = 1; index <= 9; index++) {
+        await request.tools.call("searchLotes", { distanceKm: index });
+      }
+
+      await request.tools.call("updateCompanyProfile", { name: "Prumod Leiria" });
+
+      return waiting(request);
+    });
+
+    await askAna(world, "pesquisa nove vezes e muda o nome");
+
+    // result verification: 9 searches and the confirmed change ran; the resumed run's search was refused
+    expect((await confirmAll(world)).reply).toBe(
+      "Fiz 10 ações, que os passos acima mostram. Atingi o limite de 10 ações neste pedido, por isso 1 ação pedida ficou por fazer, e com ela o resto do pedido.",
+    );
+  });
+});
+
 describe("the scripted model's reply to the answers", () => {
   it("keeps the whole account of a cancelled change", async () => {
     const world = worldWith([], async () => done());

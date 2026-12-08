@@ -110,6 +110,8 @@ export class GuardedTools implements ToolExecutor {
   private readonly subrequestLimit: number;
   private subrequestsSpent: number;
   private subrequestsExhausted = false;
+  /** The calls a guard refused: they took a slot of the limit, and no action ran. */
+  private refusedByGuard = 0;
 
   constructor(options: GuardedToolsOptions) {
     this.catalogue = options.catalogue;
@@ -160,6 +162,15 @@ export class GuardedTools implements ToolExecutor {
     }
 
     return allowed;
+  }
+
+  /**
+   * The actions that ran in this request: every step the request's message holds from before this
+   * run (a confirmation resumes within them) and each call of this run that reached its action,
+   * whatever its domain answered. A call that a guard refused did not run.
+   */
+  actionsRun(): number {
+    return this.actionsBefore + this.slots.length - this.refusedByGuard;
   }
 
   steps(): readonly RecordedStep[] {
@@ -378,6 +389,7 @@ export class GuardedTools implements ToolExecutor {
     };
 
     this.slots.push(step);
+    this.refusedByGuard += 1;
     // The model call that reads this refusal; refusals spend too.
     this.pay(1);
 
