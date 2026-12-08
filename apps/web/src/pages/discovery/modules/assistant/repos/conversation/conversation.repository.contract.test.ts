@@ -939,6 +939,31 @@ function describeContract(name: string, createFixture: () => Promise<Conversatio
       expect(loaded.messages.map((message) => message.position)).toEqual([1]);
     });
 
+    it("Reverter leaves an item that an earlier, kept message sent still sent (risk gate S2)", async () => {
+      const repo = fixture.repository();
+      const contexts = fixture.contexts();
+      const [m1, m2] = await seedMessages(fixture, fixture.userA, 2);
+
+      const sentWithM1 = itemOf(fixture, fixture.userA, "Enviado com a primeira").sendWith(m1!);
+      const sentWithM2 = itemOf(fixture, fixture.userA, "Enviado com a segunda").sendWith(m2!);
+
+      await contexts.add(sentWithM1);
+      await contexts.add(sentWithM2);
+
+      await repo.discardFrom(fixture.companyA, fixture.userA, 2);
+
+      // result verification: only the reverted message's item is unsent again
+      expect(
+        (await contexts.unsentOf(fixture.companyA, fixture.userA)).map((item) => item.id),
+      ).toEqual([sentWithM2.id]);
+
+      // state verification: the kept message's item is still sent, with that message
+      const sent = await contexts.sentOf(fixture.companyA, fixture.userA);
+
+      expect(sent.map((item) => item.id)).toEqual([sentWithM1.id]);
+      expect(sent[0]?.sentWithMessageId).toBe(m1);
+    });
+
     it("Reverter that names no message of the person's conversation deletes nothing of another person's", async () => {
       const repo = fixture.repository();
       const contexts = fixture.contexts();
