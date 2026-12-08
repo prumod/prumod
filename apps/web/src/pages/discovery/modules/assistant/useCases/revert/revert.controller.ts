@@ -9,14 +9,11 @@ import {
   accessRefusalResponse,
   approvedContext,
 } from "../../../../../../shared/modules/access/access.server.js";
-import { HttpStatus, type HttpStatusCode } from "../../../../../../shared/api/httpStatus.js";
+import { HttpStatus } from "../../../../../../shared/api/httpStatus.js";
+import { httpError } from "../../infra/incoming/http/httpError.js";
 import { revertStatusOf } from "../../infra/incoming/http/refusalStatus.js";
 import { revertInputSchema, type RevertInputDto } from "./revert.schema.js";
 import type { RevertException, RevertOutputDto } from "./revert.useCase.js";
-
-function httpError(status: HttpStatusCode, error: string) {
-  return Response.json({ error }, { status, headers: { "Cache-Control": "no-store" } });
-}
 
 /** A refusal the page is told about: its status, and its message as the error. */
 function refusal(exception: RevertException): never {

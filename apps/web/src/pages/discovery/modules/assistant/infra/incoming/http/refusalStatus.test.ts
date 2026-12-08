@@ -10,7 +10,7 @@ import {
 } from "../../../useCases/sendMessage/sendMessage.useCase.js";
 import { InvalidCitationExcerpt } from "../../../domain/Citation.value.js";
 import { InvalidCitationTarget } from "../../../domain/CitationSource.value.js";
-import { InvalidContextText } from "../../../domain/ContextItem.entity.js";
+import { InvalidContextText } from "../../../domain/exceptions/invalidContextText.exception.js";
 import { ContextItemNotFound } from "../../../domain/exceptions/contextItemNotFound.exception.js";
 import { ContextItemSent } from "../../../domain/exceptions/contextItemSent.exception.js";
 import { ExcerptNotInField } from "../../../domain/exceptions/excerptNotInField.exception.js";

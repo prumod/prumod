@@ -113,12 +113,12 @@ const REJECTED_CALL_RESULT: ActionInputPayload = {
   effect: "Os argumentos fornecidos para a ação são inválidos.",
 };
 
-/** A tool threw: an unexpected failure (such as the database), never shown to the model or the person. */
-class ToolCallFailed extends Error {
-  constructor(readonly toolName: string) {
-    super("A tool call failed.");
-    this.name = "ToolCallFailed";
-  }
+/**
+ * The error that stops a run whose tool threw: an unexpected failure (such as the database), never
+ * shown to the model or the person. Its name is the error class the failure log reports.
+ */
+function toolCallFailed(toolName: string): Error {
+  return Object.assign(new Error(`The tool call ${toolName} failed.`), { name: "ToolCallFailed" });
 }
 
 /** Content-free: the tool and the error class, never the message, which may hold internal details. */
@@ -311,7 +311,7 @@ export class AiSdkAssistantRuntime implements AssistantRuntime {
     const mappedMessages = this.messages(request.messages);
 
     const stopIfToolFailed = () => {
-      if (failedTool !== null) throw new ToolCallFailed(failedTool);
+      if (failedTool !== null) throw toolCallFailed(failedTool);
     };
 
     // A restart replays the whole multi-step call on the same tools: only while no tool has run,

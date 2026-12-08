@@ -7,11 +7,8 @@ import {
   type FindLotesUseCase,
 } from "../../../../../../shared/modules/discovery/discovery.js";
 import { sinkOf } from "../contextSink.js";
-import {
-  ContextItem,
-  type ContextTargets,
-  type InvalidContextText,
-} from "../../domain/ContextItem.entity.js";
+import { ContextItem, type ContextTargets } from "../../domain/ContextItem.entity.js";
+import type { InvalidContextText } from "../../domain/exceptions/invalidContextText.exception.js";
 import type { ContextItemRepository } from "../../repos/contextItem/contextItem.repository.js";
 import type { ContextActionContext } from "../requestContextItems.js";
 import type { CommentInputDto } from "../commentInput.js";

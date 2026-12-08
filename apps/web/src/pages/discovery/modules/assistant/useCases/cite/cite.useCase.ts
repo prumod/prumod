@@ -7,7 +7,8 @@ import type {
 } from "../../../../../../shared/modules/discovery/discovery.js";
 import { CitationSource, type InvalidCitationTarget } from "../../domain/CitationSource.value.js";
 import { Citation, type InvalidCitationExcerpt } from "../../domain/Citation.value.js";
-import { ContextItem, type InvalidContextText } from "../../domain/ContextItem.entity.js";
+import { ContextItem } from "../../domain/ContextItem.entity.js";
+import type { InvalidContextText } from "../../domain/exceptions/invalidContextText.exception.js";
 import { ExcerptNotInField } from "../../domain/exceptions/excerptNotInField.exception.js";
 import { sinkOf } from "../contextSink.js";
 import type { ContextItemRepository } from "../../repos/contextItem/contextItem.repository.js";

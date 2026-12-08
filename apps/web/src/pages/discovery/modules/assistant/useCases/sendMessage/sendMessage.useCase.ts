@@ -26,6 +26,7 @@ import { storedDataChangesOf } from "../storedDataChanges.js";
 import { ConversationPositionConflict } from "../../domain/exceptions/conversationPositionConflict.exception.js";
 import { GuardedTools, SUBREQUEST_LIMIT } from "../guardedTools.js";
 import { ModelInput } from "../modelInput.js";
+import { withRequestClaim } from "../requestClaim.js";
 import { RequestContextItems } from "../requestContextItems.js";
 import { requestViewOf, screenOpenedBy, subrequestsBeforeLoop } from "../requestView.js";
 import { COMMENT_REQUEST_LINE, renderSentContext } from "../sentContext.js";
@@ -36,15 +37,17 @@ import {
   type SendMessageInputDto,
   type SendMessageParsedDto,
 } from "./sendMessage.schema.js";
+import { ASSISTANT_UNAVAILABLE_NOW } from "../../domain/assistantUnavailable.js";
 
-const DEFAULT_DAILY_LIMIT = 20;
+/** The requests a person may make to the assistant in a Lisbon day, unless the stage sets another number. */
+export const DEFAULT_DAILY_REQUESTS = 20;
+
 const DEFAULT_MAX_ACTIONS = 10;
 
 /**
  * How long a request holds its person's conversation if it never saves or releases it (a crash):
  * longer than a full 10-action run, short enough that the person is not blocked for long.
  */
-const REQUEST_CLAIM_MS = 3 * 60_000;
 
 export class InvalidMessageInput extends Exception("InvalidMessageInput")<{ message: string }> {
   constructor(message = "Escreva um pedido antes de enviar.") {
@@ -67,7 +70,7 @@ export class ConversationTooLarge extends Exception("ConversationTooLarge")<{ me
 }
 
 export class AssistantUnavailable extends Exception("AssistantUnavailable")<{ message: string }> {
-  constructor(message = "O assistente não está disponível agora.") {
+  constructor(message = ASSISTANT_UNAVAILABLE_NOW) {
     super({ message });
   }
 }
@@ -164,7 +167,7 @@ export class SendMessageUseCase {
       dependencies.runtime,
       dependencies.modelInput ?? new ModelInput(),
     );
-    this.dailyLimit = dependencies.dailyLimit ?? DEFAULT_DAILY_LIMIT;
+    this.dailyLimit = dependencies.dailyLimit ?? DEFAULT_DAILY_REQUESTS;
     this.maxActions = dependencies.maxActions ?? DEFAULT_MAX_ACTIONS;
   }
 
@@ -184,31 +187,13 @@ export class SendMessageUseCase {
     }
 
     const today = lisbonDate(context.now);
-    const { conversations } = this.dependencies;
 
-    const until = new Date(context.now.getTime() + REQUEST_CLAIM_MS);
-
-    const claimed = await conversations.claimRequest({
-      companyId: context.company.id,
-      ownerUserId: context.actor.userId,
-      usageDay: today,
-      now: context.now,
-      until,
-    });
-
-    if (!claimed) return err(new ConversationPositionConflict());
-
-    let result: SendMessageOutcome | undefined;
-
-    try {
-      result = await this.answer(context, parsed.data, today, until, signal);
-
-      return result;
-    } finally {
-      if (!result?.isOk) {
-        await conversations.releaseRequest(context.company.id, context.actor.userId, until);
-      }
-    }
+    return withRequestClaim(
+      this.dependencies.conversations,
+      context,
+      (until) => this.answer(context, parsed.data, today, until, signal),
+      { successEndsClaim: true },
+    );
   }
 
   private async answer(

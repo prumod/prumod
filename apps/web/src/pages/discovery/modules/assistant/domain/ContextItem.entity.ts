@@ -1,19 +1,13 @@
-import { Entity, err, Exception, ok, type Result } from "@prumod/shared/model";
+import { Entity, err, ok, type Result } from "@prumod/shared/model";
 import type { Citation } from "./Citation.value.js";
 import { ContextItemSent } from "./exceptions/contextItemSent.exception.js";
+import { InvalidContextText } from "./exceptions/invalidContextText.exception.js";
 
 export const MAX_CONTEXT_TEXT_LENGTH = 2000;
 
 export const CONTEXT_TEXT_TOO_LONG = "O comentário pode ter no máximo 2 000 caracteres.";
 
 export const CITATION_NOTE_TOO_LONG = "A nota pode ter no máximo 2 000 caracteres.";
-
-/** A comment's text or a citation's note that is too long; the sentence says which one. */
-export class InvalidContextText extends Exception("InvalidContextText")<{ message: string }> {
-  constructor(message: string) {
-    super({ message });
-  }
-}
 
 /** Who wrote a comment: the person, or the assistant on the person's behalf. */
 export type ContextAuthor = "person" | "assistant";

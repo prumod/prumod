@@ -2,6 +2,7 @@ import type {
   AssistantRuntime,
   AssistantUnavailableReason,
 } from "../infra/outgoing/assistantRuntime/assistant.runtime.js";
+import { ASSISTANT_UNAVAILABLE_NOW } from "../domain/assistantUnavailable.js";
 import type { AssistantModelMessage, RecordedStep } from "../domain/conversation.js";
 import type { LoadedConversationReadModel } from "../domain/loadedConversation.readModel.js";
 import type { ActionsExhaustedBy, GuardedTools } from "./guardedTools.js";
@@ -43,8 +44,6 @@ export type AssistantLoopOutput =
 
 /** The summarising call and its one retry, counted for GuardedTools' subrequest budget. */
 const SUMMARIZE_SUBREQUESTS = 2;
-
-const SUMMARY_UNAVAILABLE_REPLY = "O assistente não está disponível agora.";
 
 /** What the panel says while a data change waits for the person (PRD story 45). */
 export const CONFIRM_QUESTION = "Confirmar?";
@@ -244,7 +243,7 @@ export class AssistantLoop {
     const text = summarized.text.trim();
 
     if (text.length === 0) {
-      return { kind: "unavailable", reply: SUMMARY_UNAVAILABLE_REPLY, reason: "error" };
+      return { kind: "unavailable", reply: ASSISTANT_UNAVAILABLE_NOW, reason: "error" };
     }
 
     return {

@@ -24,15 +24,15 @@ import { stepViewOf } from "../conversationView.js";
 import { storedDataChangesOf } from "../storedDataChanges.js";
 import { GuardedTools, SUBREQUEST_LIMIT } from "../guardedTools.js";
 import { describeAnswer, ModelInput } from "../modelInput.js";
+import { withRequestClaim } from "../requestClaim.js";
 import { RequestContextItems } from "../requestContextItems.js";
 import { requestViewOf, screenOpenedBy, subrequestsBeforeLoop } from "../requestView.js";
 import { storedSteps } from "../storedHistory.js";
 import type { SendMessageReply } from "../sendMessage/sendMessage.useCase.js";
 import type { ConfirmChangesInputDto } from "./confirmChanges.schema.js";
+import { ASSISTANT_UNAVAILABLE_NOW } from "../../domain/assistantUnavailable.js";
 
 const DEFAULT_MAX_ACTIONS = 10;
-
-const UNAVAILABLE_REPLY = "O assistente não está disponível agora.";
 
 /** The answers are not to the conversation's pending data changes: none is pending, or not these. */
 export class ChangeNotPending extends Exception("ChangeNotPending")<{ message: string }> {
@@ -95,30 +95,12 @@ export class ConfirmChangesUseCase {
     input: ConfirmChangesInputDto,
     signal?: AbortSignal,
   ): Promise<ConfirmChangesOutcome> {
-    const { conversations } = this.dependencies;
-    const until = new Date(context.now.getTime() + 3 * 60_000);
-
-    const claimed = await conversations.claimRequest({
-      companyId: context.company.id,
-      ownerUserId: context.actor.userId,
-      usageDay: lisbonDate(context.now),
-      now: context.now,
-      until,
-    });
-
-    if (!claimed) return err(new ConversationPositionConflict());
-
-    let result: ConfirmChangesOutcome | undefined;
-
-    try {
-      result = await this.answer(context, input, until, signal);
-
-      return result;
-    } finally {
-      if (!result?.isOk) {
-        await conversations.releaseRequest(context.company.id, context.actor.userId, until);
-      }
-    }
+    return withRequestClaim(
+      this.dependencies.conversations,
+      context,
+      (until) => this.answer(context, input, until, signal),
+      { successEndsClaim: true },
+    );
   }
 
   private async answer(
@@ -204,7 +186,7 @@ export class ConfirmChangesUseCase {
       .resume({ conversation: loaded, answers, tools, maxActions: this.maxActions, signal })
       .catch(() => ({
         outcome: "unavailable" as const,
-        reply: UNAVAILABLE_REPLY,
+        reply: ASSISTANT_UNAVAILABLE_NOW,
         steps: storedSteps(tools.steps()),
         modelMessages: [],
       }));

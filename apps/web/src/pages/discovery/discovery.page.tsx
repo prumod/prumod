@@ -10,7 +10,7 @@ import type { ViewChange } from "./components/filterControls.js";
 import { CommentBox } from "./components/context/commentBox.js";
 import { contextQueryKey } from "./components/context/contextList.js";
 import { refusalMessage } from "./components/context/refusalMessage.js";
-import { CommentNotSent, commentReplyToShow } from "./components/assistantAnswers.js";
+import { commentReplyToShow } from "./components/assistantAnswers.js";
 import { sendCommentToAssistant } from "./components/assistantCommentSend.js";
 import { PlacesFilter } from "./components/placesFilter.js";
 import { SearchProfileHeader } from "./components/searchProfile.js";
@@ -317,14 +317,16 @@ export function DiscoveryPage() {
         ? { loteIds: [...loteSelection.loteIds], text }
         : { placeIds: [...ticked], text };
 
-    const reply = await sendCommentToAssistant(queryClient, sent, input).catch(
+    const replied = await sendCommentToAssistant(queryClient, sent, input).catch(
       async (refusal: Error | Response) => {
-        // The server's sentence for a comment it did not take reaches the person as it is.
-        if (refusal instanceof CommentNotSent) throw refusal;
-
         throw await refusalMessage(refusal, "Não foi possível enviar o comentário.");
       },
     );
+
+    // The server's sentence for a comment it did not take reaches the person as it is.
+    if (!replied.isOk) throw new Error(replied.error.message);
+
+    const reply = replied.value;
 
     // The reply shows as a request's reply does, when the person still shows the view the comment
     // was sent with. The live view is read before the selection clears, because clearing changes it.

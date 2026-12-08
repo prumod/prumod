@@ -153,7 +153,7 @@ describe("what a comment's reply shows, or why it was not sent", () => {
       kind: "replied",
       view: viewDtoOf(view),
       screen: "empresa",
-    });
+    }).getOrThrow();
 
     // result verification
     expect(DiscoveryView.same(shown.view, view)).toBe(true);
@@ -165,10 +165,10 @@ describe("what a comment's reply shows, or why it was not sent", () => {
     const sentence = new DailyRequestLimitReached().message;
 
     // result verification
-    expect(() => shownByCommentReply({ kind: "refused", message: sentence })).toThrow(
-      CommentNotSent,
-    );
-    expect(() => shownByCommentReply({ kind: "refused", message: sentence })).toThrow(sentence);
+    const shown = shownByCommentReply({ kind: "refused", message: sentence });
+
+    expect(shown.isOk ? null : shown.error).toBeInstanceOf(CommentNotSent);
+    expect(shown.isOk ? null : shown.error.message).toBe(sentence);
   });
 
   it("says that the turn is too large, with the server's sentence", () => {
@@ -176,20 +176,20 @@ describe("what a comment's reply shows, or why it was not sent", () => {
       .message;
 
     // result verification
-    expect(() => shownByCommentReply({ kind: "refused", message: sentence })).toThrow(
-      CommentNotSent,
-    );
-    expect(() => shownByCommentReply({ kind: "refused", message: sentence })).toThrow(sentence);
+    const shown = shownByCommentReply({ kind: "refused", message: sentence });
+
+    expect(shown.isOk ? null : shown.error).toBeInstanceOf(CommentNotSent);
+    expect(shown.isOk ? null : shown.error.message).toBe(sentence);
   });
 
   it("says that the assistant is unavailable, with the server's sentence", () => {
     const sentence = new AssistantUnavailable().message;
 
     // result verification
-    expect(() => shownByCommentReply({ kind: "unavailable", message: sentence })).toThrow(
-      CommentNotSent,
-    );
-    expect(() => shownByCommentReply({ kind: "unavailable", message: sentence })).toThrow(sentence);
+    const shown = shownByCommentReply({ kind: "unavailable", message: sentence });
+
+    expect(shown.isOk ? null : shown.error).toBeInstanceOf(CommentNotSent);
+    expect(shown.isOk ? null : shown.error.message).toBe(sentence);
   });
 });
 

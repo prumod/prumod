@@ -10,7 +10,8 @@ import {
   accessRefusalResponse,
   approvedContext,
 } from "../../../../../../shared/modules/access/access.server.js";
-import { HttpStatus, type HttpStatusCode } from "../../../../../../shared/api/httpStatus.js";
+import { HttpStatus } from "../../../../../../shared/api/httpStatus.js";
+import { httpError } from "../../infra/incoming/http/httpError.js";
 import type {
   DiscoveryViewDto,
   Screen,
@@ -30,10 +31,6 @@ export type ConfirmChangesOutputDto = {
 };
 
 /** The person's answers to the pending data changes of the last message; the request then continues. */
-function refusal(status: HttpStatusCode, error: string) {
-  return Response.json({ error }, { status, headers: { "Cache-Control": "no-store" } });
-}
-
 export const confirmChanges = createServerFn({ method: "POST" })
   .validator((raw: ConfirmChangesInputDto) => raw)
   .handler(async ({ data }): Promise<ConfirmChangesOutputDto> => {
@@ -48,9 +45,9 @@ export const confirmChanges = createServerFn({ method: "POST" })
     const parsed = confirmChangesInputSchema.safeParse(data);
 
     if (!parsed.success) {
-      throw Response.json(
-        { error: parsed.error.issues[0]?.message ?? "Resposta inválida." },
-        { status: HttpStatus.BadRequest, headers: { "Cache-Control": "no-store" } },
+      throw httpError(
+        HttpStatus.BadRequest,
+        parsed.error.issues[0]?.message ?? "Resposta inválida.",
       );
     }
 
@@ -67,7 +64,7 @@ export const confirmChanges = createServerFn({ method: "POST" })
     return result.match({
       ok: (reply) => reply,
       err: (exception) => {
-        throw refusal(confirmChangesStatusOf(exception), exception.message);
+        throw httpError(confirmChangesStatusOf(exception), exception.message);
       },
     });
   });

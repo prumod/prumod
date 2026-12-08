@@ -52,9 +52,10 @@ export type { LoadedConversationReadModel } from "./domain/loadedConversation.re
 
 export { ConversationPositionConflict } from "./domain/exceptions/conversationPositionConflict.exception.js";
 
+export { InvalidContextText } from "./domain/exceptions/invalidContextText.exception.js";
+
 export {
   ContextItem,
-  InvalidContextText,
   MAX_CONTEXT_TEXT_LENGTH,
   type ContextAuthor,
   type ContextContent,
@@ -185,9 +186,12 @@ export {
   type SendMessageInputDto,
 } from "./useCases/sendMessage/sendMessage.schema.js";
 
+export { ASSISTANT_UNAVAILABLE_NOW } from "./domain/assistantUnavailable.js";
+
 export {
   AssistantUnavailable,
   ConversationTooLarge,
+  DEFAULT_DAILY_REQUESTS,
   DailyRequestLimitReached,
   InvalidMessageInput,
   RequestAborted,

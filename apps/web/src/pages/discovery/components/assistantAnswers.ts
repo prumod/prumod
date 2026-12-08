@@ -1,3 +1,4 @@
+import { err, Exception, ok, type Result } from "@prumod/shared/model";
 import {
   DiscoveryView,
   type DiscoveryViewDto,
@@ -34,7 +35,11 @@ export function shownByReply(reply: {
 }
 
 /** A comment the assistant did not take: its message is the sentence the server gives the person. */
-export class CommentNotSent extends Error {}
+export class CommentNotSent extends Exception("CommentNotSent")<{ message: string }> {
+  constructor(message: string) {
+    super({ message });
+  }
+}
 
 /** The server's answer to a comment sent on its own: the reply, or the refusal with its sentence. */
 type CommentReply =
@@ -42,13 +47,13 @@ type CommentReply =
   | { readonly kind: "refused" | "unavailable"; readonly message: string };
 
 /**
- * The view and the screen that a comment's reply shows. A refused or unavailable comment throws
+ * The view and the screen that a comment's reply shows. A refused or unavailable comment returns
  * `CommentNotSent` with the server's sentence, so the person reads the same message as a request's.
  */
-export function shownByCommentReply(reply: CommentReply): ShownView {
-  if (reply.kind !== "replied") throw new CommentNotSent(reply.message);
+export function shownByCommentReply(reply: CommentReply): Result<ShownView, CommentNotSent> {
+  if (reply.kind !== "replied") return err(new CommentNotSent(reply.message));
 
-  return shownByReply(reply);
+  return ok(shownByReply(reply));
 }
 
 /**
