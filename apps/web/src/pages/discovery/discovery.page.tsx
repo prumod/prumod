@@ -1,5 +1,5 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { getRouteApi } from "@tanstack/react-router";
+import { getRouteApi, useRouter } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { AssistantOptions } from "./components/assistantOptions.js";
 import { AssistantPanel, type AssistantViewChange } from "./components/assistantPanel.js";
@@ -25,7 +25,11 @@ import {
   prunePlaces,
   togglePlace,
 } from "../../shared/modules/discovery/discovery.js";
-import { DiscoveryView, LoteComparison } from "../../shared/modules/discovery/discovery.js";
+import {
+  DiscoveryView,
+  LoteComparison,
+  discoverySearchSchema,
+} from "../../shared/modules/discovery/discovery.js";
 import {
   ConcursoPanelViewModel,
   concursoRefusalText,
@@ -82,6 +86,7 @@ export function DiscoveryPage() {
   } = route.useSearch();
 
   const navigate = route.useNavigate();
+  const router = useRouter();
 
   const view = DiscoveryView.make({
     distanceKm,
@@ -102,7 +107,17 @@ export function DiscoveryPage() {
 
   // The lote selection and the collapsed groups are in memory too, apart from the places (PRD
   // rule 3). Only the lotes the table shows can stay selected (PRD rule 2).
-  const [rawLoteSelection, setLoteSelection] = useState(SelectionGestures.empty);
+  const [rawLoteSelection, setRawLoteSelection] = useState(SelectionGestures.empty);
+
+  // Counts the person's changes of the selection. The assistant's result waits for a listing read:
+  // it applies only if the count is the one it started with.
+  const selectionChanges = useRef(0);
+
+  function setLoteSelection(next: typeof rawLoteSelection) {
+    selectionChanges.current += 1;
+    setRawLoteSelection(next);
+  }
+
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
 
   const listing = DiscoveryView.listing(view);
@@ -167,7 +182,7 @@ export function DiscoveryPage() {
 
   // A lote that a filter or a collapsed group hides leaves the selection for good.
   useEffect(() => {
-    if (loteSelection !== rawLoteSelection) setLoteSelection(loteSelection);
+    if (loteSelection !== rawLoteSelection) setRawLoteSelection(loteSelection);
   }, [loteSelection, rawLoteSelection]);
 
   // A concurso that does not open shows why, and the URL drops it (design «Stale ids»). The
@@ -271,6 +286,9 @@ export function DiscoveryPage() {
     setRefusal(null);
     setComparisonRefusal(null);
     setNotice(null);
+    selectionChanges.current += 1;
+
+    const started = selectionChanges.current;
 
     // One step at a time, so the second does not cancel the first; the selections follow once the
     // search is the router's, so the table that still shows the old search does not prune them.
@@ -283,10 +301,16 @@ export function DiscoveryPage() {
     const selected = new Set(next.selection.loteIds);
 
     if (selected.size > 0) {
-      const { list } = await queryClient.ensureQueryData(listingQuery(DiscoveryView.listing(next)));
+      // A listing that cannot be read leaves the groups as they are: the table shows that failure.
+      const listed = await queryClient
+        .ensureQueryData(listingQuery(DiscoveryView.listing(next)))
+        .catch(() => null);
+
+      // The person may have changed the selection or the view while the listing was read: theirs wins.
+      if (selectionChanges.current !== started || !showsListingOf(next)) return;
 
       const holding = new Set(
-        list.groups
+        (listed?.list.groups ?? [])
           .filter((group) => group.lotes.some((lote) => selected.has(lote.id)))
           .map((group) => group.concursoId),
       );
@@ -298,6 +322,15 @@ export function DiscoveryPage() {
     setSelection(next.selection.placeIds);
 
     if (screen === "empresa") await navigate({ to: "/empresa" });
+  }
+
+  /** Whether the address now lists what `view` lists: the filters and the sort are the same. */
+  function showsListingOf(view: DiscoveryView) {
+    const reached = discoverySearchSchema.safeParse(
+      router.parseLocation(router.history.location).search,
+    );
+
+    return reached.success && DiscoveryView.sameListing(DiscoveryView.make(reached.data), view);
   }
 
   function openConcurso(concursoId: string) {

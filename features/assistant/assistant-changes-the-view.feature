@@ -292,6 +292,47 @@ Funcionalidade: O assistente muda o que é mostrado na tabela
     Quando a Ana envia ao assistente o pedido «os 2 prazos mais urgentes»
     Então todos os 3 lotes estão selecionados
 
+  Cenário: A seleção que a Ana faz enquanto o servidor lê a lista do assistente não é substituída pela do assistente
+    Dado que o Prumod tem os concursos:
+      | concurso                    | distrito | concelho | freguesia                                 |
+      | Escola Básica de Marrazes   | Leiria   | Leiria   | União das freguesias de Marrazes e Barosa |
+      | Mercado Municipal de Pombal | Leiria   | Pombal   | Todas                                     |
+    E que a Ana tem o e-mail verificado "ana@exemplo.test" e o acesso aprovado
+    E a Ana tem sessão iniciada
+    E a Ana abriu a descoberta
+    E o servidor retém a leitura da lista ordenada por prazo de entrega
+    Quando a Ana envia ao assistente o pedido «os 2 prazos mais urgentes» e espera pela resposta
+    E a Ana clica no lote 1 de «Mercado Municipal de Pombal»
+    E o servidor responde à leitura da lista
+    Então só o lote 1 de «Mercado Municipal de Pombal» continua selecionado
+
+  Cenário: Os lotes do assistente não são selecionados quando a Ana mudou a ordem enquanto o servidor lê a lista
+    Dado que o Prumod tem os concursos:
+      | concurso                    | distrito | concelho | freguesia                                 |
+      | Escola Básica de Marrazes   | Leiria   | Leiria   | União das freguesias de Marrazes e Barosa |
+      | Mercado Municipal de Pombal | Leiria   | Pombal   | Todas                                     |
+    E que a Ana tem o e-mail verificado "ana@exemplo.test" e o acesso aprovado
+    E a Ana tem sessão iniciada
+    E a Ana abriu a descoberta
+    E o servidor retém a leitura da lista ordenada por prazo de entrega
+    Quando a Ana envia ao assistente o pedido «os 2 prazos mais urgentes» e espera pela resposta
+    E a Ana ordena a descoberta por data de publicação
+    E o servidor responde à leitura da lista
+    Então nenhum lote fica selecionado
+
+  Cenário: Uma leitura da lista que falha depois do pedido ao assistente não deixa nenhum erro por tratar
+    Dado que o Prumod tem os concursos:
+      | concurso                    | distrito | concelho | freguesia                                 |
+      | Escola Básica de Marrazes   | Leiria   | Leiria   | União das freguesias de Marrazes e Barosa |
+      | Mercado Municipal de Pombal | Leiria   | Pombal   | Todas                                     |
+    E que a Ana tem o e-mail verificado "ana@exemplo.test" e o acesso aprovado
+    E a Ana tem sessão iniciada
+    E a Ana abriu a descoberta
+    E o servidor falha a leitura da lista ordenada por prazo de entrega
+    Quando a Ana envia ao assistente o pedido «os 2 prazos mais urgentes»
+    Então a Ana vê a mensagem «Não foi possível carregar os lotes.»
+    E a página não regista nenhum erro por tratar
+
   Cenário: Um pedido que não muda o que é mostrado não oferece «Mostrar o resultado do assistente»
     Dado que o Prumod tem os concursos:
       | concurso                    | distrito | concelho | freguesia                                 |

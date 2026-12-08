@@ -14,12 +14,15 @@ let releaseHeldRequest: (() => void) | undefined;
 
 Before(() => {
   releaseHeldRequest = undefined;
+  releaseHeldListing = undefined;
   historyLengthBefore = undefined;
 });
 
 After(() => {
   releaseHeldRequest?.();
   releaseHeldRequest = undefined;
+  releaseHeldListing?.();
+  releaseHeldListing = undefined;
 });
 
 /** How many entries the browser's history had when the scenario noted it. */
@@ -39,6 +42,40 @@ async function holdTheServer(page: Page) {
     if (route.request().method() === "POST") await released;
 
     await route.continue();
+  });
+}
+
+/** Lets the server answer the listing read that the page holds; null when none is held. */
+let releaseHeldListing: (() => void) | undefined;
+
+/** The errors that the page left unhandled, by page. */
+const unhandledErrors = new WeakMap<Page, string[]>();
+
+function watchUnhandledErrors(page: Page) {
+  const errors: string[] = [];
+
+  unhandledErrors.set(page, errors);
+  page.on("pageerror", (error) => errors.push(error.message));
+}
+
+/** A read of the lotes sorted by prazo de entrega: a GET of a server function that names it. */
+const isDeadlineListing = (request: { method(): string; url(): string }) =>
+  request.method() === "GET" &&
+  request.url().includes("_serverFn") &&
+  request.url().includes("deadline");
+
+/** The server holds its answer to the listing sorted by prazo de entrega until the scenario lets it go. */
+async function holdTheDeadlineListing(page: Page) {
+  const released = new Promise<void>((resolve) => {
+    releaseHeldListing = resolve;
+  });
+
+  await page.route("**/_serverFn/**", async (route) => {
+    if (!isDeadlineListing(route.request())) return route.fallback();
+
+    await released;
+
+    return route.continue();
   });
 }
 
@@ -148,6 +185,28 @@ Given(
   },
 );
 
+Given(
+  /^o servidor retém a leitura da lista ordenada por prazo de entrega$/,
+  async ({ browser }) => {
+    const { page } = await actorFor(browser, "Ana");
+
+    await holdTheDeadlineListing(page);
+  },
+);
+
+Given(
+  /^o servidor falha a leitura da lista ordenada por prazo de entrega$/,
+  async ({ browser }) => {
+    const { page } = await actorFor(browser, "Ana");
+
+    watchUnhandledErrors(page);
+
+    await page.route("**/_serverFn/**", (route) =>
+      isDeadlineListing(route.request()) ? route.abort() : route.fallback(),
+    );
+  },
+);
+
 // Actions
 
 When(
@@ -168,6 +227,20 @@ When(
     await expect(page.getByRole("heading", { name: "Perfil da empresa" })).toBeVisible(SHOW);
   },
 );
+
+When(/^o servidor responde à leitura da lista$/, async ({ browser }) => {
+  const { page } = await actorFor(browser, "Ana");
+
+  const answered = page.waitForResponse((response) => isDeadlineListing(response.request()), SHOW);
+
+  releaseHeldListing?.();
+  releaseHeldListing = undefined;
+  await answered;
+  // Two frames let the page act on the answer, if it is going to.
+  await page.evaluate(
+    () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+  );
+});
 
 When(/^o servidor responde ao pedido d(?:a|o) (\p{L}+)$/u, async ({ browser }, name) => {
   const { page } = await actorFor(browser, name);
@@ -259,3 +332,14 @@ Then(
     expect(new URL(page.url()).search).toBe("");
   },
 );
+
+Then(/^a página não regista nenhum erro por tratar$/, async ({ browser }) => {
+  const { page } = await actorFor(browser, "Ana");
+
+  // Two frames let a late rejection reach the page's error handler.
+  await page.evaluate(
+    () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+  );
+
+  expect(unhandledErrors.get(page) ?? []).toEqual([]);
+});
