@@ -493,14 +493,12 @@ function bind(createStore: () => Promise<LoteStore>) {
       expect(replyOf(world)).toContain("Não sei fazer isso");
     })
     .and(
-      "a resposta do assistente lista apenas o que sabe fazer nesta fatia (pesquisar lotes, encontrar concursos pelo nome, consultar concursos dentro do raio de pesquisa, filtrar, ordenar, abrir e fechar concursos, comparar e selecionar lotes, abrir os ecrãs e alterar o perfil da empresa e a categoria de um lote)",
+      "a resposta do assistente lista o que sabe fazer (pesquisar lotes, encontrar concursos pelo nome, consultar concursos dentro do raio de pesquisa, filtrar, incluindo por locais e por datas, ordenar, abrir e fechar concursos, comparar e selecionar lotes, comentar lotes ou locais, citar excertos, abrir os ecrãs e alterar o perfil da empresa e a categoria de um lote)",
     )(({ world }: Context) => {
       // result verification
       expect(replyOf(world)).toContain(
-        "pesquisar lotes, encontrar concursos pelo nome, consultar concursos dentro do raio de pesquisa, filtrar, ordenar, abrir e fechar concursos, comparar e selecionar lotes, abrir os ecrãs e alterar o perfil da empresa e a categoria de um lote",
+        "pesquisar lotes, encontrar concursos pelo nome, consultar concursos dentro do raio de pesquisa, filtrar, incluindo por locais e por datas, ordenar, abrir e fechar concursos, comparar e selecionar lotes, comentar lotes ou locais, citar excertos, abrir os ecrãs e alterar o perfil da empresa e a categoria de um lote",
       );
-
-      for (const later of ["comentar", "citar"]) expect(replyOf(world)).not.toContain(later);
     })
     .scenario(
       "Quando só sabe fazer parte do pedido, o assistente executa essa parte e diz o que não fez",

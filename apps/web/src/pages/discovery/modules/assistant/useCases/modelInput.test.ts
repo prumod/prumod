@@ -35,6 +35,30 @@ describe("rule 10 of the instructions", () => {
     expect(rule10).toContain("comentar lotes ou locais");
     expect(rule10).toContain("citar excertos");
   });
+
+  // PRD #337, rule 10: «filtrar, incluindo por locais e por datas, ordenar, abrir um concurso,
+  // comparar lotes, selecionar, comentar, citar, abrir os ecrãs e alterar o perfil da empresa e a
+  // categoria de um lote». The scripted model says the same list (spec review A MED 2).
+  it("lists what PRD rule 10 lists", () => {
+    const rule10 = new ModelInput()
+      .instructions()
+      .split("\n")
+      .find((line) => line.startsWith("If a request asks for something you cannot do"));
+
+    // result verification
+    for (const capability of [
+      "filtrar, incluindo por locais e por datas",
+      "ordenar",
+      "abrir e fechar concursos",
+      "comparar e selecionar lotes",
+      "comentar lotes ou locais",
+      "citar excertos",
+      "abrir os ecrãs",
+      "alterar o perfil da empresa e a categoria de um lote",
+    ]) {
+      expect(rule10).toContain(capability);
+    }
+  });
 });
 
 // Typical test of the instruction that keeps a comment's or a citation's text out of the reply: the

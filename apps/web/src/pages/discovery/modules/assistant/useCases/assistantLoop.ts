@@ -59,20 +59,44 @@ export type AssistantResumeInput = {
   readonly signal?: AbortSignal;
 };
 
-/** The reply when the final step wrote no text, by the limit that ended the tool calls. */
-const LIMIT_REPLY: Readonly<Record<ActionsExhaustedBy, string>> = {
-  actionLimit: "Atingi o limite de 10 ações neste pedido. Veja os passos executados acima.",
-  subrequestLimit:
-    "Atingi o limite de pedidos externos neste pedido. Veja os passos executados acima.",
+/** The limit that ended the tool calls, as the reply names it. */
+const LIMIT_NAME: Readonly<Record<ActionsExhaustedBy, string>> = {
+  actionLimit: "o limite de 10 ações",
+  subrequestLimit: "o limite de pedidos externos",
 };
+
+/**
+ * The reply when the final step wrote no text: what ran, the limit that ended the tool calls, and
+ * what that limit left undone (the calls it refused, and the rest of the request).
+ */
+function limitReply(exhaustedBy: ActionsExhaustedBy, steps: readonly RecordedStep[]): string {
+  const ran = steps.filter((step) => step.outcome !== "refused").length;
+  const left = steps.filter((step) => step.reason === "actionLimit").length;
+
+  const done =
+    ran === 0
+      ? "Não fiz nenhuma ação."
+      : `Fiz ${ran === 1 ? "1 ação" : `${ran} ações`}, que os passos acima mostram.`;
+
+  return `${done} Atingi ${LIMIT_NAME[exhaustedBy]} neste pedido, por isso ${undoneText(left)}.`;
+}
+
+/** What the limit left undone, given the number of calls it refused. */
+function undoneText(refused: number): string {
+  if (refused === 0) return "não fiz mais nenhuma ação, e o que faltava do pedido ficou por fazer";
+
+  if (refused === 1) return "1 ação pedida ficou por fazer, e com ela o resto do pedido";
+
+  return `${refused} ações pedidas ficaram por fazer, e com elas o resto do pedido`;
+}
 
 /**
  * Private coordinator of one assistant request (design «Assistant loop», A18):
  * builds the model input, enforces the per-turn token limit, compacts the older conversation
  * with one tool-less `summarize` call when the input passes the threshold, invokes
  * AssistantRuntime with GuardedTools (which writes the final reply with tool calls off once no action
- * is left), and says which limit ended the run when that reply is empty. The summarising call is
- * not an action: it does not count in the 10.
+ * is left), and says what ran and what the limit left undone when that reply is empty. The
+ * summarising call is not an action: it does not count in the 10.
  */
 export class AssistantLoop {
   constructor(
@@ -179,11 +203,12 @@ export class AssistantLoop {
 
     const reply = result.reply.trim();
     const exhaustedBy = input.tools.exhaustedBy();
+    const steps = input.tools.steps();
 
     return {
       outcome: "completed" as const,
-      reply: reply.length === 0 && exhaustedBy !== null ? LIMIT_REPLY[exhaustedBy] : reply,
-      steps: input.tools.steps(),
+      reply: reply.length === 0 && exhaustedBy !== null ? limitReply(exhaustedBy, steps) : reply,
+      steps,
       modelMessages: result.modelMessages,
     };
   }
