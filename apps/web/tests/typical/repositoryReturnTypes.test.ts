@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { globSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { Exception } from "@prumod/shared/model";
@@ -128,6 +128,28 @@ describe("Decision 7: web repository return types", () => {
       _badPlainObjectResult,
       _badSyncReturn,
     ]).toBeDefined();
+  });
+
+  it("asserts every repository interface that the web sources declare", () => {
+    // The inventory above is written by hand, so the sources are searched for any interface it misses.
+    const sourceRoot = fileURLToPath(new URL("../../src/", import.meta.url));
+
+    const declared = globSync("**/repos/*/*.repository.ts", { cwd: sourceRoot }).flatMap((file) =>
+      [
+        ...readFileSync(`${sourceRoot}${file}`, "utf8").matchAll(
+          /export interface (\w+Repository)\b/g,
+        ),
+      ].map((match) => match[1] ?? ""),
+    );
+
+    const own = readFileSync(fileURLToPath(import.meta.url), "utf8");
+
+    const asserted = [...own.matchAll(/AssertRepository<\s*(\w+Repository)\b/g)].map(
+      (match) => match[1],
+    );
+
+    expect(declared.length).toBeGreaterThan(0);
+    expect(declared.filter((name) => !asserted.includes(name))).toEqual([]);
   });
 
   it("names every read model it allows with the ReadModel suffix (decision 7)", () => {
