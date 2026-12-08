@@ -112,6 +112,41 @@ function addLotesFromTable(world: DiscoveryWorld, table: Rows) {
   }
 }
 
+/** The comparison the world's view shows, read the way the page reads it, against the scenario's table. */
+async function expectComparison(world: DiscoveryWorld, table: Rows) {
+  const comparison = await (
+    await world.getComparisonUseCase()
+  ).execute(
+    { company: world.company, now: world.now },
+    LoteComparison.make(world.view.search.comparisonLoteIds ?? []),
+  );
+
+  if (!comparison.isOk) throw new Error("The comparison did not open.");
+
+  // state verification
+  const model = ComparisonViewModel.fromDomain(comparison.value);
+
+  expect(model.columns.map((column) => column.titulo)).toEqual([
+    "Escola Básica de Marrazes",
+    "Requalificação do Moinho",
+  ]);
+
+  for (const row of table) {
+    const field = model.rows.find((each) => each.label.toLowerCase() === row["campo"]);
+
+    expect(field, `the comparison has no «${row["campo"]}»`).toBeDefined();
+
+    for (const [index, column] of model.columns.entries()) {
+      const cell = field?.cells[index];
+      const shown = cell?.warning == null ? cell?.text : `${cell.text} ⚠ ${cell.warning}`;
+
+      expect(plain(shown), `«${row["campo"]}» of «${column.titulo}»`).toBe(
+        plain(row[column.titulo]),
+      );
+    }
+  }
+}
+
 /** Runs one view action the way the assistant does: through GuardedTools and the catalogue. */
 async function runAssistantAction(
   world: DiscoveryWorld,
@@ -191,37 +226,32 @@ function bind(createStore: () => Promise<LoteStore>) {
       // result verification
       expect(step?.outcome).toBe("applied");
     })
-    .and("a comparação tem os 2 lotes com:")(
-      async ({ world }: World, { table }: { table: Rows }) => {
-        const comparison = await (
-          await world.getComparisonUseCase()
-        ).execute(
-          { company: world.company, now: world.now },
-          LoteComparison.make(world.view.search.comparisonLoteIds ?? []),
-        );
-
-        if (!comparison.isOk) throw new Error("The comparison did not open.");
-
-        // state verification
-        const model = ComparisonViewModel.fromDomain(comparison.value);
-
-        expect(model.columns.map((column) => column.titulo)).toEqual([
-          "Escola Básica de Marrazes",
-          "Requalificação do Moinho",
-        ]);
-
-        for (const row of table) {
-          const field = model.rows.find((each) => each.label.toLowerCase() === row["campo"]);
-
-          expect(field, `the comparison has no «${row["campo"]}»`).toBeDefined();
-
-          for (const [index, column] of model.columns.entries()) {
-            expect(plain(field?.cells[index]), `«${row["campo"]}» of «${column.titulo}»`).toBe(
-              plain(row[column.titulo]),
-            );
-          }
-        }
-      },
+    .and("a comparação tem os 2 lotes com:")(({ world }: World, { table }: { table: Rows }) =>
+      expectComparison(world, table),
+    )
+    .scenario(
+      "A comparação marca o concurso cujo prazo de entrega terminou e o lote sem valor anunciado",
+    )
+    .given("que são 10:00 de 02/12/2026, hora de Lisboa")(({ world }: World) => {
+      // state verification
+      expect(world.now).toEqual(winterInstant(2, 12, 10, 0));
+    })
+    .and("que o Prumod tem os lotes:")(({ world }: World, { table }: { table: Rows }) => {
+      addLotesFromTable(world, table);
+    })
+    .when(
+      "o catálogo de ações executa «compareLotes» com o lote 1 de «Escola Básica de Marrazes» e o lote 1 de «Requalificação do Moinho»",
+    )(async ({ world }: World) => ({
+      step: await runAssistantAction(world, "compareLotes", {
+        loteIds: loteIdsOf(world, ["Escola Básica de Marrazes", "Requalificação do Moinho"]),
+      }),
+    }))
+    .then("o passo termina com o resultado «applied»")(({ step }: World) => {
+      // result verification
+      expect(step?.outcome).toBe("applied");
+    })
+    .and("a comparação tem os 2 lotes com:")(({ world }: World, { table }: { table: Rows }) =>
+      expectComparison(world, table),
     )
     .scenario("O assistente não compara <n> lotes, porque a comparação aceita 2 a 4")
     .given("que o Prumod tem os concursos:")(({ world }: World, { table }: { table: Rows }) => {

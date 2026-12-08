@@ -6,6 +6,7 @@ import type {
   ComparisonLoteReadModel,
   LotePlaceKind,
 } from "../../domain/candidateLote.readModel.js";
+import { estadoOf, type Estado } from "../../domain/estado.js";
 import type { LoteComparison } from "../../domain/LoteComparison.value.js";
 import type { ListedLote } from "../../domain/loteList.js";
 import { listedLoteOf } from "../../domain/listedLote.js";
@@ -15,12 +16,14 @@ import type { ListLotesContext } from "../listLotes/listLotes.useCase.js";
 
 /** A lote in the comparison: its listed fields, and the concurso and the lote's own fields it compares. */
 export type ComparedLote = ListedLote & {
-  /** The kind of place, so the presenter can name a «Todas» lote as its concelho. */
+  /** The kind of place, so the view model can name a «Todas» lote as its concelho. */
   readonly placeKind: LotePlaceKind;
   /** Null is «Prazo de execução não indicado no anúncio». */
   readonly prazoExecucaoDias: number | null;
   readonly concurso: {
     readonly titulo: string;
+    /** «Prazo terminado» and the other estados of the concurso, as the consulta shows it (PRD rule 16). */
+    readonly estado: Estado;
     /** Null is «Plataforma» not named by the anúncio. */
     readonly plataforma: string | null;
     /** An ISO 8601 instant; null is «Prazo de entrega não indicado no anúncio». */
@@ -44,6 +47,7 @@ function comparedLoteOf(
   lote: ComparisonLoteReadModel,
   radius: RadiusFilter,
   places: PlaceCatalogue,
+  now: Date,
 ): ComparedLote {
   return {
     ...listedLoteOf(lote, radius, places),
@@ -51,6 +55,7 @@ function comparedLoteOf(
     prazoExecucaoDias: lote.prazoExecucaoDias,
     concurso: {
       titulo: lote.concurso.titulo,
+      estado: estadoOf(lote.concurso, now),
       plataforma: lote.plataforma,
       deadline: lote.concurso.deadline === null ? null : lote.concurso.deadline.toISOString(),
     },
@@ -89,6 +94,6 @@ export class GetComparisonUseCase {
       return err(new ComparisonLoteOutsideRadius(radiusKm));
     }
 
-    return ok(chosen.map((lote) => comparedLoteOf(lote, radius, places)));
+    return ok(chosen.map((lote) => comparedLoteOf(lote, radius, places, context.now)));
   }
 }
