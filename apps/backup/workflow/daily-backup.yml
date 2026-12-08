@@ -255,8 +255,18 @@ jobs:
             # The released file must be the staged one: uploaded, not empty, and with its size and digest.
             local_size=$(stat -c %s "$RUNNER_TEMP/backup/$file")
             local_digest="sha256:$(sha256sum "$RUNNER_TEMP/backup/$file" | cut -d ' ' -f 1)"
-            if ! jq -e --argjson size "$local_size" --arg digest "$local_digest" \
-              '.state == "uploaded" and .size > 0 and .size == $size and ((.digest // $digest) == $digest)' <<< "$asset" > /dev/null; then
+            released_digest=$(jq -r '.digest // ""' <<< "$asset")
+            if [[ -z "$released_digest" ]]; then
+              # The API gave no digest for the asset: hash the file the draft really holds, so that
+              # other bytes of the same size cannot pass.
+              dir="$RUNNER_TEMP/draft"
+              mkdir -p "$dir"
+              if gh release download "backup-$DAY" --repo "$GITHUB_REPOSITORY" --pattern "$file" --dir "$dir" --clobber 2> /dev/null; then
+                released_digest="sha256:$(sha256sum "$dir/$file" | cut -d ' ' -f 1)"
+              fi
+            fi
+            if ! jq -e --argjson size "$local_size" --arg digest "$local_digest" --arg released "$released_digest" \
+              '.state == "uploaded" and .size > 0 and .size == $size and $released == $digest' <<< "$asset" > /dev/null; then
               echo "::error::$file on backup-$DAY is not the staged file (expected $local_size bytes, $local_digest): $asset"
               exit 1
             fi

@@ -311,13 +311,20 @@ describe("#270 the draft is published only when its files are the staged ones", 
   );
 
   // Runs the step's shell over a staged folder (the local files) and a fake `gh` (the draft).
-  const runCheck = (draft: Release, staged: { dump: string; manifest: string }) => {
+  // `released` holds the bytes the draft really has, for the files whose digest the API leaves out.
+  const runCheck = (
+    draft: Release,
+    staged: { dump: string; manifest: string },
+    released: { dump?: string; manifest?: string } = {},
+  ) => {
     const scratch = mkdtempSync(join(tmpdir(), "backup-draft-"));
     const bin = join(scratch, "bin");
     const remote = join(scratch, "remote");
     const script = join(scratch, "check.sh");
     mkdirSync(bin);
     mkdirSync(remote);
+    writeFileSync(join(remote, "collection.dump"), released.dump ?? staged.dump);
+    writeFileSync(join(remote, "manifest.json"), released.manifest ?? staged.manifest);
     mkdirSync(join(scratch, "backup"));
     writeFileSync(join(scratch, "backup", "collection.dump"), staged.dump);
     writeFileSync(join(scratch, "backup", "manifest.json"), staged.manifest);
@@ -424,6 +431,40 @@ describe("#270 the draft is published only when its files are the staged ones", 
     };
 
     expect(runCheck(draft, staged).status).not.toBe(0);
+  });
+
+  test("fails when the API gives no digest and the released bytes differ at the same size", () => {
+    const sameSizeOther = "x".repeat(goodDump.length);
+
+    const draft: Release = {
+      isDraft: true,
+      assets: [
+        { ...uploaded("collection.dump", goodDump, false) },
+        uploaded("manifest.json", goodManifest, false),
+      ],
+    };
+
+    const result = runCheck(draft, staged, { dump: sameSizeOther });
+
+    expect(result.status).not.toBe(0);
+    expect(result.stdout + result.stderr).toMatch(/collection\.dump/);
+  });
+
+  test("fails when the manifest has no digest and other bytes at the same size", () => {
+    const sameSizeOther = "y".repeat(goodManifest.length);
+
+    const draft: Release = {
+      isDraft: true,
+      assets: [
+        uploaded("collection.dump", goodDump, false),
+        uploaded("manifest.json", goodManifest, false),
+      ],
+    };
+
+    const result = runCheck(draft, staged, { manifest: sameSizeOther });
+
+    expect(result.status).not.toBe(0);
+    expect(result.stdout + result.stderr).toMatch(/manifest\.json/);
   });
 });
 
