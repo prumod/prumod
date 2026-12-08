@@ -162,7 +162,12 @@ describe("Decision 7: web repository return types", () => {
     const source = readFileSync(fileURLToPath(import.meta.url), "utf8");
 
     const allowed = [...source.matchAll(/AssertRepository<\s*\w+\s*,\s*([^=]+?)\s*>\s*=/g)].flatMap(
-      (match) => (match[1] ?? "").split("|").map((name) => name.trim()),
+      // A union the formatter wraps starts with `|`, so the text before it is empty, not a name.
+      (match) =>
+        (match[1] ?? "")
+          .split("|")
+          .map((name) => name.trim())
+          .filter((name) => name !== ""),
     );
 
     expect(allowed.length).toBeGreaterThan(0);
