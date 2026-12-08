@@ -156,7 +156,7 @@ function ValorEndField(props: {
   const unreadable = isUnreadableValor(state.text);
   const messageId = `${props.id}-unreadable`;
 
-  // An unreadable text applies no end: the field says why, and the filter ignores this end.
+  // An unreadable text changes no end: the field says why, and the end that was applied stays.
   return (
     <div className="grid gap-1">
       <Autocomplete
@@ -165,6 +165,10 @@ function ValorEndField(props: {
         value={state.text}
         onValueChange={(next) => {
           setState({ propValue: props.value, text: next });
+
+          // A blank field clears the end and a whole number sets it. Text that is neither leaves the
+          // end that is applied as it is; the message under the field says so.
+          if (isUnreadableValor(next)) return;
 
           const amount = parseWholeEuros(next);
 
