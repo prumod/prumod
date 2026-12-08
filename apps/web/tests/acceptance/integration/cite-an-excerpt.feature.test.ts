@@ -32,6 +32,7 @@ import {
   type AssistantStore,
   type ConcursoInput,
   type World,
+  EVERY_CONCURSO,
 } from "../../support/assistantWorld.js";
 
 // High-value acceptance tests binding the @backend scenarios of
@@ -152,7 +153,7 @@ function services(world: CiteWorld) {
 async function concursoIdOf(world: CiteWorld, titulo: string) {
   await ensureSeeded(world);
 
-  const lote = (await world.store.lotes().findByTitleWords(nameWords(titulo))).find(
+  const lote = (await world.store.lotes().findByTitleWords(nameWords(titulo), EVERY_CONCURSO)).find(
     (each) => each.concurso.titulo === titulo,
   );
 
@@ -176,7 +177,7 @@ async function shownOf(world: CiteWorld, titulo: string): Promise<CitableConcurs
 async function loteIdOf(world: CiteWorld, titulo: string, numero = 1) {
   await ensureSeeded(world);
 
-  const lote = (await world.store.lotes().findByTitleWords(nameWords(titulo))).find(
+  const lote = (await world.store.lotes().findByTitleWords(nameWords(titulo), EVERY_CONCURSO)).find(
     (each) => each.concurso.titulo === titulo && each.numero === numero,
   );
 

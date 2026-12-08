@@ -23,7 +23,8 @@ import type {
 import type { ConcursoSummaryReadModel } from "../../domain/concursoSummary.readModel.js";
 import type { EntidadeReadModel } from "../../domain/entidade.readModel.js";
 import { loteCategoriaManualTable } from "../../infra/outgoing/drizzle/loteCategoriaManualTable.server.js";
-import type { LoteRepository, Narrowing } from "./lote.repository.js";
+import { EARTH_RADIUS_KM } from "../../domain/Distance.value.js";
+import type { LoteRepository, Narrowing, NearestConcursos } from "./lote.repository.js";
 
 function placeKindOf(value: string): LotePlaceKind {
   const kind = lotePlaceKinds.find((each) => each === value);
@@ -224,11 +225,35 @@ export class DrizzleLoteRepository implements LoteRepository {
     return rows.map((row) => ({ ...candidateOf(row), plataforma: row.plataforma }));
   }
 
-  async findByTitleWords(words: readonly string[]): Promise<PublicLoteReadModel[]> {
+  async findByTitleWords(
+    words: readonly string[],
+    nearest: NearestConcursos,
+  ): Promise<PublicLoteReadModel[]> {
     if (words.length === 0) return [];
 
     // The title is folded as `foldTitle` does: accents removed, then lower case.
     const folded = sql`lower(translate(${concursoTable.titulo}, ${accentedLetters}, ${plainLetters}))`;
+
+    // The haversine distance of `Distance.between`; a lote without a point has none (null). The
+    // parameters are cast, or the server types a whole number such as 38 as an integer.
+    const fromLatitude = sql`cast(${nearest.to.latitude} as double precision)`;
+    const fromLongitude = sql`cast(${nearest.to.longitude} as double precision)`;
+    const earthRadius = sql`cast(${EARTH_RADIUS_KM} as double precision)`;
+
+    const distanceKm = sql<number | null>`2 * ${earthRadius} * asin(sqrt(least(1,
+      power(sin(radians(${loteTable.latitude} - ${fromLatitude}) / 2), 2)
+      + cos(radians(${fromLatitude})) * cos(radians(${loteTable.latitude}))
+        * power(sin(radians(${loteTable.longitude} - ${fromLongitude}) / 2), 2))))`;
+
+    // The nearest concursos first, one with no point last, so the query reads `limit` of them.
+    const nearestConcursos = this.db
+      .select({ id: concursoTable.id })
+      .from(concursoTable)
+      .innerJoin(loteTable, eq(loteTable.concursoId, concursoTable.id))
+      .where(and(...words.map((word) => sql`${folded} like ${`%${escapeLike(word)}%`}`)))
+      .groupBy(concursoTable.id)
+      .orderBy(sql`min(${distanceKm}) asc nulls last`, asc(concursoTable.id))
+      .limit(nearest.limit);
 
     const rows = await this.db
       .select(publicColumns)
@@ -238,7 +263,7 @@ export class DrizzleLoteRepository implements LoteRepository {
         entidadeAdjudicanteTable,
         eq(entidadeAdjudicanteTable.id, concursoTable.entidadeId),
       )
-      .where(and(...words.map((word) => sql`${folded} like ${`%${escapeLike(word)}%`}`)));
+      .where(inArray(concursoTable.id, nearestConcursos));
 
     return rows.map(publicLoteOf);
   }

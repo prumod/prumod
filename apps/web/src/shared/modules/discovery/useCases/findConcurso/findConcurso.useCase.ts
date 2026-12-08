@@ -15,6 +15,12 @@ import type { ListLotesContext, ListLotesUseCase } from "../listLotes/listLotes.
 /** The most candidates of each kind that one search returns. */
 export const MAX_CANDIDATES = 10;
 
+/**
+ * The most concursos one search reads, the nearest to the company first. One more is asked for, so
+ * a search can tell that a name matches more than it reads.
+ */
+export const MAX_SEARCHED = 50;
+
 type Nearest = { readonly distanceKm: number; readonly pointApproximate: boolean };
 
 function nearestOf(lotes: readonly PublicLoteReadModel[], radius: RadiusFilter) {
@@ -52,7 +58,11 @@ export class FindConcursoUseCase {
   ): Promise<Result<ConcursoCandidates>> {
     const { lotes, places, listLotes } = this.dependencies;
     const radius = new RadiusFilter(context.company, places);
-    const found = await lotes.findByTitleWords(nameWords(name));
+
+    const found = await lotes.findByTitleWords(nameWords(name), {
+      to: context.company.location,
+      limit: MAX_SEARCHED + 1,
+    });
 
     const groups = found.reduce(
       (byConcurso, lote) =>
@@ -77,7 +87,7 @@ export class FindConcursoUseCase {
               .groups.map((each) => each.concursoId),
           );
 
-    const inside = insideConcursos
+    const insideAll = insideConcursos
       .map((each): InsideCandidate => {
         const nearest = nearestOf(each.inside, radius);
 
@@ -92,24 +102,34 @@ export class FindConcursoUseCase {
       .toSorted(
         (one, other) =>
           byDistance(one.distanceKm, other.distanceKm) || one.titulo.localeCompare(other.titulo),
-      )
-      .slice(0, MAX_CANDIDATES);
+      );
 
-    const outside = concursos
-      .filter((each) => each.inside.length === 0)
-      .flatMap((each): OutsideCandidate[] => {
-        const nearest = nearestOf(each.all, radius);
-
-        // A concurso outside the radius has a point, so a missing one cannot happen; skip it rather than guess.
-        return nearest === undefined
+    // A concurso outside the radius has a point unless its place is a whole distrito; it is listed
+    // all the same, with no distance, so the model can say that it exists and is far.
+    const outsideAll = concursos
+      .flatMap((each): OutsideCandidate[] =>
+        each.inside.length > 0
           ? []
-          : [{ titulo: each.concurso.titulo, distanceKm: nearest.distanceKm }];
-      })
-      .toSorted(
-        (one, other) => one.distanceKm - other.distanceKm || one.titulo.localeCompare(other.titulo),
+          : [
+              {
+                titulo: each.concurso.titulo,
+                distanceKm: nearestOf(each.all, radius)?.distanceKm ?? null,
+              },
+            ],
       )
-      .slice(0, MAX_CANDIDATES);
+      .toSorted(
+        (one, other) =>
+          byDistance(one.distanceKm, other.distanceKm) || one.titulo.localeCompare(other.titulo),
+      );
 
-    return ok({ radiusKm: context.company.radius, inside, outside });
+    return ok({
+      radiusKm: context.company.radius,
+      inside: insideAll.slice(0, MAX_CANDIDATES),
+      outside: outsideAll.slice(0, MAX_CANDIDATES),
+      cut:
+        groups.size > MAX_SEARCHED ||
+        insideAll.length > MAX_CANDIDATES ||
+        outsideAll.length > MAX_CANDIDATES,
+    });
   }
 }

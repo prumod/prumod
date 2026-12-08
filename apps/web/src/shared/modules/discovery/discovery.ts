@@ -223,7 +223,7 @@ export type { ListLotesContext } from "./useCases/listLotes/listLotes.useCase.js
 
 export { ListLotesUseCase } from "./useCases/listLotes/listLotes.useCase.js";
 
-export type { LoteRepository, Narrowing } from "./repos/lote/lote.repository.js";
+export type { LoteRepository, Narrowing, NearestConcursos } from "./repos/lote/lote.repository.js";
 
 export type {
   AnuncioRecord,

@@ -18,6 +18,7 @@ import {
   ensureSeeded,
   getConversationOf,
   type World,
+  EVERY_CONCURSO,
 } from "./assistantWorld.js";
 
 // The world of the assistant's data-change scenarios (features/assistant/assistant-data-changes.feature):
@@ -59,7 +60,7 @@ export function stepOf(message: ConversationMessageView, action: string): Conver
 export async function loteOf(world: World, titulo: string, numero: number) {
   const words = titulo.normalize("NFD").replaceAll(/\p{M}/gu, "").toLowerCase().split(" ");
 
-  const lote = (await world.store.lotes().findByTitleWords(words)).find(
+  const lote = (await world.store.lotes().findByTitleWords(words, EVERY_CONCURSO)).find(
     (each) => each.numero === numero,
   );
 

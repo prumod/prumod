@@ -28,6 +28,7 @@ import {
   ensureSeeded,
   places,
   resolvePlace,
+  EVERY_CONCURSO,
 } from "../../support/assistantWorld.js";
 import { ScriptedAssistantRuntime } from "../../../src/pages/discovery/modules/assistant/assistant.js";
 
@@ -104,7 +105,7 @@ function services(world: World) {
 async function loteIdOf(world: World, word: string) {
   await ensureSeeded(world);
 
-  const [lote] = await world.store.lotes().findByTitleWords([word]);
+  const [lote] = await world.store.lotes().findByTitleWords([word], EVERY_CONCURSO);
 
   if (lote === undefined) throw new Error(`No lote has «${word}» in its title.`);
 

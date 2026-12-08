@@ -12,7 +12,8 @@ import { titleHoldsWords } from "../../domain/concursoName.js";
 import type { ConcursoSummaryReadModel } from "../../domain/concursoSummary.readModel.js";
 import type { EntidadeReadModel } from "../../domain/entidade.readModel.js";
 import type { InMemoryLoteCategoriaRepositorySpy } from "../loteCategoria/InMemoryLoteCategoriaRepositorySpy.js";
-import type { LoteRepository, Narrowing } from "./lote.repository.js";
+import { Distance } from "../../domain/Distance.value.js";
+import type { LoteRepository, Narrowing, NearestConcursos } from "./lote.repository.js";
 
 /**
  * Holds the lotes and concursos in memory and narrows nothing: it returns every one, as the
@@ -67,10 +68,38 @@ export class InMemoryLoteRepositorySpy extends Spy<LoteRepository> implements Lo
     return [...found].map(([id, designacao]) => ({ id, designacao }));
   }
 
-  async findByTitleWords(words: readonly string[]): Promise<PublicLoteReadModel[]> {
-    this.record("findByTitleWords", words);
+  async findByTitleWords(
+    words: readonly string[],
+    nearest: NearestConcursos,
+  ): Promise<PublicLoteReadModel[]> {
+    this.record("findByTitleWords", words, nearest);
 
-    return this.lotes.filter((lote) => titleHoldsWords(lote.concurso.titulo, words));
+    const matching = this.lotes.filter((lote) => titleHoldsWords(lote.concurso.titulo, words));
+
+    const distanceOf = (lote: PublicLoteReadModel) =>
+      lote.latitude === null || lote.longitude === null
+        ? Infinity
+        : Distance.between(nearest.to, { latitude: lote.latitude, longitude: lote.longitude });
+
+    const nearestDistances = matching.reduce(
+      (byConcurso, lote) =>
+        byConcurso.set(
+          lote.concurso.id,
+          Math.min(byConcurso.get(lote.concurso.id) ?? Infinity, distanceOf(lote)),
+        ),
+      new Map<string, number>(),
+    );
+
+    const kept = new Set(
+      [...nearestDistances]
+        .toSorted(([oneId, one], [otherId, other]) =>
+          one === other ? oneId.localeCompare(otherId) : one - other,
+        )
+        .slice(0, nearest.limit)
+        .map(([id]) => id),
+    );
+
+    return matching.filter((lote) => kept.has(lote.concurso.id));
   }
 
   async findConcurso(
