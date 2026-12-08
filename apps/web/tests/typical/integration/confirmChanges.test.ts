@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import {
+  confirmChangesInputSchema,
   ScriptedAssistantRuntime,
   type AssistantRunOutput,
   type ScriptedRunHandler,
@@ -18,7 +19,6 @@ import {
 } from "../../support/assistantWorld.js";
 import { InMemoryCompanyRepositorySpy } from "../../../src/shared/modules/company/company.js";
 import { DiscoveryView, defaultSearch } from "../../../src/shared/modules/discovery/discovery.js";
-import { confirmChangesInputSchema } from "../../../src/pages/discovery/modules/assistant/useCases/confirmChanges/confirmChanges.schema.js";
 import {
   chooseMode,
   companyName,

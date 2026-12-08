@@ -59,6 +59,8 @@ import { ActionCatalogue } from "./shared/actions/actions.js";
 import type { Company, CompanyRepository } from "./shared/modules/company/company.js";
 import { DrizzleCompanyRepository } from "./shared/modules/company/company.server.js";
 
+import type { AssistantProvider } from "./pages/privacy/modules/assistantProvider/assistantProvider.js";
+
 const DEFAULT_ANTHROPIC_MODEL = "claude-haiku-5-5";
 const DEFAULT_WORKERS_AI_MODEL = "@cf/openai/gpt-oss-120b";
 const DEFAULT_DAILY_REQUESTS = 20;
@@ -253,6 +255,14 @@ function resolveRuntimeChoice(env: AssistantEnvironment, request?: Request): Res
   if (hosted) return { ...limits, choice: { kind: "unconfigured" } };
 
   return { ...limits, choice: scripted };
+}
+
+/**
+ * Who answers the assistant on this stage: the kind of the choice that `createAssistantRuntime`
+ * builds, so the privacy page names the provider that really receives the requests.
+ */
+export function assistantProviderOf(env: AssistantEnvironment): AssistantProvider {
+  return resolveRuntimeChoice(env).choice.kind;
 }
 
 /**

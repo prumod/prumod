@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { ScriptedAssistantRuntime } from "./pages/discovery/modules/assistant/assistant.js";
 import { AiSdkAssistantRuntime } from "./pages/discovery/modules/assistant/assistant.server.js";
 import {
+  assistantProviderOf,
   createAlertClient,
   createAssistantRuntime,
   SCRIPTED_MODEL_UNAVAILABLE_COOKIE,
@@ -21,6 +22,30 @@ const request = {
   },
   maxSteps: 1,
 };
+
+describe("the provider that the privacy page names", () => {
+  // SAFETY: only the choice of provider is read here; the binding is never called.
+  const AI = {} as never;
+
+  it.each([
+    [
+      "an Anthropic key wins on a hosted stage",
+      { DEPLOYMENT_STAGE: "production", AI, ANTHROPIC_API_KEY: "key" },
+      "anthropic",
+    ],
+    [
+      "ASSISTANT_PROVIDER=anthropic",
+      { ASSISTANT_PROVIDER: "anthropic", ANTHROPIC_API_KEY: "key" },
+      "anthropic",
+    ],
+    ["the AI binding on a hosted stage", { DEPLOYMENT_STAGE: "testing", AI }, "workers-ai"],
+    ["a hosted stage with no provider", { DEPLOYMENT_STAGE: "production" }, "unconfigured"],
+    ["a local stage", {}, "scripted"],
+  ] as const)("is the one that runs: %s", (_case, env, provider) => {
+    // result verification: the same choice that builds the runtime
+    expect(assistantProviderOf(env)).toBe(provider);
+  });
+});
 
 describe("the assistant runtime of a stage", () => {
   it.each(["testing", "production"])(

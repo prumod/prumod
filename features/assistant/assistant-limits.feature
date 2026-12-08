@@ -83,6 +83,6 @@ Funcionalidade: Limites do assistente e indisponibilidade sem parar a página
       # | limite diário de utilização do modelo esgotado | O assistente não está disponível até amanhã. O resto da página continua a funcionar.          |
       | erro do modelo que não se reconhece            | O assistente não está disponível agora.                                                       |
 
-  Cenário: A página de privacidade diz qual o fornecedor do modelo que recebe as mensagens do assistente
+  Cenário: A página de privacidade diz qual o fornecedor do modelo que recebe as mensagens do assistente, e no ambiente de teste não há nenhum
     Quando a Ana abre a página de privacidade
-    Então a página de privacidade indica «Cloudflare Workers AI» como fornecedor do modelo do assistente
+    Então a página de privacidade diz que o assistente não envia as mensagens a nenhum fornecedor externo
