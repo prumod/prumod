@@ -49,6 +49,12 @@ const route = getRouteApi("/");
 /** The text that says why the selection cannot be compared (PRD story 23, rule 9). */
 const comparisonSizeNotice = "Comparar aceita 2 a 4 lotes";
 
+/** A notice about the lote selection, and the selection it answered. */
+type SelectionNotice = { readonly text: string; readonly selectionKey: string };
+
+const selectionKeyOf = (selection: { readonly loteIds: readonly string[] }) =>
+  selection.loteIds.join(",");
+
 // The first screen of Now: the lotes within the company's radius in one table, and the concurso
 // open in the consulta and the comparison open beside it. The filters, the sort, the consulta and
 // the comparison are the URL's search. Filters and the sort replace the history entry; opening or
@@ -122,7 +128,7 @@ export function DiscoveryPage() {
 
   const [refusal, setRefusal] = useState<string | null>(null);
   const [comparisonRefusal, setComparisonRefusal] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<SelectionNotice | null>(null);
 
   // The company's categoria of a lote changes the table, the filter and the consulta alike, so
   // both reads are fetched again; a refusal shows why, such as a lote outside the radius.
@@ -240,6 +246,11 @@ export function DiscoveryPage() {
   if (result.isError) return <p role="alert">Não foi possível carregar os lotes.</p>;
 
   const table = LoteTableViewModel.fromDomain(result.data.list);
+
+  // The notice answers the selection it was given; once the selection changes, it is gone.
+  const shownNotice =
+    notice !== null && notice.selectionKey === selectionKeyOf(loteSelection) ? notice.text : null;
+
   const tree = result.data.list.placeTree;
 
   // The change is applied to the search the router holds when it runs, which includes a change
@@ -384,7 +395,7 @@ export function DiscoveryPage() {
       return;
     }
 
-    setNotice(comparisonSizeNotice);
+    setNotice({ text: comparisonSizeNotice, selectionKey: selectionKeyOf(loteSelection) });
   }
 
   const tableSelection: TableSelection = {
@@ -442,9 +453,9 @@ export function DiscoveryPage() {
             {comparisonRefusal}
           </p>
         )}
-        {notice === null ? null : (
+        {shownNotice === null ? null : (
           <p role="alert" className="mb-4 text-amber">
-            {notice}
+            {shownNotice}
           </p>
         )}
         {consultaId !== undefined && outcome?.outcome === "shown" ? (

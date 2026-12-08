@@ -218,6 +218,12 @@ Then(/^(?:a|o) (\p{L}+) vê o aviso «([^»]+)»$/u, async ({ browser }, name, m
   await expect(page.getByRole("alert")).toHaveText(message, SHOW);
 });
 
+Then(/^(?:a|o) (\p{L}+) já não vê o aviso «([^»]+)»$/u, async ({ browser }, name, message) => {
+  const { page } = await actorFor(browser, name);
+
+  await expect(page.getByRole("alert").filter({ hasText: message })).toHaveCount(0, SHOW);
+});
+
 Then(/^os (\d+) lotes continuam selecionados$/, async ({ browser }, count) => {
   const { page } = await actorFor(browser, "Ana");
 

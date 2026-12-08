@@ -344,6 +344,26 @@ Funcionalidade: Filtrar os lotes por valor anunciado, entidade adjudicante e cat
     E a Ana vê o concurso «Arranjo do Parque Infantil» com o lote 1
     E a Ana vê o concurso «Requalificação da Escola Básica de Marrazes» com o lote 1
 
+  Esquema do Cenário: Um valor que o campo não consegue ler mostra uma mensagem, e o filtro de valor não se aplica
+    Dado que o Prumod tem os lotes, cada um em Leiria, Leiria, Marrazes e Barosa:
+      | concurso                                    | lote | valor anunciado |
+      | Arranjo do Parque Infantil                  | 1    | 50 000 €        |
+      | Requalificação da Escola Básica de Marrazes | 1    | 412 000 €       |
+    E que a Ana tem o e-mail verificado "ana@exemplo.test" e o acesso aprovado
+    E a Ana tem sessão iniciada
+    E a Ana abriu a descoberta
+    Quando a Ana filtra os lotes por:
+      | filtro       | valor   |
+      | valor mínimo | <texto> |
+    Então a Ana vê a mensagem «Valor não reconhecido: escreva só algarismos, em euros inteiros.»
+    E a Ana vê o concurso «Arranjo do Parque Infantil» com o lote 1
+    E a Ana vê o concurso «Requalificação da Escola Básica de Marrazes» com o lote 1
+
+    Exemplos:
+      | texto   |
+      | 100.000 |
+      | 100,5   |
+
   Cenário: A Ana filtra por entidade adjudicante e vê a entidade escolhida manter-se com 0 lotes quando outro filtro a esvazia
     Dado que o Prumod tem os concursos:
       | concurso                                    | entidade adjudicante | distrito | concelho | freguesia                                 |

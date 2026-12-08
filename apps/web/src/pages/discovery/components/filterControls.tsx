@@ -125,6 +125,14 @@ function DateField(props: {
   );
 }
 
+/** What the valor field says when it cannot read its text as a whole number of euros. */
+const UNREADABLE_VALOR = "Valor não reconhecido: escreva só algarismos, em euros inteiros.";
+
+/** Text that is not empty and is not a whole number of euros, such as «100.000» or «100,5». */
+function isUnreadableValor(text: string): boolean {
+  return text.trim() !== "" && parseWholeEuros(text) === undefined;
+}
+
 function ValorEndField(props: {
   id: string;
   placeholder: string;
@@ -145,55 +153,63 @@ function ValorEndField(props: {
     setState({ propValue: props.value, text: nextText });
   }
 
+  const unreadable = isUnreadableValor(state.text);
+  const messageId = `${props.id}-unreadable`;
+
+  // An unreadable text applies no end: the field says why, and the filter ignores this end.
   return (
-    <Autocomplete
-      openOnFocus
-      filter={false}
-      value={state.text}
-      onValueChange={(next) => {
-        setState({ propValue: props.value, text: next });
+    <div className="grid gap-1">
+      <Autocomplete
+        openOnFocus
+        filter={false}
+        value={state.text}
+        onValueChange={(next) => {
+          setState({ propValue: props.value, text: next });
 
-        if (next.trim() === "") {
-          props.onChange(undefined);
+          const amount = parseWholeEuros(next);
 
-          return;
-        }
-
-        const parsed = parseWholeEuros(next);
-
-        if (parsed !== undefined) props.onChange(parsed);
-      }}
-    >
-      <AutocompleteInput
-        id={props.id}
-        inputMode="numeric"
-        placeholder={props.placeholder}
-        aria-label={props.ariaLabel}
-        className={`${input} font-mono tabular-nums`}
-      />
-      <AutocompleteContent
-        side="bottom"
-        align="start"
-        sideOffset={4}
-        className="z-20 min-w-(--anchor-width) rounded-lg border border-line bg-panel p-1 text-xs text-fg shadow-md"
+          // Only a new end changes the filters: a change of filters also closes the comparison.
+          if (amount !== props.value) props.onChange(amount);
+        }}
       >
-        <AutocompleteList aria-label={props.listLabel}>
-          {VALOR_SUGGESTIONS.map((amount) => {
-            const label = formatEuros(amount * 100);
+        <AutocompleteInput
+          id={props.id}
+          inputMode="numeric"
+          placeholder={props.placeholder}
+          aria-label={props.ariaLabel}
+          aria-invalid={unreadable}
+          aria-describedby={unreadable ? messageId : undefined}
+          className={`${input} font-mono tabular-nums`}
+        />
+        <AutocompleteContent
+          side="bottom"
+          align="start"
+          sideOffset={4}
+          className="z-20 min-w-(--anchor-width) rounded-lg border border-line bg-panel p-1 text-xs text-fg shadow-md"
+        >
+          <AutocompleteList aria-label={props.listLabel}>
+            {VALOR_SUGGESTIONS.map((amount) => {
+              const label = formatEuros(amount * 100);
 
-            return (
-              <AutocompleteItem
-                key={amount}
-                value={label}
-                className="min-h-0 cursor-pointer rounded-[5px] px-2 py-1 font-mono text-xs tabular-nums text-fg data-highlighted:bg-accent-soft data-highlighted:text-accent"
-              >
-                {label}
-              </AutocompleteItem>
-            );
-          })}
-        </AutocompleteList>
-      </AutocompleteContent>
-    </Autocomplete>
+              return (
+                <AutocompleteItem
+                  key={amount}
+                  value={label}
+                  className="min-h-0 cursor-pointer rounded-[5px] px-2 py-1 font-mono text-xs tabular-nums text-fg data-highlighted:bg-accent-soft data-highlighted:text-accent"
+                >
+                  {label}
+                </AutocompleteItem>
+              );
+            })}
+          </AutocompleteList>
+        </AutocompleteContent>
+      </Autocomplete>
+      {unreadable ? (
+        <p id={messageId} className="text-xs text-amber">
+          {UNREADABLE_VALOR}
+        </p>
+      ) : null}
+    </div>
   );
 }
 

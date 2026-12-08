@@ -99,6 +99,28 @@ Funcionalidade: Selecionar locais num mapa no filtro de locais
     Quando a Ana arrasta o mapa
     Então a Ana vê a vista do mapa deslocada em relação à posição anterior
 
+  Cenário: Largar o botão do rato fora do mapa termina o arrastar
+    Dado que a Ana tem o e-mail verificado "ana@exemplo.test" e o acesso aprovado
+    E a Ana tem sessão iniciada
+    E a Ana abriu a descoberta
+    E a Ana abriu o filtro de locais
+    E a Ana ampliou o mapa com «+»
+    E a Ana arrastou o mapa e largou o botão do rato fora dele
+    Quando a Ana move o rato sobre o mapa sem premir nenhum botão
+    Então a Ana vê a vista do mapa na posição em que largou o botão
+
+  Cenário: Terminar um arrastar sobre um marcador não o seleciona
+    Dado que o Prumod tem os lotes:
+      | concurso                                    | lote | distrito | concelho | freguesia                                 |
+      | Requalificação da Escola Básica de Marrazes | 1    | Leiria   | Leiria   | União das freguesias de Marrazes e Barosa |
+      | Mercado Municipal de Pombal                 | 1    | Leiria   | Pombal   | Todas                                     |
+    E que a Ana tem o e-mail verificado "ana@exemplo.test" e o acesso aprovado
+    E a Ana tem sessão iniciada
+    E a Ana abriu a descoberta
+    E a Ana abriu o filtro de locais
+    Quando a Ana arrasta o mapa a partir do marcador do concelho de Pombal e termina sobre o mesmo marcador
+    Então a Ana vê a seleção de locais vazia no mapa e na árvore
+
   Cenário: Repor a vista do mapa recupera o enquadramento inicial do raio e dos marcadores
     Dado que a Ana tem o e-mail verificado "ana@exemplo.test" e o acesso aprovado
     E a Ana tem sessão iniciada
