@@ -50,7 +50,11 @@ describe("The collector's categoria recompute", () => {
 
     expect(stored).toHaveLength(1);
 
-    const [{ id: loteId, categoria_cpv: fromCpv }] = stored as [(typeof stored)[number]];
+    const [row] = stored;
+
+    if (row === undefined) throw new Error("The collector stored no lote.");
+
+    const { id: loteId, categoria_cpv: fromCpv } = row;
 
     expect(fromCpv).not.toBeNull();
 

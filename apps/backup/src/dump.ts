@@ -46,6 +46,7 @@ export async function dumpCollection(options: DumpOptions): Promise<Manifest> {
     pgDump = "pg_dump",
     storageLimitBytes: limitBytes = storageLimitBytes,
   } = options;
+
   const dumpPath = join(outFolder, dumpFileName);
   // Refuses a malformed URL before anything connects or runs.
   const connection = parseConnection(databaseUrl);
