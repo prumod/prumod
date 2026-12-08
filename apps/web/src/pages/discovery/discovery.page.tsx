@@ -49,6 +49,12 @@ const route = getRouteApi("/");
 /** The text that says why the selection cannot be compared (PRD story 23, rule 9). */
 const comparisonSizeNotice = "Comparar aceita 2 a 4 lotes";
 
+/** The listing of one search, shared by the table and the assistant's result. */
+const listingQuery = (listing: ReturnType<typeof DiscoveryView.listing>) => ({
+  queryKey: ["listLotes", listing] as const,
+  queryFn: () => listLotes({ data: listing }),
+});
+
 /** A notice about the lote selection, and the selection it answered. */
 type SelectionNotice = { readonly text: string; readonly selectionKey: string };
 
@@ -101,11 +107,7 @@ export function DiscoveryPage() {
 
   const listing = DiscoveryView.listing(view);
 
-  const result = useQuery({
-    queryKey: ["listLotes", listing],
-    queryFn: () => listLotes({ data: listing }),
-    placeholderData: keepPreviousData,
-  });
+  const result = useQuery({ ...listingQuery(listing), placeholderData: keepPreviousData });
 
   const consulta = useQuery({
     queryKey: ["getConcurso", consultaId],
@@ -274,6 +276,22 @@ export function DiscoveryPage() {
     // search is the router's, so the table that still shows the old search does not prune them.
     for (const step of DiscoveryView.historyStepsTo(next, shown)) {
       await navigate({ search: step.search, replace: step.replace });
+    }
+
+    // A group the person collapsed opens when the assistant selects one of its lotes: a collapsed
+    // group's lotes would leave the selection, and the step said they were selected.
+    const selected = new Set(next.selection.loteIds);
+
+    if (selected.size > 0) {
+      const { list } = await queryClient.ensureQueryData(listingQuery(DiscoveryView.listing(next)));
+
+      const holding = new Set(
+        list.groups
+          .filter((group) => group.lotes.some((lote) => selected.has(lote.id)))
+          .map((group) => group.concursoId),
+      );
+
+      setCollapsed((current) => new Set([...current].filter((id) => !holding.has(id))));
     }
 
     setLoteSelection(SelectionGestures.of(next.selection.loteIds));

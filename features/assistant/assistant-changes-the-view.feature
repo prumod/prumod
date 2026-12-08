@@ -279,6 +279,19 @@ Funcionalidade: O assistente muda o que é mostrado na tabela
     Então a tabela continua a listar «Escola Básica de Marrazes» e «Mercado Municipal de Pombal»
     E os lotes selecionados são o lote 1 de «Escola Básica de Marrazes» e o lote 1 de «Mercado Municipal de Pombal»
 
+  Cenário: Os lotes que o assistente seleciona num grupo recolhido abrem o grupo e ficam selecionados
+    Dado que o Prumod tem os lotes:
+      | concurso                    | lote | distrito | concelho | freguesia                                 |
+      | Escola Básica de Marrazes   | 1    | Leiria   | Leiria   | União das freguesias de Marrazes e Barosa |
+      | Escola Básica de Marrazes   | 2    | Leiria   | Pombal   | Todas                                     |
+      | Mercado Municipal de Pombal | 1    | Leiria   | Pombal   | Todas                                     |
+    E que a Ana tem o e-mail verificado "ana@exemplo.test" e o acesso aprovado
+    E a Ana tem sessão iniciada
+    E a Ana abriu a descoberta
+    E a Ana recolheu o grupo «Escola Básica de Marrazes»
+    Quando a Ana envia ao assistente o pedido «os 2 prazos mais urgentes»
+    Então todos os 3 lotes estão selecionados
+
   Cenário: Um pedido que não muda o que é mostrado não oferece «Mostrar o resultado do assistente»
     Dado que o Prumod tem os concursos:
       | concurso                    | distrito | concelho | freguesia                                 |
