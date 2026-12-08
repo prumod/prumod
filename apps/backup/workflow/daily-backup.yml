@@ -64,8 +64,11 @@ jobs:
           day=$(date -u +%F)
           echo "day=$day" >> "$GITHUB_OUTPUT"
           # A draft or an incomplete release is not a backup. The publish job replaces it.
+          # Each file must match by its exact name, as in the publish job: `contains` would also
+          # accept a part of a name, such as collection.dump.old.
           if release=$(gh release view "backup-$day" --repo "$GITHUB_REPOSITORY" --json isDraft,assets 2> /dev/null) \
-            && jq -e '.isDraft == false and ([.assets[].name] | contains(["collection.dump", "manifest.json"]))' <<< "$release" > /dev/null; then
+            && jq -e '.isDraft == false and ([.assets[].name] as $names
+              | all("collection.dump", "manifest.json"; . as $file | $names | any(.[]; . == $file)))' <<< "$release" > /dev/null; then
             echo "exists=true" >> "$GITHUB_OUTPUT"
             echo "backup-$day is published and complete; one release per day."
           else

@@ -118,6 +118,82 @@ describe("#270 the backup workflow's permissions and sources", () => {
   });
 });
 
+describe("#270 today's release stops the run only when it is published and holds both files by their exact names", () => {
+  const todayStep = stepWith(backupJob?.steps ?? [], "today");
+
+  /** The part of `gh release view --json isDraft,assets` that the step reads. */
+  type Release = {
+    readonly isDraft: boolean;
+    readonly assets: readonly { readonly name: string }[];
+  };
+
+  // Runs the step's own shell with a `gh` that answers with `release` (a JSON release, or nothing
+  // for a day without one), and returns what the step wrote to GITHUB_OUTPUT.
+  const runToday = (release: Release | null) => {
+    const scratch = mkdtempSync(join(tmpdir(), "backup-today-"));
+    const bin = join(scratch, "bin");
+    const output = join(scratch, "output");
+    const script = join(scratch, "today.sh");
+    mkdirSync(bin);
+    writeFileSync(output, "");
+
+    writeFileSync(
+      join(bin, "gh"),
+      release === null
+        ? "#!/usr/bin/env bash\nexit 1\n"
+        : `#!/usr/bin/env bash\ncat <<'JSON'\n${JSON.stringify(release)}\nJSON\n`,
+    );
+    chmodSync(join(bin, "gh"), 0o755);
+    writeFileSync(script, todayStep.run ?? "exit 99");
+
+    try {
+      const result = spawnSync("bash", ["-eo", "pipefail", script], {
+        encoding: "utf8",
+        env: {
+          ...process.env,
+          PATH: `${bin}:${process.env.PATH ?? ""}`,
+          GITHUB_OUTPUT: output,
+          GITHUB_REPOSITORY: "prumod/backups",
+        },
+      });
+
+      expect(result.status, result.stderr).toBe(0);
+
+      return readText(output);
+    } finally {
+      rmSync(scratch, { recursive: true, force: true });
+    }
+  };
+
+  const assets = (...names: string[]) => names.map((name) => ({ name }));
+
+  test("a published release with collection.dump and manifest.json stops the run", () => {
+    const release = { isDraft: false, assets: assets("collection.dump", "manifest.json") };
+
+    expect(runToday(release)).toContain("exists=true");
+  });
+
+  test.each([
+    ["collection.dump.old", "manifest.json"],
+    ["collection.dump", "manifest.json.partial"],
+    ["old-collection.dump", "manifest.json"],
+  ])("a release whose files are named %s and %s does not stop the run", (dump, manifest) => {
+    const release = { isDraft: false, assets: assets(dump, manifest) };
+
+    expect(runToday(release)).toContain("exists=false");
+  });
+
+  test("a draft with both files does not stop the run", () => {
+    const release = { isDraft: true, assets: assets("collection.dump", "manifest.json") };
+
+    expect(runToday(release)).toContain("exists=false");
+  });
+
+  test("a day without a release does not stop the run", () => {
+    expect(runToday(null)).toContain("exists=false");
+  });
+});
+
 describe("#270 the PostgreSQL client is version 18 in both workflows", () => {
   const checks = loadWorkflow(checksFile);
   const checksSteps = checks.jobs.checks?.steps ?? [];
