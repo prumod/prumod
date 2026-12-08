@@ -1,5 +1,5 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { getRouteApi } from "@tanstack/react-router";
+import { getRouteApi, useRouter } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { AssistantOptions } from "./components/assistantOptions.js";
 import { AssistantPanel, type AssistantViewChange } from "./components/assistantPanel.js";
@@ -18,13 +18,18 @@ import { LoteTableView } from "./components/loteTable.js";
 import type { TableSelection } from "./components/loteTable.js";
 import { SelectionBar } from "./components/selection/selectionBar.js";
 import { SelectionGestures } from "./components/selection/SelectionGestures.js";
+import { useKeepFiltersOnBack } from "./useKeepFiltersOnBack.js";
 import {
   pathTo,
   placeLabelOf,
   prunePlaces,
   togglePlace,
 } from "../../shared/modules/discovery/discovery.js";
-import { DiscoveryView, LoteComparison } from "../../shared/modules/discovery/discovery.js";
+import {
+  DiscoveryView,
+  LoteComparison,
+  discoverySearchSchema,
+} from "../../shared/modules/discovery/discovery.js";
 import {
   ConcursoPanelViewModel,
   concursoRefusalText,
@@ -48,10 +53,21 @@ const route = getRouteApi("/");
 /** The text that says why the selection cannot be compared (PRD story 23, rule 9). */
 const comparisonSizeNotice = "Comparar aceita 2 a 4 lotes";
 
+/** The listing of one search, shared by the table and the assistant's result. */
+const listingQuery = (listing: ReturnType<typeof DiscoveryView.listing>) => ({
+  queryKey: ["listLotes", listing] as const,
+  queryFn: () => listLotes({ data: listing }),
+});
+
+/** Whether two selections hold the same lotes, in the same order (the focus does not count). */
+const sameLotes = (one: { readonly loteIds: readonly string[] }, other: typeof one) =>
+  one.loteIds.join(",") === other.loteIds.join(",");
+
 // The first screen of Now: the lotes within the company's radius in one table, and the concurso
 // open in the consulta and the comparison open beside it. The filters, the sort, the consulta and
 // the comparison are the URL's search. Filters and the sort replace the history entry; opening or
-// closing the consulta or the comparison adds one, so Back undoes it.
+// closing the consulta or the comparison adds one, so Back undoes it. Back only closes or opens the
+// consulta and the comparison: `useKeepFiltersOnBack` keeps the filters and the sort as they are.
 export function DiscoveryPage() {
   const {
     distanceKm,
@@ -68,6 +84,7 @@ export function DiscoveryPage() {
   } = route.useSearch();
 
   const navigate = route.useNavigate();
+  const router = useRouter();
 
   const view = DiscoveryView.make({
     distanceKm,
@@ -88,16 +105,27 @@ export function DiscoveryPage() {
 
   // The lote selection and the collapsed groups are in memory too, apart from the places (PRD
   // rule 3). Only the lotes the table shows can stay selected (PRD rule 2).
-  const [rawLoteSelection, setLoteSelection] = useState(SelectionGestures.empty);
+  const [rawLoteSelection, setRawLoteSelection] = useState(SelectionGestures.empty);
+
+  // Counts the person's changes of the selection. The assistant's result waits for a listing read:
+  // it applies only if the count is the one it started with.
+  const selectionChanges = useRef(0);
+
+  // The notice about the size of the selection answers the selection it was given: when the
+  // selection changes, it goes.
+  function setLoteSelection(next: typeof rawLoteSelection) {
+    selectionChanges.current += 1;
+
+    if (!sameLotes(next, rawLoteSelection)) setNotice(null);
+
+    setRawLoteSelection(next);
+  }
+
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
 
   const listing = DiscoveryView.listing(view);
 
-  const result = useQuery({
-    queryKey: ["listLotes", listing],
-    queryFn: () => listLotes({ data: listing }),
-    placeholderData: keepPreviousData,
-  });
+  const result = useQuery({ ...listingQuery(listing), placeholderData: keepPreviousData });
 
   const consulta = useQuery({
     queryKey: ["getConcurso", consultaId],
@@ -157,7 +185,11 @@ export function DiscoveryPage() {
 
   // A lote that a filter or a collapsed group hides leaves the selection for good.
   useEffect(() => {
-    if (loteSelection !== rawLoteSelection) setLoteSelection(loteSelection);
+    if (loteSelection === rawLoteSelection) return;
+
+    if (!sameLotes(loteSelection, rawLoteSelection)) setNotice(null);
+
+    setRawLoteSelection(loteSelection);
   }, [loteSelection, rawLoteSelection]);
 
   // A concurso that does not open shows why, and the URL drops it (design «Stale ids»). The
@@ -223,6 +255,8 @@ export function DiscoveryPage() {
     liveShown.current = shown;
   });
 
+  useKeepFiltersOnBack(shown);
+
   useEffect(() => {
     mounted.current = true;
 
@@ -236,6 +270,7 @@ export function DiscoveryPage() {
   if (result.isError) return <p role="alert">Não foi possível carregar os lotes.</p>;
 
   const table = LoteTableViewModel.fromDomain(result.data.list);
+
   const tree = result.data.list.placeTree;
 
   // The change is applied to the search the router holds when it runs, which includes a change
@@ -254,6 +289,9 @@ export function DiscoveryPage() {
     setRefusal(null);
     setComparisonRefusal(null);
     setNotice(null);
+    selectionChanges.current += 1;
+
+    const started = selectionChanges.current;
 
     // One step at a time, so the second does not cancel the first; the selections follow once the
     // search is the router's, so the table that still shows the old search does not prune them.
@@ -261,10 +299,41 @@ export function DiscoveryPage() {
       await navigate({ search: step.search, replace: step.replace });
     }
 
+    // A group the person collapsed opens when the assistant selects one of its lotes: a collapsed
+    // group's lotes would leave the selection, and the step said they were selected.
+    const selected = new Set(next.selection.loteIds);
+
+    if (selected.size > 0) {
+      // A listing that cannot be read leaves the groups as they are: the table shows that failure.
+      const listed = await queryClient
+        .ensureQueryData(listingQuery(DiscoveryView.listing(next)))
+        .catch(() => null);
+
+      // The person may have changed the selection or the view while the listing was read: theirs wins.
+      if (selectionChanges.current !== started || !showsListingOf(next)) return;
+
+      const holding = new Set(
+        (listed?.list.groups ?? [])
+          .filter((group) => group.lotes.some((lote) => selected.has(lote.id)))
+          .map((group) => group.concursoId),
+      );
+
+      setCollapsed((current) => new Set([...current].filter((id) => !holding.has(id))));
+    }
+
     setLoteSelection(SelectionGestures.of(next.selection.loteIds));
     setSelection(next.selection.placeIds);
 
     if (screen === "empresa") await navigate({ to: "/empresa" });
+  }
+
+  /** Whether the address now lists what `view` lists: the filters and the sort are the same. */
+  function showsListingOf(view: DiscoveryView) {
+    const reached = discoverySearchSchema.safeParse(
+      router.parseLocation(router.history.location).search,
+    );
+
+    return reached.success && DiscoveryView.sameListing(DiscoveryView.make(reached.data), view);
   }
 
   function openConcurso(concursoId: string) {

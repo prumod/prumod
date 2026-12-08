@@ -26,6 +26,20 @@ Funcionalidade: Comparar de 2 a 4 lotes
       | plataforma        | AcinGov                                | AcinGov                   |
 
   @backend
+  Cenário: A comparação marca o concurso cujo prazo de entrega terminou e o lote sem valor anunciado
+    Dado que são 10:00 de 02/12/2026, hora de Lisboa
+    E que o Prumod tem os lotes:
+      | concurso                  | lote | distrito | concelho | freguesia                                 | valor anunciado | prazo de execução | prazo de entrega | plataforma | categoria                             |
+      | Escola Básica de Marrazes | 1    | Leiria   | Leiria   | União das freguesias de Marrazes e Barosa | 412 000 €       | 180 dias          | 14/12/2026 17:00 | AcinGov    | 1.ª Edifícios e património construído |
+      | Requalificação do Moinho  | 1    | Leiria   | Pombal   | Todas                                     | não indicado    | 240 dias          | 01/12/2026 17:00 | AcinGov    | 3.ª Obras hidráulicas                 |
+    Quando o catálogo de ações executa «compareLotes» com o lote 1 de «Escola Básica de Marrazes» e o lote 1 de «Requalificação do Moinho»
+    Então o passo termina com o resultado «applied»
+    E a comparação tem os 2 lotes com:
+      | campo  | Escola Básica de Marrazes | Requalificação do Moinho          |
+      | estado | Aberto                    | Prazo terminado                   |
+      | valor  | 412 000 €                 | — ⚠ Valor não indicado no anúncio |
+
+  @backend
   Esquema do Cenário: O assistente não compara <n> lotes, porque a comparação aceita 2 a 4
     Dado que o Prumod tem os concursos:
       | concurso                    | distrito | concelho | freguesia                                 |
@@ -129,6 +143,41 @@ Funcionalidade: Comparar de 2 a 4 lotes
     E a comparação não abre
     E os 5 lotes continuam selecionados
 
+  Cenário: O aviso «Comparar aceita 2 a 4 lotes» desaparece quando a seleção muda
+    Dado que o Prumod tem os concursos:
+      | concurso                    | distrito | concelho | freguesia                                 |
+      | Escola Básica de Marrazes   | Leiria   | Leiria   | União das freguesias de Marrazes e Barosa |
+      | Requalificação do Moinho    | Leiria   | Pombal   | Todas                                     |
+      | Pavilhão Desportivo         | Leiria   | Leiria   | União das freguesias de Marrazes e Barosa |
+      | Mercado Municipal de Leiria | Leiria   | Leiria   | Todas                                     |
+      | Mercado Municipal de Pombal | Leiria   | Pombal   | Todas                                     |
+    E que a Ana tem o e-mail verificado "ana@exemplo.test" e o acesso aprovado
+    E a Ana tem sessão iniciada
+    E a Ana abriu a descoberta
+    E o foco está na tabela de lotes
+    E a Ana selecionou os 5 lotes com Ctrl+A
+    E a Ana prime Enter
+    Quando a Ana faz Ctrl+clique no lote 1 de «Pavilhão Desportivo»
+    Então a Ana já não vê o aviso «Comparar aceita 2 a 4 lotes»
+
+  Cenário: O aviso «Comparar aceita 2 a 4 lotes» não volta ao selecionar outra vez os mesmos 5 lotes
+    Dado que o Prumod tem os concursos:
+      | concurso                    | distrito | concelho | freguesia                                 |
+      | Escola Básica de Marrazes   | Leiria   | Leiria   | União das freguesias de Marrazes e Barosa |
+      | Requalificação do Moinho    | Leiria   | Pombal   | Todas                                     |
+      | Pavilhão Desportivo         | Leiria   | Leiria   | União das freguesias de Marrazes e Barosa |
+      | Mercado Municipal de Leiria | Leiria   | Leiria   | Todas                                     |
+      | Mercado Municipal de Pombal | Leiria   | Pombal   | Todas                                     |
+    E que a Ana tem o e-mail verificado "ana@exemplo.test" e o acesso aprovado
+    E a Ana tem sessão iniciada
+    E a Ana abriu a descoberta
+    E o foco está na tabela de lotes
+    E a Ana selecionou os 5 lotes com Ctrl+A
+    E a Ana prime Enter
+    E a Ana faz Ctrl+clique no lote 1 de «Pavilhão Desportivo»
+    Quando a Ana prime Ctrl+A
+    Então a Ana já não vê o aviso «Comparar aceita 2 a 4 lotes»
+
   Cenário: Abrir a comparação fecha o concurso em consulta
     Dado que o Prumod tem o concurso «Escola Básica de Marrazes» com o lote 1 em Leiria, Leiria, Marrazes e Barosa, e o concurso «Requalificação do Moinho» com o lote 1 em Leiria, Pombal, Todas
     E que a Ana tem o e-mail verificado "ana@exemplo.test" e o acesso aprovado
@@ -164,6 +213,17 @@ Funcionalidade: Comparar de 2 a 4 lotes
     Então a comparação fecha-se
     E a Ana vê a descoberta ordenada por prazo de entrega
     E a Ana vê o filtro de distância em 30 km
+
+  Cenário: Voltar atrás no navegador, depois de alterar a ordem com a comparação aberta, fecha a comparação e mantém a ordem
+    Dado que o Prumod tem o concurso «Escola Básica de Marrazes» com o lote 1 em Leiria, Leiria, Marrazes e Barosa, e o concurso «Requalificação do Moinho» com o lote 1 em Leiria, Pombal, Todas
+    E que a Ana tem o e-mail verificado "ana@exemplo.test" e o acesso aprovado
+    E a Ana tem sessão iniciada
+    E a Ana abriu a descoberta
+    E a comparação do lote 1 de «Escola Básica de Marrazes» e do lote 1 de «Requalificação do Moinho» está aberta
+    Quando a Ana ordena a descoberta por prazo de entrega
+    E a Ana volta atrás no navegador
+    Então a comparação fecha-se
+    E a Ana vê a descoberta ordenada por prazo de entrega
 
   Cenário: Recarregar a página mantém a comparação aberta
     Dado que o Prumod tem o concurso «Escola Básica de Marrazes» com o lote 1 em Leiria, Leiria, Marrazes e Barosa, e o concurso «Requalificação do Moinho» com o lote 1 em Leiria, Pombal, Todas

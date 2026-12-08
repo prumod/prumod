@@ -44,7 +44,10 @@ export function ComparisonPanel({
                 </th>
                 {row.cells.map((cell, index) => (
                   <td key={panel.columns[index]?.id ?? index} className="py-1 pr-4 align-top">
-                    {cell}
+                    {cell.text}
+                    {cell.warning === null ? null : (
+                      <span className="block text-xs text-amber">⚠ {cell.warning}</span>
+                    )}
                   </td>
                 ))}
               </tr>

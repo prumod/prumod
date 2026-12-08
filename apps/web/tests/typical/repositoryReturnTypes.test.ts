@@ -1,3 +1,5 @@
+import { globSync, readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { Exception } from "@prumod/shared/model";
 import type { Entity, Result } from "@prumod/shared/model";
@@ -18,6 +20,8 @@ import type {
   TitleMatchesReadModel,
 } from "../../src/shared/modules/discovery/discovery.js";
 import type {
+  AssistantPreferenceRepository,
+  ContextItemRepository,
   ConversationHistoryReadModel,
   ConversationRepository,
   LoadedConversationReadModel,
@@ -71,6 +75,10 @@ const _conversationRepository: AssertRepository<
   ConversationHistoryReadModel | LoadedConversationReadModel
 > = true;
 
+const _assistantPreferenceRepository: AssertRepository<AssistantPreferenceRepository> = true;
+
+const _contextItemRepository: AssertRepository<ContextItemRepository> = true;
+
 interface NonCompliantPlainObjectRepository {
   findRow(): Promise<{ readonly rawColumn: string }>;
 }
@@ -117,11 +125,47 @@ describe("Decision 7: web repository return types", () => {
       _loteCategoriaRepository,
       _recolhaRepository,
       _conversationRepository,
+      _assistantPreferenceRepository,
+      _contextItemRepository,
       _badPlainObject,
       _resultWithException,
       _badTaggedObjectResult,
       _badPlainObjectResult,
       _badSyncReturn,
     ]).toBeDefined();
+  });
+
+  it("asserts every repository interface that the web sources declare", () => {
+    // The inventory above is written by hand, so the sources are searched for any interface it misses.
+    const sourceRoot = fileURLToPath(new URL("../../src/", import.meta.url));
+
+    const declared = globSync("**/repos/*/*.repository.ts", { cwd: sourceRoot }).flatMap((file) =>
+      [
+        ...readFileSync(`${sourceRoot}${file}`, "utf8").matchAll(
+          /export interface (\w+Repository)\b/g,
+        ),
+      ].map((match) => match[1] ?? ""),
+    );
+
+    const own = readFileSync(fileURLToPath(import.meta.url), "utf8");
+
+    const asserted = [...own.matchAll(/AssertRepository<\s*(\w+Repository)\b/g)].map(
+      (match) => match[1],
+    );
+
+    expect(declared.length).toBeGreaterThan(0);
+    expect(declared.filter((name) => !asserted.includes(name))).toEqual([]);
+  });
+
+  it("names every read model it allows with the ReadModel suffix (decision 7)", () => {
+    // A type's name is not visible to the compiler, so the test reads its own `AssertRepository` lines.
+    const source = readFileSync(fileURLToPath(import.meta.url), "utf8");
+
+    const allowed = [...source.matchAll(/AssertRepository<\s*\w+\s*,\s*([^=]+?)\s*>\s*=/g)].flatMap(
+      (match) => (match[1] ?? "").split("|").map((name) => name.trim()),
+    );
+
+    expect(allowed.length).toBeGreaterThan(0);
+    expect(allowed.filter((name) => !name.endsWith("ReadModel"))).toEqual([]);
   });
 });

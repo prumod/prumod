@@ -1,1 +1,1 @@
-export type BadPresenter = { readonly text: string };
+export type BadText = { readonly text: string };

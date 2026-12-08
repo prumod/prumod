@@ -7,6 +7,7 @@ import {
   distanceText,
   estadoLabels,
   formatEuros,
+  plural,
   prazoText,
   warningLabels,
 } from "../domain/loteFormat.js";
@@ -33,10 +34,6 @@ const estadoNames: Record<Estado, string> = {
   prazoNaoIndicado: "Prazo não indicado",
   intencaoCancelamento: "Intenção de cancelamento",
 };
-
-function plural(count: number, singular: string, pluralWord: string) {
-  return `${count} ${count === 1 ? singular : pluralWord}`;
-}
 
 function portugueseDate(iso: string) {
   const [year, month, day] = iso.split("-");

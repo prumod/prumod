@@ -1,14 +1,15 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import type { AlvaraEntry } from "../../shared/modules/company/company.js";
 import { defaultSearch } from "../../shared/modules/discovery/discovery.js";
 import { AlvaraEditor } from "./components/alvaraEditor.js";
 import {
   getCompanyProfile,
   updateCompanyProfile,
-  type CompanyProfileViewModel,
+  type CompanyProfileOutputDto,
 } from "../../shared/modules/company/useCases/updateCompanyProfile/updateCompanyProfile.controller.js";
+import { CompanyProfileViewModel } from "./viewModels/companyProfile.viewModel.js";
 
 const primaryButton =
   "cursor-pointer rounded-md border border-accent bg-accent px-4 py-2 font-medium text-onaccent";
@@ -67,7 +68,7 @@ export function CompanyProfilePage() {
 
   return (
     <CompanyProfileForm
-      initial={profileQuery.data}
+      profile={profileQuery.data}
       onSaved={(updated) => {
         queryClient.setQueryData(["companyProfile"], updated);
         void queryClient.invalidateQueries({ queryKey: ["listLotes"] });
@@ -79,12 +80,15 @@ export function CompanyProfilePage() {
 }
 
 function CompanyProfileForm({
-  initial,
+  profile,
   onSaved,
 }: {
-  readonly initial: CompanyProfileViewModel;
-  readonly onSaved: (updated: CompanyProfileViewModel) => void;
+  readonly profile: CompanyProfileOutputDto;
+  readonly onSaved: (updated: CompanyProfileOutputDto) => void;
 }) {
+  // One view model per answer: the fields below reset when it changes.
+  const initial = useMemo(() => CompanyProfileViewModel.fromDto(profile), [profile]);
+
   const [name, setName] = useState(initial.name);
   const [morada, setMorada] = useState(initial.morada);
   const [radiusText, setRadiusText] = useState(String(initial.radiusKm));

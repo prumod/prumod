@@ -42,29 +42,20 @@ The code uses plain object-oriented forms and only the pattern names a junior de
 
 ### Naming rule index
 
-Each rule below enforces a decision in [#339](https://github.com/prumod/prumod/issues/339); the rule's lint message names it.
+Each check below enforces a decision in [#339](https://github.com/prumod/prumod/issues/339). Its message names the decision, and its source states its scope and exceptions.
 
-Scope notes:
-
-- Decision 12's file check covers only patterns whose files declare a class or interface. `*.controller.ts` and `*.mapper.ts` files export functions, and `writeBatch.unitOfWork.ts` keeps `WriteBatch` and `WriteBatches`.
-- Decision 10 also allows these non-pattern suffixes: `.config`, `.d`, `.gen` and `.run` (names that tools require), `.spec`, `.test`, `.contract`, `.steps`, `.learning`, `.feature`, and `.server`.
-
-Rules:
-
-- `pattern-naming/dto-view-model-data-only`: decision 1
-- `pattern-naming/no-row-or-result-type-suffix`: decisions 1 and 7
-- `apps/web/tests/typical/repositoryReturnTypes.test.ts`: decision 7
-- `pattern-naming/controller-server-fn`: decision 3
-- `pattern-naming/no-presenter`: decision 2
-- `pattern-naming/in-memory-spy`: decision 4
-- `pattern-naming/composition-root-only`: decision 5
-- `pattern-naming/unit-of-work-file`: decision 6
-- `apps/web/tests/typical/useCaseReturnTypes.test.ts` and `apps/collector/tests/typical/useCaseReturnTypes.test.ts`: decision 8
-- `.dependency-cruiser.cjs` rules `view-models-only-under-pages`, `view-models-only-under-pages-orphan` and `shared-cannot-import-view-models`: decision 9
-- `pattern-naming/known-file-suffix`: decision 10
-- `pattern-naming/no-event-file`: decision 11
-- `pattern-naming/domain-and-pattern-type-names`: decision 12
-- `pattern-naming/no-unused-pattern-type-suffix`: decision 12
+- Decision 1: [`pattern-naming/dto-view-model-data-only`](tools/oxlint/pattern-naming/rules/dto-view-model-data-only.ts), [`pattern-naming/no-row-or-result-type-suffix`](tools/oxlint/pattern-naming/rules/no-row-or-result-type-suffix.ts)
+- Decision 2: [`pattern-naming/no-presenter`](tools/oxlint/pattern-naming/rules/no-presenter.ts)
+- Decision 3: [`pattern-naming/controller-server-fn`](tools/oxlint/pattern-naming/rules/controller-server-fn.ts)
+- Decision 4: [`pattern-naming/in-memory-spy`](tools/oxlint/pattern-naming/rules/in-memory-spy.ts)
+- Decision 5: [`pattern-naming/composition-root-only`](tools/oxlint/pattern-naming/rules/composition-root-only.ts)
+- Decision 6: [`pattern-naming/unit-of-work-file`](tools/oxlint/pattern-naming/rules/unit-of-work-file.ts)
+- Decision 7: [`pattern-naming/no-row-or-result-type-suffix`](tools/oxlint/pattern-naming/rules/no-row-or-result-type-suffix.ts), [`apps/web/tests/typical/repositoryReturnTypes.test.ts`](apps/web/tests/typical/repositoryReturnTypes.test.ts), [`apps/collector/tests/typical/repositoryReturnTypes.test.ts`](apps/collector/tests/typical/repositoryReturnTypes.test.ts)
+- Decision 8: [`apps/web/tests/typical/useCaseReturnTypes.test.ts`](apps/web/tests/typical/useCaseReturnTypes.test.ts), [`apps/collector/tests/typical/useCaseReturnTypes.test.ts`](apps/collector/tests/typical/useCaseReturnTypes.test.ts)
+- Decision 9: [`.dependency-cruiser.cjs`](.dependency-cruiser.cjs) rules `view-models-only-under-pages`, `view-models-only-under-pages-orphan` and `shared-cannot-import-view-models`
+- Decision 10: [`pattern-naming/known-file-suffix`](tools/oxlint/pattern-naming/rules/known-file-suffix.ts)
+- Decision 11: [`pattern-naming/no-event-file`](tools/oxlint/pattern-naming/rules/no-event-file.ts)
+- Decision 12: [`pattern-naming/domain-and-pattern-type-names`](tools/oxlint/pattern-naming/rules/domain-and-pattern-type-names.ts), [`pattern-naming/no-unused-pattern-type-suffix`](tools/oxlint/pattern-naming/rules/no-unused-pattern-type-suffix.ts)
 
 ## Module shape and dependencies
 

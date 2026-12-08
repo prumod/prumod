@@ -2,7 +2,8 @@ import { Spy } from "@prumod/shared/model";
 import type { Concurso } from "../../domain/Concurso.entity";
 import type { CpvTable } from "../../domain/cpvTable";
 import type { ConcursoRepository } from "./concurso.repository";
-import type { EntidadeAdjudicante, EntidadeKey } from "../../domain/entidadeAdjudicante";
+import type { EntidadeAdjudicanteReadModel } from "../../domain/entidadeAdjudicante.readModel";
+import type { EntidadeKey } from "../../domain/entidadeAdjudicante";
 import { WriteConflict, WriteRejected } from "../../domain/writeBatch.unitOfWork";
 import type { WriteBatch } from "../../domain/writeBatch.unitOfWork";
 import { inMemoryBatch } from "../../infra/outgoing/writeBatch/InMemoryWriteBatchesSpy";
@@ -27,7 +28,7 @@ export class InMemoryConcursoRepositorySpy
   implements ConcursoRepository, Restorable
 {
   private readonly stored = new Map<string, Concurso>();
-  private readonly entidades = new Map<string, EntidadeAdjudicante>();
+  private readonly entidades = new Map<string, EntidadeAdjudicanteReadModel>();
   private lostConnection: Error | null = null;
 
   /** Test control: from now on, saving a concurso fails with `error`, as a lost connection does. */

@@ -23,7 +23,7 @@ export type { Anuncio, AnuncioContext, Lote } from "./domain/Concurso.entity";
 
 export { Concurso } from "./domain/Concurso.entity";
 
-export type { EntidadeAdjudicante } from "./domain/entidadeAdjudicante";
+export type { EntidadeAdjudicanteReadModel } from "./domain/entidadeAdjudicante.readModel";
 
 export { entidadeKey } from "./domain/entidadeAdjudicante";
 
@@ -33,7 +33,9 @@ export { parseAnuncioText } from "./infra/outgoing/anuncioSource/anuncioText";
 
 export type { ConcursoRepository } from "./repos/concurso/concurso.repository";
 
-export type { Recolha, RecolhaItem, RecolhaRepository } from "./repos/recolha/recolha.repository";
+export type { RecolhaItemReadModel, RecolhaReadModel } from "./domain/recolha.readModel";
+
+export type { RecolhaRepository } from "./repos/recolha/recolha.repository";
 
 export type { RecolhaState } from "@prumod/shared/recolha";
 

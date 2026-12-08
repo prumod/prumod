@@ -1,24 +1,24 @@
 import type { Database } from "@prumod/db";
 import { recolhaItemTable, recolhaTable } from "@prumod/db/schema/recolha";
 import { and, asc, count, eq, isNull, lt, sql } from "drizzle-orm";
+import type { RecolhaRepository } from "./recolha.repository";
+import { recolhaItemStatuses } from "../../domain/recolha.readModel";
 import type {
-  Recolha,
-  RecolhaItem,
+  RecolhaItemReadModel,
   RecolhaItemStatus,
-  RecolhaRepository,
-} from "./recolha.repository";
-import { recolhaItemStatuses } from "./recolha.repository";
+  RecolhaReadModel,
+} from "../../domain/recolha.readModel";
 import type { WriteBatch } from "../../domain/writeBatch.unitOfWork";
 import { neonBatch } from "../../infra/outgoing/writeBatch/NeonWriteBatches";
 
-function toRecolha(row: typeof recolhaTable.$inferSelect): Recolha {
+function toRecolha(row: typeof recolhaTable.$inferSelect): RecolhaReadModel {
   if (row.lastOutcome !== "ok" && row.lastOutcome !== "failed")
     throw new Error("Unknown recolha outcome: " + row.lastOutcome);
 
   return { ...row, lastOutcome: row.lastOutcome };
 }
 
-function toItem(row: typeof recolhaItemTable.$inferSelect): RecolhaItem {
+function toItem(row: typeof recolhaItemTable.$inferSelect): RecolhaItemReadModel {
   const status = recolhaItemStatuses.find((each) => each === row.status);
 
   if (row.fonte !== "dr" || status === undefined)
@@ -121,7 +121,7 @@ export class DrizzleRecolhaRepository implements RecolhaRepository {
     );
   }
 
-  saveItem(item: RecolhaItem, batch: WriteBatch) {
+  saveItem(item: RecolhaItemReadModel, batch: WriteBatch) {
     neonBatch(batch).add(
       this.db
         .insert(recolhaItemTable)
@@ -139,7 +139,7 @@ export class DrizzleRecolhaRepository implements RecolhaRepository {
     );
   }
 
-  recordRun(recolha: Omit<Recolha, "closedAt">, batch: WriteBatch) {
+  recordRun(recolha: Omit<RecolhaReadModel, "closedAt">, batch: WriteBatch) {
     neonBatch(batch).add(
       this.db
         .insert(recolhaTable)

@@ -88,6 +88,17 @@ Funcionalidade: Definir ou repor a categoria de um lote para a própria empresa
     E não aparece nenhum pedido de confirmação
     E a Ana não vê o botão «Repor categoria do CPV» no lote 1
 
+  Cenário: Repor a categoria do CPV que outra pessoa da empresa já repôs mostra o motivo da recusa
+    Dado que o Prumod tem o concurso «Escola Básica de Marrazes» com o lote 1 em Leiria, Leiria, Marrazes e Barosa
+    E que a categoria do CPV do lote 1 é «Por classificar»
+    E que a Ana tem o e-mail verificado "ana@exemplo.test" e o acesso aprovado
+    E a Ana tem sessão iniciada
+    E a Ana abriu a descoberta
+    E que a empresa definiu a categoria do lote 1 como «1.ª Edifícios e património construído»
+    E que outra pessoa da empresa repôs entretanto a categoria do CPV do lote 1
+    Quando a Ana carrega em «Repor categoria do CPV» na categoria do lote 1
+    Então a Ana vê o aviso «O lote não tem categoria manual para repor.»
+
   Cenário: Um lote com a categoria do CPV não mostra o botão «Repor categoria do CPV»
     Dado que o Prumod tem o concurso «Escola Básica de Marrazes» com o lote 1 em Leiria, Leiria, Marrazes e Barosa
     E que a categoria do CPV do lote 1 é «Por classificar»

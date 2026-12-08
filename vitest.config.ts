@@ -17,6 +17,7 @@ export default defineConfig({
       "packages/*/scripts/**/*.{spec,test}.ts",
       "apps/web/tests/{acceptance,typical}/integration/**/*.{spec,test}.{ts,tsx}",
       "apps/web/tests/typical/useCaseReturnTypes.test.ts",
+      "apps/web/tests/typical/repositoryReturnTypes.test.ts",
       "tests/system/**/*.{spec,test}.ts",
       "tools/oxlint/pattern-naming/**/*.test.ts",
     ],

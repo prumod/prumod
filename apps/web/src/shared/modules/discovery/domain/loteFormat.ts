@@ -35,6 +35,11 @@ export function formatEuros(cents: number) {
   return euroFormat.format(cents / 100);
 }
 
+/** A count with its noun: «1 lote», «3 lotes». */
+export function plural(count: number, singular: string, pluralWord: string) {
+  return `${count} ${count === 1 ? singular : pluralWord}`;
+}
+
 export function formatCount(count: number) {
   return `${count} ${count === 1 ? "lote" : "lotes"}`;
 }

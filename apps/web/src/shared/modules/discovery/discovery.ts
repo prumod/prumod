@@ -170,6 +170,7 @@ export {
   estadoLabels,
   formatCount,
   formatEuros,
+  plural,
   portugueseDate,
   prazoText,
   warningLabels,
