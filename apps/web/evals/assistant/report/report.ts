@@ -156,7 +156,9 @@ function reportRequestOf(request: RequestOutcome): ReportRequest {
 }
 
 /** The attempts that a report's trials add up to: every trial's attempts, over every request. */
-function attemptsOf(requests: readonly { readonly trials: readonly { readonly attempts: number }[] }[]) {
+function attemptsOf(
+  requests: readonly { readonly trials: readonly { readonly attempts: number }[] }[],
+) {
   return requests.reduce(
     (total, request) => total + request.trials.reduce((sum, trial) => sum + trial.attempts, 0),
     0,
@@ -231,8 +233,7 @@ export type Expectation = {
 export async function currentExpectation(): Promise<Expectation> {
   const facts = await Promise.all(
     REFERENCE_REQUESTS.map(
-      async (request) =>
-        [request.id, await factsOf(createEvaluationWorld(), request)] as const,
+      async (request) => [request.id, await factsOf(createEvaluationWorld(), request)] as const,
     ),
   );
 
@@ -257,8 +258,13 @@ type Recomputed = {
 };
 
 /** A trial's status and evidence, as the verifier gives them for the trial's own record. */
-function recomputedOf(request: ReferenceRequest, trial: ReportTrial, facts: WorldFacts): Recomputed {
-  if (trial.record === null) return { status: "incomplete", failedChecks: [], unsupportedFacts: [] };
+function recomputedOf(
+  request: ReferenceRequest,
+  trial: ReportTrial,
+  facts: WorldFacts,
+): Recomputed {
+  if (trial.record === null)
+    return { status: "incomplete", failedChecks: [], unsupportedFacts: [] };
 
   const verdict = verify(request, trial.record, facts);
 
@@ -286,7 +292,9 @@ function attemptsConsistent(trial: ReportTrial) {
 
   return trial.record === null
     ? trial.status === "incomplete" && trial.attempts === MAX_ATTEMPTS && invalid === MAX_ATTEMPTS
-    : trial.status !== "incomplete" && trial.attempts === invalid + 1 && trial.attempts <= MAX_ATTEMPTS;
+    : trial.status !== "incomplete" &&
+        trial.attempts === invalid + 1 &&
+        trial.attempts <= MAX_ATTEMPTS;
 }
 
 /** Every reason the report is not the current, passing run, from the report's own text and the expectation. */
@@ -391,7 +399,13 @@ function problemsOf(report: EvaluationReport, expectation: Expectation): string[
       : [`O relatório diz ${report.trialsPerRequest} trials por pedido, e são ${TRIALS}.`]),
   ];
 
-  return [...runProblems, ...requestProblems, ...trialProblems, ...summaryProblems, ...verdictProblems];
+  return [
+    ...runProblems,
+    ...requestProblems,
+    ...trialProblems,
+    ...summaryProblems,
+    ...verdictProblems,
+  ];
 }
 
 /** The report a text holds, checked against its schema; a text that is not JSON is not a report. */

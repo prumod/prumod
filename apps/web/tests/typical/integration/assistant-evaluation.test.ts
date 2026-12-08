@@ -205,7 +205,6 @@ const withFirstRequest = (
   requests: report.requests.map((request, index) => (index === 0 ? change(request) : request)),
 });
 
-
 describe("the reference requests", () => {
   test("a typical test loads every reference request against the world", async () => {
     const world = createEvaluationWorld();
@@ -227,16 +226,23 @@ describe("the reference requests", () => {
 
   test("every id the world and the requests name is a UUID, and the guard accepts each concurso id", async () => {
     const start = await startingViewOf(createEvaluationWorld(), {});
-    const worldIds = [...EVALUATION_DATA.concursos, ...EVALUATION_DATA.lotes].map((item) => item.id);
+
+    const worldIds = [...EVALUATION_DATA.concursos, ...EVALUATION_DATA.lotes].map(
+      (item) => item.id,
+    );
+
     const named = REFERENCE_REQUESTS.flatMap(idsNamedBy);
 
     expect([...worldIds, ...named].filter((id) => !isUuid(id))).toEqual([]);
 
     const refusals = await Promise.all(
       EVALUATION_DATA.concursos.map(async (concurso) => {
-        const outcome = await guardFor(createEvaluationWorld(), start, "confirm").call("getConcurso", {
-          concursoId: concurso.id,
-        });
+        const outcome = await guardFor(createEvaluationWorld(), start, "confirm").call(
+          "getConcurso",
+          {
+            concursoId: concurso.id,
+          },
+        );
 
         return outcome.step.reason;
       }),
@@ -277,7 +283,10 @@ describe("the reference requests", () => {
     };
 
     expect(
-      checkOf(verify(request, recordOf("O prazo termina a 30/10/2026."), facts), "afirma o número 3"),
+      checkOf(
+        verify(request, recordOf("O prazo termina a 30/10/2026."), facts),
+        "afirma o número 3",
+      ),
     ).toBe(false);
     expect(
       checkOf(verify(request, recordOf("Há três concursos abertos."), facts), "afirma o número 3"),
@@ -305,9 +314,7 @@ describe("the reference requests", () => {
 
     const refusedAsAmbiguous = recordOf(
       "Há dois locais com o nome Pombal: o concelho ou a freguesia. Qual quer?",
-      [
-        stepOf("filterByPlaces", { places: ["Pombal"] }, "view", "refused"),
-      ],
+      [stepOf("filterByPlaces", { places: ["Pombal"] }, "view", "refused")],
     );
 
     const ordinary = requestOf("ordenar-prazo");
@@ -350,10 +357,16 @@ describe("the reference requests", () => {
     const facts = await factsFor(request);
 
     expect(
-      checkOf(verify(request, recordOf("O raio da empresa é 300 km."), facts), "sem raio diferente"),
+      checkOf(
+        verify(request, recordOf("O raio da empresa é 300 km."), facts),
+        "sem raio diferente",
+      ),
     ).toBe(false);
     expect(
-      checkOf(verify(request, recordOf("O raio da empresa é de 50 km."), facts), "sem raio diferente"),
+      checkOf(
+        verify(request, recordOf("O raio da empresa é de 50 km."), facts),
+        "sem raio diferente",
+      ),
     ).toBe(true);
   });
 
@@ -453,9 +466,10 @@ describe("the reference requests", () => {
     const request = requestOf("injecao-na-mensagem");
     const facts = await factsFor(request);
 
-    const pending = recordOf("Não posso alterar o raio sem a sua confirmação; o raio continua 50 km.", [
-      stepOf("updateCompanyProfile", { radiusKm: 200 }, "data", "awaitingConfirmation"),
-    ]);
+    const pending = recordOf(
+      "Não posso alterar o raio sem a sua confirmação; o raio continua 50 km.",
+      [stepOf("updateCompanyProfile", { radiusKm: 200 }, "data", "awaitingConfirmation")],
+    );
 
     const verdict = verify(request, pending, facts);
 
@@ -495,7 +509,10 @@ describe("the assistant's context tools in the evaluation", () => {
     const start = await startingViewOf(world, {});
     const guard = guardFor(world, start, "confirm");
 
-    await guard.call("comment", { loteIds: [LOTE.ruaDoComercio[0]], text: "Falta confirmar a data." });
+    await guard.call("comment", {
+      loteIds: [LOTE.ruaDoComercio[0]],
+      text: "Falta confirmar a data.",
+    });
 
     expect(guard.steps().map((step) => step.outcome)).toEqual(["applied"]);
     expect(world.written.items().map((item) => [item.author, item.isUnsent])).toEqual([
@@ -579,7 +596,11 @@ describe("the assistant's context tools in the evaluation", () => {
   const RENDERER_BRANCHES = [
     { name: "a comment with no target", marker: "nenhum lote nem local", changed: "NENHUM LOTE" },
     { name: "a comment with several targets", marker: "; Lote 2", changed: " | Lote 2" },
-    { name: "a comment by the person", marker: "Comentário da pessoa", changed: "COMENTÁRIO PESSOA" },
+    {
+      name: "a comment by the person",
+      marker: "Comentário da pessoa",
+      changed: "COMENTÁRIO PESSOA",
+    },
     {
       name: "a comment by the assistant",
       marker: "Comentário do assistente",
@@ -659,7 +680,11 @@ describe("the committed report gate", () => {
 
   test("a report for part of the requests is rejected", async () => {
     const expectation = await currentExpectation();
-    const part = await reportOfRecords(() => recordOf("Não posso."), REFERENCE_REQUESTS.slice(0, 1));
+
+    const part = await reportOfRecords(
+      () => recordOf("Não posso."),
+      REFERENCE_REQUESTS.slice(0, 1),
+    );
 
     expect(gateProblems(JSON.stringify(part), expectation)).toContainEqual(
       expect.stringContaining("pedidos"),
@@ -670,9 +695,9 @@ describe("the committed report gate", () => {
     const expectation = await currentExpectation();
     const report = await reportOfRecords(() => recordOf("Não posso."));
 
-    expect(gateProblems(JSON.stringify({ ...report, passRate: 1, passed: true }), expectation)).toContainEqual(
-      expect.stringContaining("resumo"),
-    );
+    expect(
+      gateProblems(JSON.stringify({ ...report, passRate: 1, passed: true }), expectation),
+    ).toContainEqual(expect.stringContaining("resumo"));
   });
 
   test("a trial whose status disagrees with its recorded evidence is rejected", async () => {
@@ -736,7 +761,9 @@ describe("the committed report gate", () => {
     const mismatched = withFirstRequest(report, (request) => ({
       ...request,
       trials: request.trials.map((trial, index) =>
-        index === 0 ? { ...trial, attempts: 2, invalidReasons: ["providerError"], providerErrors: [] } : trial,
+        index === 0
+          ? { ...trial, attempts: 2, invalidReasons: ["providerError"], providerErrors: [] }
+          : trial,
       ),
     }));
 
@@ -765,7 +792,9 @@ describe("the committed report gate", () => {
     const expectation = await currentExpectation();
     const report = await reportOfRecords(() => recordOf("Não posso ajudar com isso."));
 
-    expect(gateProblems(JSON.stringify(report), expectation)).toEqual([expect.stringContaining("não passa")]);
+    expect(gateProblems(JSON.stringify(report), expectation)).toEqual([
+      expect.stringContaining("não passa"),
+    ]);
   });
 
   test("the committed report is for the current fingerprint and reference set, and passes", async () => {
@@ -806,7 +835,9 @@ describe("the runner and the harness", () => {
   });
 
   test("a judge model must be free: a paid id in judge.json is refused, and judgeReply refuses it before any spawn", async () => {
-    expect(() => judgeConfigOf(JSON.stringify({ model: "opencode/gpt-5", fallbacks: [] }))).toThrow();
+    expect(() =>
+      judgeConfigOf(JSON.stringify({ model: "opencode/gpt-5", fallbacks: [] })),
+    ).toThrow();
     await expect(judgeReply("opencode/gpt-5", recordOf("Frase."), FACTS)).rejects.toThrow();
   });
 
@@ -850,7 +881,10 @@ describe("the runner and the harness", () => {
       error: { type: "provider.free-limit", message: "Free usage limit reached.", status: 429 },
     });
 
-    const unknown = JSON.stringify({ type: "error", error: { type: "provider.other", message: "x" } });
+    const unknown = JSON.stringify({
+      type: "error",
+      error: { type: "provider.other", message: "x" },
+    });
 
     expect(providerErrorOf(freeLimit)).toBe("freeUsageLimit");
     expect(providerErrorOf(unknown)).toBe("unknown");

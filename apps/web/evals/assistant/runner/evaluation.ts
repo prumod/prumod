@@ -120,7 +120,11 @@ export type TraceRecord = z.infer<typeof traceSchema>;
 
 export type AttemptOutcome =
   | { readonly kind: "valid"; readonly record: TrialRecord }
-  | { readonly kind: "invalid"; readonly reason: "providerError"; readonly providerError: ProviderError }
+  | {
+      readonly kind: "invalid";
+      readonly reason: "providerError";
+      readonly providerError: ProviderError;
+    }
   | { readonly kind: "invalid"; readonly reason: Exclude<InvalidReason, "providerError"> };
 
 const errorDetailSchema = z.object({ type: z.string() }).passthrough();
@@ -199,7 +203,11 @@ export type AttemptRun = {
  */
 export function classifyAttempt(run: AttemptRun): AttemptOutcome {
   if (run.failed)
-    return { kind: "invalid", reason: "providerError", providerError: run.providerError ?? "unknown" };
+    return {
+      kind: "invalid",
+      reason: "providerError",
+      providerError: run.providerError ?? "unknown",
+    };
 
   if (run.timedOut) return { kind: "invalid", reason: "timeout" };
 
@@ -306,7 +314,10 @@ export type RequestOutcome = {
 };
 
 /** The facts the verifier needs for one request: the world's, and the evidence of its turn block. */
-export async function factsOf(world: EvaluationWorld, request: ReferenceRequest): Promise<WorldFacts> {
+export async function factsOf(
+  world: EvaluationWorld,
+  request: ReferenceRequest,
+): Promise<WorldFacts> {
   const turn = await turnOf(world, request);
 
   return {

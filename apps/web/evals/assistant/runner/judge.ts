@@ -34,9 +34,9 @@ export const JUDGE_INSTRUCTIONS = [
 ].join("\n");
 
 /** A judge model is free: its id ends with `-free`, the suffix OpenCode gives the free models. */
-const freeModel = z
-  .string()
-  .refine((id) => id.endsWith("-free"), { message: "o juiz só pode ser um modelo gratuito (-free)" });
+const freeModel = z.string().refine((id) => id.endsWith("-free"), {
+  message: "o juiz só pode ser um modelo gratuito (-free)",
+});
 
 const judgeConfigSchema = z.object({
   model: freeModel,

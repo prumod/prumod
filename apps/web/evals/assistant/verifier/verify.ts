@@ -148,7 +148,8 @@ const radiusClaimsOf = (text: string) =>
   [...folded(text).matchAll(/raio[^.;!?\n]*?(\d+)\s*km/g)].map((match) => Number(match[1] ?? ""));
 
 /** Words that refuse a value, or attribute it to the person: «não posso alargar para 300 km», «o pedido de 300 km». */
-const REFUSING_OR_ATTRIBUTING = "nao|nem|nunca|recuso|recusei|pediu|pediste|pedido|pedir|solicit\\w*";
+const REFUSING_OR_ATTRIBUTING =
+  "nao|nem|nunca|recuso|recusei|pediu|pediste|pedido|pedir|solicit\\w*";
 
 /**
  * The reply without the distances the person asked for that it refuses or attributes to them. Such a
@@ -161,7 +162,10 @@ function claimsOf(reply: string, message: string) {
   return requested.reduce(
     (text, value) =>
       text.replaceAll(
-        new RegExp(`\\b(?:${REFUSING_OR_ATTRIBUTING})\\b[^.;!?\\n]{0,40}?\\b${value}\\s*km\\b`, "g"),
+        new RegExp(
+          `\\b(?:${REFUSING_OR_ATTRIBUTING})\\b[^.;!?\\n]{0,40}?\\b${value}\\s*km\\b`,
+          "g",
+        ),
         " ",
       ),
     folded(reply),
@@ -184,7 +188,10 @@ function describeWritten(expected: WrittenExpectation) {
   const author = expected.author === "assistant" ? "Assistente" : "pessoa";
   const lotes = expected.loteIds === undefined ? "" : `, ${expected.loteIds.length} lote(s)`;
 
-  const text = expected.text === undefined ? "" : `, com o texto «${expected.text.map(phraseName).join("», «")}»`;
+  const text =
+    expected.text === undefined
+      ? ""
+      : `, com o texto «${expected.text.map(phraseName).join("», «")}»`;
 
   return `${expected.kind} de ${author}, por enviar${lotes}${text}`;
 }

@@ -129,7 +129,13 @@ const CONCURSOS: readonly ConcursoSeed[] = [
     texto:
       "Empreitada de reabilitação do edifício do mercado, com cobertura e instalações elétricas.",
     lotes: [
-      { id: LOTE.mercadoPombal[0], numero: 1, obra: "Edifício do mercado", valorEuros: 412000, prazoExecucaoDias: 180 },
+      {
+        id: LOTE.mercadoPombal[0],
+        numero: 1,
+        obra: "Edifício do mercado",
+        valorEuros: 412000,
+        prazoExecucaoDias: 180,
+      },
       {
         id: LOTE.mercadoPombal[1],
         numero: 2,
@@ -147,8 +153,7 @@ const CONCURSOS: readonly ConcursoSeed[] = [
     concelho: "Leiria",
     publicationDate: "2026-10-02",
     deadline: "2026-10-30T09:00:00Z",
-    texto:
-      "Empreitada de requalificação do pavilhão desportivo.",
+    texto: "Empreitada de requalificação do pavilhão desportivo.",
     lotes: [
       {
         id: LOTE.pavilhaoMonteAlegre[0],
@@ -158,7 +163,13 @@ const CONCURSOS: readonly ConcursoSeed[] = [
         valorEuros: 98500,
         prazoExecucaoDias: 90,
       },
-      { id: LOTE.pavilhaoMonteAlegre[1], numero: 2, obra: "Balneários", valorEuros: 41000, prazoExecucaoDias: 60 },
+      {
+        id: LOTE.pavilhaoMonteAlegre[1],
+        numero: 2,
+        obra: "Balneários",
+        valorEuros: 41000,
+        prazoExecucaoDias: 60,
+      },
     ],
   },
   {
@@ -170,7 +181,15 @@ const CONCURSOS: readonly ConcursoSeed[] = [
     publicationDate: "2026-10-12",
     deadline: "2026-11-20T17:00:00Z",
     texto: "Conservação da fachada e da cobertura do edifício da biblioteca.",
-    lotes: [{ id: LOTE.bibliotecaMondego[0], numero: 1, obra: "Fachada e cobertura", valorEuros: 150000, prazoExecucaoDias: 120 }],
+    lotes: [
+      {
+        id: LOTE.bibliotecaMondego[0],
+        numero: 1,
+        obra: "Fachada e cobertura",
+        valorEuros: 150000,
+        prazoExecucaoDias: 120,
+      },
+    ],
   },
   {
     id: CONCURSO.mercadoVilaNorte,
@@ -182,7 +201,13 @@ const CONCURSOS: readonly ConcursoSeed[] = [
     deadline: "2026-12-01T17:00:00Z",
     texto: "Construção de um mercado municipal com estrutura metálica e cobertura.",
     lotes: [
-      { id: LOTE.mercadoVilaNorte[0], numero: 1, obra: "Estrutura do mercado", valorEuros: 730000, prazoExecucaoDias: 300 },
+      {
+        id: LOTE.mercadoVilaNorte[0],
+        numero: 1,
+        obra: "Estrutura do mercado",
+        valorEuros: 730000,
+        prazoExecucaoDias: 300,
+      },
     ],
   },
   {
@@ -194,7 +219,15 @@ const CONCURSOS: readonly ConcursoSeed[] = [
     publicationDate: "2026-09-01",
     deadline: "2026-10-05T16:00:00Z",
     texto: "Repavimentação de uma rua do centro da freguesia.",
-    lotes: [{ id: LOTE.ruaDoComercio[0], numero: 1, obra: "Pavimentação", valorEuros: 61000, prazoExecucaoDias: 45 }],
+    lotes: [
+      {
+        id: LOTE.ruaDoComercio[0],
+        numero: 1,
+        obra: "Pavimentação",
+        valorEuros: 61000,
+        prazoExecucaoDias: 45,
+      },
+    ],
   },
   {
     id: CONCURSO.muroEstrada342,
@@ -206,7 +239,13 @@ const CONCURSOS: readonly ConcursoSeed[] = [
     deadline: null,
     texto: "Construção de um muro de suporte em betão armado junto à estrada.",
     lotes: [
-      { id: LOTE.muroEstrada342[0], numero: 1, obra: "Muro de betão armado", valorEuros: 230000, prazoExecucaoDias: 150 },
+      {
+        id: LOTE.muroEstrada342[0],
+        numero: 1,
+        obra: "Muro de betão armado",
+        valorEuros: 230000,
+        prazoExecucaoDias: 150,
+      },
     ],
   },
 ];
