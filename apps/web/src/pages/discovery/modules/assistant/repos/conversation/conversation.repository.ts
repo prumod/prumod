@@ -59,21 +59,32 @@ export type SaveTurnRecord = {
   readonly claimUntil: Date;
 };
 
+/** The person's answer to one pending data change, with the outcome of the change it applied. */
+export type StepAnswer = {
+  readonly stepId: string;
+  readonly confirmation: Extract<StepConfirmation, "confirmed" | "cancelled">;
+  readonly outcome: StoredAssistantStep["outcome"];
+  readonly reason?: StoredAssistantStep["reason"];
+  readonly effect: string;
+  readonly dataChanges: readonly StoredDataChange[];
+};
+
+/** One answer, stored on its own as soon as the change it answers has been applied. */
+export type RecordAnswerRecord = {
+  readonly companyId: string;
+  readonly ownerUserId: string;
+  readonly messageId: string;
+  readonly answer: StepAnswer;
+};
+
 /**
- * The person's answers to the pending data changes of a message, and the run that continues the
- * request, committed in one write (design «Assistant loop», «Confirmar?»).
+ * The run that continues a message after the person's answers (design «Assistant loop»,
+ * «Confirmar?»). The answers themselves are stored one by one through `recordAnswer`, before the
+ * model resumes.
  */
 export type SaveConfirmationRecord = {
   readonly companyId: string;
   readonly ownerUserId: string;
-  readonly answered: readonly {
-    readonly stepId: string;
-    readonly confirmation: Extract<StepConfirmation, "confirmed" | "cancelled">;
-    readonly outcome: StoredAssistantStep["outcome"];
-    readonly reason?: StoredAssistantStep["reason"];
-    readonly effect: string;
-    readonly dataChanges: readonly StoredDataChange[];
-  }[];
   readonly messageId: string;
   /** The run that continues the message, at the position after its last run. */
   readonly run: SaveTurnRecord["run"];
@@ -124,6 +135,12 @@ export interface ConversationRepository {
    */
   claimRequest(claim: RequestClaim): Promise<boolean>;
   /**
+   * Whether `until` still names the person's claim: false once the lease ran out and another
+   * request took the conversation, or after a release. A confirmation asks before each change, so
+   * a request that lost its claim writes nothing more.
+   */
+  holdsClaim(companyId: string, ownerUserId: string, until: Date): Promise<boolean>;
+  /**
    * Ends the request's own claim, the one that expires at `until`. A request that outlived its
    * claim leaves a later request's claim in place.
    */
@@ -134,9 +151,17 @@ export interface ConversationRepository {
    */
   saveTurn(turn: SaveTurnRecord): Promise<Result<void, ConversationPositionConflict>>;
   /**
-   * Commits the answers to a message's pending data changes and the run that continues it in one
-   * write, and ends the request's claim; it does not count a request. A run already stored at that
-   * position of the message is a conflict.
+   * Stores the person's answer to one pending data change of their own message, in its own write,
+   * so a change that is applied is never shown as waiting. It touches only a step that still waits:
+   * a step already answered keeps its outcome.
+   */
+  recordAnswer(record: RecordAnswerRecord): Promise<void>;
+  /**
+   * Commits the run that continues a message after the answers (see `recordAnswer`) and its
+   * comments and citations in one write, and ends the request's claim; it does not count a request.
+   * A run already stored at that position of the message is a conflict, and so is a request whose
+   * claim (`claimUntil`) is no longer the person's: nothing is stored then, and the claim that
+   * replaced it stays.
    */
   saveConfirmation(
     confirmation: SaveConfirmationRecord,

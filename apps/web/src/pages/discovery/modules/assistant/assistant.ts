@@ -13,7 +13,9 @@ export type {
 
 export type {
   ConversationRepository,
+  RecordAnswerRecord,
   SaveConfirmationRecord,
+  StepAnswer,
   SaveTurnRecord,
 } from "./repos/conversation/conversation.repository.js";
 

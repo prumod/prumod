@@ -879,6 +879,12 @@ class CountingConversationRepository implements ConversationRepository {
     return this.inner.claimRequest(...args);
   }
 
+  holdsClaim(...args: Parameters<ConversationRepository["holdsClaim"]>) {
+    this.count();
+
+    return this.inner.holdsClaim(...args);
+  }
+
   releaseRequest(...args: Parameters<ConversationRepository["releaseRequest"]>) {
     this.count();
 
@@ -889,6 +895,12 @@ class CountingConversationRepository implements ConversationRepository {
     this.count();
 
     return this.inner.saveTurn(...args);
+  }
+
+  recordAnswer(...args: Parameters<ConversationRepository["recordAnswer"]>) {
+    this.count();
+
+    return this.inner.recordAnswer(...args);
   }
 
   saveConfirmation(...args: Parameters<ConversationRepository["saveConfirmation"]>) {

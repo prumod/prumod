@@ -260,7 +260,17 @@ function resolveRuntimeChoice(env: AssistantEnvironment, request?: Request): Res
  * builds, so the privacy page names the provider that really receives the requests.
  */
 export function assistantProviderOf(env: AssistantEnvironment): AssistantProvider {
-  return resolveRuntimeChoice(env).choice.kind;
+  try {
+    const { choice } = resolveRuntimeChoice(env);
+
+    return choice.kind === "anthropic" && choice.baseURL !== undefined
+      ? "anthropic-compatible"
+      : choice.kind;
+  } catch {
+    // A configuration that cannot build a runtime sends nothing to any provider, and the page that
+    // describes it must still render (the assistant itself fails on that configuration).
+    return "unconfigured";
+  }
 }
 
 /**

@@ -2,7 +2,7 @@ import type { AssistantProvider } from "./modules/assistantProvider/assistantPro
 
 /** What the assistant sends to its provider, in a sentence that names who receives it. */
 const SENT_TO_PROVIDER =
-  "o pedido escrito, o histórico da conversa, o perfil da empresa (nome, localização, raio de pesquisa e alvará) e os dados dos concursos que o assistente consulta";
+  "o pedido escrito, os comentários e as notas e os excertos das citações que a pessoa envia com o pedido, o histórico da conversa, o perfil da empresa (nome, localização, raio de pesquisa e alvará) e os dados dos concursos que o assistente consulta";
 
 function AssistantProviderParagraph({ provider }: { readonly provider: AssistantProvider }) {
   switch (provider) {
@@ -18,6 +18,13 @@ function AssistantProviderParagraph({ provider }: { readonly provider: Assistant
         <p>
           Para produzir cada resposta do assistente, o Prumod envia à Anthropic, a empresa que
           executa o modelo de linguagem Claude, {SENT_TO_PROVIDER}.
+        </p>
+      );
+    case "anthropic-compatible":
+      return (
+        <p>
+          Para produzir cada resposta do assistente, o Prumod envia a um serviço compatível com a
+          API da Anthropic, configurado para este ambiente, {SENT_TO_PROVIDER}.
         </p>
       );
     case "scripted":

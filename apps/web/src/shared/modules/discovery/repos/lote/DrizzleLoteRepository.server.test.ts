@@ -81,3 +81,43 @@ describe("DrizzleLoteRepository's query", () => {
     expect(values).toHaveLength(columns.length + computed.length);
   });
 });
+
+// Typical test (risk gate 3, should-fix 7): a request that searches again with other dates reads
+// again, and keeps only the candidates of its latest narrowing, never one array of up to 10 000
+// lotes for each narrowing it has tried.
+describe("DrizzleLoteRepository's candidates of a request", () => {
+  const box = { minLatitude: 39, maxLatitude: 40, minLongitude: -9, maxLongitude: -8 };
+
+  const narrowing = (from: string) => ({
+    box,
+    publicationDate: { from },
+    deadlineNotBefore: null,
+  });
+
+  it("reads once for the same narrowing", async () => {
+    const { database, selections } = recordingDatabase();
+
+    // SAFETY: the repository only calls select().from().innerJoin().leftJoin().where() on the database.
+    const lotes = new DrizzleLoteRepository(database as never);
+
+    await lotes.findCandidates("company", narrowing("2026-11-01"));
+    await lotes.findCandidates("company", narrowing("2026-11-01"));
+
+    // result verification
+    expect(selections).toHaveLength(1);
+  });
+
+  it("keeps the candidates of its latest narrowing only, so another narrowing reads again", async () => {
+    const { database, selections } = recordingDatabase();
+
+    // SAFETY: the repository only calls select().from().innerJoin().leftJoin().where() on the database.
+    const lotes = new DrizzleLoteRepository(database as never);
+
+    await lotes.findCandidates("company", narrowing("2026-11-01"));
+    await lotes.findCandidates("company", narrowing("2026-11-02"));
+    await lotes.findCandidates("company", narrowing("2026-11-01"));
+
+    // result verification: the first narrowing's candidates were dropped when the second came
+    expect(selections).toHaveLength(3);
+  });
+});

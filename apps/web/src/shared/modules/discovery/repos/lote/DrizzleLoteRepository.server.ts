@@ -145,15 +145,20 @@ function narrowingKey(companyId: string, { box, publicationDate, deadlineNotBefo
 
 /** Reads the lotes with one query that narrows by the box around the company, the publication dates and the prazo. */
 export class DrizzleLoteRepository implements LoteRepository {
-  private readonly cache = new Map<string, readonly CandidateLoteReadModel[]>();
+  /**
+   * The candidates of the latest narrowing only: a request that searches again with other dates
+   * reads again, and never holds one array of up to 10 000 lotes for each narrowing it has tried.
+   */
+  private cached:
+    | { readonly key: string; readonly candidates: readonly CandidateLoteReadModel[] }
+    | undefined;
 
   constructor(private readonly db: Database) {}
 
   async findCandidates(companyId: string, narrowing: Narrowing) {
     const key = narrowingKey(companyId, narrowing);
-    const cached = this.cache.get(key);
 
-    if (cached !== undefined) return [...cached];
+    if (this.cached?.key === key) return [...this.cached.candidates];
 
     const { box, publicationDate, deadlineNotBefore } = narrowing;
 
@@ -199,7 +204,7 @@ export class DrizzleLoteRepository implements LoteRepository {
 
     const candidates = rows.map(candidateOf);
 
-    this.cache.set(key, candidates);
+    this.cached = { key, candidates };
 
     return [...candidates];
   }
