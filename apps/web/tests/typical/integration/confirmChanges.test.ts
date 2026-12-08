@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   confirmChangesInputSchema,
   ScriptedAssistantRuntime,
@@ -205,6 +205,107 @@ describe("a confirmed change applies against the data at that moment", () => {
       { from: { text: "Primeiro" }, to: { text: "Segundo" } },
     ]);
     expect((await conversationOf(world)).messages).toHaveLength(1);
+  });
+});
+
+describe("a confirmed change is recorded as soon as it is applied (risk gate 3, blocker 2)", () => {
+  const rename = (...names: string[]) =>
+    worldWith([], async (request) => {
+      if (isResumed(request)) return done();
+
+      for (const name of names) await request.tools.call("updateCompanyProfile", { name });
+
+      return waiting(request);
+    });
+
+  const stepsOf = async (world: DataWorld) =>
+    (await lastMessageOf(world)).steps
+      .filter((step) => step.kind === "data")
+      .map(({ confirmation, outcome, dataChanges }) => ({
+        confirmation,
+        outcome,
+        changes: dataChanges.map(({ from, to }) => ({ from, to })),
+      }));
+
+  it("keeps an applied change's outcome when the final save of the confirmation fails", async () => {
+    const world = rename("Prumod Leiria");
+
+    await askAna(world, "muda o nome da empresa para Prumod Leiria");
+
+    vi.spyOn(world.store.conversations(), "saveConfirmation").mockRejectedValueOnce(
+      new Error("The final batch failed."),
+    );
+
+    await expect(confirmAll(world)).rejects.toThrow("The final batch failed.");
+
+    // state verification: the change is applied, so the conversation no longer shows it waiting
+    expect(await companyName(world)).toBe("Prumod Leiria");
+    expect(await stepsOf(world)).toEqual([
+      {
+        confirmation: "confirmed",
+        outcome: "applied",
+        changes: [{ from: { text: "Prumod de teste" }, to: { text: "Prumod Leiria" } }],
+      },
+    ]);
+  });
+
+  it("answers a retry of that confirmation as no longer pending, and keeps the audit outcome", async () => {
+    const world = rename("Prumod Leiria");
+
+    await askAna(world, "muda o nome da empresa para Prumod Leiria");
+
+    const { stepIds, position } = await pendingStepIds(world);
+
+    vi.spyOn(world.store.conversations(), "saveConfirmation").mockRejectedValueOnce(
+      new Error("The final batch failed."),
+    );
+
+    await expect(answer(world, stepIds, true, position)).rejects.toThrow();
+    await answer(world, stepIds, true, position);
+
+    // result verification: 409 «not pending», never a second apply that finds nothing to change
+    expect(world.confirmed?.isOk).toBe(false);
+    // state verification
+    expect((await stepsOf(world))[0]).toMatchObject({
+      confirmation: "confirmed",
+      outcome: "applied",
+    });
+  });
+
+  it("keeps the outcome of an earlier confirmed change when a later confirmed write fails", async () => {
+    const world = rename("Primeiro", "Segundo");
+
+    await askAna(world, "muda o nome duas vezes");
+    await ensureSeeded(world);
+
+    const companies = world.store.companies();
+    const save = companies.save.bind(companies);
+    let saves = 0;
+
+    vi.spyOn(companies, "save").mockImplementation(async (company) => {
+      saves += 1;
+
+      if (saves > 1) throw new Error("The second write failed.");
+
+      return save(company);
+    });
+
+    await expect(confirmAll(world)).rejects.toThrow("The second write failed.");
+
+    // state verification: the first change keeps its outcome, the second still waits for the person
+    expect(await companyName(world)).toBe("Primeiro");
+    expect(await stepsOf(world)).toEqual([
+      {
+        confirmation: "confirmed",
+        outcome: "applied",
+        changes: [{ from: { text: "Prumod de teste" }, to: { text: "Primeiro" } }],
+      },
+      {
+        confirmation: "pending",
+        outcome: "awaitingConfirmation",
+        changes: [{ from: { text: "Prumod de teste" }, to: { text: "Segundo" } }],
+      },
+    ]);
   });
 });
 

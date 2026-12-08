@@ -14,7 +14,7 @@ import type { AssistantRuntime } from "../../infra/outgoing/assistantRuntime/ass
 import type { AssistantPreferenceRepository } from "../../repos/assistantPreference/assistantPreference.repository.js";
 import type {
   ConversationRepository,
-  SaveConfirmationRecord,
+  StepAnswer,
 } from "../../repos/conversation/conversation.repository.js";
 import type { AssistantMode } from "../../domain/assistantMode.js";
 import type { RecordedStep, StoredAssistantStep } from "../../domain/conversation.js";
@@ -66,7 +66,7 @@ export type ConfirmChangesReply = SendMessageReply;
 
 export type ConfirmChangesOutcome = Result<ConfirmChangesReply, ConfirmChangesException>;
 
-type Answered = SaveConfirmationRecord["answered"][number];
+type Answered = StepAnswer;
 
 /**
  * Applies the data changes the person confirmed and continues the same request within its 10
@@ -163,10 +163,27 @@ export class ConfirmChangesUseCase {
 
     const answered: Answered[] = [];
 
+    // Each answer is stored as soon as its change has been applied, before the next change and
+    // before the model resumes: a failure later on cannot leave an applied change shown as pending.
     for (const step of pending) {
-      answered.push(
-        await this.answerStep(tools, step, mode, confirmedByStep.get(step.id) === true),
+      const answer = await this.answerStep(
+        tools,
+        step,
+        mode,
+        confirmedByStep.get(step.id) === true,
       );
+
+      await conversations.recordAnswer({
+        companyId: context.company.id,
+        ownerUserId: context.actor.userId,
+        messageId: message.id,
+        answer,
+      });
+
+      // The stored answer is one more write of the request.
+      tools.spend(1);
+
+      answered.push(answer);
     }
 
     // The resumed run reads and limits by the company as the applied changes left it: only an
@@ -209,7 +226,6 @@ export class ConfirmChangesUseCase {
       companyId: context.company.id,
       ownerUserId: context.actor.userId,
       messageId: message.id,
-      answered,
       run: {
         id: crypto.randomUUID(),
         position: runPosition,

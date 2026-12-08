@@ -8,6 +8,7 @@ import {
 import { defaultSearch } from "../../../../../../shared/modules/discovery/discovery.js";
 import type {
   ConversationRepository,
+  RecordAnswerRecord,
   SaveConfirmationRecord,
   SaveTurnRecord,
 } from "./conversation.repository.js";
@@ -262,13 +263,6 @@ function confirmationOf(
   return {
     ...as,
     messageId: turn.message.id,
-    answered: turn.steps.map((step) => ({
-      stepId: step.id,
-      confirmation: "confirmed" as const,
-      outcome: "applied" as const,
-      effect: "Nome mudado.",
-      dataChanges: [],
-    })),
     run: {
       id: randomUUID(),
       position: runPosition,
@@ -280,6 +274,24 @@ function confirmationOf(
     steps: [],
     // The claim of a confirmation clicked at 10:00.
     claimUntil: new Date("2026-12-02T10:03:00Z"),
+  };
+}
+
+/** The person's answer to the turn's pending step, as the use case records it once the change applied. */
+function answerOf(
+  turn: ReturnType<typeof pendingTurn>,
+  as: { companyId: string; ownerUserId: string },
+): RecordAnswerRecord {
+  return {
+    ...as,
+    messageId: turn.message.id,
+    answer: {
+      stepId: turn.steps[0]!.id,
+      confirmation: "confirmed",
+      outcome: "applied",
+      effect: "Nome mudado.",
+      dataChanges: [],
+    },
   };
 }
 
@@ -328,12 +340,12 @@ function describeContract(name: string, createFixture: () => Promise<Conversatio
     it("stores a confirmation: the answered step, and the run that continues the message", async () => {
       const repo = fixture.repository();
       const turn = pendingTurn(fixture.companyA, fixture.userA, randomUUID());
+      const as = { companyId: fixture.companyA, ownerUserId: fixture.userA };
 
       await repo.saveTurn(turn);
+      await repo.recordAnswer(answerOf(turn, as));
 
-      const saved = await repo.saveConfirmation(
-        confirmationOf(turn, { companyId: fixture.companyA, ownerUserId: fixture.userA }),
-      );
+      const saved = await repo.saveConfirmation(confirmationOf(turn, as));
 
       const [message] = (await repo.load(fixture.companyA, fixture.userA, "2026-12-02")).messages;
 
@@ -394,7 +406,73 @@ function describeContract(name: string, createFixture: () => Promise<Conversatio
       },
     );
 
-    it("answers only the steps of the message it confirms, not those of another message of the person", async () => {
+    it("records an answer on its own: the step keeps the outcome although no run follows", async () => {
+      const repo = fixture.repository();
+      const turn = pendingTurn(fixture.companyA, fixture.userA, randomUUID());
+
+      await repo.saveTurn(turn);
+      await repo.recordAnswer(
+        answerOf(turn, { companyId: fixture.companyA, ownerUserId: fixture.userA }),
+      );
+
+      const [message] = (await repo.load(fixture.companyA, fixture.userA, "2026-12-02")).messages;
+
+      // state verification
+      expect(message?.runs).toHaveLength(1);
+      expect(message?.runs[0]?.steps[0]).toMatchObject({
+        confirmation: "confirmed",
+        outcome: "applied",
+        effect: "Nome mudado.",
+      });
+    });
+
+    it("keeps the outcome of a step that was already answered", async () => {
+      const repo = fixture.repository();
+      const turn = pendingTurn(fixture.companyA, fixture.userA, randomUUID());
+      const as = { companyId: fixture.companyA, ownerUserId: fixture.userA };
+
+      await repo.saveTurn(turn);
+      await repo.recordAnswer(answerOf(turn, as));
+
+      const again = answerOf(turn, as);
+
+      await repo.recordAnswer({
+        ...again,
+        answer: { ...again.answer, outcome: "refused", effect: "Nada a mudar." },
+      });
+
+      const [message] = (await repo.load(fixture.companyA, fixture.userA, "2026-12-02")).messages;
+
+      // state verification: the first outcome stays; a retry cannot rewrite the audit
+      expect(message?.runs[0]?.steps[0]).toMatchObject({
+        confirmation: "confirmed",
+        outcome: "applied",
+        effect: "Nome mudado.",
+      });
+    });
+
+    it.each([
+      ["another person of the company", "companyA", "userB"],
+      ["the person in another company", "companyB", "userA"],
+    ] as const)("records no answer for %s", async (_name, company, user) => {
+      const repo = fixture.repository();
+      const turn = pendingTurn(fixture.companyA, fixture.userA, randomUUID());
+
+      await repo.saveTurn(turn);
+      await repo.recordAnswer(
+        answerOf(turn, { companyId: fixture[company], ownerUserId: fixture[user] }),
+      );
+
+      const [message] = (await repo.load(fixture.companyA, fixture.userA, "2026-12-02")).messages;
+
+      // state verification
+      expect(message?.runs[0]?.steps[0]).toMatchObject({
+        confirmation: "pending",
+        outcome: "awaitingConfirmation",
+      });
+    });
+
+    it("records an answer only for the steps of the message it names, not those of another message of the person", async () => {
       const repo = fixture.repository();
       const conversationId = randomUUID();
       const first = pendingTurn(fixture.companyA, fixture.userA, conversationId, 1);
@@ -405,17 +483,13 @@ function describeContract(name: string, createFixture: () => Promise<Conversatio
       await repo.saveTurn(second);
       await fixture.reopenPendingStepsOf(first.message.id);
 
-      // The confirmation is for the second message, but names the first message's step.
-      const saved = await repo.saveConfirmation({
-        ...confirmationOf(first, as),
-        messageId: second.message.id,
-      });
+      // The answer is for the second message, but names the first message's step.
+      await repo.recordAnswer({ ...answerOf(first, as), messageId: second.message.id });
 
       const [firstMessage] = (await repo.load(fixture.companyA, fixture.userA, "2026-12-02"))
         .messages;
 
       // state verification
-      expect(saved.isOk).toBe(true);
       expect(firstMessage?.runs[0]?.steps[0]?.confirmation).toBe("pending");
     });
 

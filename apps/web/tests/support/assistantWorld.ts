@@ -885,6 +885,12 @@ class CountingConversationRepository implements ConversationRepository {
     return this.inner.saveTurn(...args);
   }
 
+  recordAnswer(...args: Parameters<ConversationRepository["recordAnswer"]>) {
+    this.count();
+
+    return this.inner.recordAnswer(...args);
+  }
+
   saveConfirmation(...args: Parameters<ConversationRepository["saveConfirmation"]>) {
     this.count();
 

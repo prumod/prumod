@@ -27,6 +27,7 @@ import { discoverySearchSchema } from "../../../../../../shared/modules/discover
 import type {
   ConversationRepository,
   RequestClaim,
+  RecordAnswerRecord,
   SaveConfirmationRecord,
   SaveTurnRecord,
 } from "./conversation.repository.js";
@@ -707,6 +708,38 @@ export class DrizzleConversationRepository implements ConversationRepository {
     }
   }
 
+  async recordAnswer({ companyId, ownerUserId, messageId, answer }: RecordAnswerRecord) {
+    const { messages } = this.ownedBy(companyId, ownerUserId);
+
+    // The steps an answer can reach are those of the runs of the person's own message.
+    const messageRuns = this.db
+      .select({ id: assistantRunTable.id })
+      .from(assistantRunTable)
+      .where(
+        and(
+          eq(assistantRunTable.messageId, messageId),
+          inArray(assistantRunTable.messageId, messages),
+        ),
+      );
+
+    await this.db
+      .update(assistantStepTable)
+      .set({
+        confirmation: answer.confirmation,
+        outcome: answer.outcome,
+        reason: answer.reason ?? null,
+        effect: answer.effect,
+        dataChanges: answer.dataChanges,
+      })
+      .where(
+        and(
+          eq(assistantStepTable.id, answer.stepId),
+          eq(assistantStepTable.confirmation, "pending"),
+          inArray(assistantStepTable.runId, messageRuns),
+        ),
+      );
+  }
+
   async saveConfirmation(
     confirmation: SaveConfirmationRecord,
   ): Promise<Result<void, ConversationPositionConflict>> {
@@ -726,31 +759,6 @@ export class DrizzleConversationRepository implements ConversationRepository {
         ),
       )})`;
 
-    // The steps this confirmation can answer are those of the runs of its own message.
-    const messageRuns = this.db
-      .select({ id: assistantRunTable.id })
-      .from(assistantRunTable)
-      .where(eq(assistantRunTable.messageId, confirmation.messageId));
-
-    const answers = confirmation.answered.map((answer) =>
-      this.db
-        .update(assistantStepTable)
-        .set({
-          confirmation: answer.confirmation,
-          outcome: answer.outcome,
-          reason: answer.reason ?? null,
-          effect: answer.effect,
-          dataChanges: answer.dataChanges,
-        })
-        .where(
-          and(
-            eq(assistantStepTable.id, answer.stepId),
-            eq(assistantStepTable.confirmation, "pending"),
-            inArray(assistantStepTable.runId, messageRuns),
-          ),
-        ),
-    );
-
     const statements: [BatchItem<"pg">, ...BatchItem<"pg">[]] = [
       this.db.insert(assistantRunTable).values({
         id: run.id,
@@ -761,7 +769,6 @@ export class DrizzleConversationRepository implements ConversationRepository {
         reply: run.reply,
         createdAt: run.createdAt,
       }),
-      ...answers,
       ...(confirmation.contextItems?.added ?? []).flatMap((item) =>
         contextItemInserts(this.db, item),
       ),
