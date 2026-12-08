@@ -6,10 +6,10 @@ import {
   InMemoryLoteRepositorySpy,
   InMemoryRecolhaRepositorySpy,
   ListLotesUseCase,
+  MAX_CANDIDATES,
+  nameWords,
   type PublicLoteReadModel,
 } from "../../../src/shared/modules/discovery/discovery.js";
-import { nameWords } from "../../../src/shared/modules/discovery/domain/concursoName.js";
-import { MAX_CANDIDATES } from "../../../src/shared/modules/discovery/useCases/findConcurso/findConcurso.useCase.js";
 import { DrizzleLoteRepository } from "../../../src/shared/modules/discovery/discovery.server.js";
 import { createDisposableDatabase } from "../../support/disposableDatabase.js";
 import type { DisposableDatabase } from "../../support/disposableDatabase.js";

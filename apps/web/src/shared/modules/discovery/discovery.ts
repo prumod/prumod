@@ -250,7 +250,12 @@ export {
   getComparisonInputSchema,
 } from "./useCases/getComparison/getComparison.schema.js";
 
-export { FindConcursoUseCase } from "./useCases/findConcurso/findConcurso.useCase.js";
+export {
+  FindConcursoUseCase,
+  MAX_CANDIDATES,
+} from "./useCases/findConcurso/findConcurso.useCase.js";
+
+export { nameWords } from "./domain/concursoName.js";
 
 export {
   FindLotesUseCase,
