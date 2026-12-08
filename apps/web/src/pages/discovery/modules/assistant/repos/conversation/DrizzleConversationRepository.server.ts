@@ -754,7 +754,9 @@ export class DrizzleConversationRepository implements ConversationRepository {
     const { companyId, ownerUserId, claimUntil } = record;
 
     // Only while the request's claim is its own: a request that lost the conversation to another
-    // one stores no answer, and so writes no change after it (design «Confirmar?»).
+    // one stores no answer, and so writes no change after it (design «Confirmar?»). The claim's row
+    // is locked first, in the same transaction: the update then reads the claim as it is, and a
+    // successor's claim waits until this answer has committed.
     const claimHeld = exists(
       this.db
         .select({ one: sql`1` })
@@ -762,15 +764,31 @@ export class DrizzleConversationRepository implements ConversationRepository {
         .where(this.claimHeld(companyId, ownerUserId, claimUntil)),
     );
 
-    const stored = await this.answerStep(
-      record,
-      and(
-        or(eq(assistantStepTable.confirmation, "pending"), eq(assistantStepTable.applying, true)),
-        claimHeld,
+    const [, stored] = await this.db.batch([
+      this.lockClaim(companyId, ownerUserId, claimUntil),
+      this.answerStep(
+        record,
+        and(
+          or(eq(assistantStepTable.confirmation, "pending"), eq(assistantStepTable.applying, true)),
+          claimHeld,
+        ),
       ),
-    );
+    ]);
 
     return stored.length === 1;
+  }
+
+  /**
+   * Locks the person's usage row while the claim is `until`, for the rest of the batch: a claim
+   * that replaces it waits for the batch to commit. Statements of a batch read the rows committed
+   * before them, so a check that follows this lock sees the claim as the lock leaves it.
+   */
+  private lockClaim(companyId: string, ownerUserId: string, until: Date) {
+    return this.db
+      .select({ userId: assistantUsageTable.userId })
+      .from(assistantUsageTable)
+      .where(this.claimHeld(companyId, ownerUserId, until))
+      .for("share");
   }
 
   async recordOutcome(record: RecordOutcomeRecord): Promise<void> {
