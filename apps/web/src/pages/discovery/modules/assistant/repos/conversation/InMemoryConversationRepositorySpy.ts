@@ -126,9 +126,12 @@ export class InMemoryConversationRepositorySpy
     const last = sorted[sorted.length - 1];
     const covered = sorted.find((message) => message.id === conversation.summary?.messageId);
 
-    // As the Drizzle adapter reads them: a message the summary covers has no runs.
+    // As the Drizzle adapter reads them: a message the summary covers has no runs, unless one of
+    // its steps is still `applying`.
     const messages = sorted.map((message) =>
-      covered !== undefined && message.position <= covered.position
+      covered !== undefined &&
+      message.position <= covered.position &&
+      !message.runs.some((run) => run.steps.some((step) => step.confirmation === "applying"))
         ? { ...message, runs: [] }
         : message,
     );

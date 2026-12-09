@@ -255,7 +255,8 @@ export class DrizzleConversationRepository implements ConversationRepository {
    * The person's conversation, with the usage row and the summary, in one request: the statements
    * go in one `db.batch`, because every network round trip counts against the Worker's subrequest
    * limit. The runs and steps are read only for the messages after the summary: a covered message
-   * comes back with no runs, and its model messages are never fetched or parsed.
+   * comes back with no runs, and its model messages are never fetched or parsed, unless one of its
+   * changes is still `applying` (the next send settles it).
    */
   async load(
     companyId: string,
@@ -469,7 +470,7 @@ export class DrizzleConversationRepository implements ConversationRepository {
    * The person's rows as subqueries, so each batched statement reads its table alone and still
    * stays inside the (company, owner) scope. `summary` is a statement of its own: the summary and
    * the position of the last message it covers. The `uncovered` subqueries leave out the messages
-   * the summary covers, and their runs.
+   * the summary covers, and their runs, except a message that holds an `applying` step.
    */
   private ownedBy(companyId: string, ownerUserId: string) {
     const conversations = this.db
@@ -516,13 +517,24 @@ export class DrizzleConversationRepository implements ConversationRepository {
       .where(inArray(conversationSummaryTable.conversationId, conversations))
       .limit(1);
 
+    // A covered message whose change an earlier request left `applying` keeps its runs, so the next
+    // send can settle that change (review E2, finding 3); nothing else of a covered message loads.
+    const unsettledMessages = this.db
+      .select({ id: assistantRunTable.messageId })
+      .from(assistantStepTable)
+      .innerJoin(assistantRunTable, eq(assistantRunTable.id, assistantStepTable.runId))
+      .where(and(inArray(assistantStepTable.runId, runs), eq(assistantStepTable.applying, true)));
+
     const uncoveredMessages = this.db
       .select({ id: conversationMessageTable.id })
       .from(conversationMessageTable)
       .where(
         and(
           inArray(conversationMessageTable.conversationId, conversations),
-          sql`${conversationMessageTable.position} > coalesce((${coveredThrough}), 0)`,
+          or(
+            sql`${conversationMessageTable.position} > coalesce((${coveredThrough}), 0)`,
+            inArray(conversationMessageTable.id, unsettledMessages),
+          ),
         ),
       );
 

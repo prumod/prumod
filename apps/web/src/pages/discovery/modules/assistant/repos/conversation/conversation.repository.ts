@@ -128,8 +128,9 @@ export interface ConversationRepository {
   /**
    * Everything `sendMessage` needs: the usage, the summary, and every message, with the runs,
    * model messages and steps of the messages after the summary only (a covered message has no
-   * runs: nothing reads their model messages, so they are not fetched or parsed). One request to
-   * the database, because subrequests are limited.
+   * runs: nothing reads their model messages, so they are not fetched or parsed), except a covered
+   * message that holds an `applying` step: it keeps its runs, so the next send can settle the
+   * step. One request to the database, because subrequests are limited.
    */
   load(
     companyId: string,

@@ -769,6 +769,61 @@ describe.each([
       expect(await companyName(world)).toBe("Prumod Leiria");
     });
 
+    it("settles a change left applying in a message that a summary covers, on the next send (review E2, finding 3)", async () => {
+      const world = rename("Prumod Leiria");
+
+      await askAna(world, "muda o nome da empresa para Prumod Leiria");
+      await stopBeforeTheWrite(world);
+
+      const conversations = world.store.conversations();
+      const loaded = await conversations.load(world.company.id, ANA_ID, "2026-12-02");
+
+      if (loaded.conversationId === null) throw new Error("The conversation is missing.");
+
+      const laterId = randomUUID();
+
+      // The later message carries a summary that covers the message with the applying change.
+      await saveTurnUnderClaim(conversations, {
+        companyId: world.company.id,
+        ownerUserId: ANA_ID,
+        conversationId: loaded.conversationId,
+        createConversation: false,
+        message: {
+          id: laterId,
+          position: 2,
+          kind: "request",
+          text: "mostra o que há hoje",
+          viewAtSend: defaultSearch,
+          turnInput: "Bloco + Pedido",
+          createdAt: world.now,
+        },
+        run: {
+          id: randomUUID(),
+          position: 1,
+          modelMessages: [],
+          outcome: "completed",
+          reply: "Nada de novo.",
+          createdAt: world.now,
+        },
+        steps: [],
+        summary: { messageId: laterId, text: "Resumo" },
+        usageDay: "2026-12-02",
+        claimUntil: new Date(world.now.getTime() + 3 * 60_000),
+      });
+
+      world.runtime = new ScriptedAssistantRuntime();
+      await askNext(world, "mostra o que há hoje");
+
+      // state verification: the covered change is settled too, written once, and its outcome kept
+      const [first] = (await conversationOf(world)).messages;
+
+      expect(first?.steps.find((step) => step.kind === "data")).toMatchObject({
+        confirmation: "confirmed",
+        outcome: "applied",
+      });
+      expect(await companyName(world)).toBe("Prumod Leiria");
+    });
+
     it("builds the turn block and the search on the radius a settled change confirmed (review E, finding 3)", async () => {
       const world = worldWith([pombal], async (request) => {
         if (isResumed(request)) return done();

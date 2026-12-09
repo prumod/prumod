@@ -675,7 +675,13 @@ function describeContract(name: string, createFixture: () => Promise<Conversatio
         sampleTurn(as.companyId, as.ownerUserId, conversationId, 2, false),
       );
 
-      const [afterTurn] = (await repo.load(fixture.companyA, fixture.userA, "2026-12-02")).messages;
+      const { messages: afterTurnMessages } = await repo.load(
+        fixture.companyA,
+        fixture.userA,
+        "2026-12-02",
+      );
+
+      const [afterTurn] = afterTurnMessages;
 
       await claimOfConfirmation(repo, as);
 
@@ -693,13 +699,41 @@ function describeContract(name: string, createFixture: () => Promise<Conversatio
 
       // result verification
       expect(settled).toBe(true);
-      // state verification: a new turn leaves «Não confirmada» only the changes still waiting
+      // state verification: the new turn was stored (it was not refused), and it leaves «Não
+      // confirmada» only the changes still waiting
+      expect(afterTurnMessages.map((message) => message.position)).toEqual([1, 2]);
       expect(afterTurn?.runs[0]?.steps[0]?.confirmation).toBe("applying");
       expect(message?.runs[0]?.steps[0]).toMatchObject({
         confirmation: "confirmed",
         outcome: "refused",
         reason: "changedMeanwhile",
       });
+    });
+
+    it("loads the runs of a message a summary covers when one of its changes is still applying", async () => {
+      const repo = fixture.repository();
+      const conversationId = randomUUID();
+      const turn = pendingTurn(fixture.companyA, fixture.userA, conversationId);
+      const as = { companyId: fixture.companyA, ownerUserId: fixture.userA };
+
+      await saveTurnUnderClaim(repo, turn);
+      await claimOfConfirmation(repo, as);
+      await repo.recordAnswer(intentOf(turn, as));
+
+      const second = sampleTurn(as.companyId, as.ownerUserId, conversationId, 2, false);
+
+      await saveTurnUnderClaim(repo, second);
+      await saveTurnUnderClaim(repo, {
+        ...sampleTurn(as.companyId, as.ownerUserId, conversationId, 3, false),
+        summary: { messageId: second.message.id, text: "Resumo" },
+      });
+
+      const loaded = await repo.load(fixture.companyA, fixture.userA, "2026-12-02");
+
+      // state verification: messages 1 and 2 are covered, and only message 1 holds an applying step
+      expect(loaded.summary?.throughPosition).toBe(2);
+      expect(loaded.messages.map((message) => message.runs.length)).toEqual([1, 0, 1]);
+      expect(loaded.messages[0]?.runs[0]?.steps[0]?.confirmation).toBe("applying");
     });
 
     it("refuses a confirmation for a message that does not exist and leaves the conversation as it was", async () => {
