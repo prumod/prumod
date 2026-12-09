@@ -3,11 +3,13 @@ import { createDb } from "@prumod/db";
 import { PlaceCatalogue } from "@prumod/shared/places";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createDisposableDatabase } from "../../../../../tests/support/disposableDatabase";
-import { empreitada, lote } from "../../../../../tests/support/anuncios";
+import { empreitada, idIncmOf, lote } from "../../../../../tests/support/anuncios";
+import { parsedReal, realAnuncios } from "../../../../../tests/support/realAnuncios";
 import { Concurso } from "../../domain/Concurso.entity";
+import { CpvTable } from "../../domain/cpvTable";
 import type { ConcursoRepository } from "./concurso.repository";
 import { entidadeKey } from "../../domain/entidadeAdjudicante";
-import type { ParsedLote } from "../../domain/anuncio";
+import type { ParsedAnuncio, ParsedLote } from "../../domain/anuncio";
 import { WriteConflict, WriteRejected } from "../../domain/writeBatch.unitOfWork";
 import type { WriteBatches } from "../../domain/writeBatch.unitOfWork";
 import { InMemoryConcursoRepositorySpy } from "./InMemoryConcursoRepositorySpy";
@@ -18,7 +20,13 @@ import { NeonWriteBatches } from "../../infra/outgoing/writeBatch/NeonWriteBatch
 // The shared contract of the ConcursoRepository and WriteBatch pairs: the in-memory adapters must
 // behave as the Drizzle ones do on the disposable database, connected as cairn_collector.
 
-type Harness = { repository: ConcursoRepository; batches: WriteBatches; close(): Promise<void> };
+type Harness = {
+  repository: ConcursoRepository;
+  batches: WriteBatches;
+  /** When the adapter keeps them: the `updated_at` of each lote of a concurso, by lote number. */
+  loteUpdatedAt?(concursoId: string): Promise<Map<number, string>>;
+  close(): Promise<void>;
+};
 
 const places = PlaceCatalogue.caop2025();
 
@@ -42,9 +50,10 @@ function concursoOf(numero: string, nipcRaw: string | null = "506302970", design
   return Concurso.fromFirstAnuncio(anuncio, {
     entidade: { ...key, id: randomUUID() },
     places,
+    cpvTable: CpvTable.current(),
     collectedAt: new Date("2026-12-02T10:30:00Z"),
     newId: randomUUID,
-  });
+  }).getOrThrow();
 }
 
 /** A concurso as the domain builds it, with what the database refuses to store. */
@@ -55,9 +64,10 @@ function refusedConcurso(change: { texto?: string; lotes?: readonly ParsedLote[]
   return Concurso.fromFirstAnuncio(anuncio, {
     entidade: { ...key, id: randomUUID() },
     places,
+    cpvTable: CpvTable.current(),
     collectedAt: new Date("2026-12-02T10:30:00Z"),
     newId: randomUUID,
-  });
+  }).getOrThrow();
 }
 
 async function save(harness: Harness, concurso: Concurso) {
@@ -65,6 +75,29 @@ async function save(harness: Harness, concurso: Concurso) {
 
   harness.repository.saveNew(concurso, batch);
   await batch.commit();
+}
+
+async function saveChanges(harness: Harness, concurso: Concurso) {
+  const batch = harness.batches.open();
+
+  harness.repository.save(concurso, batch);
+  await batch.commit();
+}
+
+const context = {
+  places,
+  cpvTable: CpvTable.current(),
+  collectedAt: new Date("2026-12-03T09:00:00Z"),
+  newId: randomUUID,
+};
+
+function openedFrom(anuncio: ParsedAnuncio) {
+  const key = entidadeKey(anuncio.entidade.designacao, anuncio.entidade.nipcRaw);
+
+  return Concurso.fromFirstAnuncio(anuncio, {
+    ...context,
+    entidade: { ...key, id: randomUUID() },
+  }).getOrThrow();
 }
 
 function contract(name: string, createHarness: () => Promise<Harness>) {
@@ -92,6 +125,223 @@ function contract(name: string, createHarness: () => Promise<Harness>) {
 
       expect(found?.id).toBe(concurso.id);
       expect(found?.props).toEqual(concurso.props);
+    });
+
+    it("saves a concurso opened by an alteração, with its altered anúncio as an entry without a link", async () => {
+      const concurso = openedFrom(parsedReal(realAnuncios.moldeDeMeãsAlterado));
+
+      await save(harness, concurso);
+
+      const found = await harness.repository.findByAnuncio(
+        "dr",
+        realAnuncios.moldeDeMeãs.identificacao,
+      );
+
+      expect(found?.props).toEqual(concurso.props);
+      expect(found?.props.anuncios[0]).toMatchObject({ link: null, collectedAt: null });
+    });
+
+    it("saves the alteração that joins a stored concurso: the new anúncio, the new head and the new data", async () => {
+      const original = openedFrom(parsedReal(realAnuncios.moldeDeMeãs));
+
+      await save(harness, original);
+
+      const altered = original
+        .applyAnuncio(parsedReal(realAnuncios.moldeDeMeãsAlterado), context)
+        .getOrThrow();
+
+      await saveChanges(harness, altered);
+
+      const found = await harness.repository.findByAnuncio(
+        "dr",
+        realAnuncios.moldeDeMeãsAlterado.identificacao,
+      );
+
+      expect(found?.id).toBe(original.id);
+      expect(found?.props).toEqual(altered.props);
+    });
+
+    it("writes only what changed: a lote that the alteração leaves alone keeps its updated_at", async () => {
+      if (harness.loteUpdatedAt === undefined) return;
+
+      const original = openedFrom(
+        empreitada("1001/2026", {
+          lotes: [lote({ numero: 1 }), lote({ numero: 2, obra: "Segundo" })],
+        }),
+      );
+
+      await save(harness, original);
+
+      const before = await harness.loteUpdatedAt(original.id);
+
+      const stored = (await harness.repository.findByAnuncio("dr", "419901001"))!;
+
+      await saveChanges(
+        harness,
+        stored
+          .applyAnuncio(
+            empreitada("2002/2026", {
+              alters: {
+                identificacao: "419901001",
+                numero: "1001/2026",
+                publicationDate: "2026-11-25",
+              },
+              lotes: [lote({ numero: 1, obra: "Revisto" })],
+            }),
+            context,
+          )
+          .getOrThrow(),
+      );
+
+      const after = await harness.loteUpdatedAt(original.id);
+
+      expect(after.get(1)).not.toBe(before.get(1));
+      expect(after.get(2)).toBe(before.get(2));
+    });
+
+    it("saves a lote the alteração adds, and keeps the id of the lotes it had", async () => {
+      const original = openedFrom(empreitada("1001/2026", { lotes: [lote({ numero: 1 })] }));
+
+      await save(harness, original);
+
+      const altered = original
+        .applyAnuncio(
+          empreitada("2002/2026", {
+            alters: {
+              identificacao: "419901001",
+              numero: "1001/2026",
+              publicationDate: "2026-11-25",
+            },
+            lotes: [lote({ numero: 1, obra: "Revista" }), lote({ numero: 2 })],
+          }),
+          context,
+        )
+        .getOrThrow();
+
+      await saveChanges(harness, altered);
+
+      const found = await harness.repository.findByAnuncio("dr", "419902002");
+
+      expect(found?.props.lotes.map((each) => each.numero)).toEqual([1, 2]);
+      expect(found?.props.lotes[0]?.id).toBe(original.props.lotes[0]!.id);
+      expect(found?.props.lotes[0]?.obra).toBe("Revista");
+      expect(found?.props.lotesAlterados).toBe(true);
+    });
+
+    it("saves the link that a late original gives its header-only entry", async () => {
+      const opened = openedFrom(parsedReal(realAnuncios.moldeDeMeãsAlterado));
+
+      await save(harness, opened);
+
+      const completed = opened
+        .applyAnuncio(parsedReal(realAnuncios.moldeDeMeãs), context)
+        .getOrThrow();
+
+      await saveChanges(harness, completed);
+
+      const found = await harness.repository.findByAnuncio(
+        "dr",
+        realAnuncios.moldeDeMeãs.identificacao,
+      );
+
+      expect(found?.props).toEqual(completed.props);
+      expect(found?.props.anuncios[0]?.link).not.toBeNull();
+    });
+
+    it("stores nothing of a batch whose alteração repeats an anúncio of another concurso", async () => {
+      await save(harness, concursoOf("28442/2026"));
+      await save(harness, concursoOf("28443/2026", null, "Junta de Freguesia de Ul"));
+
+      const other = (await harness.repository.findByAnuncio("dr", "419928443"))!;
+
+      const clash = other
+        .applyAnuncio(
+          empreitada("28442/2026", {
+            alters: {
+              identificacao: "419928443",
+              numero: "28443/2026",
+              publicationDate: "2026-12-02",
+            },
+          }),
+          context,
+        )
+        .getOrThrow();
+
+      await expect(saveChanges(harness, clash)).rejects.toMatchObject({
+        constructor: WriteConflict,
+        sqlState: "23505",
+      });
+      expect(
+        (await harness.repository.findByAnuncio("dr", "419928443"))?.props.anuncios,
+      ).toHaveLength(1);
+    });
+
+    it("reads the categoria of the CPV again for every lote, and changes nothing else", async () => {
+      const concurso = concursoOf("28442/2026");
+
+      await save(harness, concurso);
+
+      // CPV 45214210 is «1.ª Edifícios»; the other lote's 45000000 is «Por classificar».
+      const table = new CpvTable([
+        { prefix: "45214210", categoria: "5", label: "Escolas" },
+        { prefix: "45000000", categoria: "2", label: "Construção" },
+      ]);
+
+      const batch = harness.batches.open();
+
+      await harness.repository.recomputeCategoriasCpv(table, batch);
+      await batch.commit();
+
+      const found = await harness.repository.findByAnuncio("dr", "419928442");
+
+      expect(found?.props.lotes.map((each) => each.categoriaCpv)).toEqual(["5", "2"]);
+      expect(found?.props).toEqual(concurso.withCategoriasOfCpv(table).props);
+    });
+
+    it("reads the anúncios oldest first, with the IdIncm compared as a number", async () => {
+      // 99999/2026 has a 9-digit IdIncm and 100000/2026 a 10-digit one: as text, the longer sorts first.
+      const original = openedFrom(empreitada("99999/2026", { publicationDate: "2026-12-01" }));
+
+      const altered = original
+        .applyAnuncio(
+          empreitada("100000/2026", {
+            publicationDate: "2026-12-01",
+            alters: {
+              identificacao: idIncmOf("99999/2026"),
+              numero: "99999/2026",
+              publicationDate: "2026-12-01",
+            },
+          }),
+          context,
+        )
+        .getOrThrow();
+
+      await save(harness, original);
+      await saveChanges(harness, altered);
+
+      const found = await harness.repository.findByAnuncio("dr", idIncmOf("99999/2026"));
+
+      expect(found?.props.anuncios.map((each) => each.numero)).toEqual([
+        "99999/2026",
+        "100000/2026",
+      ]);
+      expect(found?.props).toEqual(altered.props);
+    });
+
+    it("clears a stored categoria of the CPV when the table no longer places the CPV", async () => {
+      const concurso = concursoOf("28442/2026");
+
+      await save(harness, concurso);
+      expect(concurso.props.lotes[0]?.categoriaCpv).not.toBeNull();
+
+      const batch = harness.batches.open();
+
+      await harness.repository.recomputeCategoriasCpv(new CpvTable([]), batch);
+      await batch.commit();
+
+      const found = await harness.repository.findByAnuncio("dr", "419928442");
+
+      expect(found?.props.lotes.map((each) => each.categoriaCpv)).toEqual([null, null]);
     });
 
     it("finds an entidade by its NIPC, and one without a NIPC by its designação", async () => {
@@ -177,6 +427,14 @@ contract("Drizzle", async () => {
   return {
     repository: new DrizzleConcursoRepository(db),
     batches: new NeonWriteBatches(db),
+    async loteUpdatedAt(concursoId: string) {
+      const { rows } = await database.admin.query<{ numero: number; updated_at: Date }>(
+        "SELECT numero, updated_at FROM lote WHERE concurso_id = $1",
+        [concursoId],
+      );
+
+      return new Map(rows.map((row) => [row.numero, row.updated_at.toISOString()]));
+    },
     close: () => database.close(),
   };
 });

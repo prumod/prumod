@@ -17,12 +17,12 @@ const { Before, After, Given, When, Then } = createBdd();
 // the few places they use instead of importing the catalogue.
 type Place = {
   placeKind: string;
-  placeId: string;
-  distritoCode: string;
+  placeId: string | null;
+  distritoCode: string | null;
   concelhoCode: string | null;
   freguesiaCode: string | null;
-  latitude: number;
-  longitude: number;
+  latitude: number | null;
+  longitude: number | null;
 };
 
 const places = new Map<string, Place>([
@@ -96,6 +96,42 @@ const places = new Map<string, Place>([
       freguesiaCode: null,
       latitude: 37.03593,
       longitude: -7.93594,
+    },
+  ],
+  [
+    "Coimbra|Todos|Todas",
+    {
+      placeKind: "todoDistrito",
+      placeId: "06:todo",
+      distritoCode: "06",
+      concelhoCode: null,
+      freguesiaCode: null,
+      latitude: null,
+      longitude: null,
+    },
+  ],
+  [
+    "Todos|Todos|Todas",
+    {
+      placeKind: "todoPais",
+      placeId: "pais:todo",
+      distritoCode: null,
+      concelhoCode: null,
+      freguesiaCode: null,
+      latitude: null,
+      longitude: null,
+    },
+  ],
+  [
+    "Coimbra|Figueira da Foz|Marinha das Ondas",
+    {
+      placeKind: "freguesia",
+      placeId: "060508",
+      distritoCode: "06",
+      concelhoCode: "0605",
+      freguesiaCode: "060508",
+      latitude: 40.04178,
+      longitude: -8.85166,
     },
   ],
 ]);

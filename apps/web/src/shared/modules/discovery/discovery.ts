@@ -81,7 +81,7 @@ export type { CategoriaOrigin, LoteCategoria } from "./domain/loteCategoria.js";
 
 export type { EntidadeReadModel } from "./domain/entidade.readModel.js";
 
-export { Distance, InvalidDistance } from "./domain/Distance.value.js";
+export { Distance, EARTH_RADIUS_KM, InvalidDistance } from "./domain/Distance.value.js";
 
 export {
   defaultSearch,
@@ -157,6 +157,7 @@ export type {
   ListedLote,
   LoteList,
   LoteWarning,
+  PlaceMarker,
   RecolhaDate,
   PlaceNode,
 } from "./domain/loteList.js";

@@ -4,7 +4,8 @@
   "type": "module",
   "scripts": {
     "check-types": "tsc --noEmit",
-    "collect": "bun src/main.ts"
+    "collect": "bun src/main.ts",
+    "replay": "bun src/main.ts replay"
   },
   "dependencies": {
     "@neondatabase/serverless": "^1.1.0",

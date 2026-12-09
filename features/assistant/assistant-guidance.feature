@@ -124,7 +124,6 @@ Funcionalidade: Orientação, prazos mais urgentes e respeito pelo raio no assis
     E a resposta do assistente apresenta o concurso «Escola Básica de Marrazes»
     E a resposta do assistente diz que não consegue calcular qual dá mais lucro
 
-  # OPEN: Confirmar se clicar num pedido sugerido envia-o de imediato ou apenas preenche o campo de pedido (ver decisions.md #267-2).
   Cenário: Antes do primeiro pedido, o painel do assistente mostra pedidos sugeridos
     Dado que a Ana tem o e-mail verificado "ana@exemplo.test" e o acesso aprovado
     E a Ana tem sessão iniciada

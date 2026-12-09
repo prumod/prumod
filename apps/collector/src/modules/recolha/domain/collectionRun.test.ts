@@ -23,8 +23,8 @@ describe("CollectionRun", () => {
     });
   });
 
-  it("finishes «ok» on the listed date when every item is stored and only deferred reasons remain", () => {
-    expect(collected(0, ["alteracao", "semLotes"])).toEqual({
+  it("finishes «ok» on the listed date when every item is stored and no «por ler» item remains", () => {
+    expect(collected(0, [])).toEqual({
       phase: "finished",
       result: { outcome: "ok", publicationDate: "2026-12-04" },
     });
@@ -38,10 +38,11 @@ describe("CollectionRun", () => {
   });
 
   it.each([
-    ["an unexpected reason", "writeRejected 23505"],
+    ["a parser reason", "noLotes"],
+    ["a refused write", "writeRejected 23505"],
     ["a missing reason", null],
   ])("fails with anuncioUnreadable when a «por ler» item has %s", (_, reason) => {
-    expect(collected(0, ["semLotes", reason])).toEqual({
+    expect(collected(0, [reason])).toEqual({
       phase: "finished",
       result: { outcome: "failed", publicationDate: "2026-12-04", reason: "anuncioUnreadable" },
     });

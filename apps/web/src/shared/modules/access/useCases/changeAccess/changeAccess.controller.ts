@@ -1,6 +1,8 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { accessRefusalResponse, approvedContext } from "../../access.server.js";
+import type { HttpStatusCode } from "../../../../api/httpStatus.js";
+import { changeAccessStatusOf } from "../../infra/incoming/http/refusalStatus.js";
 import { createAccessContextRepositories } from "../../../../../compositionRoot.server.js";
 import { getRuntime } from "../../../../../runtime.server.js";
 import { ChangeAccessUseCase } from "./changeAccess.useCase.js";
@@ -10,7 +12,7 @@ const ChangeAccessInput = z.object({
   action: z.enum(["approve", "revoke"]),
 });
 
-function refused(status: number, error: string) {
+function refused(status: HttpStatusCode, error: string) {
   return Response.json({ error }, { status, headers: { "Cache-Control": "no-store" } });
 }
 
@@ -33,17 +35,8 @@ export const changeAccess = createServerFn({ method: "POST" })
 
     return result.match({
       ok: (changed) => ({ userId: changed.userId, status: changed.status }),
-      err: (exception) =>
-        exception.match({
-          PersonNotFound: (e) => {
-            throw refused(404, e.message);
-          },
-          CannotChangeOwnAccess: (e) => {
-            throw refused(403, e.message);
-          },
-          AdministratorRequired: (e) => {
-            throw refused(403, e.message);
-          },
-        }),
+      err: (exception) => {
+        throw refused(changeAccessStatusOf(exception), exception.message);
+      },
     });
   });

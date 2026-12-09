@@ -435,6 +435,11 @@ export function DiscoveryPage() {
         />
         <PlacesFilter
           tree={tree}
+          company={{
+            label: result.data.profile.locationLabel,
+            location: result.data.profile.location,
+            radiusKm: result.data.profile.radiusKm,
+          }}
           applied={result.data.list.filters.placeIds}
           selection={ticked}
           commented={commentedPlaceIds}

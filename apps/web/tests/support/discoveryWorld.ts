@@ -633,6 +633,7 @@ export class DiscoveryWorld {
           entidadeDesignacao: concurso.entidade,
           publicationDate: concurso.publicationDate,
           deadline: concurso.deadline,
+          alterado: concurso.alterado,
           intencaoCancelamento: concurso.intencaoCancelamento,
           lotesAlterados: concurso.lotesAlterados,
         },

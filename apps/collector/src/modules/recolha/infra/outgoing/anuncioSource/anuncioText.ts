@@ -57,6 +57,7 @@ function headingNumber(line: string): number | null {
 
 const labelled = /^[^:]{1,120}:(?: |$)/;
 const authorsSection = 28;
+const alteracaoSection = 29;
 
 /** The largest values the database's columns hold: smallint, integer, a safe bigint. */
 const maxLoteNumero = 32_767;
@@ -92,6 +93,12 @@ export class InvalidLoteNumero extends Exception("InvalidLoteNumero")<{ message:
   }
 }
 
+export class SelfAlteration extends Exception("SelfAlteration")<{ message: string }> {
+  constructor() {
+    super({ message: "Unreadable anúncio: it alters itself." });
+  }
+}
+
 export class NulCharacter extends Exception("NulCharacter")<{ message: string }> {
   constructor() {
     super({ message: "Unreadable anúncio: NUL character in text." });
@@ -117,6 +124,7 @@ export type Unreadable =
   | InvalidDate
   | NoLotes
   | InvalidLoteNumero
+  | SelfAlteration
   | NulCharacter
   | NoContractType
   | MissingIdentity;
@@ -128,6 +136,7 @@ export const unreadableReason: Record<Unreadable["_tag"], string> = {
   InvalidDate: "invalidDate",
   NoLotes: "noLotes",
   InvalidLoteNumero: "invalidLoteNumero",
+  SelfAlteration: "selfAlteration",
   NulCharacter: "nulCharacter",
   NoContractType: "noContractType",
   MissingIdentity: "missingIdentity",
@@ -486,6 +495,8 @@ export function parseAnuncioText(
 
   if (!parsed.isOk) return err(parsed.error);
 
+  if (parsed.value.alters?.identificacao === item.identificacao) return err(new SelfAlteration());
+
   return ok({
     kind: "empreitada",
     anuncio: {
@@ -494,6 +505,11 @@ export function parseAnuncioText(
       publicationDate: item.publicationDate,
       link: item.link,
       alters: parsed.value.alters,
+      motivo: wrappedValueOf(sections.get(alteracaoSection) ?? [], "Motivo da Alteração"),
+      descricaoAlteracoes: wrappedValueOf(
+        sections.get(alteracaoSection) ?? [],
+        "Descrição das Alterações",
+      ),
       entidade: { designacao, nipcRaw: valueOf(entidade, "NIPC") },
       titulo,
       plataforma: valueOf(condicoes, "Plataforma eletrónica utilizada pela entidade adjudicante"),

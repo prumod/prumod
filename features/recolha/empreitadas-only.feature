@@ -53,19 +53,6 @@ Funcionalidade: Só entram anúncios de empreitadas
     Então a recolha não lê outra vez o anúncio 28443/2026
     E o Prumod não tem o anúncio 28443/2026
 
-  Esquema do Cenário: Um anúncio que a recolha ainda não junta fica por ler, com a sua ligação
-    Dado que o Diário da República publicou em 02/12/2026 o anúncio 28460/2026, que <caso>
-    Quando a recolha de 02/12/2026 corre
-    Então a recolha de 02/12/2026 tem o anúncio 28460/2026 por ler, com a sua ligação ao Diário da República
-    E o Prumod não tem nenhum concurso com o anúncio 28460/2026
-
-    Exemplos:
-      | caso                                                          |
-      | é de empreitada e altera o anúncio 27310/2026                 |
-      | é de empreitada e tem um lote em vários locais                |
-      | é de empreitada e tem um lote num concelho que a CAOP não tem |
-      | é de empreitada e não tem nenhum lote                         |
-
   Esquema do Cenário: Um anúncio que a recolha não consegue ler ou guardar fica por ler, e a recolha guarda os outros, falha e avisa
     Dado que o Diário da República publicou em 02/12/2026 os anúncios de empreitada 28442/2026 e 28460/2026
     E <problema>

@@ -29,6 +29,8 @@ export type ConcursoGroupViewModel = {
   concursoId: string;
   titulo: string;
   estado: string;
+  /** The mark «Alterado» of a concurso with more than one anúncio. */
+  alterado: boolean;
   prazo: string;
   lotes: LoteRowViewModel[];
 };
@@ -117,6 +119,7 @@ export const LoteTableViewModel = {
         concursoId: group.concursoId,
         titulo: group.titulo,
         estado: estadoLabels[group.estado],
+        alterado: group.alterado,
         prazo: prazoText(group.deadline),
         lotes: group.lotes.map((lote) => ({
           id: lote.id,

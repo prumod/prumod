@@ -20,6 +20,7 @@ export class InvalidCompanyName extends Exception("InvalidCompanyName")<{ messag
 export type CompanyProfile = {
   name: string;
   locationLabel: string;
+  location: { latitude: number; longitude: number };
   radiusKm: number;
   alvara: { subcategorias: number; categorias: CategoriaId[] };
 };
@@ -82,6 +83,7 @@ export class Company extends Entity {
     return {
       name: this.name,
       locationLabel: this.location.value,
+      location: { latitude: this.location.latitude, longitude: this.location.longitude },
       radiusKm: this.radius,
       alvara: {
         subcategorias: this.alvara.entries.length,

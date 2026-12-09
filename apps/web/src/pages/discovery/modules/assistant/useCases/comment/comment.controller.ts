@@ -9,7 +9,8 @@ import {
   accessRefusalResponse,
   approvedContext,
 } from "../../../../../../shared/modules/access/access.server.js";
-import { contextItemRefusalResponse } from "../contextItemResponse.js";
+import { HttpStatus } from "../../../../../../shared/api/httpStatus.js";
+import { contextItemRefusalResponse } from "../../infra/incoming/http/contextItemResponse.js";
 import { commentInputSchema, type CommentInputDto } from "./comment.schema.js";
 
 export type CommentOutputDto = { readonly commentId: string };
@@ -17,7 +18,7 @@ export type CommentOutputDto = { readonly commentId: string };
 function invalidInput(message: string) {
   return Response.json(
     { error: message },
-    { status: 400, headers: { "Cache-Control": "no-store" } },
+    { status: HttpStatus.BadRequest, headers: { "Cache-Control": "no-store" } },
   );
 }
 

@@ -25,9 +25,9 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-async function run(env: Record<string, string>) {
+async function run(env: Record<string, string>, job?: "collect" | "replay") {
   const log: string[] = [];
-  const code = await main(env, { log: (line) => log.push(line), clock });
+  const code = await main(env, { log: (line) => log.push(line), clock }, job);
 
   for (const spy of printed) expect(spy).not.toHaveBeenCalled();
 
@@ -55,5 +55,25 @@ describe("main", () => {
     expectContentFreeAlert(log);
     expect(log).toHaveLength(1);
     expect(log[0]).not.toMatch(/secret|127\.0\.0\.1|SELECT/);
+  });
+
+  it("reports the same failures for the replay of the «por ler» items", async () => {
+    const unreadable = await run({ FEED_URL: "https://user:secret@not a url" }, "replay");
+
+    const unreachable = await run(
+      {
+        DATABASE_URL: "postgres://cairn_collector:secret@127.0.0.1:9/prumod",
+        FEED_URL: "https://files.diariodarepublica.pt/rss/serie2&parte=l.xml",
+      },
+      "replay",
+    );
+
+    expect(unreadable.code).toBe(1);
+    expect(unreadable.log).toEqual([
+      JSON.stringify({ event: "collection_failed", reason: "unexpected", errorClass: "ZodError" }),
+    ]);
+    expect(unreachable.code).toBe(1);
+    expectContentFreeAlert(unreachable.log);
+    expect(unreachable.log[0]).not.toMatch(/secret|127\.0\.0\.1|SELECT/);
   });
 });

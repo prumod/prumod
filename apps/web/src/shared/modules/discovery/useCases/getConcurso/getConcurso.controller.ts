@@ -1,6 +1,8 @@
 import { createServerFn } from "@tanstack/react-start";
+import { setResponseStatus } from "@tanstack/react-start/server";
 import { accessRefusalResponse, approvedContext } from "../../../access/access.server.js";
 import type { ConcursoOutcome } from "../../domain/concurso.js";
+import { consultaStatusOf } from "../../infra/incoming/http/refusalStatus.js";
 import {
   createAccessContextRepositories,
   createServices,
@@ -23,11 +25,14 @@ export const getConcurso = createServerFn({ method: "GET" })
       data.concursoId,
     );
 
-    // A refusal is data the page shows (outcome «refused» with the reason), not an HTTP error.
+    // A refusal sets its HTTP status and returns its typed body. The page branches on outcome, so
+    // the query resolves with the refusal rather than failing and retrying.
     return result.match({
       ok: (concurso): ConcursoOutcome => ({ outcome: "shown", concurso }),
-      err: (exception): ConcursoOutcome =>
-        exception.match({
+      err: (exception): ConcursoOutcome => {
+        setResponseStatus(consultaStatusOf(exception));
+
+        return exception.match({
           ConcursoNotFound: (e): ConcursoOutcome => ({
             outcome: "refused",
             reason: "notFound",
@@ -38,6 +43,7 @@ export const getConcurso = createServerFn({ method: "GET" })
             reason: "outsideRadius",
             radiusKm: e.radiusKm,
           }),
-        }),
+        });
+      },
     });
   });

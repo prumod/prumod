@@ -3,18 +3,39 @@ import type { Browser, BrowserContext, Page } from "@playwright/test";
 // Must match baseURL in playwright.config.ts, which names the port once for the run.
 export const ORIGIN = "http://127.0.0.1:" + process.env.PRUMOD_E2E_PORT;
 
-type Actor = { context: BrowserContext; page: Page };
+/** A server function response the person's page received: its URL and the HTTP status on the wire. */
+export type ServerFnResponse = { readonly url: string; readonly status: number };
+
+type Actor = {
+  context: BrowserContext;
+  page: Page;
+  /** Every `/_serverFn/` response the page received since the browser was created. */
+  serverFnResponses: ServerFnResponse[];
+};
 
 // The browser of each person in the scenario, by name. Cleared by closeActors.
 const actors = new Map<string, Actor>();
+
+async function openActor(context: BrowserContext): Promise<Actor> {
+  const page = await context.newPage();
+  const serverFnResponses: ServerFnResponse[] = [];
+
+  // Only the status is read: the body of a refusal is not needed to know what the page received.
+  page.on("response", (response) => {
+    if (response.url().includes("/_serverFn/")) {
+      serverFnResponses.push({ url: response.url(), status: response.status() });
+    }
+  });
+
+  return { context, page, serverFnResponses };
+}
 
 export async function actorFor(browser: Browser, name: string): Promise<Actor> {
   const existing = actors.get(name);
 
   if (existing) return existing;
 
-  const context = await browser.newContext({ baseURL: ORIGIN });
-  const actor = { context, page: await context.newPage() };
+  const actor = await openActor(await browser.newContext({ baseURL: ORIGIN }));
 
   actors.set(name, actor);
 
@@ -26,8 +47,9 @@ export async function actorFor(browser: Browser, name: string): Promise<Actor> {
 export async function actorWithoutScripts(browser: Browser, name: string): Promise<Actor> {
   if (actors.has(name)) throw new Error(name + " already has a browser that runs JavaScript.");
 
-  const context = await browser.newContext({ baseURL: ORIGIN, javaScriptEnabled: false });
-  const actor = { context, page: await context.newPage() };
+  const actor = await openActor(
+    await browser.newContext({ baseURL: ORIGIN, javaScriptEnabled: false }),
+  );
 
   actors.set(name, actor);
 

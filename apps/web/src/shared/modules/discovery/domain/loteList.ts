@@ -15,6 +15,16 @@ export type PlaceNode = {
   readonly lotes: number;
   /** The places inside the radius directly below this one, in tree order. */
   readonly children: readonly PlaceNode[];
+  /** Where a concelho stands on the map; null for every other place. */
+  readonly marker: PlaceMarker | null;
+};
+
+/** A concelho's point, and whether the radius admits that point. */
+export type PlaceMarker = {
+  readonly latitude: number;
+  readonly longitude: number;
+  /** False when the concelho's point is outside the radius, with some of its freguesias inside it. */
+  readonly pointInsideRadius: boolean;
 };
 
 /** A reason to look twice at a lote: data the anúncio lacks, or a change to its lotes (⚠). */
@@ -22,7 +32,8 @@ export type LoteWarning =
   | "variosLocais"
   | "localizacaoDesconhecida"
   | "valorNaoIndicado"
-  | "lotesAlterados";
+  | "lotesAlterados"
+  | "prazoNaoIndicado";
 
 export type ListedLote = {
   readonly id: string;
@@ -53,6 +64,8 @@ export type ConcursoGroup = {
   /** An ISO 8601 instant; null is «Prazo de entrega não indicado no anúncio». */
   readonly deadline: string | null;
   readonly estado: Estado;
+  /** The concurso has more than one anúncio: the mark «Alterado». */
+  readonly alterado: boolean;
   readonly lotes: readonly ListedLote[];
 };
 

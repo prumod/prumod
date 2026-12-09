@@ -1,6 +1,8 @@
 import { createServerFn } from "@tanstack/react-start";
+import { setResponseStatus } from "@tanstack/react-start/server";
 import { accessRefusalResponse, approvedContext } from "../../../access/access.server.js";
 import type { RefusalReason, StepOutcome } from "../../../../actions/actions.js";
+import { categoriaStatusOf } from "../../infra/incoming/http/refusalStatus.js";
 import { setLoteCategoriaInputSchema } from "./setLoteCategoria.schema.js";
 import { setLoteCategoriaRefusalStep } from "./setLoteCategoria.useCase.js";
 import {
@@ -38,9 +40,14 @@ export const setLoteCategoria = createServerFn({ method: "POST" })
       data,
     );
 
+    // A refusal sets its HTTP status and returns its typed body: the step the page already shows.
     const step = result.match({
       ok: ({ step }) => step,
-      err: (exception) => setLoteCategoriaRefusalStep(data, exception),
+      err: (exception) => {
+        setResponseStatus(categoriaStatusOf(exception));
+
+        return setLoteCategoriaRefusalStep(data, exception);
+      },
     });
 
     return { outcome: step.outcome, reason: step.reason, message: step.effect };

@@ -1,6 +1,6 @@
 import type { Database } from "@prumod/db";
 import { recolhaItemTable, recolhaTable } from "@prumod/db/schema/recolha";
-import { and, count, eq, isNull, lt } from "drizzle-orm";
+import { and, asc, count, eq, isNull, lt, sql } from "drizzle-orm";
 import type {
   Recolha,
   RecolhaItem,
@@ -78,6 +78,35 @@ export class DrizzleRecolhaRepository implements RecolhaRepository {
       );
 
     return rows.map((row) => row.lastError);
+  }
+
+  async staleCountDates() {
+    const rows = await this.db
+      .select({ date: recolhaTable.publicationDate })
+      .from(recolhaTable)
+      .where(
+        sql`${recolhaTable.empreitadaAnuncios} <> (
+          select count(*) from ${recolhaItemTable}
+          where ${recolhaItemTable.publicationDate} = ${recolhaTable.publicationDate}
+            and ${recolhaItemTable.status} = 'empreitada')`,
+      )
+      .orderBy(asc(recolhaTable.publicationDate));
+
+    return rows.map((row) => row.date);
+  }
+
+  async listPorLer() {
+    const rows = await this.db
+      .select()
+      .from(recolhaItemTable)
+      .where(eq(recolhaItemTable.status, "porLer"))
+      .orderBy(
+        asc(recolhaItemTable.publicationDate),
+        asc(sql`length(${recolhaItemTable.identificacao})`),
+        asc(recolhaItemTable.identificacao),
+      );
+
+    return rows.map(toItem);
   }
 
   start(publicationDate: string, at: Date, batch: WriteBatch) {

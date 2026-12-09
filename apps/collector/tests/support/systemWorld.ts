@@ -68,6 +68,48 @@ export class SystemWorld {
     return createDb({ DATABASE_URL: this.database.urlAs("cairn_collector") });
   }
 
+  /** The replay of the «por ler» items, as `bun run replay` runs it. */
+  async replay() {
+    return main(
+      {
+        DATABASE_URL: this.database.urlAs("cairn_collector"),
+        FEED_URL: this.diarioDaRepublica.feedUrl,
+        FEED_RETRY_DELAY_MS: "0",
+        MIGRATIONS_FOLDER: this.collectorMigrations,
+      },
+      { log: (line) => this.log.push(line), clock: this.clock },
+      "replay",
+    );
+  }
+
+  /**
+   * An item an earlier recolha stored as «por ler» for `reason`, as the owner writes it: the date's
+   * row and the item, with the link of the controlled Diário da República.
+   */
+  async leaveUnread(numero: string, reason: string, publicationDate: string) {
+    const at = new Date(publicationDate + "T10:00:00Z");
+
+    await this.database.admin.query(
+      `INSERT INTO recolha (publication_date, last_outcome, last_run_at, empreitada_anuncios)
+       VALUES ($1, 'ok', $2, 0) ON CONFLICT DO NOTHING`,
+      [publicationDate, at],
+    );
+    await this.database.admin.query(
+      `INSERT INTO recolha_item (fonte, identificacao, publication_date, link, status, attempts,
+                                 last_error, first_seen_at, last_attempt_at)
+       VALUES ('dr', $1, $2, $3, 'porLer', 1, $4, $5, $5)`,
+      [idIncmOf(numero), publicationDate, this.diarioDaRepublica.linkOf(numero), reason, at],
+    );
+  }
+
+  async porLerItems() {
+    const { rows } = await this.database.admin.query<{ identificacao: string }>(
+      "SELECT identificacao FROM recolha_item WHERE status = 'porLer'",
+    );
+
+    return rows;
+  }
+
   async concursoWith(numero: string) {
     return new DrizzleConcursoRepository(this.db).findByAnuncio("dr", idIncmOf(numero));
   }
