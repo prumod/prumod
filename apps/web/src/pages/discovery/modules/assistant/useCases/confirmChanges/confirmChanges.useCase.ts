@@ -55,7 +55,10 @@ export type ConfirmChangesDependencies = {
   readonly subrequestLimit?: number;
 };
 
-export type ConfirmChangesOutcome = Result<SendMessageReply, ConfirmChangesException>;
+/** A confirmation applies data changes only: it carries no view and opens no screen. */
+export type ConfirmChangesReply = Omit<SendMessageReply, "view" | "screen">;
+
+export type ConfirmChangesOutcome = Result<ConfirmChangesReply, ConfirmChangesException>;
 
 type Answered = SaveConfirmationRecord["answered"][number];
 

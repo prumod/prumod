@@ -1,9 +1,15 @@
 /**
  * The requests the panel suggests before the first one (PRD story 34). Only what the assistant can
  * do now: a suggestion for a later slice's action would be refused, so it waits for that slice
- * (decision #267-1).
+ * (decision #267-1). The view actions of slice 19 bring «Compara…», «Abre…» and «Limpa…».
  */
-export const SUGGESTED_REQUESTS = ["Concursos até 30 km", "Os 2 prazos mais urgentes"] as const;
+export const SUGGESTED_REQUESTS = [
+  "Concursos até 30 km",
+  "Os 2 prazos mais urgentes",
+  "Compara a Escola e o Pavilhão",
+  "Abre o mercado de Pombal",
+  "Limpa os filtros",
+] as const;
 
 /**
  * Starts from initial-visual's `.sugs` strip: wrapped chips under the panel's heading. Choosing

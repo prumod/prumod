@@ -21,10 +21,12 @@ export const clearUnsentContext = createServerFn({ method: "POST" }).handler(
 
     if (!context.isOk) throw accessRefusalResponse(context.error);
 
-    await createServices(context.value.database, ENV).clearUnsentContext.execute({
+    const result = await createServices(context.value.database, ENV).clearUnsentContext.execute({
       company: context.value.company,
       actor: { kind: "person", userId: context.value.user.id },
       now: new Date(),
     });
+
+    return result.match({ ok: () => undefined, err: (error: never) => error });
   },
 );

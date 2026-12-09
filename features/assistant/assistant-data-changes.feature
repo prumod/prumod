@@ -46,6 +46,14 @@ Funcionalidade: Alterações de dados pelo assistente, com confirmação ou desl
     E o nome da empresa continua a ser «Prumod de teste»
 
   @backend
+  Cenário: Com o modo «Desligado», as ações sobre o que é mostrado aplicam-se logo
+    Dado que são 10:00 de 02/12/2026, hora de Lisboa
+    E que a Ana escolheu o modo «Desligado»
+    Quando a Ana pede ao assistente «mostra só os concursos até 30 km»
+    Então o passo «setFilters» termina com o resultado «applied»
+    E a vista devolvida filtra por distância até 30 km
+
+  @backend
   Cenário: O modo de alterações é de cada pessoa
     Dado que são 10:00 de 02/12/2026, hora de Lisboa
     E que a Ana escolheu o modo «Desligado»

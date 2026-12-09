@@ -5,6 +5,7 @@ import { z } from "zod";
 import {
   ChangeViewUseCase,
   GetComparisonUseCase,
+  GetConcursoUseCase,
   DiscoveryView,
   discoveryActions,
   InMemoryRecolhaRepositorySpy,
@@ -173,6 +174,8 @@ function bind(createStore: () => Promise<LoteStore>) {
         new ChangeViewUseCase({
           listLotes,
           getComparison: new GetComparisonUseCase({ lotes: requireStore().repository(), places }),
+          getConcurso: new GetConcursoUseCase({ lotes: requireStore().repository(), places }),
+          places,
         }),
       ),
     );

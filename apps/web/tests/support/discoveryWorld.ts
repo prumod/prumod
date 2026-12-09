@@ -18,6 +18,7 @@ import {
   SearchRadius,
 } from "../../src/shared/modules/company/company.js";
 import {
+  ChangeViewUseCase,
   DiscoveryView,
   GetComparisonUseCase,
   GetConcursoUseCase,
@@ -26,6 +27,7 @@ import {
   InMemoryRecolhaRepositorySpy,
   ListLotesUseCase,
   SetLoteCategoriaUseCase,
+  setLoteCategoriaRefusalStep,
 } from "../../src/shared/modules/discovery/discovery.js";
 import type {
   AnuncioRecord,
@@ -681,7 +683,9 @@ export class DiscoveryWorld {
   async list(company: Company = this.company): Promise<LoteList> {
     const listLotes = await this.listLotesUseCase();
 
-    return listLotes.execute({ company, now: this.now }, DiscoveryView.listing(this.view));
+    return (
+      await listLotes.execute({ company, now: this.now }, DiscoveryView.listing(this.view))
+    ).getOrThrow();
   }
 
   /** The company's lote in the listing, with the categoria it sees and the origin of it. */
@@ -704,16 +708,18 @@ export class DiscoveryWorld {
 
     await this.store.ensureCompany(company);
 
-    const { step } = await new SetLoteCategoriaUseCase({
+    const input = { loteId: this.loteIdOf(concurso, numero), categoria };
+
+    const result = await new SetLoteCategoriaUseCase({
       lotes,
       categorias: this.store.categoriaRepository(),
       places,
-    }).execute(
-      { company, actor: ANA, now: this.now },
-      { loteId: this.loteIdOf(concurso, numero), categoria },
-    );
+    }).execute({ company, actor: ANA, now: this.now }, input);
 
-    return step;
+    return result.match({
+      ok: ({ step }) => step,
+      err: (exception) => setLoteCategoriaRefusalStep(input, exception),
+    });
   }
 
   /** The categoria the company chose for a lote, read from the repository; null when it chose none. */
@@ -740,14 +746,43 @@ export class DiscoveryWorld {
     return new GetComparisonUseCase({ lotes, places });
   }
 
+  /** The use case that runs the view actions, over the lotes the Given steps describe. */
+  async changeViewUseCase(): Promise<ChangeViewUseCase> {
+    const lotes = await this.persist();
+
+    return new ChangeViewUseCase({
+      listLotes: await this.listLotesUseCase(),
+      getComparison: new GetComparisonUseCase({ lotes, places }),
+      getConcurso: new GetConcursoUseCase({ lotes, places }),
+      places,
+    });
+  }
+
   /** The consulta of a concurso, as the server answers it. */
   async consulta(titulo: string): Promise<ConcursoOutcome> {
     const lotes = await this.persist();
 
-    return new GetConcursoUseCase({ lotes, places }).execute(
+    const result = await new GetConcursoUseCase({ lotes, places }).execute(
       { company: this.company, now: this.now },
       this.idOf(titulo),
     );
+
+    return result.match({
+      ok: (concurso): ConcursoOutcome => ({ outcome: "shown", concurso }),
+      err: (exception): ConcursoOutcome =>
+        exception.match({
+          ConcursoNotFound: (e): ConcursoOutcome => ({
+            outcome: "refused",
+            reason: "notFound",
+            radiusKm: e.radiusKm,
+          }),
+          ConcursoOutsideRadius: (e): ConcursoOutcome => ({
+            outcome: "refused",
+            reason: "outsideRadius",
+            radiusKm: e.radiusKm,
+          }),
+        }),
+    });
   }
 
   /**

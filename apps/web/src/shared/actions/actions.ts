@@ -93,6 +93,11 @@ export type ActionEntry<TContext = ActionContext, TInput = unknown, TView = neve
   readonly kind: ActionKind;
   readonly description: string;
   readonly inputSchema: z.ZodType<TInput>;
+  /**
+   * The most database queries one call makes with this validated input, for the assistant's
+   * subrequest budget. Without it the guard counts 2.
+   */
+  readonly queries?: (input: TInput) => number;
   execute(context: TContext, input: TInput): Promise<Step> | Step;
   /**
    * A data action only: what `execute` would do, with nothing written. Its step is

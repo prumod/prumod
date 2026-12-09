@@ -18,9 +18,13 @@ import { InMemoryCompanyRepositorySpy } from "../../../src/shared/modules/compan
 import {
   defaultSearch,
   GetComparisonUseCase,
+  GetConcursoUseCase,
   InMemoryLoteRepositorySpy,
   InMemoryRecolhaRepositorySpy,
   ListLotesUseCase,
+  DiscoveryView,
+  viewDtoOf,
+  type PublicLoteReadModel,
 } from "../../../src/shared/modules/discovery/discovery.js";
 import {
   ANA_ID,
@@ -210,6 +214,7 @@ function sendMessage(options: {
     catalogue: createActionCatalogue(new InMemoryCompanyRepositorySpy([company]), {
       listLotes,
       getComparison: new GetComparisonUseCase({ lotes: options.lotes, places }),
+      getConcurso: new GetConcursoUseCase({ lotes: options.lotes, places }),
     }),
     runtime: options.runtime,
     modelInput: new ModelInput(ModelInput.PRODUCTION_HISTORY_TOKENS),
@@ -250,7 +255,11 @@ describe("the production model runtime", () => {
       lotes: new InMemoryLoteRepositorySpy(toCandidateLotes(concursos(2))),
       conversations: new InMemoryConversationRepositorySpy(),
       runtime: anthropicRuntime().runtime,
-    }).execute(context, { text: "o que há hoje?", view: defaultSearch, position: 1 });
+    }).execute(context, {
+      text: "o que há hoje?",
+      view: viewDtoOf(DiscoveryView.initial()),
+      position: 1,
+    });
 
     // result verification
     expect(sent.isOk).toBe(true);
@@ -321,7 +330,11 @@ describe("an unavailable model", () => {
       conversations,
       runtime: ScriptedAssistantRuntime.unavailable(reason, () => NOW),
       alerts,
-    }).execute(context, { text: "o que há hoje?", view: defaultSearch, position: 1 });
+    }).execute(context, {
+      text: "o que há hoje?",
+      view: viewDtoOf(DiscoveryView.initial()),
+      position: 1,
+    });
 
     // communication verification
     expect(sent.isOk).toBe(false);
@@ -346,7 +359,11 @@ describe("a model runtime that throws", () => {
       conversations,
       runtime: throwing,
       alerts,
-    }).execute(context, { text: "o que há hoje?", view: defaultSearch, position: 1 });
+    }).execute(context, {
+      text: "o que há hoje?",
+      view: viewDtoOf(DiscoveryView.initial()),
+      position: 1,
+    });
 
     // communication verification
     expect(sent.isOk).toBe(false);
@@ -371,7 +388,7 @@ describe("a model runtime that throws", () => {
       alerts,
     }).execute(
       context,
-      { text: "o que há hoje?", view: defaultSearch, position: 1 },
+      { text: "o que há hoje?", view: viewDtoOf(DiscoveryView.initial()), position: 1 },
       controller.signal,
     );
 
@@ -418,7 +435,11 @@ describe("a tool call the model makes", () => {
       conversations: new InMemoryConversationRepositorySpy(),
       runtime: anthropicRuntime().runtime,
       alerts,
-    }).execute(context, { text: "o que há hoje?", view: defaultSearch, position: 1 });
+    }).execute(context, {
+      text: "o que há hoje?",
+      view: viewDtoOf(DiscoveryView.initial()),
+      position: 1,
+    });
 
     // communication verification
     expect(model.requests.map((request) => JSON.stringify(request.body))).not.toEqual(
@@ -465,13 +486,13 @@ describe("a tool call the model makes", () => {
 
     const first = await useCase.execute(context, {
       text: "o que há hoje?",
-      view: defaultSearch,
+      view: viewDtoOf(DiscoveryView.initial()),
       position: 1,
     });
 
     const second = await useCase.execute(context, {
       text: "e amanhã?",
-      view: defaultSearch,
+      view: viewDtoOf(DiscoveryView.initial()),
       position: 2,
     });
 
@@ -510,7 +531,11 @@ describe("a tool call the model makes", () => {
       lotes: new InMemoryLoteRepositorySpy([]),
       conversations: new InMemoryConversationRepositorySpy(),
       runtime: anthropicRuntime().runtime,
-    }).execute(context, { text: "o que há hoje?", view: defaultSearch, position: 1 });
+    }).execute(context, {
+      text: "o que há hoje?",
+      view: viewDtoOf(DiscoveryView.initial()),
+      position: 1,
+    });
 
     // communication verification
     expect(model.requests).toHaveLength(2);
@@ -534,6 +559,7 @@ describe("the end of a request's tool calls", () => {
       catalogue: createActionCatalogue(new InMemoryCompanyRepositorySpy([company]), {
         listLotes,
         getComparison: new GetComparisonUseCase({ lotes, places }),
+        getConcurso: new GetConcursoUseCase({ lotes, places }),
       }),
       context,
       subrequestLimit: 10,
@@ -559,6 +585,7 @@ describe("the end of a request's tool calls", () => {
         catalogue: createActionCatalogue(new InMemoryCompanyRepositorySpy([company]), {
           listLotes,
           getComparison: new GetComparisonUseCase({ lotes, places }),
+          getConcurso: new GetConcursoUseCase({ lotes, places }),
         }),
         context,
         subrequestLimit: 10,
@@ -610,7 +637,11 @@ describe("the end of a request's tool calls", () => {
       conversations: new InMemoryConversationRepositorySpy(),
       runtime: anthropicRuntime().runtime,
       subrequestLimit: 20,
-    }).execute(context, { text: "pesquisa várias vezes", view: defaultSearch, position: 1 });
+    }).execute(context, {
+      text: "pesquisa várias vezes",
+      view: viewDtoOf(DiscoveryView.initial()),
+      position: 1,
+    });
 
     // result verification
     if (!sent.isOk) throw new Error(sent.error.message);
@@ -654,7 +685,11 @@ describe("the end of a request's tool calls", () => {
       conversations: new InMemoryConversationRepositorySpy(),
       runtime: anthropicRuntime().runtime,
       alerts,
-    }).execute(context, { text: "pesquisa várias vezes", view: defaultSearch, position: 1 });
+    }).execute(context, {
+      text: "pesquisa várias vezes",
+      view: viewDtoOf(DiscoveryView.initial()),
+      position: 1,
+    });
 
     // result verification
     if (!sent.isOk) throw new Error(sent.error.message);
@@ -687,7 +722,11 @@ describe("the end of a request's tool calls", () => {
         conversations: new InMemoryConversationRepositorySpy(),
         runtime: anthropicRuntime().runtime,
         subrequestLimit,
-      }).execute(context, { text: "pesquisa várias vezes", view: defaultSearch, position: 1 });
+      }).execute(context, {
+        text: "pesquisa várias vezes",
+        view: viewDtoOf(DiscoveryView.initial()),
+        position: 1,
+      });
 
       // result verification
       expect(sent.isOk ? sent.value.message.reply : sent.error.message).toBe(reply);
@@ -720,7 +759,7 @@ describe("the end of a request's tool calls", () => {
         subrequestLimit: 17,
       }).execute(context, {
         text: "o que há hoje?",
-        view: { ...defaultSearch, entidadeIds },
+        view: viewDtoOf(DiscoveryView.make({ ...defaultSearch, entidadeIds })),
         position: 1,
       });
 
@@ -730,4 +769,110 @@ describe("the end of a request's tool calls", () => {
       ]);
     },
   );
+});
+
+describe("the subrequest budget of a view action", () => {
+  const forgedEntidade = "00000000-0000-4000-8000-000000000001";
+
+  /** A view that makes a listing as dear as it gets: a bounded date range and a chosen entidade. */
+  const dearView = DiscoveryView.make({
+    ...defaultSearch,
+    publicationDate: { from: "2026-12-02", to: "2026-12-02" },
+    entidadeIds: [forgedEntidade],
+  });
+
+  function guardOver(
+    lotes: InMemoryLoteRepositorySpy,
+    recolhas: InMemoryRecolhaRepositorySpy,
+    view: DiscoveryView = dearView,
+  ) {
+    const listLotes = new ListLotesUseCase({ lotes, recolhas, places });
+
+    return new GuardedTools({
+      catalogue: createActionCatalogue(new InMemoryCompanyRepositorySpy([company]), {
+        listLotes,
+        getComparison: new GetComparisonUseCase({ lotes, places }),
+        getConcurso: new GetConcursoUseCase({ lotes, places }),
+      }),
+      context,
+      view,
+      allowedKinds: ["read", "view"],
+    });
+  }
+
+  it.each([
+    ["setFilters", () => ({ publicationDate: { from: "2026-12-03", to: "2026-12-03" } })],
+    ["setFilters", () => ({ entidades: ["Município de teste"] })],
+    ["filterByPlaces", () => ({ places: ["concelho de Leiria"] })],
+    ["setSort", () => ({ sort: "deadline" })],
+    ["clearFilters", () => ({})],
+    ["openConcurso", (found: PublicLoteReadModel[]) => ({ concursoId: found[0]!.concurso.id })],
+    [
+      "selectLotes",
+      (found: PublicLoteReadModel[]) => ({ loteIds: [found[0]!.id], mode: "replace" }),
+    ],
+    ["compareLotes", (found: PublicLoteReadModel[]) => ({ loteIds: found.map((lote) => lote.id) })],
+  ])("counts the queries that «%s» makes on a dear view", async (name, inputOf) => {
+    const candidates = toCandidateLotes(concursos(2));
+    const lotes = new InMemoryLoteRepositorySpy(candidates);
+    const recolhas = new InMemoryRecolhaRepositorySpy([]);
+    const tools = guardOver(lotes, recolhas);
+
+    await tools.call(name, inputOf(candidates));
+
+    // The model call that reads the result is one more.
+    const made = lotes.calls.length + recolhas.calls.length + 1;
+
+    // result verification
+    expect(tools.subrequests()).toBeGreaterThanOrEqual(made);
+  });
+
+  it.each([
+    [
+      "closeConcurso",
+      (found: PublicLoteReadModel[]) => DiscoveryView.openConcurso(dearView, found[0]!.concurso.id),
+      {},
+    ],
+    [
+      "closeComparison",
+      (found: PublicLoteReadModel[]) =>
+        DiscoveryView.withComparison(
+          dearView,
+          found.map((lote) => lote.id),
+        ),
+      {},
+    ],
+    ["clearSelection", () => dearView, { target: "lotes" }],
+    ["openScreen", () => dearView, { screen: "empresa" }],
+  ])("makes no query for «%s», which only changes the view", async (name, viewOf, input) => {
+    const candidates = toCandidateLotes(concursos(2));
+    const lotes = new InMemoryLoteRepositorySpy(candidates);
+    const recolhas = new InMemoryRecolhaRepositorySpy([]);
+    const tools = guardOver(lotes, recolhas, viewOf(candidates));
+
+    const { step } = await tools.call(name, input);
+
+    // result verification
+    expect(step.outcome).toBe("applied");
+    expect(lotes.calls).toHaveLength(0);
+    expect(recolhas.calls).toHaveLength(0);
+  });
+
+  it("never lets ten setFilters calls make more subrequests than the guard counted", async () => {
+    const lotes = new InMemoryLoteRepositorySpy(toCandidateLotes(concursos(2)));
+    const recolhas = new InMemoryRecolhaRepositorySpy([]);
+    const tools = guardOver(lotes, recolhas);
+
+    for (let day = 1; day <= 10; day += 1) {
+      const date = `2026-12-${String(day + 2).padStart(2, "0")}`;
+
+      await tools.call("setFilters", { publicationDate: { from: date, to: date } });
+    }
+
+    const made = lotes.calls.length + recolhas.calls.length + tools.steps().length;
+
+    // result verification
+    expect(tools.subrequests()).toBeGreaterThanOrEqual(made);
+    expect(tools.subrequests() + 3).toBeLessThanOrEqual(50);
+  });
 });

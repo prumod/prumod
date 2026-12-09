@@ -1,3 +1,4 @@
+import { ok } from "@prumod/shared/model";
 import { randomUUID } from "node:crypto";
 import { PlaceCatalogue } from "@prumod/shared/places";
 import { describe, expect, it, vi } from "vitest";
@@ -86,7 +87,7 @@ describe("CollectAnunciosUseCase", () => {
     for (const run of [1, 2]) {
       const { useCase, recolhas } = collector(source, concursos);
 
-      expect(await useCase.execute(), `run ${run}`).toMatchObject({ outcome: "ok" });
+      expect(await useCase.execute(), `run ${run}`).toMatchObject({ isOk: true });
       expect((await recolhas.findItem("dr", idIncmOf("28442/2026")))?.status).toBe("empreitada");
     }
 
@@ -109,7 +110,7 @@ describe("CollectAnunciosUseCase", () => {
 
     concursos.missNextAnuncioRead();
 
-    expect(await useCase.execute()).toMatchObject({ outcome: "ok" });
+    expect(await useCase.execute()).toMatchObject({ isOk: true });
     expect(await recolhas.findItem("dr", idIncmOf("28442/2026"))).toMatchObject({
       status: "empreitada",
       lastError: null,
@@ -141,7 +142,7 @@ describe("CollectAnunciosUseCase", () => {
     expect((await recolhas.find("2026-12-02"))?.lastOutcome).toBe("failed");
 
     expect(await collector(source, concursos, recolhas).useCase.execute()).toMatchObject({
-      outcome: "ok",
+      isOk: true,
     });
     expect((await recolhas.findItem("dr", idIncmOf("28442/2026")))?.status).toBe("empreitada");
     expect(concursos.all()).toHaveLength(2);
@@ -183,7 +184,7 @@ describe("CollectAnunciosUseCase", () => {
         confirm: async () => {},
       }));
 
-      expect(await run).toEqual({ outcome: "ok", publicationDate: "2026-12-01" });
+      expect(await run).toEqual(ok({ publicationDate: "2026-12-01" }));
       expect(await recolhas.find("2026-12-02")).toMatchObject({
         lastOutcome: "ok",
         lastRunAt: new Date("2026-12-02T10:25:00Z"),

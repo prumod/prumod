@@ -15,6 +15,8 @@ import type {
   ValorRange,
 } from "./discoverySearch.js";
 import type { ConcursoOutcome } from "./concurso.js";
+import type { PlaceNode } from "./loteList.js";
+import { prunePlaces } from "./placeSelection.js";
 
 /** What a change to the filters says: only the filters it names change. */
 export type FiltersPatch = {
@@ -99,6 +101,9 @@ function applySelectionMode(
   }
 }
 
+/** One change of the browser's address: the search to show, and whether it replaces the current entry. */
+export type HistoryStep = { readonly search: DiscoverySearch; readonly replace: boolean };
+
 /**
  * What the person sees of the discovery: the search (URL) and the selection (memory).
  * Each change returns a new view.
@@ -126,6 +131,11 @@ export const DiscoveryView = {
     ok({ value: null, search, selection: emptySelection }),
   ),
 
+  /** A view whose search and selection are given, as the browser sends it or the server answers it. */
+  of(search: DiscoverySearch, selection: DiscoverySelection): DiscoveryView {
+    return buildView({ search, selection });
+  },
+
   initial(): DiscoveryView {
     return DiscoveryView.make(defaultSearch);
   },
@@ -152,6 +162,17 @@ export const DiscoveryView = {
       sameListingField.categorias(one.categorias, two.categorias) &&
       sameListingField.placeIds(one.placeIds, two.placeIds) &&
       sameListingField.sort(one.sort, two.sort)
+    );
+  },
+
+  /** Whether two views are the same to the person: the same search, and the same selections. */
+  same(view: DiscoveryView, other: DiscoveryView): boolean {
+    return (
+      DiscoveryView.sameListing(view, other) &&
+      view.search.consultaId === other.search.consultaId &&
+      sameIds(view.search.comparisonLoteIds ?? [], other.search.comparisonLoteIds ?? []) &&
+      sameIds(view.selection.loteIds, other.selection.loteIds) &&
+      sameIds(view.selection.placeIds, other.selection.placeIds)
     );
   },
 
@@ -299,6 +320,18 @@ export const DiscoveryView = {
     });
   },
 
+  /** Keeps only the selected places that the place tree still has, such as those inside the radius (PRD rule 2). */
+  prunePlaceSelection(view: DiscoveryView, placeTree: PlaceNode): DiscoveryView {
+    const remaining = prunePlaces(placeTree, view.selection.placeIds);
+
+    if (remaining.length === view.selection.placeIds.length) return view;
+
+    return buildView({
+      search: view.search,
+      selection: { ...view.selection, placeIds: remaining },
+    });
+  },
+
   /**
    * How the browser records this view after `previous`: opening or closing the consulta or the
    * comparison pushes an entry, so Back undoes it; a change that also changes the listing (filters,
@@ -310,5 +343,44 @@ export const DiscoveryView = {
       !sameIds(view.search.comparisonLoteIds ?? [], previous.search.comparisonLoteIds ?? []);
 
     return screenChanged && DiscoveryView.sameListing(view, previous) ? "push" : "replace";
+  },
+
+  /**
+   * The address changes that show `view` after `previous`, so the browser's Back works as for the
+   * person's own changes: a change of the filters or the sort replaces the entry, and opening or
+   * closing the consulta or the comparison pushes one. A view that changes both makes two steps,
+   * the filters first (keeping the consulta that was open; the comparison closes with them, PRD
+   * rule 7, unless only the sort changed) and the consulta or comparison after, so Back closes it and keeps the filters. A view
+   * that differs only in its selection makes none.
+   */
+  historyStepsTo(view: DiscoveryView, previous: DiscoveryView): readonly HistoryStep[] {
+    if (!DiscoveryView.sameListing(view, previous)) {
+      const { consultaId: _opened, comparisonLoteIds: _compared, ...listing } = view.search;
+
+      const kept = previous.search.consultaId;
+
+      // A change of the sort alone keeps the comparison that is open; the filters close it.
+      const comparison = previous.search.comparisonLoteIds;
+
+      const comparisonKept =
+        comparison !== undefined && sameIds(comparison, view.search.comparisonLoteIds ?? []);
+
+      const withConsulta: DiscoverySearch =
+        kept === undefined ? listing : { ...listing, consultaId: kept };
+
+      const filtered: DiscoverySearch = comparisonKept
+        ? { ...withConsulta, comparisonLoteIds: comparison }
+        : withConsulta;
+
+      const first: HistoryStep = { search: filtered, replace: true };
+
+      return DiscoveryView.same(DiscoveryView.make(filtered), DiscoveryView.make(view.search))
+        ? [first]
+        : [first, { search: view.search, replace: false }];
+    }
+
+    return DiscoveryView.same(DiscoveryView.make(view.search), DiscoveryView.make(previous.search))
+      ? []
+      : [{ search: view.search, replace: false }];
   },
 };

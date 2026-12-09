@@ -1,36 +1,43 @@
 // The discovery feature's public entry, framework-free: the listing, the radius rule and the words
 // of its lotes. The Drizzle repository is in discovery.server.ts.
-import { POR_CLASSIFICAR, type CategoriaOfCpv } from "@prumod/shared/categorias";
 import type { PlaceCatalogue } from "@prumod/shared/places";
-import { Alvara } from "../company/company.js";
 import type { ActionContext, ActionEntry, Step } from "../../actions/actions.js";
-import type { CompanyArea, ListingCompany, SearchArea } from "./domain/searchArea.js";
-import { resolveCategoria } from "./domain/categoriaName.js";
-import { resolveEntidade } from "./domain/entidadeName.js";
-import type { EntidadeOption } from "./domain/loteList.js";
-import { PlaceNameIndex } from "./domain/placeName.js";
-import { placeTreeOf } from "./domain/placeTree.js";
-import { RadiusFilter } from "./domain/RadiusFilter.js";
-import type { DiscoveryView } from "./domain/DiscoveryView.value.js";
+import type { z } from "zod";
+import type { CompanyArea, ListingCompany } from "./domain/searchArea.js";
+import { DiscoveryView } from "./domain/DiscoveryView.value.js";
+import {
+  filterNameRefusal,
+  resolveCategorias,
+  resolveEntidades,
+  resolvePlaces,
+  type FilterNameException,
+} from "./useCases/filterNames.js";
 import {
   ChangeViewUseCase,
+  refusedViewOutput,
+  type ChangeViewOutput,
   type ViewActionContext,
 } from "./useCases/changeView/changeView.useCase.js";
 import {
+  clearFiltersInputSchema,
   clearSelectionInputSchema,
   closeComparisonInputSchema,
+  closeConcursoInputSchema,
   compareLotesInputSchema,
+  filterByPlacesInputSchema,
+  openConcursoInputSchema,
+  openScreenInputSchema,
   selectLotesInputSchema,
+  setFiltersInputSchema,
+  setSortInputSchema,
   type ClearSelectionInputDto,
   type CloseComparisonInputDto,
   type CompareLotesInputDto,
   type SelectLotesInputDto,
+  type ViewAction,
 } from "./useCases/changeView/changeView.schema.js";
 import type { ListLotesUseCase } from "./useCases/listLotes/listLotes.useCase.js";
-import {
-  presentListingSummary,
-  presentSearchLotesStep,
-} from "./useCases/searchLotes/listingSummary.mapper.js";
+import { presentListingSummary, presentSearchLotesStep } from "./useCases/listingSummary.mapper.js";
 import {
   searchLotesInputSchema,
   toDiscoverySearch,
@@ -50,8 +57,11 @@ import {
   setLoteCategoriaInputSchema,
   type SetLoteCategoriaInputDto,
 } from "./useCases/setLoteCategoria/setLoteCategoria.schema.js";
-import type { SetLoteCategoriaUseCase } from "./useCases/setLoteCategoria/setLoteCategoria.useCase.js";
-import { presentGetConcurso } from "./useCases/getConcurso/getConcurso.mapper.js";
+import {
+  setLoteCategoriaRefusalStep,
+  type SetLoteCategoriaUseCase,
+} from "./useCases/setLoteCategoria/setLoteCategoria.useCase.js";
+import { presentGetConcurso } from "./useCases/concursoSummary.mapper.js";
 import {
   getConcursoInputSchema,
   type GetConcursoInputDto,
@@ -100,7 +110,13 @@ export { placeIdSchema } from "./domain/placeId.schema.js";
 
 export { leafCountOf, placeLabelIn, placeLabelOf } from "./domain/placeTree.js";
 
-export { discoverySearchSchema } from "./useCases/listLotes/discoverySearch.schema.controller.js";
+export {
+  discoverySearchSchema,
+  discoveryViewSchema,
+  viewDtoOf,
+} from "./useCases/listLotes/discoverySearch.schema.controller.js";
+
+export type { DiscoveryViewDto } from "./useCases/listLotes/discoverySearch.schema.controller.js";
 
 export type {
   DateRange,
@@ -118,6 +134,12 @@ export type { FiltersPatch, SelectionMode } from "./domain/DiscoveryView.value.j
 export { ChangeViewUseCase };
 
 export type { ViewActionContext };
+
+export {
+  openScreenInputSchema,
+  screens,
+  type Screen,
+} from "./useCases/changeView/changeView.schema.js";
 
 /** Context accepted by discovery catalogue entries: read actions ignore view, view actions read it. */
 export type DiscoveryActionContext<TCompany extends CompanyArea = CompanyArea> =
@@ -158,7 +180,6 @@ export {
   GetCitableConcursoUseCase,
   type CitableAnuncio,
   type CitableConcurso,
-  type CitableConcursoOutcome,
   type CitableConcursoSummary,
   type CitableLote,
   type OutsideLote,
@@ -187,6 +208,7 @@ export {
 
 export {
   SetLoteCategoriaUseCase,
+  setLoteCategoriaRefusalStep,
   type SetLoteCategoriaOutput,
 } from "./useCases/setLoteCategoria/setLoteCategoria.useCase.js";
 
@@ -247,56 +269,6 @@ export { presentListingSummary, presentSearchLotesStep, searchLotesInputSchema }
 
 export type { SearchLotesInputDto };
 
-type FilterRefusal = { reason: "invalidInput" | "outsideRadius" | "ambiguous"; effect: string };
-
-/**
- * The place ids that the assistant's place names or codes stand for, inside the radius, or the
- * refusal of the first one it cannot use.
- */
-function resolvePlaces(
-  names: readonly string[],
-  places: PlaceCatalogue,
-  company: SearchArea,
-): { placeIds: string[] } | { refusal: FilterRefusal } {
-  if (names.length === 0) return { placeIds: [] };
-
-  const index = new PlaceNameIndex(
-    placeTreeOf(places, new RadiusFilter(company, places), new Map()),
-    places,
-  );
-
-  const placeIds: string[] = [];
-
-  for (const name of names) {
-    const resolution = index.resolve(name);
-
-    switch (resolution.kind) {
-      case "found":
-        placeIds.push(resolution.id);
-        break;
-      case "ambiguous": {
-        const candidates = resolution.candidates
-          .map((candidate) => `${candidate.label} (código ${candidate.id})`)
-          .join("; ");
-
-        return {
-          refusal: {
-            reason: "ambiguous",
-            effect: `O local «${name}» é ambíguo; pode ser: ${candidates}.`,
-          },
-        };
-      }
-
-      case "outsideRadius":
-        return { refusal: { reason: "outsideRadius", effect: `Local fora do raio: ${name}.` } };
-      case "unknown":
-        return { refusal: { reason: "invalidInput", effect: `Local desconhecido: ${name}.` } };
-    }
-  }
-
-  return { placeIds };
-}
-
 /** A view action changes the view it is given; a caller that offers view actions must give one. */
 function viewContextOf<TCompany extends CompanyArea>(
   context: DiscoveryActionContext<TCompany>,
@@ -308,95 +280,63 @@ function viewContextOf<TCompany extends CompanyArea>(
   return { ...context, view };
 }
 
-function resolveCategorias(
-  names: readonly string[],
-  company: ListingCompany,
-): { categorias: CategoriaOfCpv[] } | { refusal: FilterRefusal } {
-  if (names.length === 0) return { categorias: [] };
+/**
+ * Runs a view action: an applied call gives its output; a refusal gives the step and result the
+ * person and the model read.
+ */
+async function callView<TCompany extends CompanyArea>(
+  changeView: ChangeViewUseCase,
+  context: DiscoveryActionContext<TCompany>,
+  action: ViewAction,
+): Promise<ChangeViewOutput> {
+  const viewContext = viewContextOf(context);
+  const result = await changeView.execute(viewContext, action);
 
-  const offered: readonly CategoriaOfCpv[] = [
-    ...(company.alvara === undefined ? [] : Alvara.categorias(company.alvara)),
-    POR_CLASSIFICAR,
-  ];
-
-  const resolved: CategoriaOfCpv[] = [];
-
-  for (const name of names) {
-    const match = resolveCategoria(name, offered);
-
-    if (match.kind === "found") {
-      resolved.push(match.id);
-    } else {
-      return {
-        refusal: {
-          reason: "invalidInput",
-          effect: `Categoria fora das opções oferecidas: ${name}. Opções oferecidas: ${match.offered.join("; ")}.`,
-        },
-      };
-    }
-  }
-
-  return { categorias: resolved };
+  return result.match({
+    ok: (output) => output,
+    err: (exception) => refusedViewOutput(viewContext.view, action, exception),
+  });
 }
 
-function resolveEntidades(
-  names: readonly string[],
-  offered: readonly EntidadeOption[],
-): { entidadeIds: string[] } | { refusal: FilterRefusal } {
-  if (names.length === 0) return { entidadeIds: [] };
+/**
+ * One catalogue entry of a view action that runs through `ChangeViewUseCase`: it keeps its own
+ * name, description and Zod input, and tags the input with its name (design «View actions: one use case»).
+ */
+function viewEntry<TCompany extends ListingCompany, TInput>(
+  changeView: ChangeViewUseCase,
+  spec: {
+    readonly name: string;
+    readonly description: string;
+    readonly inputSchema: z.ZodType<TInput>;
+    readonly queries: (input: TInput) => number;
+    readonly action: (input: TInput) => ViewAction;
+  },
+): ActionEntry<DiscoveryActionContext<TCompany>, unknown, DiscoveryView> {
+  const entry: ActionEntry<DiscoveryActionContext<TCompany>, TInput, DiscoveryView> = {
+    name: spec.name,
+    kind: "view",
+    description: spec.description,
+    inputSchema: spec.inputSchema,
+    queries: spec.queries,
+    async execute(context, input) {
+      const { step } = await this.call!(context, input);
 
-  const entidadeIds: string[] = [];
+      return step;
+    },
+    async call(context, input) {
+      return callView(changeView, context, spec.action(input));
+    },
+  };
 
-  for (const name of names) {
-    const match = resolveEntidade(name, offered);
-
-    switch (match.kind) {
-      case "found":
-        entidadeIds.push(match.id);
-        break;
-      case "ambiguous": {
-        const candidates = match.candidates.map((candidate) => candidate.designacao).join("; ");
-
-        return {
-          refusal: {
-            reason: "ambiguous",
-            effect: `A entidade adjudicante «${name}» é ambígua; pode ser: ${candidates}.`,
-          },
-        };
-      }
-
-      case "unknown": {
-        const available =
-          match.offered.length === 0
-            ? "Não há entidades oferecidas com os filtros atuais."
-            : `Entidades oferecidas: ${match.offered.map((option) => option.designacao).join("; ")}.`;
-
-        return {
-          refusal: {
-            reason: "invalidInput",
-            effect: `Entidade adjudicante fora das opções oferecidas: ${name}. ${available}`,
-          },
-        };
-      }
-    }
-  }
-
-  return { entidadeIds };
+  // SAFETY: ActionCatalogue validates raw input with entry.inputSchema before invoking execute or call.
+  return entry as ActionEntry<DiscoveryActionContext<TCompany>, unknown, DiscoveryView>;
 }
 
-function refusalCallResult(input: SearchLotesInputDto, refusal: FilterRefusal) {
-  const step: Step = {
-    action: "searchLotes",
-    input,
-    outcome: "refused",
-    reason: refusal.reason,
-    effect: refusal.effect,
-  };
+function refusalCallResult(input: SearchLotesInputDto, exception: FilterNameException) {
+  const { reason, effect } = filterNameRefusal(exception);
+  const step: Step = { action: "searchLotes", input, outcome: "refused", reason, effect };
 
-  return {
-    step,
-    result: { outcome: "refused", reason: refusal.reason, effect: refusal.effect },
-  };
+  return { step, result: { outcome: "refused", reason, effect } };
 }
 
 /** Registers the discovery module's read and view actions for the shared ActionCatalogue. */
@@ -423,39 +363,41 @@ export function discoveryActions<TCompany extends ListingCompany = ListingCompan
     async call(context, input) {
       const resolvedPlaces = resolvePlaces(input.places ?? [], places, context.company);
 
-      if ("refusal" in resolvedPlaces) return refusalCallResult(input, resolvedPlaces.refusal);
+      if (!resolvedPlaces.isOk) return refusalCallResult(input, resolvedPlaces.error);
 
       const resolvedCategorias = resolveCategorias(input.categorias ?? [], context.company);
 
-      if ("refusal" in resolvedCategorias)
-        return refusalCallResult(input, resolvedCategorias.refusal);
+      if (!resolvedCategorias.isOk) return refusalCallResult(input, resolvedCategorias.error);
 
       const listingContext = { company: context.company, now: context.now };
 
-      const baseList = await listLotes.execute(
-        listingContext,
-        toDiscoverySearch(input, {
-          placeIds: resolvedPlaces.placeIds,
-          categorias: resolvedCategorias.categorias,
-        }),
-      );
+      const baseList = (
+        await listLotes.execute(
+          listingContext,
+          toDiscoverySearch(input, {
+            placeIds: resolvedPlaces.value,
+            categorias: resolvedCategorias.value,
+          }),
+        )
+      ).match({ ok: (value) => value, err: (error: never) => error });
 
       let list = baseList;
 
       if (input.entidades !== undefined && input.entidades.length > 0) {
         const resolvedEntidades = resolveEntidades(input.entidades, baseList.entidadeOptions);
 
-        if ("refusal" in resolvedEntidades)
-          return refusalCallResult(input, resolvedEntidades.refusal);
+        if (!resolvedEntidades.isOk) return refusalCallResult(input, resolvedEntidades.error);
 
-        list = await listLotes.execute(
-          listingContext,
-          toDiscoverySearch(input, {
-            placeIds: resolvedPlaces.placeIds,
-            entidadeIds: resolvedEntidades.entidadeIds,
-            categorias: resolvedCategorias.categorias,
-          }),
-        );
+        list = (
+          await listLotes.execute(
+            listingContext,
+            toDiscoverySearch(input, {
+              placeIds: resolvedPlaces.value,
+              entidadeIds: resolvedEntidades.value,
+              categorias: resolvedCategorias.value,
+            }),
+          )
+        ).match({ ok: (value) => value, err: (error: never) => error });
       }
 
       const presented = presentSearchLotesStep(input, list, context.company.radius);
@@ -488,7 +430,7 @@ export function discoveryActions<TCompany extends ListingCompany = ListingCompan
       return step;
     },
     async call(context, input) {
-      return changeView.execute(viewContextOf(context), { name: "compareLotes", input });
+      return callView(changeView, context, { name: "compareLotes", input });
     },
   };
 
@@ -501,13 +443,14 @@ export function discoveryActions<TCompany extends ListingCompany = ListingCompan
     kind: "view",
     description: "Fecha a comparação de lotes aberta.",
     inputSchema: closeComparisonInputSchema,
+    queries: () => 0,
     async execute(context, input) {
       const { step } = await this.call!(context, input);
 
       return step;
     },
     async call(context, input) {
-      return changeView.execute(viewContextOf(context), { name: "closeComparison", input });
+      return callView(changeView, context, { name: "closeComparison", input });
     },
   };
 
@@ -521,13 +464,14 @@ export function discoveryActions<TCompany extends ListingCompany = ListingCompan
     description:
       "Altera a seleção de lotes listados na tabela em modo substituir (replace), acrescentar (add) ou retirar (remove). Recusa se algum lote não estiver listado.",
     inputSchema: selectLotesInputSchema,
+    queries: () => 3,
     async execute(context, input) {
       const { step } = await this.call!(context, input);
 
       return step;
     },
     async call(context, input) {
-      return changeView.execute(viewContextOf(context), { name: "selectLotes", input });
+      return callView(changeView, context, { name: "selectLotes", input });
     },
   };
 
@@ -540,13 +484,14 @@ export function discoveryActions<TCompany extends ListingCompany = ListingCompan
     kind: "view",
     description: "Limpa a seleção de lotes (lotes) ou a seleção de locais (places).",
     inputSchema: clearSelectionInputSchema,
+    queries: () => 0,
     async execute(context, input) {
       const { step } = await this.call!(context, input);
 
       return step;
     },
     async call(context, input) {
-      return changeView.execute(viewContextOf(context), { name: "clearSelection", input });
+      return callView(changeView, context, { name: "clearSelection", input });
     },
   };
 
@@ -561,6 +506,62 @@ export function discoveryActions<TCompany extends ListingCompany = ListingCompan
     compareLotesEntry as ActionEntry<DiscoveryActionContext<TCompany>, unknown, DiscoveryView>,
     // SAFETY: ActionCatalogue validates raw input with entry.inputSchema before invoking execute or call.
     closeComparisonEntry as ActionEntry<DiscoveryActionContext<TCompany>, unknown, DiscoveryView>,
+    viewEntry<TCompany, z.infer<typeof setFiltersInputSchema>>(changeView, {
+      name: "setFilters",
+      description:
+        "Altera os filtros da tabela, como a pessoa os altera: só os filtros indicados mudam. Aceita distanceKm (limitado ao raio da empresa), publicationDate e deadline (intervalos AAAA-MM-DD), estado, valor (min e max em euros inteiros sem IVA), entidades (nomes de entidades adjudicantes entre as oferecidas) e categorias (nomes ou números das categorias do alvará, ou 'Por classificar'). Um nome ambíguo ou fora das opções oferecidas é recusado. Alterar um filtro fecha a comparação e retira da seleção os lotes que deixam de estar listados.",
+      inputSchema: setFiltersInputSchema,
+      // A chosen entidade name reads the entidades on offer first: one listing more.
+      queries: (input) => (input.entidades === undefined || input.entidades.length === 0 ? 3 : 6),
+      action: (input) => ({ name: "setFilters", input }),
+    }),
+    viewEntry<TCompany, z.infer<typeof clearFiltersInputSchema>>(changeView, {
+      name: "clearFilters",
+      description:
+        "Limpa os filtros da tabela e volta ao estado «Aberto»; a ordem e o concurso em consulta mantêm-se.",
+      inputSchema: clearFiltersInputSchema,
+      queries: () => 1,
+      action: (input) => ({ name: "clearFilters", input }),
+    }),
+    viewEntry<TCompany, z.infer<typeof filterByPlacesInputSchema>>(changeView, {
+      name: "filterByPlaces",
+      description:
+        "Substitui o filtro de locais pelos locais indicados, dentro do raio da empresa: o nome do distrito, concelho ou freguesia ('Pombal', 'concelho de Pombal', 'Todo o concelho de Pombal', 'Todo o país') ou o seu código CAOP; uma lista vazia retira o filtro. Um nome que serve a vários locais é recusado com os locais possíveis; um local desconhecido ou fora do raio é recusado.",
+      inputSchema: filterByPlacesInputSchema,
+      queries: () => 3,
+      action: (input) => ({ name: "filterByPlaces", input }),
+    }),
+    viewEntry<TCompany, z.infer<typeof setSortInputSchema>>(changeView, {
+      name: "setSort",
+      description:
+        "Ordena a tabela por data de publicação (publicationDate, mais recente primeiro) ou por prazo de entrega (deadline, mais próximo primeiro, com os prazos não indicados no fim).",
+      inputSchema: setSortInputSchema,
+      queries: () => 3,
+      action: (input) => ({ name: "setSort", input }),
+    }),
+    viewEntry<TCompany, z.infer<typeof openConcursoInputSchema>>(changeView, {
+      name: "openConcurso",
+      description:
+        "Abre na consulta o concurso com o identificador indicado (obtido de findConcurso ou de uma pesquisa), mesmo que os filtros atuais não o listem; a tabela não muda. Um concurso fora do raio da empresa é recusado.",
+      inputSchema: openConcursoInputSchema,
+      queries: () => 4,
+      action: (input) => ({ name: "openConcurso", input }),
+    }),
+    viewEntry<TCompany, z.infer<typeof closeConcursoInputSchema>>(changeView, {
+      name: "closeConcurso",
+      description: "Fecha o concurso em consulta.",
+      inputSchema: closeConcursoInputSchema,
+      queries: () => 0,
+      action: (input) => ({ name: "closeConcurso", input }),
+    }),
+    viewEntry<TCompany, z.infer<typeof openScreenInputSchema>>(changeView, {
+      name: "openScreen",
+      description:
+        "Abre um ecrã: 'descoberta' (a tabela de concursos) ou 'empresa' (o perfil da empresa).",
+      inputSchema: openScreenInputSchema,
+      queries: () => 0,
+      action: (input) => ({ name: "openScreen", input }),
+    }),
   ];
 }
 
@@ -571,8 +572,8 @@ export function discoveryActions<TCompany extends ListingCompany = ListingCompan
 export function concursoActions<TCompany extends ListingCompany = ListingCompany>(
   getConcurso: GetConcursoUseCase,
   findConcurso: FindConcursoUseCase,
-): readonly ActionEntry<ActionContext<TCompany>, unknown>[] {
-  const get: ActionEntry<ActionContext<TCompany>, GetConcursoInputDto> = {
+): readonly ActionEntry<DiscoveryActionContext<TCompany>, unknown, DiscoveryView>[] {
+  const get: ActionEntry<DiscoveryActionContext<TCompany>, GetConcursoInputDto, DiscoveryView> = {
     name: "getConcurso",
     kind: "read",
     description:
@@ -600,7 +601,7 @@ export function concursoActions<TCompany extends ListingCompany = ListingCompany
     },
   };
 
-  const find: ActionEntry<ActionContext<TCompany>, FindConcursoInputDto> = {
+  const find: ActionEntry<DiscoveryActionContext<TCompany>, FindConcursoInputDto, DiscoveryView> = {
     name: "findConcurso",
     kind: "read",
     description:
@@ -612,7 +613,14 @@ export function concursoActions<TCompany extends ListingCompany = ListingCompany
       return step;
     },
     async call(context, input) {
-      const found = await findConcurso.execute(context, input.name);
+      // «Listado» is read against the view the person sees, when the caller has one.
+      const found = (
+        await findConcurso.execute(
+          context,
+          input.name,
+          context.view === undefined ? undefined : DiscoveryView.listing(context.view),
+        )
+      ).match({ ok: (value) => value, err: (error: never) => error });
 
       return {
         step: {
@@ -628,8 +636,8 @@ export function concursoActions<TCompany extends ListingCompany = ListingCompany
 
   // SAFETY: ActionCatalogue validates raw input with entry.inputSchema before invoking execute or call.
   return [
-    get as ActionEntry<ActionContext<TCompany>, unknown>,
-    find as ActionEntry<ActionContext<TCompany>, unknown>,
+    get as ActionEntry<DiscoveryActionContext<TCompany>, unknown, DiscoveryView>,
+    find as ActionEntry<DiscoveryActionContext<TCompany>, unknown, DiscoveryView>,
   ];
 }
 
@@ -639,21 +647,28 @@ export function concursoActions<TCompany extends ListingCompany = ListingCompany
  */
 export function loteCategoriaActions<TCompany extends CompanyArea = CompanyArea>(
   setLoteCategoria: SetLoteCategoriaUseCase,
-): readonly ActionEntry<ActionContext<TCompany>, unknown>[] {
-  const entry: ActionEntry<ActionContext<TCompany>, SetLoteCategoriaInputDto> = {
+): readonly ActionEntry<DiscoveryActionContext<TCompany>, unknown, DiscoveryView>[] {
+  const entry: ActionEntry<
+    DiscoveryActionContext<TCompany>,
+    SetLoteCategoriaInputDto,
+    DiscoveryView
+  > = {
     name: "setLoteCategoria",
     kind: "data",
     description:
       "Define a categoria do anexo I de um lote dentro do raio da empresa (categoria manual da empresa) ou, com categoria nula, repõe a categoria do CPV. Recusa um lote fora do raio.",
     inputSchema: setLoteCategoriaInputSchema,
     async execute(context, input) {
-      const { step } = await setLoteCategoria.execute(context, input);
+      const result = await setLoteCategoria.execute(context, input);
 
-      return step;
+      return result.match({
+        ok: ({ step }) => step,
+        err: (exception) => setLoteCategoriaRefusalStep(input, exception),
+      });
     },
     preview: (context, input) => setLoteCategoria.preview(context, input),
   };
 
   // SAFETY: ActionCatalogue validates raw input with entry.inputSchema before invoking execute.
-  return [entry as ActionEntry<ActionContext<TCompany>, unknown>];
+  return [entry as ActionEntry<DiscoveryActionContext<TCompany>, unknown, DiscoveryView>];
 }

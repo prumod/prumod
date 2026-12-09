@@ -1,6 +1,6 @@
-import type { ActionInputPayload, ActionInputValue } from "../../../../actions/actions.js";
-import type { Estado } from "../../domain/estado.js";
-import type { LoteList } from "../../domain/loteList.js";
+import type { ActionInputPayload, ActionInputValue } from "../../../actions/actions.js";
+import type { Estado } from "../domain/estado.js";
+import type { LoteList } from "../domain/loteList.js";
 import {
   EMPTY,
   categoriaName,
@@ -9,10 +9,10 @@ import {
   formatEuros,
   prazoText,
   warningLabels,
-} from "../../domain/loteFormat.js";
-import { lisbonDateTime } from "../../domain/lisbon.js";
-import { isValorInverted } from "../../domain/ValorFilter.js";
-import type { SearchLotesInputDto } from "./searchLotes.schema.js";
+} from "../domain/loteFormat.js";
+import { lisbonDateTime } from "../domain/lisbon.js";
+import { isValorInverted } from "../domain/ValorFilter.js";
+import type { SearchLotesInputDto } from "./searchLotes/searchLotes.schema.js";
 
 const MAX_SUMMARY_CONCURSOS = 10;
 
@@ -179,6 +179,7 @@ export function presentListingSummary(
     totalConcursos: list.groups.length,
     totalLotes: list.count,
     effectiveDistanceKm: list.filters.distanceKm,
+    valorApplied: list.filters.valorApplied,
     companyRadiusKm,
     limitedToRadius: limited,
     shownConcursos: concursos.length,

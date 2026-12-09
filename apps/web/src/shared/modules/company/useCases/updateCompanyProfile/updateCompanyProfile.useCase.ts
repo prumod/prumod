@@ -1,7 +1,9 @@
-import { ok, Result } from "@prumod/shared/model";
+import { err, ok, Result } from "@prumod/shared/model";
 import { Alvara } from "../../domain/Alvara.value.js";
 import { SearchRadius } from "../../domain/SearchRadius.value.js";
 import type { Company, CompanyProfileUpdate } from "../../domain/Company.entity.js";
+import { InvalidCompanyProfile } from "../../domain/exceptions/invalidCompanyProfile.exception.js";
+import { NothingToChange } from "../../domain/exceptions/nothingToChange.exception.js";
 import type { CompanyRepository } from "../../repos/company/company.repository.js";
 import { DataChange } from "../../../../actions/actions.js";
 import type { ActionContext, Step } from "../../../../actions/actions.js";
@@ -20,12 +22,39 @@ export type UpdateCompanyProfileOutput = {
   readonly step: Step;
 };
 
+export type UpdateCompanyProfileException = InvalidCompanyProfile | NothingToChange;
+
 /** What an update would do: the step that describes it, and the company to save when it applies. */
 type ProfilePlan = {
   readonly company: Company;
   readonly step: Step;
   readonly toSave?: CompanyProfileUpdate;
 };
+
+/** The step the assistant records for a refused update: the exception's text and reason. */
+export function profileRefusalStep(
+  input: UpdateCompanyProfileInputDto,
+  exception: UpdateCompanyProfileException,
+): Step {
+  return exception.match({
+    InvalidCompanyProfile: (e): Step => ({
+      action: "updateCompanyProfile",
+      input,
+      outcome: "refused",
+      reason: "invalidInput",
+      effect: e.message,
+      dataChanges: [],
+    }),
+    NothingToChange: (e): Step => ({
+      action: "updateCompanyProfile",
+      input,
+      outcome: "refused",
+      reason: "nothingToChange",
+      effect: e.message,
+      dataChanges: [],
+    }),
+  });
+}
 
 /**
  * Updates the editable fields of the context's company (name, morada, radius and alvará)
@@ -37,39 +66,36 @@ export class UpdateCompanyProfileUseCase {
   async execute(
     context: ActionContext<Company>,
     input: UpdateCompanyProfileInputDto,
-  ): Promise<UpdateCompanyProfileOutput> {
-    const { company, step, toSave } = this.plan(context, input, "applied");
+  ): Promise<Result<UpdateCompanyProfileOutput, UpdateCompanyProfileException>> {
+    const planned = this.plan(context, input, "applied");
+
+    if (!planned.isOk) return err(planned.error);
+
+    const { company, step, toSave } = planned.value;
 
     if (toSave !== undefined) await this.companies.save(toSave);
 
-    return { company, step };
+    return ok({ company, step });
   }
 
   /** What `execute` would do with this input, with nothing saved (the assistant's «Confirmar?»). */
   preview(context: ActionContext<Company>, input: UpdateCompanyProfileInputDto): Step {
-    return this.plan(context, input, "awaitingConfirmation").step;
+    return this.plan(context, input, "awaitingConfirmation").match({
+      ok: (plan) => plan.step,
+      err: (exception) => profileRefusalStep(input, exception),
+    });
   }
 
   private plan(
     context: ActionContext<Company>,
     input: UpdateCompanyProfileInputDto,
     outcome: "applied" | "awaitingConfirmation",
-  ): ProfilePlan {
-    const invalid = (patch: UpdateCompanyProfileInputDto): ProfilePlan => ({
-      company: context.company,
-      step: {
-        action: "updateCompanyProfile",
-        input: patch,
-        outcome: "refused",
-        reason: "invalidInput",
-        effect: "Os dados do perfil da empresa são inválidos.",
-        dataChanges: [],
-      },
-    });
+  ): Result<ProfilePlan, UpdateCompanyProfileException> {
+    const invalid = () => err(new InvalidCompanyProfile());
 
     const parsed = updateCompanyProfileInputSchema.safeParse(input);
 
-    if (!parsed.success) return invalid(input);
+    if (!parsed.success) return invalid();
 
     const patch = parsed.data;
 
@@ -79,7 +105,7 @@ export class UpdateCompanyProfileUseCase {
       alvara: patch.alvara === undefined ? ok(undefined) : Alvara.make.result(patch.alvara),
     });
 
-    if (!values.isOk) return invalid(patch);
+    if (!values.isOk) return invalid();
 
     const update = context.company.updateProfile({
       name: patch.name,
@@ -88,23 +114,11 @@ export class UpdateCompanyProfileUseCase {
       alvara: values.value.alvara,
     });
 
-    if (!update.isOk) return invalid(patch);
+    if (!update.isOk) return invalid();
 
     const { company, changes } = update.value;
 
-    if (changes.length === 0) {
-      return {
-        company: context.company,
-        step: {
-          action: "updateCompanyProfile",
-          input: patch,
-          outcome: "refused",
-          reason: "nothingToChange",
-          effect: "O perfil da empresa não tem alterações para guardar.",
-          dataChanges: [],
-        },
-      };
-    }
+    if (changes.length === 0) return err(new NothingToChange());
 
     const dataChanges = changes.map((change) =>
       DataChange.make({
@@ -117,7 +131,7 @@ export class UpdateCompanyProfileUseCase {
       }),
     );
 
-    return {
+    return ok({
       company,
       toSave: update.value,
       step: {
@@ -130,6 +144,6 @@ export class UpdateCompanyProfileUseCase {
             : presentUpdateCompanyProfilePending(dataChanges),
         dataChanges,
       },
-    };
+    });
   }
 }

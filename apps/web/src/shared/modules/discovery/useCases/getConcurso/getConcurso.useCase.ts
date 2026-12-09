@@ -1,5 +1,8 @@
+import { err, ok, type Result } from "@prumod/shared/model";
 import type { PlaceCatalogue } from "@prumod/shared/places";
-import type { ConcursoLote, ConcursoOutcome } from "../../domain/concurso.js";
+import type { ConcursoDetail, ConcursoLote } from "../../domain/concurso.js";
+import { ConcursoNotFound } from "../../domain/exceptions/concursoNotFound.exception.js";
+import { ConcursoOutsideRadius } from "../../domain/exceptions/concursoOutsideRadius.exception.js";
 import { estadoOf } from "../../domain/estado.js";
 import { listedLoteOf } from "../../domain/listedLote.js";
 import { RadiusFilter } from "../../domain/RadiusFilter.js";
@@ -14,13 +17,16 @@ import type { LoteRepository } from "../../repos/lote/lote.repository.js";
 export class GetConcursoUseCase {
   constructor(private readonly dependencies: { lotes: LoteRepository; places: PlaceCatalogue }) {}
 
-  async execute(context: ListLotesContext, concursoId: string): Promise<ConcursoOutcome> {
+  async execute(
+    context: ListLotesContext,
+    concursoId: string,
+  ): Promise<Result<ConcursoDetail, ConcursoNotFound | ConcursoOutsideRadius>> {
     const { lotes, places } = this.dependencies;
     const radiusKm = context.company.radius;
 
     const found = await lotes.findConcurso(context.company.id, concursoId);
 
-    if (found === null) return { outcome: "refused", reason: "notFound", radiusKm };
+    if (found === null) return err(new ConcursoNotFound(radiusKm));
 
     const radius = new RadiusFilter(context.company, places);
 
@@ -28,27 +34,24 @@ export class GetConcursoUseCase {
       .filter((lote) => radius.admits(lote))
       .toSorted((one, other) => one.numero - other.numero);
 
-    if (inside.length === 0) return { outcome: "refused", reason: "outsideRadius", radiusKm };
+    if (inside.length === 0) return err(new ConcursoOutsideRadius(radiusKm));
 
     const { concurso } = found;
 
-    return {
-      outcome: "shown",
-      concurso: {
-        id: concurso.id,
-        titulo: concurso.titulo,
-        entidade: concurso.entidade,
-        plataforma: concurso.plataforma,
-        publicationDate: concurso.publicationDate,
-        deadline: concurso.deadline === null ? null : concurso.deadline.toISOString(),
-        estado: estadoOf(concurso, context.now),
-        alterado: concurso.alterado,
-        anuncios: concurso.anuncios,
-        lotes: inside.map((lote): ConcursoLote => ({
-          ...listedLoteOf(lote, radius, places),
-          prazoExecucaoDias: lote.prazoExecucaoDias,
-        })),
-      },
-    };
+    return ok({
+      id: concurso.id,
+      titulo: concurso.titulo,
+      entidade: concurso.entidade,
+      plataforma: concurso.plataforma,
+      publicationDate: concurso.publicationDate,
+      deadline: concurso.deadline === null ? null : concurso.deadline.toISOString(),
+      estado: estadoOf(concurso, context.now),
+      alterado: concurso.alterado,
+      anuncios: concurso.anuncios,
+      lotes: inside.map((lote): ConcursoLote => ({
+        ...listedLoteOf(lote, radius, places),
+        prazoExecucaoDias: lote.prazoExecucaoDias,
+      })),
+    });
   }
 }

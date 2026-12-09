@@ -305,8 +305,8 @@ function bind(createStore: () => Promise<AssistantStore>) {
       expect(onPlaces.outcome).toBe("applied");
     }
 
-    const view = (world: World, company = world.company): Promise<ContextView> =>
-      services(world).getContext.execute({ ...contextFor(world), company });
+    const view = async (world: World, company = world.company): Promise<ContextView> =>
+      (await services(world).getContext.execute({ ...contextFor(world), company })).getOrThrow();
 
     it("shows the comment with the title that an alteração gave the concurso", async () => {
       const world = newWorld();

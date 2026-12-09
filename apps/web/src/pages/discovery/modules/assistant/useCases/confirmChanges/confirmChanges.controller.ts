@@ -12,7 +12,7 @@ import {
 } from "../../../../../../shared/modules/access/access.server.js";
 import type { ConversationMessageView } from "../../domain/conversation.js";
 import { confirmChangesInputSchema, type ConfirmChangesInputDto } from "./confirmChanges.schema.js";
-import { confirmChangesStatus } from "./confirmChangesStatus.js";
+import { confirmChangesStatusOf } from "./confirmChangesStatus.js";
 
 export type ConfirmChangesOutputDto = {
   readonly message: ConversationMessageView;
@@ -21,6 +21,10 @@ export type ConfirmChangesOutputDto = {
 };
 
 /** The person's answers to the pending data changes of the last message; the request then continues. */
+function refusal(status: number, error: string) {
+  return Response.json({ error }, { status, headers: { "Cache-Control": "no-store" } });
+}
+
 export const confirmChanges = createServerFn({ method: "POST" })
   .validator((raw: ConfirmChangesInputDto) => raw)
   .handler(async ({ data }): Promise<ConfirmChangesOutputDto> => {
@@ -51,10 +55,10 @@ export const confirmChanges = createServerFn({ method: "POST" })
       getRequest().signal,
     );
 
-    if (result.isOk) return result.value;
-
-    throw Response.json(
-      { error: result.error.message },
-      { status: confirmChangesStatus[result.error._tag], headers: { "Cache-Control": "no-store" } },
-    );
+    return result.match({
+      ok: (reply) => reply,
+      err: (exception) => {
+        throw refusal(confirmChangesStatusOf(exception), exception.message);
+      },
+    });
   });

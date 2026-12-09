@@ -1,4 +1,17 @@
+import { DiscoveryView, type Screen } from "../../../shared/modules/discovery/discovery.js";
 import type { ConversationMessageView } from "../modules/assistant/assistant.js";
+
+/**
+ * Whether a reply has something to show on the discovery page, which is where the panel lives: a
+ * view other than the one the request sent, or the company's screen. «descoberta» is the screen
+ * the person is on, so it changes nothing.
+ */
+export function changesWhatIsShown(
+  result: { readonly view: DiscoveryView; readonly screen: Screen | null },
+  sent: DiscoveryView,
+): boolean {
+  return !DiscoveryView.same(result.view, sent) || result.screen === "empresa";
+}
 
 /**
  * The messages as they stand once the person made a new request: a data change that still waited

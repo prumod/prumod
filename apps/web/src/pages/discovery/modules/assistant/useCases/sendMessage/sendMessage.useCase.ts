@@ -2,10 +2,14 @@ import { err, Exception, ok, type Result } from "@prumod/shared/model";
 import type { Company } from "../../../../../../shared/modules/company/company.js";
 import type { ActionCatalogue, ActionContext } from "../../../../../../shared/actions/actions.js";
 import {
+  DiscoveryView,
   lisbonDate,
+  openScreenInputSchema,
+  viewDtoOf,
   type DiscoveryActionContext,
-  type DiscoveryView,
+  type DiscoveryViewDto,
   type ListLotesUseCase,
+  type Screen,
 } from "../../../../../../shared/modules/discovery/discovery.js";
 import type {
   AssistantRuntime,
@@ -38,10 +42,24 @@ const REQUEST_CLAIM_MS = 3 * 60_000;
  * batch), the person's mode, the turn block's listing (2 queries: the lotes and the recolha dates; a third looks up
  * chosen entidades the lotes do not hold), and the first model call with its one retry.
  */
-function subrequestsBeforeLoop(view: SendMessageInputDto["view"]): number {
-  const entidadeLookup = view.entidadeIds.length > 0 ? 1 : 0;
+function subrequestsBeforeLoop(view: DiscoveryView): number {
+  const entidadeLookup = view.search.entidadeIds.length > 0 ? 1 : 0;
 
   return 4 + 1 + 1 + 1 + 2 + entidadeLookup + 2;
+}
+
+/** The screen the last applied `openScreen` step opened, or null when the request opened none. */
+function screenOpenedBy(steps: readonly StoredAssistantStep[]): Screen | null {
+  return (
+    steps
+      .filter((step) => step.action === "openScreen" && step.outcome === "applied")
+      .flatMap((step) => {
+        const parsed = openScreenInputSchema.safeParse(step.input);
+
+        return parsed.success ? [parsed.data.screen] : [];
+      })
+      .at(-1) ?? null
+  );
 }
 
 export class InvalidMessageInput extends Exception("InvalidMessageInput")<{ message: string }> {
@@ -107,6 +125,10 @@ export type SendMessageDependencies = {
 
 export type SendMessageReply = {
   readonly message: ConversationMessageView;
+  /** The view after the request's view actions: the browser applies it unless the person changed theirs meanwhile. */
+  readonly view: DiscoveryViewDto;
+  /** The screen the request opened, if it did. */
+  readonly screen: Screen | null;
   readonly nextPosition: number;
   /** Position of the last message the conversation's summary covers after this request, or null. */
   readonly summarizedThrough: number | null;
@@ -118,7 +140,7 @@ export type SendMessageOutcome = Result<SendMessageReply, SendMessageException>;
  * Handles one natural-language request from an approved person (PRD stories 33, 36; design «Assistant loop»):
  * validates input, claims the person's conversation before any model call (one request at a time),
  * enforces the per-person daily limit and the position guard, runs AssistantLoop with GuardedTools
- * (the read actions, and the data actions under the person's mode), and commits the turn, with the summary a compaction wrote, in one atomic write
+ * that offer the read and the view actions on the view the request carries (and the data actions under the person's mode), and commits the turn, with the summary a compaction wrote, in one atomic write
  * that also ends the claim. Every other
  * outcome releases the claim; a claim left by a crash expires after REQUEST_CLAIM_MS. A model
  * that did not answer raises its alert.
@@ -187,7 +209,8 @@ export class SendMessageUseCase {
     claimUntil: Date,
     signal: AbortSignal | undefined,
   ): Promise<SendMessageOutcome> {
-    const { text, view, position } = input;
+    const { text, position } = input;
+    const sent = DiscoveryView.of(input.view.search, input.view.selection);
 
     const loaded = await this.dependencies.conversations.load(
       context.company.id,
@@ -208,15 +231,28 @@ export class SendMessageUseCase {
       context.actor.userId,
     );
 
-    const currentList = await this.dependencies.listLotes.execute(
-      { company: context.company, now: context.now },
-      view,
+    const currentList = (
+      await this.dependencies.listLotes.execute(
+        { company: context.company, now: context.now },
+        DiscoveryView.listing(sent),
+      )
+    ).match({ ok: (value) => value, err: (error: never) => error });
+
+    // The wire is the browser's word: a lote the table does not list, or a place outside the
+    // radius, is no selection (PRD rule 2), so no view action ever works on one.
+    const view = DiscoveryView.prunePlaceSelection(
+      DiscoveryView.pruneSelection(
+        sent,
+        currentList.groups.flatMap((group) => group.lotes.map((lote) => lote.id)),
+      ),
+      currentList.placeTree,
     );
 
     const tools = new GuardedTools({
       catalogue: this.dependencies.catalogue,
       context,
-      allowedKinds: ["read", "data"],
+      view,
+      allowedKinds: ["read", "view", "data"],
       mode,
       maxActions: this.maxActions,
       subrequestsSpent: subrequestsBeforeLoop(view),
@@ -231,7 +267,7 @@ export class SendMessageUseCase {
         turn: {
           company: context.company,
           now: context.now,
-          view,
+          view: view.search,
           currentList,
           text,
         },
@@ -297,7 +333,7 @@ export class SendMessageUseCase {
         position,
         kind: "request",
         text,
-        viewAtSend: view,
+        viewAtSend: view.search,
         turnInput: loopResult.turnInput,
         createdAt,
       },
@@ -323,7 +359,11 @@ export class SendMessageUseCase {
 
     if (!saved.isOk) return err(saved.error);
 
+    const finalView = tools.view() ?? view;
+
     return ok({
+      view: viewDtoOf(finalView),
+      screen: screenOpenedBy(storedSteps),
       nextPosition: position + 1,
       summarizedThrough:
         loopResult.compaction?.coversPosition ?? loaded.summary?.throughPosition ?? null,

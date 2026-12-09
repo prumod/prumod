@@ -31,6 +31,12 @@ export {
 } from "./useCases/updateCompanyProfile/updateCompanyProfile.schema.js";
 
 export {
+  profileRefusalStep,
   UpdateCompanyProfileUseCase,
+  type UpdateCompanyProfileException,
   type UpdateCompanyProfileOutput,
 } from "./useCases/updateCompanyProfile/updateCompanyProfile.useCase.js";
+
+export { InvalidCompanyProfile } from "./domain/exceptions/invalidCompanyProfile.exception.js";
+
+export { NothingToChange } from "./domain/exceptions/nothingToChange.exception.js";

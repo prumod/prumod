@@ -2,7 +2,10 @@ import { randomUUID } from "node:crypto";
 import { createDb } from "@prumod/db";
 import { afterAll, beforeAll, describe, expect } from "vitest";
 import { feature } from "../../../../../features/company/update-the-company-profile.feature";
-import { UpdateCompanyProfileUseCase } from "../../../src/shared/modules/company/company.js";
+import {
+  profileRefusalStep,
+  UpdateCompanyProfileUseCase,
+} from "../../../src/shared/modules/company/company.js";
 import type { UpdateCompanyProfileInputDto } from "../../../src/shared/modules/company/company.js";
 import { createActionCatalogue } from "../../../src/compositionRoot.server.js";
 import {
@@ -150,6 +153,20 @@ async function reloadCompany(world: World) {
   return reloaded!;
 }
 
+/** Runs the use case and returns the step the call records; a refusal records the assistant's step for it. */
+async function run(
+  useCase: UpdateCompanyProfileUseCase,
+  company: Company,
+  input: UpdateCompanyProfileInputDto,
+): Promise<Step> {
+  const result = await useCase.execute(contextFor(company), input);
+
+  return result.match({
+    ok: ({ step }) => step,
+    err: (exception) => profileRefusalStep(input, exception),
+  });
+}
+
 function bind(createStore: () => Promise<CompanyStore>) {
   let store: CompanyStore | undefined;
 
@@ -185,14 +202,12 @@ function bind(createStore: () => Promise<CompanyStore>) {
       const map = fields(table);
       const useCase = new UpdateCompanyProfileUseCase(world.store.repository());
 
-      const result = await useCase.execute(contextFor(world.company), {
+      world.step = await run(useCase, world.company, {
         name: map.get("nome"),
         morada: map.get("morada"),
         radiusKm: Number(map.get("raio")),
         alvara: parseAlvaraRaw(map.get("alvará")),
       });
-
-      world.step = result.step;
     })
     .then("a empresa passa a ter:")(async (world: World, { table }) => {
       const saved = await reloadCompany(world);
@@ -226,9 +241,7 @@ function bind(createStore: () => Promise<CompanyStore>) {
     )
     .when("a Ana atualiza apenas o raio da empresa para 25 km")(async (world: World) => {
       const useCase = new UpdateCompanyProfileUseCase(world.store.repository());
-      const result = await useCase.execute(contextFor(world.company), { radiusKm: 25 });
-
-      world.step = result.step;
+      world.step = await run(useCase, world.company, { radiusKm: 25 });
     })
     .then("a empresa passa a ter:")(async (world: World, { table }) => {
       const saved = await reloadCompany(world);
@@ -252,9 +265,7 @@ function bind(createStore: () => Promise<CompanyStore>) {
     .scenario("Um pedido sem alterações é recusado sem gravar")
     .when("a Ana atualiza apenas o raio da empresa para 50 km")(async (world: World) => {
       const useCase = new UpdateCompanyProfileUseCase(world.store.repository());
-      const result = await useCase.execute(contextFor(world.company), { radiusKm: 50 });
-
-      world.step = result.step;
+      world.step = await run(useCase, world.company, { radiusKm: 50 });
     })
     .then("a atualização do perfil é recusada com o motivo «nothingToChange»")((world: World) => {
       // result verification
@@ -270,11 +281,9 @@ function bind(createStore: () => Promise<CompanyStore>) {
       async (world: World, { rawExample }) => {
         const useCase = new UpdateCompanyProfileUseCase(world.store.repository());
 
-        const result = await useCase.execute(contextFor(world.company), {
+        world.step = await run(useCase, world.company, {
           radiusKm: Number(rawExample["raio"]),
         });
-
-        world.step = result.step;
       },
     )
     .then("a atualização do perfil é recusada com o motivo «invalidInput»")((world: World) => {
@@ -294,9 +303,7 @@ function bind(createStore: () => Promise<CompanyStore>) {
         const input: UpdateCompanyProfileInputDto =
           rawExample["campo"] === "nome" ? { name: "   " } : { morada: "   " };
 
-        const result = await useCase.execute(contextFor(world.company), input);
-
-        world.step = result.step;
+        world.step = await run(useCase, world.company, input);
       },
     )
     .then("a atualização do perfil é recusada com o motivo «invalidInput»")((world: World) => {
@@ -319,11 +326,9 @@ function bind(createStore: () => Promise<CompanyStore>) {
       async (world: World, { rawExample }) => {
         const useCase = new UpdateCompanyProfileUseCase(world.store.repository());
 
-        const result = await useCase.execute(contextFor(world.company), {
+        world.step = await run(useCase, world.company, {
           alvara: parseAlvaraRaw(rawExample["alvará"]!),
         });
-
-        world.step = result.step;
       },
     )
     .then("a atualização do perfil é recusada com o motivo «invalidInput»")((world: World) => {
@@ -351,9 +356,7 @@ function bind(createStore: () => Promise<CompanyStore>) {
     )
     .when("a Ana atualiza apenas o raio da empresa para 20 km")(async (world: World) => {
       const useCase = new UpdateCompanyProfileUseCase(world.store.repository());
-      const result = await useCase.execute(contextFor(world.company), { radiusKm: 20 });
-
-      world.step = result.step;
+      world.step = await run(useCase, world.company, { radiusKm: 20 });
     })
     .then("o raio da empresa continua a ser 20 km")(async (world: World) => {
       // state verification
@@ -378,12 +381,10 @@ function bind(createStore: () => Promise<CompanyStore>) {
       async (world: World) => {
         const useCase = new UpdateCompanyProfileUseCase(world.store.repository());
 
-        const result = await useCase.execute(contextFor(world.company), {
+        world.step = await run(useCase, world.company, {
           radiusKm: 80,
           alvara: parseAlvaraRaw("2.1:3"),
         });
-
-        world.step = result.step;
       },
     )
     .and(
@@ -391,16 +392,21 @@ function bind(createStore: () => Promise<CompanyStore>) {
     )(async (world: World) => {
       const useCase = new UpdateCompanyProfileUseCase(world.store.repository());
 
+      const input = { name: "Construções Leiria, Lda." };
+
       const result = await useCase.execute(
         {
           company: world.company,
           actor: { kind: "person", userId: "user-bruno" },
           now: new Date("2026-12-02T10:01:00Z"),
         },
-        { name: "Construções Leiria, Lda." },
+        input,
       );
 
-      world.step = result.step;
+      world.step = result.match({
+        ok: ({ step }) => step,
+        err: (exception) => profileRefusalStep(input, exception),
+      });
     })
     .then("a empresa passa a ter:")(async (world: World, { table }) => {
       const saved = await reloadCompany(world);

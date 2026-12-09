@@ -20,18 +20,20 @@ function targetsText(item: ContextItem) {
   return count === 1 ? "1 local" : `${count} locais`;
 }
 
-const refusalReasons: Record<CommentException["_tag"], RefusalReason> = {
-  InvalidContextText: "invalidInput",
-  CommentTargetNotFound: "notFound",
-  CommentTargetOutsideRadius: "outsideRadius",
-};
+function reasonOf(exception: CommentException): RefusalReason {
+  return exception.match({
+    InvalidContextText: (): RefusalReason => "invalidInput",
+    CommentTargetNotFound: (): RefusalReason => "notFound",
+    CommentTargetOutsideRadius: (): RefusalReason => "outsideRadius",
+  });
+}
 
 function refusedStep(input: CommentInputDto, exception: CommentException): Step {
   return {
     action: "comment",
     input,
     outcome: "refused",
-    reason: refusalReasons[exception._tag],
+    reason: reasonOf(exception),
     effect: exception.message,
   };
 }
@@ -48,7 +50,7 @@ export function presentComment(
       step,
       result: {
         outcome: step.outcome,
-        reason: refusalReasons[outcome.error._tag],
+        reason: reasonOf(outcome.error),
         effect: step.effect,
       },
     };

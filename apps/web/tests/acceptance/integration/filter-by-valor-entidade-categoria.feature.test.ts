@@ -11,6 +11,7 @@ import { Alvara, Company } from "../../../src/shared/modules/company/company.js"
 import {
   ChangeViewUseCase,
   GetComparisonUseCase,
+  GetConcursoUseCase,
   DiscoveryView,
   InMemoryRecolhaRepositorySpy,
   ListLotesUseCase,
@@ -255,6 +256,8 @@ function bind(createStore: () => Promise<LoteStore>) {
         new ChangeViewUseCase({
           listLotes,
           getComparison: new GetComparisonUseCase({ lotes: requireStore().repository(), places }),
+          getConcurso: new GetConcursoUseCase({ lotes: requireStore().repository(), places }),
+          places,
         }),
       ),
     );

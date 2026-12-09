@@ -243,7 +243,7 @@ async function unsentOf(world: World) {
 async function viewOf(world: World, company?: Company): Promise<ContextView> {
   await ensureSeeded(world);
 
-  return servicesOf(world).getContext.execute(contextOf(world, company));
+  return (await servicesOf(world).getContext.execute(contextOf(world, company))).getOrThrow();
 }
 
 /** The company with a smaller radius: the same company, as the profile update leaves it. */
@@ -588,7 +588,9 @@ function bind(createStore: () => Promise<AssistantStore>) {
 
       const recorder = new RecordingLoteRepository(world.store.lotes());
 
-      const view = await servicesOf(world, recorder).getContext.execute(contextOf(world));
+      const view = (
+        await servicesOf(world, recorder).getContext.execute(contextOf(world))
+      ).getOrThrow();
 
       expect(recorder.calls.filter((call) => call === "findConcurso")).toEqual([]);
       expect(recorder.calls.filter((call) => call === "findConcursoSummaries")).toHaveLength(1);

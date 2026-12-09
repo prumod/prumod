@@ -23,17 +23,20 @@ export const getMyAccess = createServerFn({ method: "POST" }).handler(
 
     if (!context.isOk) throw accessRefusalResponse(context.error);
 
-    const access = await new GetMyAccessUseCase({
+    const result = await new GetMyAccessUseCase({
       repository: context.value.repository,
       bootstrapEmail: context.value.bootstrapEmail,
     }).execute(context.value.user);
 
-    return {
-      userId: context.value.user.id,
-      status: access.status,
-      administrator: access.administrator,
-      name: context.value.user.name,
-      email: context.value.user.email,
-    };
+    return result.match({
+      ok: (access): MyAccessOutputDto => ({
+        userId: context.value.user.id,
+        status: access.status,
+        administrator: access.administrator,
+        name: context.value.user.name,
+        email: context.value.user.email,
+      }),
+      err: (error: never) => error,
+    });
   },
 );

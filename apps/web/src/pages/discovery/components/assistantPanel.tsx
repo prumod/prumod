@@ -1,7 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Fragment, useState, type FormEvent } from "react";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import type { StepOutcome } from "../../../shared/actions/actions.js";
-import type { DiscoverySearch } from "../../../shared/modules/discovery/discovery.js";
+import {
+  DiscoveryView,
+  viewDtoOf,
+  type Screen,
+} from "../../../shared/modules/discovery/discovery.js";
 import type {
   ConversationMessageView,
   ConversationStepView,
@@ -14,7 +18,7 @@ import {
   sendMessage,
   type SendMessageOutputDto,
 } from "../modules/assistant/useCases/sendMessage/sendMessage.controller.js";
-import { answersToSend, supersededPending } from "./assistantAnswers.js";
+import { answersToSend, changesWhatIsShown, supersededPending } from "./assistantAnswers.js";
 import { contextOperations } from "./context/contextOperations.js";
 import { ContextList } from "./context/contextList.js";
 import { SuggestedRequests } from "./suggestedRequests.js";
@@ -181,13 +185,53 @@ function MessageTurn({
   );
 }
 
+/** What a reply asks the page to show: the view the assistant ended with, and the screen it opened. */
+export type AssistantViewChange = {
+  readonly view: DiscoveryView;
+  readonly screen: Screen | null;
+};
+
 /**
  * Assistant panel starting from initial-visual's `.pa` / `.chat` / `.steps` / `.comp` layout
- * (PRD stories 33 and 36, issue #262): shows each message, its executed steps before the reply,
- * and «a trabalhar…» while the server runs. Never alters the discovery page or its filters.
+ * (PRD stories 33, 36 and 38): shows each message, its executed steps before the reply, and «a
+ * trabalhar…» while the server runs. A request carries the view the page shows; a reply's view
+ * goes to `onShow` when the person has not changed theirs meanwhile (PRD story 37). Otherwise the
+ * person keeps theirs and the panel offers «Mostrar o resultado do assistente».
  */
-export function AssistantPanel({ view }: { readonly view: DiscoverySearch }) {
+export function AssistantPanel({
+  view,
+  onShow,
+}: {
+  readonly view: DiscoveryView;
+  readonly onShow: (result: AssistantViewChange) => void | Promise<void>;
+}) {
   const queryClient = useQueryClient();
+  const shown = useRef(view);
+  const mounted = useRef(true);
+  const [offered, setOffered] = useState<AssistantViewChange | null>(null);
+  // The offer a click takes: a second click before the banner is gone finds none.
+  const offer = useRef<AssistantViewChange | null>(null);
+
+  function setOfferedResult(result: AssistantViewChange | null) {
+    offer.current = result;
+    setOffered(result);
+  }
+
+  // What the page shows when a reply arrives, not what it showed when the request left. Set before
+  // the browser paints, so a reply that lands right after a change of the page reads that change.
+  useLayoutEffect(() => {
+    shown.current = view;
+  }, [view]);
+
+  // A reply that arrives after the person left the discovery has no page to show its view on.
+  useEffect(() => {
+    mounted.current = true;
+
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+
   const [draft, setDraft] = useState("");
   const [notice, setNotice] = useState<string | null>(null);
   const [pendingText, setPendingText] = useState<string | null>(null);
@@ -199,11 +243,11 @@ export function AssistantPanel({ view }: { readonly view: DiscoverySearch }) {
   });
 
   const send = useMutation({
-    mutationFn: async (payload: { text: string; position: number }) =>
+    mutationFn: async (payload: { text: string; position: number; sent: DiscoveryView }) =>
       sendMessage({
         data: {
           text: payload.text,
-          view,
+          view: viewDtoOf(payload.sent),
           position: payload.position,
         },
       }),
@@ -211,6 +255,20 @@ export function AssistantPanel({ view }: { readonly view: DiscoverySearch }) {
       setPendingText(null);
 
       if (response.kind === "replied") {
+        const result: AssistantViewChange = {
+          view: DiscoveryView.of(response.view.search, response.view.selection),
+          screen: response.screen,
+        };
+
+        // A reply that changed neither the view nor the screen has nothing to show or to offer.
+        const changed = changesWhatIsShown(result, variables.sent);
+
+        // The person's view is theirs when it changed meanwhile: the reply never replaces it.
+        if (changed && mounted.current) {
+          if (DiscoveryView.same(shown.current, variables.sent)) void onShow(result);
+          else setOfferedResult(result);
+        }
+
         setDraft("");
         setNotice(null);
         // The earlier changes that waited are now «Não confirmada», and answers given to them are void.
@@ -320,9 +378,10 @@ export function AssistantPanel({ view }: { readonly view: DiscoverySearch }) {
     }
 
     setNotice(null);
+    setOfferedResult(null);
     setPendingText(trimmed);
     setDraft("");
-    send.mutate({ text: trimmed, position: nextPosition });
+    send.mutate({ text: trimmed, position: nextPosition, sent: view });
   }
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -400,6 +459,28 @@ export function AssistantPanel({ view }: { readonly view: DiscoverySearch }) {
           </div>
         ) : null}
       </div>
+
+      {offered === null ? null : (
+        <div className="flex flex-wrap items-center gap-2 border-t border-line bg-panel2 px-3 py-2 text-xs">
+          <span className="min-w-0 flex-1 text-muted">
+            Mudou o que é mostrado enquanto o assistente trabalhava.
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              const taken = offer.current;
+
+              if (taken === null) return;
+
+              setOfferedResult(null);
+              void onShow(taken);
+            }}
+            className="h-7 shrink-0 cursor-pointer rounded-[7px] border border-accent bg-accent px-3 py-0 text-xs font-medium text-onaccent"
+          >
+            Mostrar o resultado do assistente
+          </button>
+        </div>
+      )}
 
       <div className="border-t border-line bg-panel px-3 py-2.5">
         <form className="mt-0 flex max-w-none items-center gap-1.5" onSubmit={handleSubmit}>

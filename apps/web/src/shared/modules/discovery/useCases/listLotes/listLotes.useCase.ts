@@ -1,4 +1,5 @@
 import { POR_CLASSIFICAR, type CategoriaOfCpv } from "@prumod/shared/categorias";
+import { ok, type Result } from "@prumod/shared/model";
 import type { PlaceCatalogue } from "@prumod/shared/places";
 import { recolhaState } from "@prumod/shared/recolha";
 import { Alvara } from "../../../company/company.js";
@@ -132,7 +133,7 @@ export class ListLotesUseCase {
     return dates.map((date) => ({ date, state: recolhaState(runs.get(date), date, today) }));
   }
 
-  async execute(context: ListLotesContext, search: DiscoverySearch): Promise<LoteList> {
+  async execute(context: ListLotesContext, search: DiscoverySearch): Promise<Result<LoteList>> {
     const { lotes, places } = this.dependencies;
     const radius = new RadiusFilter(context.company, places);
 
@@ -252,7 +253,7 @@ export class ListLotesUseCase {
         lotes: listed.sort((one, other) => one.numero - other.numero),
       }));
 
-    return {
+    return ok({
       filters: {
         distanceKm,
         valorApplied: valorFilter.applied,
@@ -266,6 +267,6 @@ export class ListLotesUseCase {
       count: ordered.reduce((sum, group) => sum + group.lotes.length, 0),
       groups: ordered,
       recolhas: await this.recolhaDates(search, context.now),
-    };
+    });
   }
 }

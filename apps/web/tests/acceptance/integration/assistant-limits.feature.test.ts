@@ -5,7 +5,7 @@ import {
   GetConversationUseCase,
   ScriptedAssistantRuntime,
 } from "../../../src/pages/discovery/modules/assistant/assistant.js";
-import { defaultSearch } from "../../../src/shared/modules/discovery/discovery.js";
+import { DiscoveryView, viewDtoOf } from "../../../src/shared/modules/discovery/discovery.js";
 import { winterInstant } from "../../support/discoveryWorld.js";
 import {
   ANA_ID,
@@ -67,17 +67,20 @@ function bind(createStore: () => Promise<AssistantStore>) {
     return world.lastResult.error.message;
   };
 
-  const conversationOfAna = (world: World) =>
-    new GetConversationUseCase(world.store.conversations(), world.store.preferences()).execute(
-      contextFor(world, ANA_ID),
-    );
+  const conversationOfAna = async (world: World) =>
+    (
+      await new GetConversationUseCase(
+        world.store.conversations(),
+        world.store.preferences(),
+      ).execute(contextFor(world, ANA_ID))
+    ).getOrThrow();
 
   const askAs = async (world: World, userId: string, text: string) => {
     await ensureSeeded(world);
 
     world.lastResult = await makeSendUseCase(world).execute(contextFor(world, userId), {
       text,
-      view: defaultSearch,
+      view: viewDtoOf(DiscoveryView.initial()),
       position: 1,
     });
   };

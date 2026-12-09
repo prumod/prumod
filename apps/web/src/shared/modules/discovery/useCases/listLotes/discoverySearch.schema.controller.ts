@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { DiscoveryView } from "../../domain/DiscoveryView.value.js";
 import { comparisonLoteIdsSchema } from "../getComparison/getComparison.schema.js";
 import {
   defaultSearch,
@@ -12,21 +13,13 @@ import {
   normalisePlaceIds,
   sorts,
 } from "../../domain/discoverySearch.js";
+import { isoDateSchema } from "../../domain/isoDate.schema.js";
 import { placeIdSchema } from "../../domain/placeId.schema.js";
-
-/** A real calendar day, YYYY-MM-DD. A check that throws is no check: it never reaches toISOString on an invalid Date. */
-const isoDate = z.string().refine((text) => {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) return false;
-
-  const date = new Date(`${text}T00:00:00Z`);
-
-  return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(text);
-});
 
 // Each end falls back on its own, so a valid `from` survives a malformed `to`.
 const dateRange = z.object({
-  from: isoDate.optional().catch(undefined),
-  to: isoDate.optional().catch(undefined),
+  from: isoDateSchema.optional().catch(undefined),
+  to: isoDateSchema.optional().catch(undefined),
 });
 
 // Whole non-negative euros only; each end falls back on its own so a valid min survives a bad max.
@@ -62,3 +55,47 @@ export const discoverySearchSchema = z.object({
   consultaId: z.uuid().optional().catch(undefined),
   comparisonLoteIds: comparisonLoteIdsSchema.optional().catch(undefined),
 });
+
+/**
+ * Reads the search that the browser sends with a request to the assistant. Unlike the URL's, it
+ * never falls back: a value that is wrong is a forged or broken request and is refused, so it costs
+ * no daily request and no model call. Every field but `distanceKm`, `consultaId` and
+ * `comparisonLoteIds` is required: a field that is missing is refused, not defaulted.
+ */
+const discoverySearchWireSchema = z.strictObject({
+  distanceKm: z.int().min(1).max(2000).optional(),
+  publicationDate: z.strictObject({ from: isoDateSchema.optional(), to: isoDateSchema.optional() }),
+  deadline: z.strictObject({ from: isoDateSchema.optional(), to: isoDateSchema.optional() }),
+  estado: z.array(z.enum(filterEstados)).max(20).transform(normaliseEstados),
+  valor: z.strictObject({ min: wholeEuros.optional(), max: wholeEuros.optional() }),
+  entidadeIds: z.array(z.uuid()).max(maxEntidadeIds).transform(normaliseEntidadeIds),
+  categorias: z.array(z.enum(filterCategorias)).max(20).transform(normaliseCategorias),
+  placeIds: z.array(placeIdSchema).max(maxPlaceIds).transform(normalisePlaceIds),
+  sort: z.enum(sorts),
+  consultaId: z.uuid().optional(),
+  comparisonLoteIds: comparisonLoteIdsSchema.optional(),
+});
+
+const maxSelected = 1_000;
+
+/**
+ * Reads what the browser sends of the whole view: its search and its in-memory selection (design
+ * «Discovery view state», Wire). The selection holds lote uuids and place ids, both bounded.
+ */
+export const discoveryViewSchema = z.strictObject({
+  search: discoverySearchWireSchema,
+  selection: z.strictObject({
+    loteIds: z.array(z.uuid()).max(maxSelected),
+    placeIds: z.array(placeIdSchema).max(maxSelected),
+  }),
+});
+
+export type DiscoveryViewDto = z.infer<typeof discoveryViewSchema>;
+
+/** The wire form of a view: its search and its selection, as plain data. */
+export function viewDtoOf(view: DiscoveryView): DiscoveryViewDto {
+  return {
+    search: view.search,
+    selection: { loteIds: [...view.selection.loteIds], placeIds: [...view.selection.placeIds] },
+  };
+}

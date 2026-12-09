@@ -1,6 +1,9 @@
-import type { ActionInputPayload } from "../../../../actions/actions.js";
-import type { ConcursoDetail, ConcursoLote, ConcursoOutcome } from "../../domain/concurso.js";
-import { lisbonDateTime } from "../../domain/lisbon.js";
+import type { Result } from "@prumod/shared/model";
+import type { ActionInputPayload } from "../../../actions/actions.js";
+import type { ConcursoDetail, ConcursoLote } from "../domain/concurso.js";
+import type { ConcursoNotFound } from "../domain/exceptions/concursoNotFound.exception.js";
+import type { ConcursoOutsideRadius } from "../domain/exceptions/concursoOutsideRadius.exception.js";
+import { lisbonDateTime } from "../domain/lisbon.js";
 import {
   EMPTY,
   categoriaName,
@@ -10,7 +13,7 @@ import {
   formatEuros,
   portugueseDate,
   warningLabels,
-} from "../../domain/loteFormat.js";
+} from "../domain/loteFormat.js";
 
 const NOT_GIVEN = "não indicado";
 
@@ -56,23 +59,30 @@ export type PresentedGetConcurso = {
  * The Portuguese effect and the structured result of one `getConcurso` call. A refusal says only
  * why, never the concurso's data (design «Action catalogue», radius guard).
  */
-export function presentGetConcurso(outcome: ConcursoOutcome): PresentedGetConcurso {
-  if (outcome.outcome === "shown") {
-    const { concurso } = outcome;
+export function presentGetConcurso(
+  outcome: Result<ConcursoDetail, ConcursoNotFound | ConcursoOutsideRadius>,
+): PresentedGetConcurso {
+  if (outcome.isOk) {
+    const concurso = outcome.value;
     const effect = `Consultar o concurso «${concurso.titulo}» → ${formatCount(concurso.lotes.length)} dentro do raio`;
 
     return { outcome: "applied", effect, result: presentConcurso(concurso) };
   }
 
-  const effect =
-    outcome.reason === "outsideRadius"
-      ? `O concurso está fora do raio de pesquisa de ${outcome.radiusKm} km.`
-      : "O concurso não foi encontrado.";
+  return outcome.error.match({
+    ConcursoNotFound: (e) => presentRefusal("notFound", e.message),
+    ConcursoOutsideRadius: (e) => presentRefusal("outsideRadius", e.message),
+  });
+}
 
+function presentRefusal(
+  reason: "outsideRadius" | "notFound",
+  effect: string,
+): PresentedGetConcurso {
   return {
     outcome: "refused",
-    reason: outcome.reason,
+    reason,
     effect,
-    result: { outcome: "refused", reason: outcome.reason, effect },
+    result: { outcome: "refused", reason, effect },
   };
 }

@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { accessRefusalResponse, approvedContext } from "../../../access/access.server.js";
 import type { RefusalReason, StepOutcome } from "../../../../actions/actions.js";
 import { setLoteCategoriaInputSchema } from "./setLoteCategoria.schema.js";
+import { setLoteCategoriaRefusalStep } from "./setLoteCategoria.useCase.js";
 import {
   createAccessContextRepositories,
   createServices,
@@ -28,7 +29,7 @@ export const setLoteCategoria = createServerFn({ method: "POST" })
 
     if (!context.isOk) throw accessRefusalResponse(context.error);
 
-    const { step } = await createServices(context.value.database, ENV).setLoteCategoria.execute(
+    const result = await createServices(context.value.database, ENV).setLoteCategoria.execute(
       {
         company: context.value.company,
         actor: { kind: "person", userId: context.value.user.id },
@@ -36,6 +37,11 @@ export const setLoteCategoria = createServerFn({ method: "POST" })
       },
       data,
     );
+
+    const step = result.match({
+      ok: ({ step }) => step,
+      err: (exception) => setLoteCategoriaRefusalStep(data, exception),
+    });
 
     return { outcome: step.outcome, reason: step.reason, message: step.effect };
   });

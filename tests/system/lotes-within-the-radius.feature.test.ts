@@ -86,11 +86,13 @@ feature
 
     expect(company).toBeDefined();
 
-    const list = await new ListLotesUseCase({
-      lotes: new DrizzleLoteRepository(db),
-      recolhas: new DrizzleRecolhaRepository(db),
-      places: PlaceCatalogue.caop2025(),
-    }).execute({ company: company!, now: system.clock.now() }, defaultSearch);
+    const list = (
+      await new ListLotesUseCase({
+        lotes: new DrizzleLoteRepository(db),
+        recolhas: new DrizzleRecolhaRepository(db),
+        places: PlaceCatalogue.caop2025(),
+      }).execute({ company: company!, now: system.clock.now() }, defaultSearch)
+    ).getOrThrow();
 
     // result verification
     expect(

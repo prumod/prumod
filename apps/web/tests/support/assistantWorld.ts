@@ -37,16 +37,18 @@ import {
 } from "../../src/pages/discovery/modules/assistant/assistant.server.js";
 import {
   GetComparisonUseCase,
+  GetConcursoUseCase,
   InMemoryLoteCategoriaRepositorySpy,
   InMemoryLoteRepositorySpy,
   InMemoryRecolhaRepositorySpy,
   ListLotesUseCase,
   SetLoteCategoriaUseCase,
-  defaultSearch,
   type LoteCategoriaRepository,
   type PublicLoteReadModel,
   type LoteRepository,
   type RecolhaRepository,
+  DiscoveryView,
+  viewDtoOf,
 } from "../../src/shared/modules/discovery/discovery.js";
 import {
   DrizzleLoteCategoriaRepository,
@@ -786,6 +788,37 @@ export function makeListLotes(world: World) {
   });
 }
 
+/**
+ * The tools a request offers the model when the catalogue has the search, the view actions and the
+ * two data actions, in the catalogue's order. The data actions are offered in every mode: the guard
+ * refuses them under «Desligado».
+ */
+export const OFFERED_TOOLS = [
+  "searchLotes",
+  "selectLotes",
+  "clearSelection",
+  "compareLotes",
+  "closeComparison",
+  "setFilters",
+  "clearFilters",
+  "filterByPlaces",
+  "setSort",
+  "openConcurso",
+  "closeConcurso",
+  "openScreen",
+  "updateCompanyProfile",
+  "setLoteCategoria",
+] as const;
+
+export function makeGetConcurso(world: World) {
+  return new GetConcursoUseCase({
+    lotes: new CountingLoteRepository(world.store.lotes(), () => {
+      world.externalRequests += 1;
+    }),
+    places,
+  });
+}
+
 export function makeGetComparison(world: World) {
   return new GetComparisonUseCase({
     lotes: new CountingLoteRepository(world.store.lotes(), () => {
@@ -912,6 +945,7 @@ function makeCatalogue(world: World, listLotes: ListLotesUseCase) {
   return createActionCatalogue(world.store.companies(), {
     listLotes,
     getComparison: makeGetComparison(world),
+    getConcurso: makeGetConcurso(world),
     setLoteCategoria: new SetLoteCategoriaUseCase({
       lotes: world.store.lotes(),
       categorias: world.store.categorias(),
@@ -995,7 +1029,7 @@ export async function askAna(world: World, text: string, position = 1) {
 
   world.lastResult = await useCase.execute(contextFor(world, ANA_ID), {
     text,
-    view: defaultSearch,
+    view: viewDtoOf(DiscoveryView.initial()),
     position,
   });
 }
@@ -1040,7 +1074,7 @@ export async function askThroughControlledAiSdk(world: World, text: string) {
 
     world.lastResult = await useCase.execute(contextFor(world, ANA_ID), {
       text,
-      view: defaultSearch,
+      view: viewDtoOf(DiscoveryView.initial()),
       position: loaded.nextPosition,
     });
 
@@ -1063,7 +1097,7 @@ export async function askAs(world: World, userId: string, text: string) {
 
   world.lastResult = await makeSendUseCase(world).execute(contextFor(world, userId), {
     text,
-    view: defaultSearch,
+    view: viewDtoOf(DiscoveryView.initial()),
     position: loaded.nextPosition,
   });
 }

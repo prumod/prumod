@@ -1,7 +1,6 @@
 import { afterAll, beforeAll, describe, expect } from "vitest";
 import { feature } from "../../../../../features/discovery/compare-lotes.feature";
 import {
-  ChangeViewUseCase,
   DiscoveryView,
   LoteComparison,
   discoveryActions,
@@ -121,10 +120,7 @@ async function runAssistantAction(
 ): Promise<Step> {
   const listLotes = await world.listLotesUseCase();
 
-  const changeView = new ChangeViewUseCase({
-    listLotes,
-    getComparison: await world.getComparisonUseCase(),
-  });
+  const changeView = await world.changeViewUseCase();
 
   const catalogue = new ActionCatalogue<DiscoveryActionContext<Company>, DiscoveryViewValue>(
     discoveryActions<Company>(listLotes, places, changeView),
@@ -204,10 +200,10 @@ function bind(createStore: () => Promise<LoteStore>) {
           LoteComparison.make(world.view.search.comparisonLoteIds ?? []),
         );
 
-        if (comparison.outcome !== "shown") throw new Error("The comparison did not open.");
+        if (!comparison.isOk) throw new Error("The comparison did not open.");
 
         // state verification
-        const model = ComparisonViewModel.fromDomain(comparison.lotes);
+        const model = ComparisonViewModel.fromDomain(comparison.value);
 
         expect(model.columns.map((column) => column.titulo)).toEqual([
           "Escola Básica de Marrazes",

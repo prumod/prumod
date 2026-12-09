@@ -10,14 +10,19 @@ import {
   accessRefusalResponse,
   approvedContext,
 } from "../../../../../../shared/modules/access/access.server.js";
+import type {
+  DiscoveryViewDto,
+  Screen,
+} from "../../../../../../shared/modules/discovery/discovery.js";
 import type { ConversationMessageView } from "../../domain/conversation.js";
 import { sendMessageInputSchema, type SendMessageInputDto } from "./sendMessage.schema.js";
-import type { SendMessageException } from "./sendMessage.useCase.js";
 
 export type SendMessageOutputDto =
   | {
       readonly kind: "replied";
       readonly message: ConversationMessageView;
+      readonly view: DiscoveryViewDto;
+      readonly screen: Screen | null;
       readonly nextPosition: number;
       readonly summarizedThrough: number | null;
     }
@@ -34,20 +39,6 @@ export type SendMessageOutputDto =
 function httpError(status: 400 | 409, error: string) {
   return Response.json({ error }, { status, headers: { "Cache-Control": "no-store" } });
 }
-
-const mapFailure: Record<SendMessageException["_tag"], (message: string) => SendMessageOutputDto> =
-  {
-    InvalidMessageInput: (message) => {
-      throw httpError(400, message);
-    },
-    ConversationPositionConflict: (message) => {
-      throw httpError(409, message);
-    },
-    DailyRequestLimitReached: (message) => ({ kind: "refused", reason: "dailyLimit", message }),
-    ConversationTooLarge: (message) => ({ kind: "refused", reason: "tooLarge", message }),
-    AssistantUnavailable: (message) => ({ kind: "unavailable", message }),
-    RequestAborted: (message) => ({ kind: "unavailable", message }),
-  };
 
 export const sendMessage = createServerFn({ method: "POST" })
   .validator((raw: SendMessageInputDto) => raw)
@@ -79,9 +70,34 @@ export const sendMessage = createServerFn({ method: "POST" })
       request.signal,
     );
 
-    if (result.isOk) {
-      return { kind: "replied", ...result.value };
-    }
-
-    return mapFailure[result.error._tag](result.error.message);
+    return result.match({
+      ok: (reply): SendMessageOutputDto => ({ kind: "replied", ...reply }),
+      err: (exception) =>
+        exception.match({
+          InvalidMessageInput: (e): SendMessageOutputDto => {
+            throw httpError(400, e.message);
+          },
+          ConversationPositionConflict: (e): SendMessageOutputDto => {
+            throw httpError(409, e.message);
+          },
+          DailyRequestLimitReached: (e): SendMessageOutputDto => ({
+            kind: "refused",
+            reason: "dailyLimit",
+            message: e.message,
+          }),
+          ConversationTooLarge: (e): SendMessageOutputDto => ({
+            kind: "refused",
+            reason: "tooLarge",
+            message: e.message,
+          }),
+          AssistantUnavailable: (e): SendMessageOutputDto => ({
+            kind: "unavailable",
+            message: e.message,
+          }),
+          RequestAborted: (e): SendMessageOutputDto => ({
+            kind: "unavailable",
+            message: e.message,
+          }),
+        }),
+    });
   });

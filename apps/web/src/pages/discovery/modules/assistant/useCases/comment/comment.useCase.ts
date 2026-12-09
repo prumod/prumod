@@ -97,7 +97,9 @@ export class CommentUseCase {
   private async refusalOf(context: ActionContext<Company>, targets: ContextTargets) {
     if (targets.kind === "places") return this.placesRefusalOf(context, targets.ids);
 
-    const { found, unknown } = await this.dependencies.findLotes.execute(context, targets.ids);
+    const { found, unknown } = (
+      await this.dependencies.findLotes.execute(context, targets.ids)
+    ).match({ ok: (value) => value, err: (error: never) => error });
 
     if (unknown.length > 0) return new CommentTargetNotFound("lotes", unknown.length);
 

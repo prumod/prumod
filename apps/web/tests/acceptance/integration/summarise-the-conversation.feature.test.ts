@@ -20,6 +20,7 @@ import {
   MemoryAssistantStore,
   SIGN_IN_REQUESTS,
   type World,
+  OFFERED_TOOLS,
   askAna,
   askNext,
   askThroughControlledAiSdk,
@@ -589,10 +590,12 @@ function bind(createStore: () => Promise<AssistantStore>) {
       await world.store.conversations().discardFrom(world.company.id, ANA_ID, 10);
     })
     .then("a conversa da Ana tem 9 mensagens e não tem resumo")(async (world: World) => {
-      const conversation = await new GetConversationUseCase(
-        world.store.conversations(),
-        world.store.preferences(),
-      ).execute(contextFor(world, ANA_ID));
+      const conversation = (
+        await new GetConversationUseCase(
+          world.store.conversations(),
+          world.store.preferences(),
+        ).execute(contextFor(world, ANA_ID))
+      ).getOrThrow();
 
       // state verification
       expect(conversation.messages).toHaveLength(9);
@@ -654,10 +657,12 @@ function bind(createStore: () => Promise<AssistantStore>) {
     })
     .then("a conversa da Ana tem 18 mensagens e o resumo fica guardado com o pedido 16")(
       async (world: World) => {
-        const conversation = await new GetConversationUseCase(
-          world.store.conversations(),
-          world.store.preferences(),
-        ).execute(contextFor(world, ANA_ID));
+        const conversation = (
+          await new GetConversationUseCase(
+            world.store.conversations(),
+            world.store.preferences(),
+          ).execute(contextFor(world, ANA_ID))
+        ).getOrThrow();
 
         // state verification
         expect(conversation.messages).toHaveLength(18);
@@ -681,10 +686,12 @@ function bind(createStore: () => Promise<AssistantStore>) {
       await world.store.conversations().discardFrom(world.company.id, ANA_ID, 1);
     })
     .then("a conversa da Ana tem 0 mensagens e não tem resumo")(async (world: World) => {
-      const conversation = await new GetConversationUseCase(
-        world.store.conversations(),
-        world.store.preferences(),
-      ).execute(contextFor(world, ANA_ID));
+      const conversation = (
+        await new GetConversationUseCase(
+          world.store.conversations(),
+          world.store.preferences(),
+        ).execute(contextFor(world, ANA_ID))
+      ).getOrThrow();
 
       // state verification
       expect(conversation.messages).toHaveLength(0);
@@ -722,10 +729,12 @@ function bind(createStore: () => Promise<AssistantStore>) {
       expect(world.runtime.calls).toHaveLength(0);
     })
     .and("a conversa da Ana tem 20 mensagens e não tem resumo")(async (world: World) => {
-      const conversation = await new GetConversationUseCase(
-        world.store.conversations(),
-        world.store.preferences(),
-      ).execute(contextFor(world, ANA_ID));
+      const conversation = (
+        await new GetConversationUseCase(
+          world.store.conversations(),
+          world.store.preferences(),
+        ).execute(contextFor(world, ANA_ID))
+      ).getOrThrow();
 
       // state verification
       expect(conversation.messages).toHaveLength(20);
@@ -814,9 +823,10 @@ function bind(createStore: () => Promise<AssistantStore>) {
       expect(world.lastResult?.isOk).toBe(true);
       expect(world.controlledSeen?.toolNames[0]).toEqual([]);
       expect(world.controlledSeen?.maxTokens[0]).toBe(1024);
-      const tools = ["searchLotes", "updateCompanyProfile", "setLoteCategoria"];
-
-      expect(world.controlledSeen?.toolNames.slice(1)).toEqual([tools, tools]);
+      expect(world.controlledSeen?.toolNames.slice(1)).toEqual([
+        [...OFFERED_TOOLS],
+        [...OFFERED_TOOLS],
+      ]);
     })
     .and("o resumo guardado é o texto devolvido pelo servidor de modelo controlado")(
       async (world: World) => {

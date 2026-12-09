@@ -299,14 +299,12 @@ export function createAssistantRuntime(
   }
 }
 
-/** The discovery reads the catalogue's entries run; the concurso reads are optional. */
+/** The discovery reads the catalogue's entries run; the name search of `findConcurso` is optional. */
 export type DiscoveryReads = {
   readonly listLotes: ListLotesUseCase;
   readonly getComparison: GetComparisonUseCase;
-  readonly concursos?: {
-    readonly getConcurso: GetConcursoUseCase;
-    readonly findConcurso: FindConcursoUseCase;
-  };
+  readonly getConcurso: GetConcursoUseCase;
+  readonly findConcurso?: FindConcursoUseCase;
   /** The data action that gives a lote the company's own categoria; the person's form and the assistant share it. */
   readonly setLoteCategoria?: SetLoteCategoriaUseCase;
 };
@@ -333,18 +331,24 @@ export function createActionCatalogue(
   reads?: DiscoveryReads,
   context?: { readonly comment: CommentUseCase; readonly cite: CiteUseCase },
 ) {
+  const places = PlaceCatalogue.caop2025();
   const updateCompanyProfile = new UpdateCompanyProfileUseCase(companies);
 
   const discovery = reads
     ? discoveryActions<Company>(
         reads.listLotes,
-        PlaceCatalogue.caop2025(),
-        new ChangeViewUseCase({ listLotes: reads.listLotes, getComparison: reads.getComparison }),
+        places,
+        new ChangeViewUseCase({
+          listLotes: reads.listLotes,
+          getComparison: reads.getComparison,
+          getConcurso: reads.getConcurso,
+          places,
+        }),
       )
     : [];
 
-  const concursoReads = reads?.concursos
-    ? concursoActions<Company>(reads.concursos.getConcurso, reads.concursos.findConcurso)
+  const concursoReads = reads?.findConcurso
+    ? concursoActions<Company>(reads.getConcurso, reads.findConcurso)
     : [];
 
   return new ActionCatalogue<DiscoveryActionContext<Company>, DiscoveryView>([
@@ -410,7 +414,8 @@ export function createServices(database: Database, env: AssistantEnvironment, re
     createActionCatalogue(companies, {
       listLotes,
       getComparison,
-      concursos: { getConcurso, findConcurso },
+      getConcurso,
+      findConcurso,
       setLoteCategoria,
     });
 

@@ -48,7 +48,10 @@ export const comment = createServerFn({ method: "POST" })
       parsed.data,
     );
 
-    if (!result.isOk) throw contextItemRefusalResponse(result.error);
-
-    return { commentId: result.value.id };
+    return result.match({
+      ok: (item) => ({ commentId: item.id }),
+      err: (exception) => {
+        throw contextItemRefusalResponse(exception);
+      },
+    });
   });

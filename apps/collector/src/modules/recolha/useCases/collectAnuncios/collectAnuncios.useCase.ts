@@ -1,3 +1,4 @@
+import { err, Exception, ok, type Result } from "@prumod/shared/model";
 import type { PlaceCatalogue } from "@prumod/shared/places";
 import type { ParsedAnuncio } from "../../domain/anuncio";
 import { FeedUnavailable } from "../../infra/outgoing/anuncioSource/anuncio.source";
@@ -5,7 +6,7 @@ import type { AnuncioSource, FeedItem } from "../../infra/outgoing/anuncioSource
 import type { Clock } from "../../domain/clock";
 import { lisbonDate } from "../../domain/clock";
 import { CollectionRun } from "../../domain/collectionRun";
-import type { CollectionOutcome } from "../../domain/collectionRun";
+import type { CollectionOutcome, CollectionRunFailureReason } from "../../domain/collectionRun";
 import { Concurso } from "../../domain/Concurso.entity";
 import type { ConcursoRepository } from "../../repos/concurso/concurso.repository";
 import { entidadeKey } from "../../domain/entidadeAdjudicante";
@@ -16,6 +17,44 @@ import type {
 } from "../../repos/recolha/recolha.repository";
 import { WriteConflict, WriteRejected } from "../../domain/writeBatch.unitOfWork";
 import type { WriteBatches } from "../../domain/writeBatch.unitOfWork";
+
+/** A run that could not list the feed: the next run reads it again. */
+export class CollectionFeedUnavailable extends Exception("CollectionFeedUnavailable")<{
+  message: string;
+}> {
+  constructor() {
+    super({ message: "O feed do Diário da República não estava disponível." });
+  }
+}
+
+/** A run that could not fetch an anúncio of the day: the next run reads it again. */
+export class CollectionAnuncioUnavailable extends Exception("CollectionAnuncioUnavailable")<{
+  message: string;
+}> {
+  constructor() {
+    super({ message: "Um anúncio do dia não pôde ser lido nesta execução." });
+  }
+}
+
+/** A run that stored an anúncio the parser could not read: the day reads «falhou». */
+export class CollectionAnuncioUnreadable extends Exception("CollectionAnuncioUnreadable")<{
+  message: string;
+}> {
+  constructor() {
+    super({ message: "Um anúncio do dia não tem um texto legível." });
+  }
+}
+
+export type CollectionRunException =
+  | CollectionFeedUnavailable
+  | CollectionAnuncioUnavailable
+  | CollectionAnuncioUnreadable;
+
+const failureOf: Record<CollectionRunFailureReason, () => CollectionRunException> = {
+  feedUnavailable: () => new CollectionFeedUnavailable(),
+  anuncioUnavailable: () => new CollectionAnuncioUnavailable(),
+  anuncioUnreadable: () => new CollectionAnuncioUnreadable(),
+};
 
 /**
  * Reads today's anúncios and stores the empreitadas (PRD #104 story 5, rule 11). Each item is one
@@ -40,7 +79,16 @@ export class CollectAnunciosUseCase {
     },
   ) {}
 
-  async execute(): Promise<CollectionOutcome> {
+  /** One run as a result: the publication date of the feed it stored, or why the run failed. */
+  async execute(): Promise<Result<{ readonly publicationDate: string }, CollectionRunException>> {
+    const outcome = await this.run();
+
+    if (outcome.outcome === "ok") return ok({ publicationDate: outcome.publicationDate });
+
+    return err(failureOf[outcome.reason]());
+  }
+
+  private async run(): Promise<CollectionOutcome> {
     const { source, recolhas, batches, clock } = this.dependencies;
     const startedAt = clock.now();
     const today = lisbonDate(startedAt);
