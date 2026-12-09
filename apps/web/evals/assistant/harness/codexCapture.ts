@@ -16,6 +16,7 @@ import {
   newRunDirectory,
   promptInputArguments,
   runProbe,
+  succeeded,
 } from "./codexHarness.js";
 
 /** The committed capture, next to this file. */
@@ -166,7 +167,7 @@ export async function captureCodexSurface(
       "empty",
     );
 
-    if (child.timedOut || child.exitCode !== 0) {
+    if (!succeeded(child)) {
       throw new Error("Codex printed no prompt input to capture.");
     }
 
@@ -183,4 +184,75 @@ export function readCapture(): CodexCapture {
 
 export function writeCapture(capture: CodexCapture) {
   writeFileSync(CAPTURE_PATH, `${JSON.stringify(capture, null, 2)}\n`);
+}
+
+/**
+ * The built-ins a judge must not have: Code Mode (`exec` runs a standalone cell, which the JSONL reports with
+ * no tool item, so a judge that used it would look like one that answered from the evidence) and the
+ * collaboration tools (several have no JSONL item either).
+ */
+const JUDGE_FORBIDDEN_TOOLS = [
+  "exec",
+  "wait",
+  "spawn_agent",
+  "send_input",
+  "send_message",
+  "resume_agent",
+  "wait_agent",
+  "close_agent",
+  "list_agents",
+  "assign_task",
+];
+
+/** The names of the tools a printed prompt input lists, those inside a namespace and those that stand alone. */
+function toolNamesOf(items: readonly z.infer<typeof inputItemSchema>[]) {
+  return items
+    .flatMap((item) => item.tools ?? [])
+    .flatMap((entry) =>
+      entry.tools === undefined ? [entry.name] : entry.tools.map((tool) => tool.name),
+    );
+}
+
+/** The items a printed prompt input holds, or null when it is not a list of items. */
+function printedItemsOf(printed: string) {
+  try {
+    const parsed = z.array(inputItemSchema).safeParse(JSON.parse(printed));
+
+    return parsed.success ? parsed.data : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Why the tool surface a judge launch prints is not closed: one problem for each forbidden tool it lists, and one
+ * when the output cannot be read (what a judge could call is then unknown, and its silence proves nothing).
+ */
+export function judgeSurfaceProblems(printed: string): string[] {
+  const items = printedItemsOf(printed);
+
+  if (items === null) return ["the judge's prompt input cannot be read, so its tools are unknown"];
+
+  return toolNamesOf(items)
+    .filter((name) => JUDGE_FORBIDDEN_TOOLS.includes(name))
+    .map((name) => `the judge's launch still lists the tool ${name}`);
+}
+
+/**
+ * Reads the tool surface of the judge's launch: `codex debug prompt-input` with the judge's flags (no tool
+ * server, the built-ins off) in an empty CODEX_HOME, which calls no model, and the problems it shows. A
+ * judge's reply with no tool event is accepted only because this surface lists nothing that acts silently.
+ */
+export async function judgeSurfaceOf(instructions: string, model: string) {
+  const run = newRunDirectory("prumod-judge-surface-", instructions);
+
+  try {
+    const child = await runProbe(promptInputArguments(model, run, null, CAPTURE_MESSAGE), "empty");
+
+    return succeeded(child)
+      ? judgeSurfaceProblems(child.stdout)
+      : ["Codex printed no prompt input for the judge's launch"];
+  } finally {
+    rmSync(run.directory, { recursive: true, force: true });
+  }
 }

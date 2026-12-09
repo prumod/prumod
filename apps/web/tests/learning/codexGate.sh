@@ -12,7 +12,13 @@ if [ -z "${CODEX_HOME:-}" ] || [ "${PRUMOD_EVAL_FREE_ACCOUNT:-}" != "confirmed" 
   exit 1
 fi
 
-# A global instruction or configuration file in the home changes what a trial reads (harness/codexHarness.ts, userInputEntries).
+# A home that cannot be listed is not an empty home: fail closed (harness/codexHarness.ts, launchProblem).
+if ! ls -A "$CODEX_HOME" >/dev/null 2>&1; then
+  echo "SKIP codex learning test: CODEX_HOME cannot be listed."
+  exit 1
+fi
+
+# A global instruction or configuration file in the home changes what a trial reads (harness/codexHarness.ts, launchProblem).
 for entry in AGENTS.md AGENTS.override.md config.toml hooks.json; do
   if [ -e "$CODEX_HOME/$entry" ]; then
     echo "SKIP codex learning test: CODEX_HOME holds $entry; use a folder with the login only."

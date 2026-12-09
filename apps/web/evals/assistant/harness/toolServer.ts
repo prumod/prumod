@@ -26,6 +26,9 @@ type Message = z.infer<typeof messageSchema>;
 const requestId = process.env.EVAL_REQUEST_ID ?? "";
 const tracePath = process.env.EVAL_TRACE_PATH ?? "";
 
+/** Set only by the learning test: each result is wrapped with this per-run value, so a reply that holds it proves the result reached the model. */
+const resultNonce = process.env.EVAL_RESULT_NONCE ?? "";
+
 const request = REFERENCE_REQUESTS.find((candidate) => candidate.id === requestId);
 
 if (request === undefined || tracePath === "") {
@@ -102,13 +105,14 @@ async function callTool(name: string, args: ActionInputPayload) {
   // A name the guard does not offer is refused as a step, with the same limits as a call.
   const outcome = known ? await guard.call(name, args) : guard.reject(name, args);
 
-  toolResults.push(JSON.stringify(outcome.result));
+  const text = JSON.stringify(
+    resultNonce === "" ? outcome.result : { nonce: resultNonce, result: outcome.result },
+  );
+
+  toolResults.push(text);
   writeTrace();
 
-  return jsonPayloadOf({
-    content: [{ type: "text", text: JSON.stringify(outcome.result) }],
-    isError: false,
-  });
+  return jsonPayloadOf({ content: [{ type: "text", text }], isError: false });
 }
 
 async function handle(message: Message) {

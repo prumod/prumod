@@ -12,25 +12,28 @@ import {
   type RecordedStep,
 } from "../../../src/pages/discovery/modules/assistant/assistant.js";
 import {
-  accountProblem,
   CODEX_VERSION,
-  CodexHomeNotSet,
+  type CodexHomeHasUserInput,
+  type CodexHomeNotSet,
+  type CodexHomeUnreadable,
+  type CodexSystemConfigPresent,
   DEFAULT_EVAL_MODEL,
   execArguments,
-  FreeAccountNotConfirmed,
+  type FreeAccountNotConfirmed,
   HARNESS_SETTINGS,
   installedCodexVersion,
+  launchProblem,
   LOGIN_STATUS_ARGUMENTS,
   mcpListArguments,
   MODELS_ARGUMENTS,
   newRunDirectory,
   runCodex,
   runProbe,
+  succeeded,
   TOOL_SERVER_NAME,
   type ToolServerInput,
-  userInputEntries,
 } from "../harness/codexHarness.js";
-import { readCapture } from "../harness/codexCapture.js";
+import { judgeSurfaceOf, readCapture } from "../harness/codexCapture.js";
 import { listToolServerTools } from "../harness/toolServerProbe.js";
 import { eventsOf, isAssistantTool, type ProviderError } from "../harness/codexEvents.js";
 import { jsonPayloadSchema } from "../harness/jsonPayload.js";
@@ -50,7 +53,7 @@ import {
   type Verdict,
   type WorldFacts,
 } from "../verifier/verify.js";
-import { judgeReply, type JudgeVerdict } from "./judge.js";
+import { JUDGE_INSTRUCTIONS, judgeReply, type JudgeVerdict } from "./judge.js";
 
 /** Trials per request, and the attempts a trial gets when an infrastructure failure makes it invalid. */
 export const TRIALS = 3;
@@ -84,13 +87,11 @@ export class CodexNotLoggedIn extends Exception("CodexNotLoggedIn")<{ message: s
   }
 }
 
-/** `CODEX_HOME` holds a global instruction or configuration file: a live run and the probes would read what the fingerprint does not cover. */
-export class CodexHomeHasUserInput extends Exception("CodexHomeHasUserInput")<{
-  message: string;
-}> {
-  constructor(names: readonly string[]) {
+/** A judge launch still lists a tool that can act with no JSONL item (Code Mode, a collaboration tool), or its tools cannot be read. */
+export class JudgeSurfaceOpen extends Exception("JudgeSurfaceOpen")<{ message: string }> {
+  constructor(problems: readonly string[]) {
     super({
-      message: `A pasta CODEX_HOME tem ${names.join(", ")}: uma instrução global ou um ficheiro de configuração muda o que o modelo recebe e o que as sondas leem, e a impressão digital não o cobre. Usa uma pasta só com o login.`,
+      message: `A superfície de ferramentas do juiz não está fechada (${problems.join("; ")}): um juiz que as usasse não deixava rasto nos eventos.`,
     });
   }
 }
@@ -402,10 +403,12 @@ const catalogueSchema = z.object({ models: z.array(z.object({ slug: z.string() }
 
 /**
  * The models Codex offers now, from `codex debug models` run with the configuration and the CODEX_HOME
- * of a trial; none when it prints no catalogue.
+ * of a trial (a home with a configuration file is refused before it starts); none when it fails or prints no catalogue.
  */
 export async function listedModels() {
   const child = await runProbe(MODELS_ARGUMENTS, "inherited");
+
+  if (!succeeded(child)) return [];
 
   try {
     const parsed = catalogueSchema.safeParse(JSON.parse(child.stdout));
@@ -428,15 +431,17 @@ const PROBED_TOOL_SERVER: ToolServerInput = {
 
 /**
  * The names of the MCP servers a run's configuration enables, from `codex mcp list` with the run's
- * overrides and features, read from the run's own CODEX_HOME (the home has no configuration file, so
- * what loads there is what a run loads: system and managed configuration, and a managed login's
- * connector). Null when the command prints no list.
+ * overrides and features, read from the run's own CODEX_HOME (the launch check has found no configuration
+ * file there, so what loads there is what a run loads: a managed login's connector included). Null when
+ * the command fails or prints no list.
  */
 export async function enabledToolServers(withToolServer: boolean): Promise<string[] | null> {
   const child = await runProbe(
     mcpListArguments(withToolServer ? PROBED_TOOL_SERVER : null),
     "inherited",
   );
+
+  if (!succeeded(child)) return null;
 
   try {
     const parsed = serverListSchema.safeParse(JSON.parse(child.stdout));
@@ -458,11 +463,13 @@ export function exposesOnlyAllowedServers(
 }
 
 /**
- * Checks, in order, that the operator confirmed the account is free (the plan itself cannot be read),
- * that `CODEX_HOME` is set and holds no instruction or configuration file, that the installed Codex binary
- * is the pinned version, that it is logged in
- * with ChatGPT and offers the model (both read the way a trial reads them), and that a trial's and the
- * judge's configuration expose no MCP server besides the tool server.
+ * Checks, in order, that a Codex launch with the account is allowed (`launchProblem`: the operator confirmed
+ * the account is free, the plan itself cannot be read; `CODEX_HOME` is set, can be listed and holds no
+ * instruction, configuration or hook file; the machine has no system Codex configuration), that the installed
+ * Codex binary is the pinned version, that it is logged in with ChatGPT and offers the model (both read the
+ * way a trial reads them, and only a process that exited 0 counts), that a trial's and the judge's
+ * configuration expose no MCP server besides the tool server, and that the judge's launch lists no tool that
+ * acts without a JSONL item. Each later launch checks `launchProblem` again.
  */
 export async function checkEnvironment(
   model: string,
@@ -471,20 +478,19 @@ export async function checkEnvironment(
     { readonly version: string },
     | FreeAccountNotConfirmed
     | CodexHomeNotSet
+    | CodexHomeUnreadable
     | CodexHomeHasUserInput
+    | CodexSystemConfigPresent
     | CodexVersionMismatch
     | CodexNotLoggedIn
     | ModelNotListed
     | ForeignToolServer
+    | JudgeSurfaceOpen
   >
 > {
-  const problem = accountProblem();
+  const problem = launchProblem();
 
   if (problem !== null) return err(problem);
-
-  const userInput = userInputEntries(process.env.CODEX_HOME ?? "");
-
-  if (userInput.length > 0) return err(new CodexHomeHasUserInput(userInput));
 
   const found = (await installedCodexVersion()) ?? "desconhecida";
 
@@ -492,8 +498,13 @@ export async function checkEnvironment(
 
   const login = await runProbe(LOGIN_STATUS_ARGUMENTS, "inherited");
 
-  // `codex login status` prints "Logged in using ChatGPT" on stderr (stdout in some versions): read both.
-  if (!`${login.stdout}${login.stderr}`.includes("Logged in using ChatGPT")) {
+  // `codex login status` prints "Logged in using ChatGPT" on stderr (stdout in some versions): read each
+  // stream on its own (never joined, so two fragments cannot make the phrase), and only from a process that exited 0.
+  const loggedIn =
+    succeeded(login) &&
+    [login.stdout, login.stderr].some((output) => output.includes("Logged in using ChatGPT"));
+
+  if (!loggedIn) {
     return err(new CodexNotLoggedIn());
   }
 
@@ -512,6 +523,10 @@ export async function checkEnvironment(
     return err(new ForeignToolServer((judgeServers ?? []).length));
   }
 
+  const judgeSurface = await judgeSurfaceOf(JUDGE_INSTRUCTIONS, model);
+
+  if (judgeSurface.length > 0) return err(new JudgeSurfaceOpen(judgeSurface));
+
   return ok({ version: found });
 }
 
@@ -523,7 +538,7 @@ export async function runRequests(
     readonly onRequest: (outcome: RequestOutcome) => void;
   },
 ): Promise<RunSummary> {
-  const problem = accountProblem();
+  const problem = launchProblem();
 
   if (problem !== null) throw new Error(problem.message);
 

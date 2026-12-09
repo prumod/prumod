@@ -1,5 +1,14 @@
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, isAbsolute, join } from "node:path";
 import { describe, expect, test } from "vitest";
@@ -19,6 +28,9 @@ import {
 } from "../../../evals/assistant/harness/codexEvents.js";
 import {
   CODEX_VERSION,
+  CodexHomeHasUserInput,
+  CodexHomeUnreadable,
+  CodexSystemConfigPresent,
   codexEnvironment,
   DEFAULT_EVAL_MODEL,
   DISABLED_FEATURES,
@@ -31,6 +43,7 @@ import {
   inheritedEnvironment,
   installedCodexVersion,
   JUDGE_DISABLED_FEATURES,
+  launchProblem,
   LOGIN_STATUS_ARGUMENTS,
   mcpListArguments,
   MODELS_ARGUMENTS,
@@ -39,14 +52,16 @@ import {
   runChild,
   runCodex,
   runProbe,
+  succeeded,
+  SYSTEM_CONFIG_DIRECTORY,
   TOOL_SERVER_APPROVAL,
   toolServerOverrides,
-  userInputEntries,
 } from "../../../evals/assistant/harness/codexHarness.js";
 import {
   CAPTURE_MESSAGE,
   captureCodexSurface,
   captureOfPromptInput,
+  judgeSurfaceProblems,
   readCapture,
 } from "../../../evals/assistant/harness/codexCapture.js";
 import { listToolServerTools } from "../../../evals/assistant/harness/toolServerProbe.js";
@@ -64,7 +79,6 @@ import {
 import {
   checkEnvironment,
   classifyAttempt,
-  CodexHomeHasUserInput,
   CodexNotLoggedIn,
   CodexVersionMismatch,
   enabledToolServers,
@@ -72,6 +86,7 @@ import {
   factsOf,
   ForeignToolServer,
   harnessOf,
+  JudgeSurfaceOpen,
   listedModels,
   ModelNotListed,
   requestPassed,
@@ -83,7 +98,7 @@ import {
 import { judgeConfigOf, judgeReply } from "../../../evals/assistant/runner/judge.js";
 import {
   EXPECTED_TOOL,
-  identifiersOf,
+  newNonce,
   trialProblems,
   TRIAL_MESSAGE,
 } from "../../learning/codex/prumodTrial.js";
@@ -1163,17 +1178,27 @@ type FakeCodex = {
   readonly version?: string;
   readonly login?: string;
   /** Where `codex login status` prints its answer: Codex 0.174.0 prints it on stderr. */
-  readonly loginStream?: "stderr" | "stdout";
+  readonly loginStream?: "stderr" | "stdout" | "split";
   readonly models?: readonly string[];
   /** MCP servers the configuration enables whatever the run's overrides say, as a system config would. */
   readonly systemServers?: readonly string[];
   /** MCP servers only the account's own CODEX_HOME shows, as a managed login's connector would be. */
   readonly accountServers?: readonly string[];
   readonly promptInput?: string;
+  /** What the prompt input prints when the run's flags turn Code Mode off, as the judge's do; the default is `promptInput`. */
+  readonly judgePromptInput?: string;
   readonly exec?: readonly string[];
+  /** The exit code of the login, catalogue and listing commands, which print their answer first. */
+  readonly exitCode?: number;
 };
 
-type FakeCall = { readonly args: string[]; readonly home: string; readonly entries: number };
+type FakeCall = {
+  readonly args: string[];
+  readonly home: string;
+  readonly entries: number;
+  /** The user's files (instructions, configuration, hooks) the home held when the process started. */
+  readonly userInput: string[];
+};
 
 /**
  * Runs `body` with a fake `codex` first on the PATH, and the given environment. The fake records each
@@ -1195,6 +1220,8 @@ async function withFakeCodex<T>(
     login: fake.login ?? "Logged in using ChatGPT",
     models: fake.models ?? [DEFAULT_EVAL_MODEL],
     loginStream: fake.loginStream ?? "stderr",
+    exitCode: fake.exitCode ?? 0,
+    judgePromptInput: fake.judgePromptInput ?? fake.promptInput ?? "[]",
     systemServers: fake.systemServers ?? [],
     accountServers: fake.accountServers ?? [],
     accountHome: environment.CODEX_HOME ?? "",
@@ -1210,13 +1237,17 @@ const CONFIG = ${JSON.stringify(config)};
 const a = process.argv.slice(2);
 const home = process.env.CODEX_HOME ?? "";
 const entries = (() => { try { return fs.readdirSync(home).length; } catch { return -1; } })();
-fs.appendFileSync(CONFIG.log, JSON.stringify({ args: a, home, entries }) + "\\n");
+const userInput = (() => { try { return fs.readdirSync(home).filter((name) => ["AGENTS.md", "AGENTS.override.md", "config.toml", "hooks.json"].includes(name) || name.endsWith(".config.toml")); } catch { return []; } })();
+fs.appendFileSync(CONFIG.log, JSON.stringify({ args: a, home, entries, userInput }) + "\\n");
+if (a[0] !== "--version" && !(a[0] === "debug" && a[1] === "prompt-input")) process.exitCode = CONFIG.exitCode;
 const out = (text) => process.stdout.write(text);
 if (a[0] === "--version") out("codex-cli " + CONFIG.version + "\\n");
+else if (a[0] === "login" && CONFIG.loginStream === "split") { process.stdout.write("Logged in using"); process.stderr.write(" ChatGPT\\n"); }
 else if (a[0] === "login") (CONFIG.loginStream === "stderr" ? process.stderr : process.stdout).write(CONFIG.login + "\\n");
 else if (a[0] === "debug" && a[1] === "models") out(JSON.stringify({ models: CONFIG.models.map((slug) => ({ slug })) }));
 else if (a[0] === "debug" && a[1] === "prompt-input") {
-  const items = JSON.parse(CONFIG.promptInput);
+  const judge = a.some((argument, index) => a[index - 1] === "--disable" && argument === "code_mode");
+  const items = JSON.parse(judge ? CONFIG.judgePromptInput : CONFIG.promptInput);
   const agents = home + "/AGENTS.md";
   const extra = fs.existsSync(agents) ? [{ type: "message", content: [{ type: "input_text", text: fs.readFileSync(agents, "utf8") }] }] : [];
   items.splice(Math.max(items.length - 1, 0), 0, ...extra);
@@ -1229,6 +1260,12 @@ else if (a[0] === "debug" && a[1] === "prompt-input") {
 `,
   );
   chmodSync(binary, 0o755);
+
+  // The account's home is a folder the launch check can list; the fake makes it when the test names one that does not exist.
+  const accountHome = environment.CODEX_HOME ?? "";
+  const madeHome = accountHome !== "" && !existsSync(accountHome);
+
+  if (madeHome) mkdirSync(accountHome, { recursive: true });
 
   const names = [...Object.keys(environment), "PATH"];
   const saved = Object.fromEntries(names.map((name) => [name, process.env[name]]));
@@ -1253,6 +1290,8 @@ else if (a[0] === "debug" && a[1] === "prompt-input") {
   } finally {
     names.forEach((name) => apply(name, saved[name]));
     rmSync(directory, { recursive: true, force: true });
+
+    if (madeHome) rmSync(accountHome, { recursive: true, force: true });
   }
 }
 
@@ -1314,10 +1353,11 @@ describe("the environment check: the account, the login, the model and the tool 
     await withFakeCodex({}, confirmed, async (calls) => {
       await checkEnvironment(DEFAULT_EVAL_MODEL);
 
-      const probe = (name: string) => calls().filter((call) => call.args[0] === name);
+      const probe = (...words: string[]) =>
+        calls().filter((call) => words.every((word, index) => call.args[index] === word));
 
       expect(probe("login").map((call) => call.home)).toEqual([confirmed.CODEX_HOME]);
-      expect(probe("debug").map((call) => call.home)).toEqual([confirmed.CODEX_HOME]);
+      expect(probe("debug", "models").map((call) => call.home)).toEqual([confirmed.CODEX_HOME]);
     });
 
     expect(cValues(LOGIN_STATUS_ARGUMENTS)).toEqual(cValues(FIXED_ARGUMENTS));
@@ -1334,8 +1374,11 @@ describe("the environment check: the account, the login, the model and the tool 
 
       expect(listing?.args).toContain("--json");
       expect(listing?.args.join(" ")).toContain("mcp_servers.prumod.command");
-      // The listing reads the run's own CODEX_HOME, with the run's overrides and features.
+      // The listing reads the run's own CODEX_HOME, with the run's overrides and features, and the home
+      // holds none of the user's files when the process starts (the isolation the empty home gave before).
       expect(listing?.home).toBe(confirmed.CODEX_HOME);
+      expect(listing?.userInput).toEqual([]);
+      expect(calls().every((call) => call.userInput.length === 0)).toBe(true);
       expect(cValues(listing?.args ?? [])).toEqual(
         expect.arrayContaining(cValues(FIXED_ARGUMENTS)),
       );
@@ -1351,6 +1394,13 @@ describe("the environment check: the account, the login, the model and the tool 
     expect(exposesOnlyAllowedServers([], false)).toBe(true);
     expect(exposesOnlyAllowedServers(["prumod"], false)).toBe(false);
     expect(mcpListArguments(null).join(" ")).not.toContain("mcp_servers.prumod");
+    // The judge's listing has the judge's extra disables, as its `exec` launch has; a trial's has not.
+    expect(featuresOf(mcpListArguments(null))).toEqual(
+      expect.arrayContaining([...JUDGE_DISABLED_FEATURES]),
+    );
+    expect(featuresOf(mcpListArguments({ requestId: "x", tracePath: "/tmp/t.json" }))).toEqual(
+      featuresOf(FIXED_ARGUMENTS),
+    );
   });
 
   test("the binary's own version is read, not the configured constant", async () => {
@@ -1774,11 +1824,111 @@ describe("the live run and the probes read what the fingerprint covers", () => {
     const home = homeWith(["auth.json", "version.json"]);
 
     try {
-      expect(userInputEntries(home)).toEqual([]);
-      expect(userInputEntries(join(home, "nao-existe"))).toEqual([]);
+      expect(launchProblem({ ...confirmed, CODEX_HOME: home })).toBeNull();
 
       await withFakeCodex({}, { ...confirmed, CODEX_HOME: home }, async () => {
         expect(errorOf(await checkEnvironment(DEFAULT_EVAL_MODEL))).toBeNull();
+      });
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+
+  test("the home check fails closed: a missing folder, and a folder with no read permission, are errors and not empty homes", () => {
+    const parent = mkdtempSync(join(tmpdir(), "prumod-home-test-"));
+    const unreadable = join(parent, "sem-leitura");
+
+    mkdirSync(unreadable);
+    // The login file stays readable by name, as a child that knows it would read it.
+    writeFileSync(join(unreadable, "auth.json"), "{}");
+    writeFileSync(join(unreadable, "config.toml"), "model_catalog_json = 'x'");
+    chmodSync(unreadable, 0o311);
+
+    try {
+      expect(
+        launchProblem({ ...confirmed, CODEX_HOME: join(parent, "nao-existe") }),
+      ).toBeInstanceOf(CodexHomeUnreadable);
+
+      // A superuser lists any folder, so there is nothing to refuse here.
+      if (process.getuid?.() !== 0) {
+        expect(launchProblem({ ...confirmed, CODEX_HOME: unreadable })).toBeInstanceOf(
+          CodexHomeUnreadable,
+        );
+      }
+    } finally {
+      chmodSync(unreadable, 0o755);
+      rmSync(parent, { recursive: true, force: true });
+    }
+  });
+
+  test("a system or managed Codex configuration stops the run, and a system folder that cannot be listed does too", () => {
+    const system = mkdtempSync(join(tmpdir(), "prumod-system-test-"));
+    const home = homeWith(["auth.json"]);
+    const environment = { ...confirmed, CODEX_HOME: home };
+
+    try {
+      expect(launchProblem(environment, system)).toBeNull();
+      expect(launchProblem(environment, join(system, "nao-existe"))).toBeNull();
+
+      writeFileSync(join(system, "managed_config.toml"), "model_reasoning_effort = 'high'");
+
+      const problem = launchProblem(environment, system);
+
+      expect(problem).toBeInstanceOf(CodexSystemConfigPresent);
+      expect(problem?.message).toContain("managed_config.toml");
+      expect(problem?.message).not.toContain("high");
+
+      expect(FINGERPRINT_COVERAGE).toContain(SYSTEM_CONFIG_DIRECTORY);
+
+      if (process.getuid?.() !== 0) {
+        chmodSync(system, 0o311);
+        expect(launchProblem(environment, system)).toBeInstanceOf(CodexHomeUnreadable);
+        chmodSync(system, 0o755);
+      }
+    } finally {
+      rmSync(system, { recursive: true, force: true });
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+
+  test("the catalogue probe, the login probe and the MCP listing refuse a home with a configuration file, called directly", async () => {
+    const home = homeWith(["auth.json", "config.toml"]);
+
+    try {
+      await withFakeCodex({}, { ...confirmed, CODEX_HOME: home }, async (calls) => {
+        await expect(listedModels()).rejects.toThrow(/config\.toml/);
+        await expect(runProbe(LOGIN_STATUS_ARGUMENTS, "inherited")).rejects.toThrow(/config\.toml/);
+        await expect(enabledToolServers(true)).rejects.toThrow(/config\.toml/);
+        await expect(enabledToolServers(false)).rejects.toThrow(/config\.toml/);
+        expect(calls()).toEqual([]);
+      });
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+
+  test("the home is checked again at each launch: a file that appears after the preflight stops the next process", async () => {
+    const home = homeWith(["auth.json"]);
+
+    try {
+      await withFakeCodex({}, { ...confirmed, CODEX_HOME: home }, async (calls) => {
+        expect(errorOf(await checkEnvironment(DEFAULT_EVAL_MODEL))).toBeNull();
+
+        const before = calls().length;
+
+        writeFileSync(join(home, "AGENTS.md"), "# instruções novas");
+
+        await expect(
+          judgeReply(DEFAULT_EVAL_MODEL, recordOf("Há 3 concursos."), FACTS),
+        ).rejects.toThrow(/AGENTS\.md/);
+        await expect(listedModels()).rejects.toThrow(/AGENTS\.md/);
+        await expect(
+          runRequests([requestOf("contagem-concursos-abertos")], {
+            judgeModel: null,
+            onRequest: () => undefined,
+          }),
+        ).rejects.toThrow(/AGENTS\.md/);
+        expect(calls()).toHaveLength(before);
       });
     } finally {
       rmSync(home, { recursive: true, force: true });
@@ -1800,6 +1950,15 @@ describe("the live run and the probes read what the fingerprint covers", () => {
     );
     expect(FINGERPRINT_COVERAGE).toContain("AGENTS.md");
     expect(FINGERPRINT_COVERAGE).toContain("agents.enabled=false");
+  });
+
+  test("the written coverage matches the committed capture: it holds no collaboration catalogue, and the statement does not claim one", () => {
+    const capture = readCapture();
+
+    expect(capture.systemText).not.toContain("spawn_agent");
+    expect(capture.tools.join("\n")).not.toContain("spawn_agent");
+    expect(FINGERPRINT_COVERAGE).not.toContain("spawn_agent");
+    expect(FINGERPRINT_COVERAGE).toMatch(/system or managed Codex configuration/);
   });
 
   test("a connector the account's own home enables stops the run, and the listing is read there", async () => {
@@ -1832,6 +1991,33 @@ describe("the login probe reads what Codex prints, on stderr or on stdout", () =
     await withFakeCodex({ login: "Not logged in", loginStream: "stderr" }, confirmed, async () => {
       expect(errorOf(await checkEnvironment(DEFAULT_EVAL_MODEL))).toBeInstanceOf(CodexNotLoggedIn);
     });
+  });
+
+  test("two fragments on different streams do not make the phrase, and a probe that fails after its answer counts for nothing", async () => {
+    await withFakeCodex({ loginStream: "split" }, confirmed, async () => {
+      expect(errorOf(await checkEnvironment(DEFAULT_EVAL_MODEL))).toBeInstanceOf(CodexNotLoggedIn);
+    });
+
+    // Each probe prints a good answer and then exits 1, as one that was killed or crashed after it would.
+    await withFakeCodex({ exitCode: 1 }, confirmed, async () => {
+      expect(errorOf(await checkEnvironment(DEFAULT_EVAL_MODEL))).toBeInstanceOf(CodexNotLoggedIn);
+      expect(await listedModels()).toEqual([]);
+      expect(await enabledToolServers(true)).toBeNull();
+    });
+  });
+
+  test("a command that cannot start reports why, and is not a success", async () => {
+    const run = await runChild("/nonexistent/prumod-binary", [], {
+      cwd: tmpdir(),
+      env: { PATH: process.env.PATH ?? "" },
+      timeoutMs: 10_000,
+    });
+
+    expect(run.exitCode).toBeNull();
+    expect(run.spawnError).toContain("ENOENT");
+    expect(succeeded(run)).toBe(false);
+    expect(succeeded({ ...run, exitCode: 0, spawnError: null })).toBe(true);
+    expect(succeeded({ ...run, exitCode: 0, spawnError: null, timedOut: true })).toBe(false);
   });
 
   test("a child's stderr is kept next to its stdout", async () => {
@@ -1959,6 +2145,54 @@ describe("tools and reroutes in a run's events: started or completed, trial or j
       });
     });
 
+    test("the judge's launch surface must list no Code Mode or collaboration tool, and a surface that cannot be read is not closed", async () => {
+      const listing = (names: readonly string[]) =>
+        JSON.stringify([
+          {
+            type: "tools",
+            tools: [{ name: "functions", tools: names.map((name) => ({ name })) }],
+          },
+        ]);
+
+      expect(judgeSurfaceProblems(listing(["request_user_input"]))).toEqual([]);
+      expect(judgeSurfaceProblems(listing(["exec", "wait"]))).toHaveLength(2);
+      expect(judgeSurfaceProblems(listing(["list_agents"]))).toHaveLength(1);
+      expect(judgeSurfaceProblems("não é JSON")).toHaveLength(1);
+      expect(judgeSurfaceProblems(JSON.stringify({ tools: [] }))).toHaveLength(1);
+
+      const confirmedHome = {
+        CODEX_HOME: "/tmp/codex-do-operador",
+        [FREE_ACCOUNT_VARIABLE]: "confirmed",
+      };
+
+      // A listing that still carries Code Mode under the judge's flags stops the run before any trial.
+      await withFakeCodex(
+        { promptInput: listing(["exec", "wait"]), judgePromptInput: listing(["exec", "wait"]) },
+        confirmedHome,
+        async () => {
+          expect(errorOf(await checkEnvironment(DEFAULT_EVAL_MODEL))).toBeInstanceOf(
+            JudgeSurfaceOpen,
+          );
+        },
+      );
+
+      // A trial keeps Code Mode by design: only the listing under the judge's flags counts.
+      await withFakeCodex(
+        { promptInput: listing(["exec", "wait"]), judgePromptInput: listing([]) },
+        confirmedHome,
+        async (calls) => {
+          expect(errorOf(await checkEnvironment(DEFAULT_EVAL_MODEL))).toBeNull();
+
+          const surface = calls().find((call) => call.args[1] === "prompt-input");
+
+          expect(featuresOf(surface?.args ?? [])).toEqual(
+            expect.arrayContaining([...JUDGE_DISABLED_FEATURES]),
+          );
+          expect(surface?.args.join(" ")).not.toContain("mcp_servers.prumod");
+        },
+      );
+    });
+
     test("the judge runs without the built-in collaboration and Code Mode tools, and a trial does not lose Code Mode", async () => {
       const { calls } = await judged([answer]);
       const judgeCall = calls.find((call) => call.args[0] === "exec");
@@ -1985,25 +2219,31 @@ describe("tools and reroutes in a run's events: started or completed, trial or j
 });
 
 describe("the Codex learning test: what it checks and when it runs", () => {
-  const id = "0b7e4e1a-3c1d-4f6e-9a52-7d2f6c1e8b90";
-  const otherId = "9c1d2e3f-4a5b-4c6d-8e7f-0a1b2c3d4e5f";
-  const result = JSON.stringify({ lotes: [{ id }] });
+  // Every value is random and new for each test, so no test passes on a value it could remember or guess.
+  const nonce = newNonce();
 
-  const call = (itemId: string, tool: string, status = "completed") => ({
+  const resultFor = (value: string) =>
+    JSON.stringify({ nonce: value, result: { lotes: [{ id: randomUUID() }] } });
+
+  const result = resultFor(nonce);
+
+  const call = (itemId: string, tool: string, status = "completed", text = result) => ({
     id: itemId,
     type: "mcp_tool_call",
     server: "prumod",
     tool,
     status,
-    result: { content: [{ type: "text", text: result }] },
+    result: { content: [{ type: "text", text }] },
   });
 
   const line = (type: string, item: ActionInputPayload) => JSON.stringify({ type, item });
 
+  const reply = (text: string) => line("item.completed", { type: "agent_message", text });
+
   const good = [
     line("item.started", call("item_1", EXPECTED_TOOL, "in_progress")),
     line("item.completed", call("item_1", EXPECTED_TOOL)),
-    line("item.completed", { type: "agent_message", text: id }),
+    reply(nonce),
     JSON.stringify({ type: "turn.completed" }),
   ];
 
@@ -2017,12 +2257,34 @@ describe("the Codex learning test: what it checks and when it runs", () => {
       timedOut: false,
       message: TRIAL_MESSAGE,
       traceToolResults: [result],
+      nonce,
       ...changes,
     });
 
-  test("one completed call to the expected Prumod tool, whose result is in the trace and in the reply, is accepted", () => {
+  test("one completed call to the expected Prumod tool, whose result is the one traced and carries this run's nonce, answered with the nonce alone, is accepted", () => {
     expect(problemsOf(good)).toEqual([]);
-    expect(identifiersOf(TRIAL_MESSAGE)).toEqual([]);
+    expect(TRIAL_MESSAGE).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}/);
+  });
+
+  test("the nonce is new for each run, and a nonce of another run is rejected", () => {
+    expect(newNonce()).not.toBe(newNonce());
+    expect(isUuid(newNonce())).toBe(true);
+
+    const stale = newNonce();
+
+    // The reply and the result of an earlier run, judged against this run's nonce.
+    expect(
+      problemsOf(
+        [
+          line("item.completed", call("item_1", EXPECTED_TOOL, "completed", resultFor(stale))),
+          reply(stale),
+        ],
+        { traceToolResults: [resultFor(stale)] },
+      ),
+    ).toContainEqual(expect.stringContaining("does not carry this run's nonce"));
+    expect(problemsOf([good[0] ?? "", good[1] ?? "", reply(stale)])).toContainEqual(
+      expect.stringContaining("not the nonce alone"),
+    );
   });
 
   test("an extra call, an extra Prumod tool, a foreign tool and a call that never completed are each rejected", () => {
@@ -2057,22 +2319,34 @@ describe("the Codex learning test: what it checks and when it runs", () => {
     ).not.toEqual([]);
   });
 
-  test("a reply that holds no identifier of the tool's result is rejected, so a token in the prompt cannot pass it", () => {
-    const echo = [
-      good[0] ?? "",
-      good[1] ?? "",
-      line("item.completed", { type: "agent_message", text: "LEARNING-abc123" }),
-    ];
+  test("evidence binds to the call that produced it: a second traced result, or a result that is not the call's, is rejected", () => {
+    // One visible call, two traced results: the trace holds a call the run did not show.
+    expect(problemsOf(good, { traceToolResults: [result, resultFor(nonce)] })).toContainEqual(
+      expect.stringContaining("not the only result"),
+    );
+    expect(problemsOf(good, { traceToolResults: [resultFor(nonce)] })).toContainEqual(
+      expect.stringContaining("not the only result"),
+    );
+    expect(problemsOf(good, { traceToolResults: [] })).toContainEqual(
+      expect.stringContaining("not the only result"),
+    );
+  });
 
-    expect(problemsOf(echo)).toContainEqual(expect.stringContaining("did not reach the model"));
-    expect(
-      problemsOf([
-        good[0] ?? "",
-        good[1] ?? "",
-        line("item.completed", { type: "agent_message", text: otherId }),
-      ]),
-    ).toContainEqual(expect.stringContaining("did not reach the model"));
-    expect(problemsOf(good, { message: `Responde com ${id}.` })).toContainEqual(
+  test("the reply must be the nonce alone: extra text, another identifier of the result, and an echo of the prompt are rejected", () => {
+    const withReply = (text: string) => [good[0] ?? "", good[1] ?? "", reply(text)];
+    const other = randomUUID();
+
+    expect(problemsOf(withReply(`${nonce} e mais texto`))).toContainEqual(
+      expect.stringContaining("not the nonce alone"),
+    );
+    expect(problemsOf(withReply(`${other}`))).toContainEqual(
+      expect.stringContaining("did not reach the model"),
+    );
+    expect(problemsOf(withReply("LEARNING-abc123"))).toContainEqual(
+      expect.stringContaining("did not reach the model"),
+    );
+    expect(problemsOf(withReply(`  ${nonce}\n`))).toEqual([]);
+    expect(problemsOf(good, { message: `Responde com ${nonce}.` })).toContainEqual(
       expect.stringContaining("prompt already holds"),
     );
   });
