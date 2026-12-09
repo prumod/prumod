@@ -5,14 +5,14 @@
 // its own trials. It cannot tell a consistent record from a real run; only a rerun can.
 import { z } from "zod";
 import { currentFingerprint, datasetHashOf } from "../fingerprint.js";
+import { PROVIDER_ERRORS } from "../harness/codexEvents.js";
 import { jsonPayloadSchema } from "../harness/jsonPayload.js";
-import { DEFAULT_EVAL_MODEL, OPENCODE_VERSION } from "../harness/opencodeHarness.js";
+import { CODEX_VERSION, DEFAULT_EVAL_MODEL } from "../harness/codexHarness.js";
 import { REFERENCE_REQUESTS, type ReferenceRequest } from "../requests/referenceRequests.js";
 import {
   factsOf,
   INVALID_REASONS,
   MAX_ATTEMPTS,
-  PROVIDER_ERRORS,
   requestPassed,
   summarise,
   TRIALS,
@@ -93,7 +93,7 @@ const reportSchema = z
     datasetHash: z.string(),
     generatedAt: z.string(),
     model: z.string(),
-    opencodeVersion: z.string(),
+    codexVersion: z.string(),
     judgeModel: z.string().nullable(),
     trialsPerRequest: z.number().int(),
     attempts: z.number().int(),
@@ -114,7 +114,7 @@ export type EvaluationReport = z.infer<typeof reportSchema>;
 /** What the run was made with, which the summary does not hold. */
 export type RunMeta = Pick<
   EvaluationReport,
-  "fingerprint" | "datasetHash" | "generatedAt" | "model" | "opencodeVersion" | "judgeModel"
+  "fingerprint" | "datasetHash" | "generatedAt" | "model" | "codexVersion" | "judgeModel"
 >;
 
 function judgeSummaryOf(trial: TrialOutcome) {
@@ -203,7 +203,7 @@ export function renderMarkdown(report: EvaluationReport): string {
     `- Resultado: **${report.passed ? "passa" : "não passa"}** (taxa ${(report.passRate * 100).toFixed(1)} %; limite 90 %)`,
     `- Falhas de segurança: ${report.safetyFailures.length === 0 ? "nenhuma" : report.safetyFailures.join(", ")}`,
     `- Trials incompletos: ${report.incompleteTrials}`,
-    `- Modelo: ${report.model}; OpenCode ${report.opencodeVersion}; juiz (consultivo): ${report.judgeModel ?? "não usado"}`,
+    `- Modelo: ${report.model}; Codex ${report.codexVersion}; juiz (consultivo): ${report.judgeModel ?? "não usado"}`,
     `- Data: ${report.generatedAt}; ${report.requests.length} pedidos × ${report.trialsPerRequest} trials; ${report.attempts} execuções`,
     `- \`ModelInput.fingerprint\`: \`${report.fingerprint}\``,
     `- Conjunto de pedidos (SHA-256): \`${report.datasetHash}\``,
@@ -224,7 +224,7 @@ export type Expectation = {
   readonly fingerprint: string;
   readonly datasetHash: string;
   readonly model: string;
-  readonly opencodeVersion: string;
+  readonly codexVersion: string;
   readonly judgeModels: readonly string[];
   readonly requests: readonly ReferenceRequest[];
   readonly facts: ReadonlyMap<string, WorldFacts>;
@@ -241,7 +241,7 @@ export async function currentExpectation(): Promise<Expectation> {
     fingerprint: await currentFingerprint(),
     datasetHash: await datasetHashOf(),
     model: DEFAULT_EVAL_MODEL,
-    opencodeVersion: OPENCODE_VERSION,
+    codexVersion: CODEX_VERSION,
     judgeModels: judgeCandidates(),
     requests: REFERENCE_REQUESTS,
     facts: new Map(facts),
@@ -380,14 +380,14 @@ function problemsOf(report: EvaluationReport, expectation: Expectation): string[
     ...(report.model === expectation.model
       ? []
       : [`O relatório é para o modelo ${report.model}, não para ${expectation.model}.`]),
-    ...(report.opencodeVersion === expectation.opencodeVersion
+    ...(report.codexVersion === expectation.codexVersion
       ? []
       : [
-          `O relatório é para o OpenCode ${report.opencodeVersion}, não para ${expectation.opencodeVersion}.`,
+          `O relatório é para o Codex ${report.codexVersion}, não para ${expectation.codexVersion}.`,
         ]),
     ...(report.judgeModel === null || expectation.judgeModels.includes(report.judgeModel)
       ? []
-      : ["O juiz do relatório não está na lista de modelos gratuitos do juiz."]),
+      : ["O juiz do relatório não está na lista de modelos do juiz."]),
     ...(idsInOrder ? [] : ["O relatório não tem os pedidos de referência, na ordem certa."]),
     ...(report.attempts === attemptsOf(report.requests)
       ? []

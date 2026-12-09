@@ -669,7 +669,7 @@ describe("ModelInput", () => {
 
   describe("the fingerprint", () => {
     const harness = {
-      systemText: "Texto do OpenCode",
+      systemText: "Texto do Codex",
       tools: ["read"],
       settings: { agent: "eval" },
     };

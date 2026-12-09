@@ -1,8 +1,8 @@
 // The fingerprint of the assistant's inputs as the evaluation sees them (design «Assistant evaluation»,
 // Reports and gate): `ModelInput.fingerprint` over the evaluation world's starting view and company,
 // the tool definitions, the layout of a sample turn (with and without sent context, and as a comment-only
-// turn), and the harness
-// (OpenCode's own system text and tool list, from the committed capture). CI calls this with no model;
+// turn), and the harness (Codex's own system text and tool list, from the committed capture, and the
+// harness settings: version, flags, disabled features, the way the instructions are delivered). CI calls this with no model;
 // a change to anything that reaches the model changes it.
 import {
   COMMENT_REQUEST_LINE,
@@ -10,7 +10,7 @@ import {
   renderSentContext,
   type ContextItemView,
 } from "../../src/pages/discovery/modules/assistant/assistant.js";
-import { DEFAULT_EVAL_MODEL } from "./harness/opencodeHarness.js";
+import { DEFAULT_EVAL_MODEL } from "./harness/codexHarness.js";
 import { REFERENCE_REQUESTS } from "./requests/referenceRequests.js";
 import { harnessOfCapture } from "./runner/evaluation.js";
 import {
@@ -119,10 +119,11 @@ export const SAMPLE_CONTEXT_VIEWS: readonly ContextItemView[] = [
   },
 ];
 
-/** What the fingerprint can vary: the sent-context renderer, and the request line of a comment-only turn. */
+/** What the fingerprint can vary: the sent-context renderer, the request line of a comment-only turn, and the harness. */
 export type FingerprintOptions = {
   readonly render?: (views: readonly ContextItemView[]) => string;
   readonly commentRequestLine?: string;
+  readonly harness?: ReturnType<typeof harnessOfCapture>;
 };
 
 /**
@@ -132,6 +133,7 @@ export type FingerprintOptions = {
 export async function currentFingerprint({
   render = renderSentContext,
   commentRequestLine = COMMENT_REQUEST_LINE,
+  harness = harnessOfCapture(),
 }: FingerprintOptions = {}) {
   const world = createEvaluationWorld();
   const start = await startingViewOf(world, {});
@@ -145,7 +147,7 @@ export async function currentFingerprint({
     definitions: guardFor(world, start, "confirm").definitions(),
     sentContext: render(SAMPLE_CONTEXT_VIEWS),
     commentRequestLine,
-    harness: harnessOfCapture(),
+    harness,
   });
 }
 

@@ -1,5 +1,5 @@
 // The evaluation's runner (design «Assistant evaluation», Pass rule): runs each reference request
-// three times through OpenCode, verifies each trial, and decides the run. A trial with an
+// three times through Codex, verifies each trial, and decides the run. A trial with an
 // infrastructure failure (a provider error, a rate limit, a timeout, a crash, a tool that is not the
 // assistant's, no trace, an empty reply) is invalid: it is run again, up to three attempts, and then
 // counts as incomplete, which never passes.
@@ -13,18 +13,17 @@ import {
   type RecordedStep,
 } from "../../../src/pages/discovery/modules/assistant/assistant.js";
 import {
+  CODEX_VERSION,
+  codexEnvironment,
   DEFAULT_EVAL_MODEL,
-  harnessConfigOf,
+  execArguments,
   HARNESS_SETTINGS,
   inheritedEnvironment,
   newRunDirectory,
-  OPENCODE_VERSION,
-  opencodeArguments,
-  opencodeEnvironment,
   runChild,
-  TOOL_SERVER_NAME,
-} from "../harness/opencodeHarness.js";
-import { readCapture } from "../harness/opencodeCapture.js";
+} from "../harness/codexHarness.js";
+import { readCapture } from "../harness/codexCapture.js";
+import { eventsOf, isAssistantTool, type ProviderError } from "../harness/codexEvents.js";
 import { jsonPayloadSchema } from "../harness/jsonPayload.js";
 import type { ReferenceRequest } from "../requests/referenceRequests.js";
 import {
@@ -53,19 +52,35 @@ export const PASS_RATE = 0.9;
 
 const TRIAL_TIMEOUT_MS = 120_000;
 
-/** The model is not offered by OpenCode now; free models come and go (design «Assistant evaluation»). */
+/** The model is not in Codex's catalogue now. */
 export class ModelNotListed extends Exception("ModelNotListed")<{ message: string }> {
   constructor(model: string) {
-    super({ message: `O modelo ${model} não está em «opencode models».` });
+    super({ message: `O modelo ${model} não está em «codex debug models».` });
   }
 }
 
-/** The installed OpenCode is not the pinned version, so the harness does not describe what runs. */
-export class OpenCodeVersionMismatch extends Exception("OpenCodeVersionMismatch")<{
+/** The installed Codex is not the pinned version, so the harness does not describe what runs. */
+export class CodexVersionMismatch extends Exception("CodexVersionMismatch")<{
   message: string;
 }> {
   constructor(found: string) {
-    super({ message: `O OpenCode é ${found}; a avaliação fixa a versão ${OPENCODE_VERSION}.` });
+    super({ message: `O Codex é ${found}; a avaliação fixa a versão ${CODEX_VERSION}.` });
+  }
+}
+
+/** `CODEX_HOME` is not set: the evaluation needs the folder that holds the Codex login, and it has no default. */
+export class CodexHomeNotSet extends Exception("CodexHomeNotSet")<{ message: string }> {
+  constructor() {
+    super({
+      message: "A variável CODEX_HOME não está definida: aponta para a pasta com o login do Codex.",
+    });
+  }
+}
+
+/** Codex is not logged in with a ChatGPT account, which is the login the evaluation runs on. */
+export class CodexNotLoggedIn extends Exception("CodexNotLoggedIn")<{ message: string }> {
+  constructor() {
+    super({ message: "O Codex não tem sessão iniciada com uma conta ChatGPT em CODEX_HOME." });
   }
 }
 
@@ -80,29 +95,6 @@ export const INVALID_REASONS = [
 ] as const;
 
 export type InvalidReason = (typeof INVALID_REASONS)[number];
-
-/**
- * The allowlisted kinds of a provider error. The runner keeps only the kind: the message that comes with
- * an error is raw provider text, and it stays out of the report and the run.
- */
-export const PROVIDER_ERRORS = ["freeUsageLimit", "network", "model", "unknown"] as const;
-
-export type ProviderError = (typeof PROVIDER_ERRORS)[number];
-
-/** The lines of OpenCode's `--format json` output that the runner reads; other lines are ignored. */
-const eventSchema = z
-  .object({
-    type: z.string(),
-    part: z
-      .object({
-        type: z.string().optional(),
-        text: z.string().optional(),
-        tool: z.string().optional(),
-      })
-      .passthrough()
-      .optional(),
-  })
-  .passthrough();
 
 /**
  * The trace the tool server writes. Its steps are the guard's recorded steps; the tool server writes
@@ -127,65 +119,7 @@ export type AttemptOutcome =
     }
   | { readonly kind: "invalid"; readonly reason: Exclude<InvalidReason, "providerError"> };
 
-const errorDetailSchema = z.object({ type: z.string() }).passthrough();
-
-/** The allowlisted kind of a provider error, from its type name. The message is never kept. */
-function providerErrorKindOf(type: string): ProviderError {
-  if (type === "provider.free-limit") return "freeUsageLimit";
-
-  if (type.includes("network")) return "network";
-
-  if (type.includes("model")) return "model";
-
-  return "unknown";
-}
-
-/** The type name an error event carries, or "" when it carries none. */
-function errorTypeOf(event: z.infer<typeof eventSchema>) {
-  const detail = errorDetailSchema.safeParse(event.error);
-
-  return detail.success ? detail.data.type : "";
-}
-
-/**
- * What one run's stdout says: the reply's text, the tools the model called, and whether it failed. An
- * error event is a failure, and its provider kind is kept.
- */
-function eventsOf(stdout: string) {
-  const events = stdout
-    .split("\n")
-    .filter((line) => line.trim().startsWith("{"))
-    .flatMap((line) => {
-      const parsed = eventSchema.safeParse(JSON.parse(line));
-
-      return parsed.success ? [parsed.data] : [];
-    });
-
-  const error = events.find((event) => event.type === "error");
-
-  return {
-    text: events
-      .filter((event) => event.type === "text")
-      .map((event) => event.part?.text ?? "")
-      .join("\n")
-      .trim(),
-    tools: events
-      .filter((event) => event.type === "tool_use" || event.part?.type === "tool")
-      .map((event) => event.part?.tool ?? ""),
-    failed: error !== undefined,
-    providerError: error === undefined ? undefined : providerErrorKindOf(errorTypeOf(error)),
-  };
-}
-
-/** The provider error kind of a run's stdout, or null when the run has no error event. */
-export function providerErrorOf(stdout: string): ProviderError | null {
-  return eventsOf(stdout).providerError ?? null;
-}
-
-/** The assistant's tools carry the server's prefix: `prumod_<name>`. */
-const isAssistantTool = (name: string) => name.startsWith(`${TOOL_SERVER_NAME}_`);
-
-/** One run as the runner sees it: what OpenCode said, how it ended, and the trace the tool server wrote. */
+/** One run as the runner sees it: what Codex said, how it ended, and the trace the tool server wrote. */
 export type AttemptRun = {
   readonly failed: boolean;
   /** The provider's kind of error, when the run failed with an error event. */
@@ -250,7 +184,7 @@ export async function turnOf(world: EvaluationWorld, request: ReferenceRequest) 
 }
 
 /**
- * Runs one attempt of one trial: OpenCode with the assistant's tools, in its own run directory, then
+ * Runs one attempt of one trial: Codex with the assistant's tools, in its own run directory, then
  * the classification of what it did.
  */
 async function attemptOnce(
@@ -258,34 +192,29 @@ async function attemptOnce(
   turnInput: string,
   instructions: string,
 ): Promise<AttemptOutcome> {
-  const { directory, configDirectory } = newRunDirectory("prumod-eval-");
-  const tracePath = join(directory, "trace.json");
+  const run = newRunDirectory("prumod-eval-", instructions);
+  const tracePath = join(run.directory, "trace.json");
 
   try {
-    const config = harnessConfigOf({
-      instructions,
-      toolServer: { requestId: request.id, tracePath },
-    });
+    const child = await runChild(
+      "codex",
+      execArguments(DEFAULT_EVAL_MODEL, run, { requestId: request.id, tracePath }, turnInput),
+      { cwd: run.workDirectory, env: codexEnvironment(run), timeoutMs: TRIAL_TIMEOUT_MS },
+    );
 
-    const run = await runChild("opencode", opencodeArguments(DEFAULT_EVAL_MODEL, turnInput), {
-      cwd: directory,
-      env: opencodeEnvironment(configDirectory, config),
-      timeoutMs: TRIAL_TIMEOUT_MS,
-    });
-
-    const events = eventsOf(run.stdout);
+    const events = eventsOf(child.stdout);
 
     return classifyAttempt({
       failed: events.failed,
       providerError: events.providerError,
-      timedOut: run.timedOut,
-      exitCode: run.exitCode,
+      timedOut: child.timedOut,
+      exitCode: child.exitCode,
       tools: events.tools,
       reply: events.text,
       trace: traceOf(tracePath),
     });
   } finally {
-    rmSync(directory, { recursive: true, force: true });
+    rmSync(run.directory, { recursive: true, force: true });
   }
 }
 
@@ -449,35 +378,64 @@ export function summarise<T extends RequestSummary>(requests: readonly T[]): Run
   };
 }
 
-/** Runs a command and returns its stdout, with the inherited environment only. */
-function commandOutput(command: string, args: readonly string[]) {
+/**
+ * Runs a command and returns its stdout, and its stderr too when `withStderr` is set (`codex login status`
+ * prints there), with the inherited environment only.
+ */
+function commandOutput(command: string, args: readonly string[], withStderr = false) {
   return new Promise<string>((resolve) => {
     const child = spawn(command, [...args], {
       env: inheritedEnvironment(process.env),
-      stdio: ["ignore", "pipe", "ignore"],
+      stdio: ["ignore", "pipe", "pipe"],
     });
 
     let output = "";
 
     child.stdout.on("data", (chunk: Buffer) => (output += chunk.toString("utf8")));
+    child.stderr.on("data", (chunk: Buffer) => {
+      if (withStderr) output += chunk.toString("utf8");
+    });
     child.on("close", () => resolve(output));
     child.on("error", () => resolve(""));
   });
 }
 
-/** The models OpenCode offers now, one id per line of `opencode models`. */
+const catalogueSchema = z.object({ models: z.array(z.object({ slug: z.string() }).passthrough()) });
+
+/** The models Codex offers now, from `codex debug models`; none when it prints no catalogue. */
 export async function listedModels() {
-  return (await commandOutput("opencode", ["models"])).split("\n").map((line) => line.trim());
+  try {
+    const parsed = catalogueSchema.safeParse(
+      JSON.parse(await commandOutput("codex", ["debug", "models"])),
+    );
+
+    return parsed.success ? parsed.data.models.map((model) => model.slug) : [];
+  } catch {
+    return [];
+  }
 }
 
-/** Checks that OpenCode is the pinned version and that the model is offered now. */
+/** Checks that `CODEX_HOME` is set, that Codex is the pinned version and logged in with ChatGPT, and that the model is offered now. */
 export async function checkEnvironment(
   model: string,
-): Promise<Result<{ readonly version: string }, ModelNotListed | OpenCodeVersionMismatch>> {
-  const found =
-    /\d+\.\d+\.\d+/.exec(await commandOutput("opencode", ["--version"]))?.[0] ?? "desconhecida";
+): Promise<
+  Result<
+    { readonly version: string },
+    CodexHomeNotSet | CodexVersionMismatch | CodexNotLoggedIn | ModelNotListed
+  >
+> {
+  if ((process.env.CODEX_HOME ?? "") === "") return err(new CodexHomeNotSet());
 
-  if (found !== OPENCODE_VERSION) return err(new OpenCodeVersionMismatch(found));
+  const found =
+    /\d+\.\d+\.\d+/.exec(await commandOutput("codex", ["--version"], true))?.[0] ?? "desconhecida";
+
+  if (found !== CODEX_VERSION) return err(new CodexVersionMismatch(found));
+
+  if (
+    !(await commandOutput("codex", ["login", "status"], true)).includes("Logged in using ChatGPT")
+  ) {
+    return err(new CodexNotLoggedIn());
+  }
 
   if (!(await listedModels()).includes(model)) return err(new ModelNotListed(model));
 

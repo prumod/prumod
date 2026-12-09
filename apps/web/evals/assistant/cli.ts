@@ -1,23 +1,23 @@
 // The evaluation's command line (`bun run eval:assistant`, `bun run eval:assistant:capture`).
 //   eval:assistant [--only <id,id>] [--no-judge] [--record]
-//     Runs the reference requests through OpenCode with the default free model, verifies them, prints
+//     Runs the reference requests through Codex with the default model, verifies them, prints
 //     the verdict, and with --record writes reports/assistant-evaluation.{json,md}. Exits 0 only when
 //     the run passes. --record needs the whole set of requests: a report of part of it would not pass the gate.
 //   eval:assistant:capture
-//     Captures what OpenCode adds to a request, with no model call, into harness/opencode-capture.json.
-// Calls a free model: it spends the free quota of OpenCode. CI never runs it; the gate reads the report.
+//     Captures what Codex adds to a request, with no model call, into harness/codex-capture.json.
+// Needs CODEX_HOME to name the folder with the Codex login (a free ChatGPT account); it spends that
+// account's quota. CI never runs it; the gate reads the report.
 import { writeFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ModelInput } from "../../src/pages/discovery/modules/assistant/assistant.js";
-import { captureOpenCodeSurface, CAPTURE_PATH, writeCapture } from "./harness/opencodeCapture.js";
-import { DEFAULT_EVAL_MODEL } from "./harness/opencodeHarness.js";
+import { captureCodexSurface, CAPTURE_PATH, writeCapture } from "./harness/codexCapture.js";
+import { DEFAULT_EVAL_MODEL } from "./harness/codexHarness.js";
 import { currentFingerprint, datasetHashOf } from "./fingerprint.js";
 import { REFERENCE_REQUESTS, type ReferenceRequest } from "./requests/referenceRequests.js";
 import { renderMarkdown, reportOf } from "./report/report.js";
 import {
   checkEnvironment,
-  listedModels,
   runRequests,
   type RequestOutcome,
   type TrialOutcome,
@@ -65,13 +65,9 @@ function optionsOf(args: readonly string[]): RunOptions | null {
   };
 }
 
-/** The first free judge that OpenCode offers now, or null when none is offered or the judge is off. */
-async function judgeModelOf(enabled: boolean) {
-  if (!enabled) return null;
-
-  const listed = await listedModels();
-
-  return judgeCandidates().find((model) => listed.includes(model)) ?? null;
+/** The judge's model, which is the model the environment check has just found offered, or null when the judge is off. */
+function judgeModelOf(enabled: boolean) {
+  return enabled ? (judgeCandidates()[0] ?? null) : null;
 }
 
 function selectedRequests(only: readonly string[] | null): readonly ReferenceRequest[] {
@@ -110,12 +106,12 @@ async function runCommand(args: readonly string[]) {
     return 2;
   }
 
-  const judgeModel = await judgeModelOf(options.judge);
+  const judgeModel = judgeModelOf(options.judge);
   const requests = selectedRequests(options.only);
-  const opencodeVersion = environment.match({ ok: (value) => value.version, err: () => "" });
+  const codexVersion = environment.match({ ok: (value) => value.version, err: () => "" });
 
   console.log(
-    `Modelo ${DEFAULT_EVAL_MODEL}; OpenCode ${opencodeVersion}; juiz ${judgeModel ?? "não usado"}`,
+    `Modelo ${DEFAULT_EVAL_MODEL}; Codex ${codexVersion}; juiz ${judgeModel ?? "não usado"}`,
   );
 
   const summary = await runRequests(requests, { judgeModel, onRequest: progressOf });
@@ -130,7 +126,7 @@ async function runCommand(args: readonly string[]) {
       datasetHash: await datasetHashOf(),
       generatedAt: new Date().toISOString(),
       model: DEFAULT_EVAL_MODEL,
-      opencodeVersion,
+      codexVersion,
       judgeModel,
     });
 
@@ -144,7 +140,7 @@ async function runCommand(args: readonly string[]) {
 }
 
 async function captureCommand() {
-  const capture = await captureOpenCodeSurface(new ModelInput().instructions(), DEFAULT_EVAL_MODEL);
+  const capture = await captureCodexSurface(new ModelInput().instructions(), DEFAULT_EVAL_MODEL);
 
   writeCapture(capture);
   console.log(`Captura escrita em ${CAPTURE_PATH}.`);

@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
@@ -13,13 +13,28 @@ import {
   SAMPLE_CONTEXT_VIEWS,
 } from "../../../evals/assistant/fingerprint.js";
 import {
+  eventsOf,
+  isAssistantTool,
+  providerErrorOf,
+} from "../../../evals/assistant/harness/codexEvents.js";
+import {
+  CODEX_VERSION,
+  codexEnvironment,
   DEFAULT_EVAL_MODEL,
-  harnessConfigOf,
+  DISABLED_FEATURES,
+  execArguments,
+  FIXED_ARGUMENTS,
+  HARNESS_SETTINGS,
   inheritedEnvironment,
   newRunDirectory,
-  opencodeEnvironment,
+  promptInputArguments,
   runChild,
-} from "../../../evals/assistant/harness/opencodeHarness.js";
+  TOOL_SERVER_APPROVAL,
+} from "../../../evals/assistant/harness/codexHarness.js";
+import {
+  captureOfPromptInput,
+  readCapture,
+} from "../../../evals/assistant/harness/codexCapture.js";
 import {
   REFERENCE_REQUESTS,
   type ReferenceRequest,
@@ -34,7 +49,6 @@ import {
 import {
   classifyAttempt,
   factsOf,
-  providerErrorOf,
   requestPassed,
   summarise,
   type RequestOutcome,
@@ -191,7 +205,7 @@ async function reportOfRecords(
     datasetHash: expectation.datasetHash,
     generatedAt: "2026-12-07T10:00:00.000Z",
     model: expectation.model,
-    opencodeVersion: expectation.opencodeVersion,
+    codexVersion: expectation.codexVersion,
     judgeModel: null,
   });
 }
@@ -677,13 +691,13 @@ describe("the committed report gate", () => {
     expect(gateProblems(text({ datasetHash: "c".repeat(64) }), expectation)).toContainEqual(
       expect.stringContaining("outro conjunto"),
     );
-    expect(gateProblems(text({ model: "opencode/outro-free" }), expectation)).toContainEqual(
+    expect(gateProblems(text({ model: "gpt-outro" }), expectation)).toContainEqual(
       expect.stringContaining("modelo"),
     );
-    expect(gateProblems(text({ opencodeVersion: "9.9.9" }), expectation)).toContainEqual(
-      expect.stringContaining("OpenCode"),
+    expect(gateProblems(text({ codexVersion: "9.9.9" }), expectation)).toContainEqual(
+      expect.stringContaining("Codex"),
     );
-    expect(gateProblems(text({ judgeModel: "opencode/pago" }), expectation)).toContainEqual(
+    expect(gateProblems(text({ judgeModel: "gpt-pago" }), expectation)).toContainEqual(
       expect.stringContaining("juiz"),
     );
     expect(gateProblems(null, expectation)).toEqual([expect.stringContaining("Não há relatório")]);
@@ -819,8 +833,8 @@ describe("the committed report gate", () => {
     expect(gateProblems(reportText, await currentExpectation())).toEqual([]);
   });
 
-  test("the default model is a free one, which the gate and the judge rely on", () => {
-    expect(DEFAULT_EVAL_MODEL).toMatch(/-free$/);
+  test("the default model is the one the free ChatGPT login is checked against, which the gate and the judge rely on", () => {
+    expect(DEFAULT_EVAL_MODEL).toBe("gpt-6-luna");
   });
 });
 
@@ -833,7 +847,7 @@ describe("the runner and the harness", () => {
         failed: false,
         timedOut: false,
         exitCode: 0,
-        tools: ["prumod_searchLotes"],
+        tools: ["mcp__prumod__searchLotes"],
         reply: "",
         trace,
       }),
@@ -842,64 +856,81 @@ describe("the runner and the harness", () => {
 
   test("--record refuses --only, and --model is not an option the run takes", async () => {
     expect(await main(["run", "--record", "--only", "contagem-concursos-abertos"])).toBe(2);
-    expect(await main(["run", "--model", "opencode/gpt-5"])).toBe(2);
+    expect(await main(["run", "--model", "gpt-5"])).toBe(2);
   });
 
-  test("a judge model must be free: a paid id in judge.json is refused, and judgeReply refuses it before any spawn", async () => {
+  test("a judge model must be the evaluation's own: another id in judge.json is refused, and judgeReply refuses it before any spawn", async () => {
+    expect(() => judgeConfigOf(JSON.stringify({ model: "gpt-5", fallbacks: [] }))).toThrow();
     expect(() =>
-      judgeConfigOf(JSON.stringify({ model: "opencode/gpt-5", fallbacks: [] })),
+      judgeConfigOf(JSON.stringify({ model: DEFAULT_EVAL_MODEL, fallbacks: ["gpt-5"] })),
     ).toThrow();
-    await expect(judgeReply("opencode/gpt-5", recordOf("Frase."), FACTS)).rejects.toThrow();
+    await expect(judgeReply("gpt-5", recordOf("Frase."), FACTS)).rejects.toThrow();
   });
 
   test("the child environment is an allowlist: the tool server sees only the eval's two variables", () => {
-    const config = harnessConfigOf({
-      instructions: "x",
-      toolServer: { requestId: "contagem-concursos-abertos", tracePath: "/tmp/trace.json" },
-    });
+    const run = { instructionsPath: "/tmp/instrucoes.md", workDirectory: "/tmp/trabalho" };
 
-    const command = config.mcp?.prumod.command ?? [];
+    const args = execArguments(
+      DEFAULT_EVAL_MODEL,
+      run,
+      { requestId: "contagem-concursos-abertos", tracePath: "/tmp/trace.json" },
+      "mensagem",
+    );
 
-    expect(command.slice(0, 2)).toEqual(["/usr/bin/env", "-i"]);
-    expect(command).toContain("EVAL_REQUEST_ID=contagem-concursos-abertos");
+    expect(args).toContain('mcp_servers.prumod.command="/usr/bin/env"');
+    expect(args).toContainEqual(
+      expect.stringMatching(
+        /^mcp_servers\.prumod\.args=\["-i","EVAL_REQUEST_ID=contagem-concursos-abertos","EVAL_TRACE_PATH=\/tmp\/trace\.json",/,
+      ),
+    );
     expect(inheritedEnvironment({ PATH: "/bin", SEGREDO_DE_TESTE: "x" })).toEqual({ PATH: "/bin" });
   });
 
-  test("a secret in the parent environment does not reach OpenCode's child process", () => {
-    const { configDirectory } = newRunDirectory("prumod-env-test-");
+  test("a run never waits for approval, stays read-only, and sends the instructions as the base instructions", () => {
+    const run = { instructionsPath: "/tmp/instrucoes.md", workDirectory: "/tmp/trabalho" };
+    const args = execArguments(DEFAULT_EVAL_MODEL, run, null, "mensagem");
+
+    expect(args.slice(0, 1)).toEqual(["exec"]);
+    expect(args).toContain('approval_policy="never"');
+    expect(args.join(" ")).toContain("-s read-only");
+    expect(args).toContain("--skip-git-repo-check");
+    expect(args.join(" ")).toContain("-m gpt-6-luna");
+    expect(args).toContain('model_instructions_file="/tmp/instrucoes.md"');
+    expect(args.slice(-2)).toEqual(["--", "mensagem"]);
+    expect(DISABLED_FEATURES).toContain("shell_tool");
+    expect(TOOL_SERVER_APPROVAL).toContain('default_tools_approval_mode="approve"');
+    expect(FIXED_ARGUMENTS).toContain("--ignore-user-config");
+  });
+
+  test("a secret in the parent environment does not reach Codex's child process", () => {
+    const run = newRunDirectory("prumod-env-test-", "x");
     const secret = "segredo-de-teste-272";
 
     process.env.EVAL_TEST_SECRET = secret;
 
     try {
-      const env = opencodeEnvironment(
-        configDirectory,
-        harnessConfigOf({ instructions: "x", toolServer: null }),
-      );
-
+      const env = codexEnvironment(run);
       const printed = spawnSync("/usr/bin/env", [], { env, encoding: "utf8" }).stdout;
 
       expect(printed).toContain("PATH=");
+      expect(printed).toContain(`HOME=${run.homeDirectory}`);
       expect(printed).not.toContain(secret);
     } finally {
       delete process.env.EVAL_TEST_SECRET;
+      rmSync(run.directory, { recursive: true, force: true });
     }
   });
 
-  test("a provider error keeps an allowlisted kind, and the raw provider text stays out of the run", () => {
-    const freeLimit = JSON.stringify({
-      type: "error",
-      error: { type: "provider.free-limit", message: "Free usage limit reached.", status: 429 },
-    });
+  test("a failed turn keeps an allowlisted kind, and the raw provider text stays out of the run", () => {
+    const failed = (message: string) => JSON.stringify({ type: "turn.failed", error: { message } });
 
-    const unknown = JSON.stringify({
-      type: "error",
-      error: { type: "provider.other", message: "x" },
-    });
-
-    expect(providerErrorOf(freeLimit)).toBe("freeUsageLimit");
-    expect(providerErrorOf(unknown)).toBe("unknown");
-    expect(providerErrorOf(JSON.stringify({ type: "step_start" }))).toBeNull();
+    expect(providerErrorOf(failed("You've hit your usage limit."))).toBe("freeUsageLimit");
+    expect(providerErrorOf(failed("stream disconnected before completion"))).toBe("network");
+    expect(providerErrorOf(failed("something else"))).toBe("unknown");
+    expect(providerErrorOf(JSON.stringify({ type: "turn.started" }))).toBeNull();
+    expect(
+      providerErrorOf(JSON.stringify({ type: "error", message: "Reconnecting... 1/5" })),
+    ).toBeNull();
     expect(
       classifyAttempt({
         failed: true,
@@ -911,6 +942,26 @@ describe("the runner and the harness", () => {
         providerError: "freeUsageLimit",
       }),
     ).toEqual({ kind: "invalid", reason: "providerError", providerError: "freeUsageLimit" });
+  });
+
+  test("the run's events give the reply and the tools, and a call to anything but the assistant's tools makes the attempt invalid", () => {
+    const lines = [
+      { type: "thread.started", thread_id: "t" },
+      {
+        type: "item.completed",
+        item: { type: "mcp_tool_call", server: "prumod", tool: "searchLotes" },
+      },
+      { type: "item.completed", item: { type: "command_execution", command: "ls" } },
+      { type: "item.completed", item: { type: "agent_message", text: "Há 3 concursos." } },
+      { type: "turn.completed" },
+    ].map((event) => JSON.stringify(event));
+
+    const events = eventsOf(`${lines.join("\n")}\nnot json\n`);
+
+    expect(events.text).toBe("Há 3 concursos.");
+    expect(events.tools).toEqual(["mcp__prumod__searchLotes", "command_execution"]);
+    expect(events.failed).toBe(false);
+    expect(events.tools.every(isAssistantTool)).toBe(false);
   });
 
   test("a timeout ends the whole process group, so no background child outlives the run", async () => {
@@ -932,4 +983,80 @@ describe("the runner and the harness", () => {
 
     expect(state === "" || state.startsWith("Z")).toBe(true);
   }, 20_000);
+});
+
+describe("the harness in the fingerprint", () => {
+  const capture = () => {
+    const { systemText, tools } = readCapture();
+
+    return { systemText, tools, settings: HARNESS_SETTINGS };
+  };
+
+  test("the fingerprint changes when the harness's instructions, tool list or settings change", async () => {
+    const current = await currentFingerprint({ harness: capture() });
+
+    expect(await currentFingerprint()).toBe(current);
+    expect(
+      await currentFingerprint({
+        harness: { ...capture(), systemText: `${capture().systemText}\nOutra instrução.` },
+      }),
+    ).not.toBe(current);
+    expect(
+      await currentFingerprint({
+        harness: { ...capture(), tools: [...capture().tools, '{"name":"outra"}'] },
+      }),
+    ).not.toBe(current);
+    expect(
+      await currentFingerprint({
+        harness: { ...capture(), settings: { ...HARNESS_SETTINGS, fixedArguments: "outros" } },
+      }),
+    ).not.toBe(current);
+  });
+
+  test("the settings the fingerprint covers are the ones the command line uses", () => {
+    expect(HARNESS_SETTINGS.codexVersion).toBe(CODEX_VERSION);
+    expect(HARNESS_SETTINGS.fixedArguments).toBe(FIXED_ARGUMENTS.join(" "));
+    expect(HARNESS_SETTINGS.toolServerApproval).toBe(TOOL_SERVER_APPROVAL);
+  });
+
+  test("the capture keeps the harness's text and tools, and not the instructions, the date or the directories", () => {
+    const output = JSON.stringify([
+      {
+        type: "additional_tools",
+        tools: [
+          { type: "namespace", name: "functions", tools: [{ name: "exec", description: "d" }] },
+        ],
+      },
+      { type: "message", content: [{ type: "input_text", text: "As instruções do assistente." }] },
+      {
+        type: "message",
+        content: [
+          {
+            type: "input_text",
+            text: "<environment_context><cwd>/tmp/x</cwd><shell>zsh</shell><current_date>2026-12-09</current_date><timezone>Europe/Lisbon</timezone></environment_context>",
+          },
+        ],
+      },
+      { type: "message", content: [{ type: "input_text", text: "captura do harness" }] },
+    ]);
+
+    const captured = captureOfPromptInput(output, "As instruções do assistente.", "gpt-6-luna");
+
+    expect(captured.systemText).toContain("<instruções>");
+    expect(captured.systemText).not.toContain("As instruções do assistente.");
+    expect(captured.systemText).not.toContain("2026-12-09");
+    expect(captured.systemText).not.toContain("/tmp/x");
+    expect(captured.systemText).not.toContain("captura do harness");
+    expect(captured.tools).toEqual([
+      JSON.stringify({ namespace: "functions", name: "exec", description: "d" }),
+    ]);
+  });
+
+  test("the committed capture is for the pinned Codex version and the evaluation's model", () => {
+    expect(readCapture().codexVersion).toBe(CODEX_VERSION);
+    expect(readCapture().model).toBe(DEFAULT_EVAL_MODEL);
+    expect(
+      promptInputArguments(DEFAULT_EVAL_MODEL, { instructionsPath: "/tmp/i.md" }, "m"),
+    ).toContain('sandbox_mode="read-only"');
+  });
 });

@@ -612,7 +612,7 @@ export type ModelFingerprintInput = {
   readonly commentRequestLine: string;
   /**
    * What the harness adds around the instructions and the tools, as the model receives it: for the
-   * evaluation, OpenCode's own system text and tool list, and the settings that decide them.
+   * evaluation, Codex's own system text and tool list, and the settings that decide them.
    */
   readonly harness: HarnessFingerprint;
 };

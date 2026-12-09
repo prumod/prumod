@@ -32,5 +32,4 @@ else
 fi
 
 node node_modules/vitest/vitest.mjs run --reporter=verbose --config apps/web/tests/learning/vitest.learning.config.ts || status=1
-bash apps/web/tests/learning/opencode/mcp-tool.learning.sh || status=1
 exit "$status"
