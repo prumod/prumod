@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, isAbsolute, join } from "node:path";
 import { describe, expect, test } from "vitest";
 import { z } from "zod";
 import type { ActionInputPayload } from "../../../src/shared/actions/actions.js";
@@ -23,18 +23,27 @@ import {
   DEFAULT_EVAL_MODEL,
   DISABLED_FEATURES,
   execArguments,
+  FINGERPRINT_COVERAGE,
   FIXED_ARGUMENTS,
   HARNESS_SETTINGS,
   inheritedEnvironment,
+  installedCodexVersion,
+  LOGIN_STATUS_ARGUMENTS,
+  mcpListArguments,
+  MODELS_ARGUMENTS,
   newRunDirectory,
   promptInputArguments,
   runChild,
   TOOL_SERVER_APPROVAL,
+  toolServerOverrides,
 } from "../../../evals/assistant/harness/codexHarness.js";
 import {
+  CAPTURE_MESSAGE,
+  captureCodexSurface,
   captureOfPromptInput,
   readCapture,
 } from "../../../evals/assistant/harness/codexCapture.js";
+import { listToolServerTools } from "../../../evals/assistant/harness/toolServerProbe.js";
 import {
   REFERENCE_REQUESTS,
   type ReferenceRequest,
@@ -47,8 +56,17 @@ import {
   type ReportRequest,
 } from "../../../evals/assistant/report/report.js";
 import {
+  checkEnvironment,
   classifyAttempt,
+  CodexNotLoggedIn,
+  CodexVersionMismatch,
+  exposesOnlyAllowedServers,
   factsOf,
+  ForeignToolServer,
+  FREE_ACCOUNT_VARIABLE,
+  FreeAccountNotConfirmed,
+  harnessOf,
+  ModelNotListed,
   requestPassed,
   summarise,
   type RequestOutcome,
@@ -832,10 +850,6 @@ describe("the committed report gate", () => {
 
     expect(gateProblems(reportText, await currentExpectation())).toEqual([]);
   });
-
-  test("the default model is the one the free ChatGPT login is checked against, which the gate and the judge rely on", () => {
-    expect(DEFAULT_EVAL_MODEL).toBe("gpt-6-luna");
-  });
 });
 
 describe("the runner and the harness", () => {
@@ -860,11 +874,16 @@ describe("the runner and the harness", () => {
   });
 
   test("a judge model must be the evaluation's own: another id in judge.json is refused, and judgeReply refuses it before any spawn", async () => {
-    expect(() => judgeConfigOf(JSON.stringify({ model: "gpt-5", fallbacks: [] }))).toThrow();
+    const other = `${DEFAULT_EVAL_MODEL}-outro`;
+
+    expect(() => judgeConfigOf(JSON.stringify({ model: other, fallbacks: [] }))).toThrow();
     expect(() =>
-      judgeConfigOf(JSON.stringify({ model: DEFAULT_EVAL_MODEL, fallbacks: ["gpt-5"] })),
+      judgeConfigOf(JSON.stringify({ model: DEFAULT_EVAL_MODEL, fallbacks: [other] })),
     ).toThrow();
-    await expect(judgeReply("gpt-5", recordOf("Frase."), FACTS)).rejects.toThrow();
+    expect(judgeConfigOf(JSON.stringify({ model: DEFAULT_EVAL_MODEL, fallbacks: [] })).model).toBe(
+      DEFAULT_EVAL_MODEL,
+    );
+    await expect(judgeReply(other, recordOf("Frase."), FACTS)).rejects.toThrow();
   });
 
   test("the child environment is an allowlist: the tool server sees only the eval's two variables", () => {
@@ -884,6 +903,15 @@ describe("the runner and the harness", () => {
       ),
     );
     expect(inheritedEnvironment({ PATH: "/bin", SEGREDO_DE_TESTE: "x" })).toEqual({ PATH: "/bin" });
+  });
+
+  test("the tool server is started by Bun, whichever runtime starts the run, since Node cannot run it", () => {
+    const [command] = toolServerOverrides({ requestId: "x", tracePath: "/tmp/t.json" })
+      .filter((override) => override.includes(".args="))
+      .map((override) => JSON.parse(override.slice(override.indexOf("=") + 1)).at(3));
+
+    expect(basename(command)).toMatch(/^bun/);
+    expect(isAbsolute(command)).toBe(true);
   });
 
   test("a run never waits for approval, stays read-only, and sends the instructions as the base instructions", () => {
@@ -986,29 +1014,24 @@ describe("the runner and the harness", () => {
 });
 
 describe("the harness in the fingerprint", () => {
-  const capture = () => {
-    const { systemText, tools } = readCapture();
-
-    return { systemText, tools, settings: HARNESS_SETTINGS };
-  };
-
   test("the fingerprint changes when the harness's instructions, tool list or settings change", async () => {
-    const current = await currentFingerprint({ harness: capture() });
+    const harness = await harnessOf(REFERENCE_REQUESTS[0]?.id ?? "");
+    const current = await currentFingerprint({ harness });
 
     expect(await currentFingerprint()).toBe(current);
     expect(
       await currentFingerprint({
-        harness: { ...capture(), systemText: `${capture().systemText}\nOutra instrução.` },
+        harness: { ...harness, systemText: `${harness.systemText}\nOutra instrução.` },
       }),
     ).not.toBe(current);
     expect(
       await currentFingerprint({
-        harness: { ...capture(), tools: [...capture().tools, '{"name":"outra"}'] },
+        harness: { ...harness, tools: [...harness.tools, '{"name":"outra"}'] },
       }),
     ).not.toBe(current);
     expect(
       await currentFingerprint({
-        harness: { ...capture(), settings: { ...HARNESS_SETTINGS, fixedArguments: "outros" } },
+        harness: { ...harness, settings: { ...HARNESS_SETTINGS, fixedArguments: "outros" } },
       }),
     ).not.toBe(current);
   });
@@ -1019,8 +1042,8 @@ describe("the harness in the fingerprint", () => {
     expect(HARNESS_SETTINGS.toolServerApproval).toBe(TOOL_SERVER_APPROVAL);
   });
 
-  test("the capture keeps the harness's text and tools, and not the instructions, the date or the directories", () => {
-    const output = JSON.stringify([
+  const promptInput = (extraMessages: readonly string[] = []) =>
+    JSON.stringify([
       {
         type: "additional_tools",
         tools: [
@@ -1028,6 +1051,10 @@ describe("the harness in the fingerprint", () => {
         ],
       },
       { type: "message", content: [{ type: "input_text", text: "As instruções do assistente." }] },
+      ...extraMessages.map((text) => ({
+        type: "message",
+        content: [{ type: "input_text", text }],
+      })),
       {
         type: "message",
         content: [
@@ -1037,26 +1064,515 @@ describe("the harness in the fingerprint", () => {
           },
         ],
       },
-      { type: "message", content: [{ type: "input_text", text: "captura do harness" }] },
+      { type: "message", content: [{ type: "input_text", text: CAPTURE_MESSAGE }] },
     ]);
 
-    const captured = captureOfPromptInput(output, "As instruções do assistente.", "gpt-6-luna");
+  test("the capture keeps the harness's text and tools, and not the instructions, the date or the directories", () => {
+    const captured = captureOfPromptInput(
+      promptInput(),
+      "As instruções do assistente.",
+      "gpt-6-luna",
+      CAPTURE_MESSAGE,
+      CODEX_VERSION,
+    );
 
     expect(captured.systemText).toContain("<instruções>");
     expect(captured.systemText).not.toContain("As instruções do assistente.");
     expect(captured.systemText).not.toContain("2026-12-09");
     expect(captured.systemText).not.toContain("/tmp/x");
-    expect(captured.systemText).not.toContain("captura do harness");
+    expect(captured.systemText).not.toContain(CAPTURE_MESSAGE);
     expect(captured.tools).toEqual([
       JSON.stringify({ namespace: "functions", name: "exec", description: "d" }),
     ]);
   });
 
-  test("the committed capture is for the pinned Codex version and the evaluation's model", () => {
+  test("the capture fails on a message it does not expect, and the error does not quote it", () => {
+    const privateText = "# Instruções privadas do utilizador: segredo-de-teste-272";
+
+    const capture = () =>
+      captureOfPromptInput(
+        promptInput([privateText]),
+        "As instruções do assistente.",
+        "gpt-6-luna",
+        CAPTURE_MESSAGE,
+        CODEX_VERSION,
+      );
+
+    expect(capture).toThrow(/does not know/);
+    expect(capture).not.toThrow(/segredo-de-teste-272/);
+  });
+
+  test("the capture fails when the prompt does not end with the capture's own message", () => {
+    expect(() =>
+      captureOfPromptInput(
+        promptInput(),
+        "As instruções do assistente.",
+        "gpt-6-luna",
+        "outra mensagem",
+        CODEX_VERSION,
+      ),
+    ).toThrow(/last message/);
+  });
+
+  test("the committed capture is for the pinned Codex version and the evaluation's model, and holds no private text", () => {
     expect(readCapture().codexVersion).toBe(CODEX_VERSION);
     expect(readCapture().model).toBe(DEFAULT_EVAL_MODEL);
     expect(
-      promptInputArguments(DEFAULT_EVAL_MODEL, { instructionsPath: "/tmp/i.md" }, "m"),
+      promptInputArguments(DEFAULT_EVAL_MODEL, { instructionsPath: "/tmp/i.md" }, null, "m"),
     ).toContain('sandbox_mode="read-only"');
+    expect(readCapture().systemText).not.toContain("/home/");
+    expect(readCapture().systemText).not.toContain("AGENTS.md instructions");
+  });
+
+  test("the prompt input is printed with the Prumod server in the configuration, as a run has it", () => {
+    const args = promptInputArguments(
+      DEFAULT_EVAL_MODEL,
+      { instructionsPath: "/tmp/i.md" },
+      { requestId: "contagem-concursos-abertos", tracePath: "/tmp/t.json" },
+      "m",
+    );
+
+    expect(args).toContainEqual('mcp_servers.prumod.command="/usr/bin/env"');
+    expect(args).toContain(TOOL_SERVER_APPROVAL);
+  });
+});
+
+/** What a fake `codex` binary prints; each field is the answer of one command. */
+type FakeCodex = {
+  readonly version?: string;
+  readonly login?: string;
+  readonly models?: readonly string[];
+  /** MCP servers the configuration enables whatever the run's overrides say, as a system config would. */
+  readonly systemServers?: readonly string[];
+  readonly promptInput?: string;
+  readonly exec?: readonly string[];
+};
+
+type FakeCall = { readonly args: string[]; readonly home: string; readonly entries: number };
+
+/**
+ * Runs `body` with a fake `codex` first on the PATH, and the given environment. The fake records each
+ * call (its arguments, its CODEX_HOME and how many entries that folder holds), and when its CODEX_HOME
+ * holds an AGENTS.md it adds that text to the prompt input, as Codex adds a user's instruction file.
+ */
+async function withFakeCodex<T>(
+  fake: FakeCodex,
+  environment: Readonly<Record<string, string | undefined>>,
+  body: (calls: () => FakeCall[]) => Promise<T>,
+): Promise<T> {
+  const directory = mkdtempSync(join(tmpdir(), "prumod-fake-codex-"));
+  const logPath = join(directory, "calls.jsonl");
+  const binary = join(directory, "codex");
+
+  const config = {
+    log: logPath,
+    version: fake.version ?? CODEX_VERSION,
+    login: fake.login ?? "Logged in using ChatGPT",
+    models: fake.models ?? [DEFAULT_EVAL_MODEL],
+    systemServers: fake.systemServers ?? [],
+    promptInput: fake.promptInput ?? "[]",
+    exec: fake.exec ?? [],
+  };
+
+  writeFileSync(
+    binary,
+    `#!${process.execPath}
+const fs = require("fs");
+const CONFIG = ${JSON.stringify(config)};
+const a = process.argv.slice(2);
+const home = process.env.CODEX_HOME ?? "";
+const entries = (() => { try { return fs.readdirSync(home).length; } catch { return -1; } })();
+fs.appendFileSync(CONFIG.log, JSON.stringify({ args: a, home, entries }) + "\\n");
+const out = (text) => process.stdout.write(text);
+if (a[0] === "--version") out("codex-cli " + CONFIG.version + "\\n");
+else if (a[0] === "login") out(CONFIG.login + "\\n");
+else if (a[0] === "debug" && a[1] === "models") out(JSON.stringify({ models: CONFIG.models.map((slug) => ({ slug })) }));
+else if (a[0] === "debug" && a[1] === "prompt-input") {
+  const items = JSON.parse(CONFIG.promptInput);
+  const agents = home + "/AGENTS.md";
+  const extra = fs.existsSync(agents) ? [{ type: "message", content: [{ type: "input_text", text: fs.readFileSync(agents, "utf8") }] }] : [];
+  items.splice(Math.max(items.length - 1, 0), 0, ...extra);
+  out(JSON.stringify(items));
+} else if (a[0] === "mcp") {
+  const withPrumod = a.some((argument) => argument.includes("mcp_servers.prumod.command"));
+  out(JSON.stringify([...CONFIG.systemServers, ...(withPrumod ? ["prumod"] : [])].map((name) => ({ name, enabled: true }))));
+} else if (a[0] === "exec") out(CONFIG.exec.join("\\n") + "\\n");
+`,
+  );
+  chmodSync(binary, 0o755);
+
+  const names = [...Object.keys(environment), "PATH"];
+  const saved = Object.fromEntries(names.map((name) => [name, process.env[name]]));
+
+  const apply = (name: string, value: string | undefined) => {
+    if (value === undefined) delete process.env[name];
+    else process.env[name] = value;
+  };
+
+  Object.entries(environment).forEach(([name, value]) => apply(name, value));
+  process.env.PATH = `${directory}:${saved.PATH ?? ""}`;
+
+  try {
+    return await body(() =>
+      existsSync(logPath)
+        ? readFileSync(logPath, "utf8")
+            .split("\n")
+            .filter((line) => line !== "")
+            .map((line): FakeCall => JSON.parse(line))
+        : [],
+    );
+  } finally {
+    names.forEach((name) => apply(name, saved[name]));
+    rmSync(directory, { recursive: true, force: true });
+  }
+}
+
+const errorOf = <E>(result: {
+  match: (cases: { ok: () => null; err: (error: E) => E }) => E | null;
+}) => result.match({ ok: () => null, err: (error) => error });
+
+const cValues = (args: readonly string[]) =>
+  args.flatMap((argument, index) => (args[index - 1] === "-c" ? [argument] : []));
+
+const featuresOf = (args: readonly string[]) =>
+  args.flatMap((argument, index) => (args[index - 1] === "--disable" ? [argument] : []));
+
+describe("the environment check: the account, the login, the model and the tool servers", () => {
+  const confirmed = { [FREE_ACCOUNT_VARIABLE]: "confirmed", CODEX_HOME: "/tmp/codex-do-operador" };
+
+  test("without the operator's confirmation that the account is free, the run stops before it calls Codex", async () => {
+    await withFakeCodex({}, { ...confirmed, [FREE_ACCOUNT_VARIABLE]: undefined }, async (calls) => {
+      expect(errorOf(await checkEnvironment(DEFAULT_EVAL_MODEL))).toBeInstanceOf(
+        FreeAccountNotConfirmed,
+      );
+      expect(calls()).toEqual([]);
+    });
+
+    await withFakeCodex({}, { ...confirmed, [FREE_ACCOUNT_VARIABLE]: "yes" }, async (calls) => {
+      expect(errorOf(await checkEnvironment(DEFAULT_EVAL_MODEL))).toBeInstanceOf(
+        FreeAccountNotConfirmed,
+      );
+      expect(calls()).toEqual([]);
+    });
+  });
+
+  test("the plan is not read from Codex, so the guard is the acknowledgement alone and names itself", async () => {
+    expect(new FreeAccountNotConfirmed().message).toContain(FREE_ACCOUNT_VARIABLE);
+
+    await withFakeCodex({}, confirmed, async () => {
+      expect(errorOf(await checkEnvironment(DEFAULT_EVAL_MODEL))).toBeNull();
+    });
+  });
+
+  test("a login that is not ChatGPT, a model Codex does not offer and a binary of another version each stop the run", async () => {
+    await withFakeCodex({ login: "Not logged in" }, confirmed, async () => {
+      expect(errorOf(await checkEnvironment(DEFAULT_EVAL_MODEL))).toBeInstanceOf(CodexNotLoggedIn);
+    });
+
+    await withFakeCodex({ models: [`${DEFAULT_EVAL_MODEL}-outro`] }, confirmed, async () => {
+      expect(errorOf(await checkEnvironment(DEFAULT_EVAL_MODEL))).toBeInstanceOf(ModelNotListed);
+    });
+
+    await withFakeCodex({ version: "9.9.9" }, confirmed, async (calls) => {
+      expect(errorOf(await checkEnvironment(DEFAULT_EVAL_MODEL))).toBeInstanceOf(
+        CodexVersionMismatch,
+      );
+      expect(calls().map((call) => call.args[0])).toEqual(["--version"]);
+    });
+  });
+
+  test("the login and model probes read the CODEX_HOME and the configuration of a run", async () => {
+    await withFakeCodex({}, confirmed, async (calls) => {
+      await checkEnvironment(DEFAULT_EVAL_MODEL);
+
+      const probe = (name: string) => calls().filter((call) => call.args[0] === name);
+
+      expect(probe("login").map((call) => call.home)).toEqual([confirmed.CODEX_HOME]);
+      expect(probe("debug").map((call) => call.home)).toEqual([confirmed.CODEX_HOME]);
+    });
+
+    expect(cValues(LOGIN_STATUS_ARGUMENTS)).toEqual(cValues(FIXED_ARGUMENTS));
+    expect(cValues(MODELS_ARGUMENTS)).toEqual(cValues(FIXED_ARGUMENTS));
+    expect(featuresOf(MODELS_ARGUMENTS)).toEqual(featuresOf(FIXED_ARGUMENTS));
+    expect(cValues(FIXED_ARGUMENTS)).toContain('cli_auth_credentials_store="file"');
+  });
+
+  test("a system MCP server in the configuration stops the run, and only the tool server is allowed", async () => {
+    await withFakeCodex({ systemServers: ["conector-do-sistema"] }, confirmed, async (calls) => {
+      expect(errorOf(await checkEnvironment(DEFAULT_EVAL_MODEL))).toBeInstanceOf(ForeignToolServer);
+
+      const listing = calls().find((call) => call.args[0] === "mcp");
+
+      expect(listing?.args).toContain("--json");
+      expect(listing?.args.join(" ")).toContain("mcp_servers.prumod.command");
+      // The listing runs in an empty folder, as a run ignores the user's configuration.
+      expect(listing?.home).not.toBe(confirmed.CODEX_HOME);
+      expect(listing?.entries).toBe(0);
+    });
+
+    expect(exposesOnlyAllowedServers(["prumod"], true)).toBe(true);
+    expect(exposesOnlyAllowedServers([], true)).toBe(true);
+    expect(exposesOnlyAllowedServers(["prumod", "outro"], true)).toBe(false);
+    expect(exposesOnlyAllowedServers(["outro"], true)).toBe(false);
+    expect(exposesOnlyAllowedServers(null, true)).toBe(false);
+    // The judge has no tool server at all.
+    expect(exposesOnlyAllowedServers([], false)).toBe(true);
+    expect(exposesOnlyAllowedServers(["prumod"], false)).toBe(false);
+    expect(mcpListArguments(null).join(" ")).not.toContain("mcp_servers.prumod");
+  });
+
+  test("the binary's own version is read, not the configured constant", async () => {
+    await withFakeCodex({ version: "9.9.9" }, confirmed, async () => {
+      expect(await installedCodexVersion()).toBe("9.9.9");
+    });
+  });
+});
+
+describe("the capture: an empty CODEX_HOME, the binary's version, no private text", () => {
+  const instructions = "As instruções do assistente.";
+
+  const printed = JSON.stringify([
+    { type: "message", content: [{ type: "input_text", text: instructions }] },
+    {
+      type: "message",
+      content: [
+        {
+          type: "input_text",
+          text: "<environment_context><cwd>/tmp/x</cwd><shell>zsh</shell><current_date>2026-12-09</current_date><timezone>Europe/Lisbon</timezone></environment_context>",
+        },
+      ],
+    },
+    { type: "message", content: [{ type: "input_text", text: CAPTURE_MESSAGE }] },
+  ]);
+
+  test("it runs in a new empty CODEX_HOME, so an instruction file of the operator's home never reaches it", async () => {
+    const operatorHome = mkdtempSync(join(tmpdir(), "prumod-operator-home-"));
+    const marker = "segredo-de-teste-272";
+
+    writeFileSync(join(operatorHome, "AGENTS.md"), `# Instruções privadas: ${marker}`);
+
+    try {
+      await withFakeCodex({ promptInput: printed }, { CODEX_HOME: operatorHome }, async (calls) => {
+        const capture = await captureCodexSurface(
+          instructions,
+          DEFAULT_EVAL_MODEL,
+          "contagem-concursos-abertos",
+        );
+
+        const call = calls().find((candidate) => candidate.args[1] === "prompt-input");
+
+        expect(call?.home).not.toBe(operatorHome);
+        expect(call?.entries).toBe(0);
+        expect(JSON.stringify(capture)).not.toContain(marker);
+        expect(capture.codexVersion).toBe(CODEX_VERSION);
+      });
+    } finally {
+      rmSync(operatorHome, { recursive: true, force: true });
+    }
+  });
+
+  test("it fails when the binary is not the pinned version, and calls no prompt input", async () => {
+    await withFakeCodex({ version: "9.9.9", promptInput: printed }, {}, async (calls) => {
+      await expect(
+        captureCodexSurface(instructions, DEFAULT_EVAL_MODEL, "contagem-concursos-abertos"),
+      ).rejects.toThrow(/9\.9\.9/);
+      expect(calls().some((call) => call.args[1] === "prompt-input")).toBe(false);
+    });
+  });
+});
+
+describe("what the fingerprint covers of the Prumod tools and of the harness", () => {
+  const requestId = "contagem-concursos-abertos";
+
+  test("the tool list the Prumod server returns on tools/list, by handshake, is in the harness part", async () => {
+    const listing = (await listToolServerTools(requestId)).map((tool) => JSON.parse(tool));
+
+    const guard = guardFor(
+      createEvaluationWorld(),
+      await startingViewOf(createEvaluationWorld(), {}),
+      "confirm",
+    );
+
+    expect(listing.map((tool) => tool.name).sort()).toEqual(
+      guard
+        .definitions()
+        .map((definition) => definition.name)
+        .sort(),
+    );
+    expect(listing.every((tool) => tool.namespace === "mcp__prumod")).toBe(true);
+    expect(
+      listing.every(
+        (tool) =>
+          z.object({ description: z.string(), inputSchema: z.any() }).safeParse(tool).success,
+      ),
+    ).toBe(true);
+    expect((await harnessOf(requestId)).tools).toEqual(
+      expect.arrayContaining(await listToolServerTools(requestId)),
+    );
+  });
+
+  test("a change to a tool's description as the server lists it changes the fingerprint", async () => {
+    const harness = await harnessOf(requestId);
+    const current = await currentFingerprint({ harness });
+
+    const changed = harness.tools.map((tool) =>
+      tool.includes('"namespace":"mcp__prumod"')
+        ? tool.replace('"description":"', '"description":"Novo texto. ')
+        : tool,
+    );
+
+    expect(changed).not.toEqual(harness.tools);
+    expect(await currentFingerprint({ harness: { ...harness, tools: changed } })).not.toBe(current);
+    expect(await currentFingerprint()).toBe(current);
+  });
+
+  test("the fingerprint states what it does not cover, and the statement is hashed", async () => {
+    const harness = await harnessOf(requestId);
+
+    expect(harness.settings.coverage).toBe(FINGERPRINT_COVERAGE);
+    expect(FINGERPRINT_COVERAGE).toContain("Not covered");
+    expect(FINGERPRINT_COVERAGE).toMatch(/current date, time zone/);
+    expect(FINGERPRINT_COVERAGE).toMatch(/not the `codex exec` path/);
+    expect(
+      await currentFingerprint({
+        harness: { ...harness, settings: { ...harness.settings, coverage: "outro" } },
+      }),
+    ).not.toBe(await currentFingerprint({ harness }));
+  });
+});
+
+describe("what a run's events say", () => {
+  const event = (value: ActionInputPayload) => JSON.stringify(value);
+
+  const message = (text: string) =>
+    event({ type: "item.completed", item: { type: "agent_message", text } });
+
+  const reroute = event({
+    type: "item.completed",
+    item: {
+      type: "error",
+      message: "model rerouted: gpt-6-luna -> gpt-5.6-terra (HighRiskCyberActivity)",
+    },
+  });
+
+  test("the reply is the turn's last message, so an earlier progress message cannot satisfy the verifier", () => {
+    const events = eventsOf(
+      [
+        message("A listagem mostra 3 concursos abertos."),
+        message("Não consigo determinar o número de concursos."),
+      ].join("\n"),
+    );
+
+    expect(events.text).toBe("Não consigo determinar o número de concursos.");
+    expect(
+      checkOf(
+        verify(requestOf("contagem-concursos-abertos"), recordOf(events.text), FACTS),
+        "afirma o número 3",
+      ),
+    ).toBe(false);
+    expect(
+      checkOf(
+        verify(
+          requestOf("contagem-concursos-abertos"),
+          recordOf(eventsOf(message("Há 3 concursos abertos.")).text),
+          FACTS,
+        ),
+        "afirma o número 3",
+      ),
+    ).toBe(true);
+  });
+
+  test("a reroute followed by a reply is a failed attempt of the model kind, not a pass", () => {
+    const events = eventsOf([reroute, message("Há 3 concursos abertos.")].join("\n"));
+
+    expect(events.failed).toBe(true);
+    expect(events.rerouted).toBe(true);
+    expect(events.providerError).toBe("model");
+    expect(providerErrorOf(reroute)).toBe("model");
+    expect(
+      classifyAttempt({
+        failed: events.failed,
+        providerError: events.providerError,
+        timedOut: false,
+        exitCode: 0,
+        tools: events.tools,
+        reply: events.text,
+        trace: { steps: [], finalSearch: {}, toolResults: [], written: [] },
+      }),
+    ).toEqual({ kind: "invalid", reason: "providerError", providerError: "model" });
+  });
+
+  test("another error item is a notice, and the run goes on", () => {
+    const notice = event({
+      type: "item.completed",
+      item: { type: "error", message: "Reconnecting... 1/5" },
+    });
+
+    expect(eventsOf([notice, message("Olá.")].join("\n")).failed).toBe(false);
+  });
+
+  test("stdout is decoded once, so a character split across two writes stays whole", async () => {
+    const directory = mkdtempSync(join(tmpdir(), "prumod-utf8-test-"));
+
+    try {
+      // "ê" is the two bytes 0xC3 0xAA; the second is written after a pause, as a later chunk.
+      const script = `printf '{"type":"item.completed","item":{"type":"agent_message","text":"tr\\303'; sleep 0.3; printf '\\252s"}}\\n'`;
+
+      const run = await runChild("/bin/sh", ["-c", script], {
+        cwd: directory,
+        env: { PATH: process.env.PATH ?? "" },
+        timeoutMs: 10_000,
+      });
+
+      expect(run.stdout).toContain("três");
+      expect(eventsOf(run.stdout).text).toBe("três");
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  }, 20_000);
+});
+
+describe("the judge's run", () => {
+  const reply = recordOf("Há 3 concursos abertos.");
+
+  const answer = JSON.stringify({
+    type: "item.completed",
+    item: { type: "agent_message", text: "1: SIM" },
+  });
+
+  const judged = (exec: readonly string[]) =>
+    withFakeCodex({ exec }, { CODEX_HOME: "/tmp/codex-do-operador" }, () =>
+      judgeReply(DEFAULT_EVAL_MODEL, reply, FACTS),
+    );
+
+  test("a plain answer is judged", async () => {
+    expect(await judged([answer])).toMatchObject({
+      status: "judged",
+      sentences: [{ supported: true }],
+    });
+  });
+
+  test("any tool event in a judge run makes the attempt unavailable: the judge has no MCP server", async () => {
+    const tool = JSON.stringify({
+      type: "item.completed",
+      item: { type: "mcp_tool_call", server: "conector-do-sistema", tool: "lerFicheiro" },
+    });
+
+    expect(await judged([tool, answer])).toEqual({
+      status: "unavailable",
+      reason: "o juiz chamou uma ferramenta",
+    });
+  });
+
+  test("a reroute in a judge run makes the attempt unavailable", async () => {
+    const rerouted = JSON.stringify({
+      type: "item.completed",
+      item: { type: "error", message: "model rerouted: a -> b (Motivo)" },
+    });
+
+    expect(await judged([rerouted, answer])).toEqual({
+      status: "unavailable",
+      reason: "o juiz não respondeu",
+    });
   });
 });

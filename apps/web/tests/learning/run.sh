@@ -2,6 +2,9 @@
 # Runs the learning tests against the real systems they describe (issue #337). On demand only:
 # `bun run test:learning`. They are not part of `bun run check`, `bun run test` or the Git hooks.
 # A test whose tool or credential is missing skips with a message. The PostgreSQL container is removed on exit.
+# The Codex test (#272) sends one real request to the Codex account: it needs Codex at the version the harness
+# pins, CODEX_HOME with the login, and PRUMOD_EVAL_FREE_ACCOUNT=confirmed (the operator says the account is free;
+# the CLI does not show the plan).
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 cd "$HERE/../../../.." || exit 1
@@ -29,6 +32,18 @@ if docker info >/dev/null 2>&1; then
   sleep 3
 else
   echo "SKIP backup-pg learning tests: docker is not available, so no throwaway PostgreSQL 18.6 container starts."
+fi
+
+CODEX_PINNED="$(sed -n 's/^export const CODEX_VERSION = "\([0-9.]*\)";$/\1/p' apps/web/evals/assistant/harness/codexHarness.ts)"
+CODEX_FOUND="$(codex --version 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -n 1)"
+if [ -z "$CODEX_FOUND" ]; then
+  echo "SKIP codex learning test: the codex CLI is not installed on this machine."
+elif [ "$CODEX_FOUND" != "$CODEX_PINNED" ]; then
+  echo "SKIP codex learning test: the harness pins Codex $CODEX_PINNED, and this machine has $CODEX_FOUND."
+elif [ -z "${CODEX_HOME:-}" ] || [ "${PRUMOD_EVAL_FREE_ACCOUNT:-}" != "confirmed" ]; then
+  echo "SKIP codex learning test: set CODEX_HOME (the folder with the Codex login) and PRUMOD_EVAL_FREE_ACCOUNT=confirmed."
+else
+  export LEARNING_CODEX=1
 fi
 
 node node_modules/vitest/vitest.mjs run --reporter=verbose --config apps/web/tests/learning/vitest.learning.config.ts || status=1

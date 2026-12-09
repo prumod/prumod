@@ -1,8 +1,9 @@
 // The advisory judge (design «Assistant evaluation», Verifier per trial): a model reads each
 // sentence of a reply and says whether the evidence supports it. It does not gate the run until it
 // is calibrated; `judge.json` records the model and the threshold it would use. The judge runs on the
-// evaluation's own model and Codex login (free ChatGPT account): the config is refused when it names
-// another model, and a judge run refuses it before it spawns.
+// evaluation's own model and Codex login (free ChatGPT account, as the operator confirmed): the config is
+// refused when it names another model, and a judge run refuses it before it spawns. A judge run has no MCP
+// server; a tool event in it, a model reroute or a failed turn makes that judge attempt unavailable.
 import { readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
@@ -120,6 +121,11 @@ export async function judgeReply(
 
     if (child.timedOut || child.exitCode !== 0 || events.failed) {
       return { status: "unavailable", reason: "o juiz não respondeu" };
+    }
+
+    // The judge has no tool server and needs no tool: any tool event means a server outside the harness answered.
+    if (events.tools.length > 0) {
+      return { status: "unavailable", reason: "o juiz chamou uma ferramenta" };
     }
 
     const supported = verdictsOf(events.text, sentences.length);

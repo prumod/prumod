@@ -20,6 +20,7 @@ const eventSchema = z
       .object({
         type: z.string(),
         text: z.string().optional(),
+        message: z.string().optional(),
         server: z.string().optional(),
         tool: z.string().optional(),
       })
@@ -74,10 +75,24 @@ function eventsOfLines(stdout: string): Event[] {
     });
 }
 
+/** The provider kind of a run's failure: the failed turn's, else `model` for a reroute, else none. */
+function failureKindOf(failure: Event | undefined, rerouted: boolean): ProviderError | undefined {
+  if (failure !== undefined) {
+    return providerErrorKindOf(failure.error?.message ?? failure.message ?? "");
+  }
+
+  return rerouted ? "model" : undefined;
+}
+
+/** Codex reports a model reroute as a completed `error` item whose message starts with this. */
+const REROUTE_MESSAGE = /^model rerouted:/i;
+
 /**
- * What one run's stdout says: the reply's text, the tools the model called, and whether it failed.
- * A `turn.failed` event is a failure, and its provider kind is kept. An `error` event alone is not:
- * Codex reports a retried connection that way, and the run goes on.
+ * What one run's stdout says: the reply's text (the turn's last `agent_message`, as Codex's own final
+ * output is, not the progress messages before it), the tools the model called, and whether it failed.
+ * A `turn.failed` event is a failure, and its provider kind is kept. A reroute is a failure too, of kind
+ * `model`: the reply came from another model than the one the report names. An `error` event alone is
+ * not: Codex reports a retried connection that way, and the run goes on.
  */
 export function eventsOf(stdout: string) {
   const events = eventsOfLines(stdout);
@@ -88,18 +103,18 @@ export function eventsOf(stdout: string) {
 
   const failure = events.find((event) => event.type === "turn.failed");
 
+  const rerouted = items.some(
+    (item) => item.type === "error" && REROUTE_MESSAGE.test(item.message ?? ""),
+  );
+
+  const replies = items.filter((item) => item.type === "agent_message");
+
   return {
-    text: items
-      .filter((item) => item.type === "agent_message")
-      .map((item) => item.text ?? "")
-      .join("\n")
-      .trim(),
+    text: (replies[replies.length - 1]?.text ?? "").trim(),
     tools: items.filter((item) => !NOT_TOOL_ITEMS.includes(item.type)).map(toolNameOf),
-    failed: failure !== undefined,
-    providerError:
-      failure === undefined
-        ? undefined
-        : providerErrorKindOf(failure.error?.message ?? failure.message ?? ""),
+    failed: failure !== undefined || rerouted,
+    rerouted,
+    providerError: failureKindOf(failure, rerouted),
   };
 }
 

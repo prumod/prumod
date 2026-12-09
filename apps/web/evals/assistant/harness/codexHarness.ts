@@ -3,7 +3,7 @@
 // fingerprint covers: change one and the committed report no longer matches (design «Assistant
 // evaluation», Reports and gate).
 import { spawn } from "node:child_process";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -19,6 +19,18 @@ export const TOOL_SERVER_NAME = "prumod";
 
 /** The tool server's source, which Codex starts with Bun. */
 export const TOOL_SERVER_PATH = fileURLToPath(new URL("./toolServer.ts", import.meta.url));
+
+/**
+ * The runtime that runs the tool server, as an absolute path (the server starts under `env -i`, with no PATH):
+ * the one running this code when it is Bun (the runner), else the first `bun` on the PATH (a test under Node).
+ */
+export const bunCommand = () =>
+  process.versions.bun === undefined
+    ? ((process.env.PATH ?? "")
+        .split(":")
+        .map((directory) => join(directory, "bun"))
+        .find((candidate) => existsSync(candidate)) ?? "bun")
+    : process.execPath;
 
 /**
  * The Codex features that are off, so the model can act only through the assistant's tools: the shell,
@@ -51,6 +63,8 @@ const FIXED_CONFIGURATION = [
   'approval_policy="never"',
   'web_search="disabled"',
   "skills.bundled.enabled=false",
+  // The login is read from the file store in a run (user configuration is ignored), so the probes read it there too.
+  'cli_auth_credentials_store="file"',
 ];
 
 const CONFIGURATION_ARGUMENTS = FIXED_CONFIGURATION.flatMap((setting) => ["-c", setting]);
@@ -75,6 +89,15 @@ export const FIXED_ARGUMENTS: readonly string[] = [
  */
 export const TOOL_SERVER_APPROVAL = `mcp_servers.${TOOL_SERVER_NAME}.default_tools_approval_mode="approve"`;
 
+/**
+ * What the fingerprint covers of what a live run sends, and what it does not. It is part of the fingerprint,
+ * so a change to this statement is a change to the harness.
+ */
+export const FINGERPRINT_COVERAGE = [
+  "Covered: the assistant's instructions; the tool list the Prumod MCP server returns on tools/list (name, description, input schema), read by starting the server and doing the handshake; the system text and tool list that `codex debug prompt-input` prints for an empty CODEX_HOME with the run's configuration, normalised; the harness settings.",
+  "Not covered: `codex debug prompt-input` is not the `codex exec` path, and prints MCP tools only as a deferred namespace, so the way the CLI shows the Prumod tools to the model is not captured; the current date, time zone, shell and directory that a live run reads from the host (the capture replaces them with placeholders); what the logged-in account adds (the empty-home capture lists the CLI's default model catalogue in the `spawn_agent` description, and a live run lists the account's); the model's own behaviour.",
+].join(" ");
+
 /** The settings that decide what the model receives besides the instructions; they are fingerprinted. */
 export const HARNESS_SETTINGS = {
   codexVersion: CODEX_VERSION,
@@ -85,6 +108,8 @@ export const HARNESS_SETTINGS = {
   toolServerCommand: "/usr/bin/env -i EVAL_REQUEST_ID EVAL_TRACE_PATH <bun> toolServer.ts",
   fixedArguments: FIXED_ARGUMENTS.join(" "),
   home: "empty directory per run",
+  captureHome: "empty CODEX_HOME, no login and no user configuration",
+  coverage: FINGERPRINT_COVERAGE,
 };
 
 /** A TOML string, which is what a JSON string with the characters of a path or an id is. */
@@ -121,7 +146,7 @@ export function toolServerOverrides(toolServer: ToolServerInput) {
     "-i",
     `EVAL_REQUEST_ID=${toolServer.requestId}`,
     `EVAL_TRACE_PATH=${toolServer.tracePath}`,
-    process.execPath,
+    bunCommand(),
     TOOL_SERVER_PATH,
   ];
 
@@ -165,10 +190,14 @@ export function execArguments(
   ];
 }
 
-/** The command line that prints what the model would receive, without calling a model. */
+/**
+ * The command line that prints what the model would receive, without calling a model. It takes the run's
+ * configuration, the Prumod server's included, so the printed input is the live run's as far as this command goes.
+ */
 export function promptInputArguments(
   model: string,
   run: Pick<RunDirectory, "instructionsPath">,
+  toolServer: ToolServerInput | null,
   message: string,
 ) {
   return [
@@ -180,8 +209,34 @@ export function promptInputArguments(
     'sandbox_mode="read-only"',
     "-c",
     `model=${tomlString(model)}`,
-    ...configurationArguments(run.instructionsPath, null),
+    ...configurationArguments(run.instructionsPath, toolServer),
     message,
+  ];
+}
+
+/** `codex login status` with the run's configuration, so it reads the login the run reads. */
+export const LOGIN_STATUS_ARGUMENTS: readonly string[] = [
+  "login",
+  "status",
+  ...CONFIGURATION_ARGUMENTS,
+];
+
+/** `codex debug models` with the run's configuration and features. */
+export const MODELS_ARGUMENTS: readonly string[] = [
+  "debug",
+  "models",
+  ...FEATURE_ARGUMENTS,
+  ...CONFIGURATION_ARGUMENTS,
+];
+
+/** `codex mcp list` with the run's configuration and the tool server's overrides (none for the judge). */
+export function mcpListArguments(toolServer: ToolServerInput | null) {
+  return [
+    "mcp",
+    "list",
+    "--json",
+    ...CONFIGURATION_ARGUMENTS,
+    ...(toolServer === null ? [] : toolServerOverrides(toolServer).flatMap((o) => ["-c", o])),
   ];
 }
 
@@ -256,10 +311,12 @@ export function runChild(
       stdio: ["ignore", "pipe", "ignore"],
     });
 
-    let stdout = "";
+    // Collected as Buffers and decoded once: a character split across two chunks stays whole.
+    const chunks: Buffer[] = [];
+    const stdout = () => Buffer.concat(chunks).toString("utf8");
     let timedOut = false;
 
-    child.stdout.on("data", (chunk: Buffer) => (stdout += chunk.toString("utf8")));
+    child.stdout.on("data", (chunk: Buffer) => chunks.push(chunk));
 
     const timer = setTimeout(() => {
       timedOut = true;
@@ -270,12 +327,46 @@ export function runChild(
 
     child.on("error", () => {
       clearTimeout(timer);
-      resolve({ exitCode: null, timedOut, stdout });
+      resolve({ exitCode: null, timedOut, stdout: stdout() });
     });
 
     child.on("close", (exitCode) => {
       clearTimeout(timer);
-      resolve({ exitCode, timedOut, stdout });
+      resolve({ exitCode, timedOut, stdout: stdout() });
     });
   });
+}
+
+const PROBE_TIMEOUT_MS = 120_000;
+
+/**
+ * Runs one Codex command that is not a trial (a probe) in a new run directory, with the run's environment.
+ * `codexHome` replaces the inherited `CODEX_HOME`: `empty` is a new empty folder (no login, no user
+ * configuration, nothing private), `inherited` is the operator's own, whose login the command needs.
+ */
+export async function runProbe(args: readonly string[], codexHome: "empty" | "inherited") {
+  const run = newRunDirectory("prumod-probe-", "");
+  const empty = join(run.directory, "codex-home");
+
+  mkdirSync(empty);
+
+  try {
+    return await runChild("codex", args, {
+      cwd: run.workDirectory,
+      env:
+        codexHome === "empty"
+          ? { ...codexEnvironment(run), CODEX_HOME: empty }
+          : codexEnvironment(run),
+      timeoutMs: PROBE_TIMEOUT_MS,
+    });
+  } finally {
+    rmSync(run.directory, { recursive: true, force: true });
+  }
+}
+
+/** The version of the installed Codex binary, from `codex --version`; null when it prints none. */
+export async function installedCodexVersion() {
+  const child = await runProbe(["--version"], "empty");
+
+  return /\d+\.\d+\.\d+/.exec(child.stdout)?.[0] ?? null;
 }

@@ -1,9 +1,11 @@
 // The fingerprint of the assistant's inputs as the evaluation sees them (design «Assistant evaluation»,
 // Reports and gate): `ModelInput.fingerprint` over the evaluation world's starting view and company,
 // the tool definitions, the layout of a sample turn (with and without sent context, and as a comment-only
-// turn), and the harness (Codex's own system text and tool list, from the committed capture, and the
-// harness settings: version, flags, disabled features, the way the instructions are delivered). CI calls this with no model;
-// a change to anything that reaches the model changes it.
+// turn), and the harness: Codex's own system text and tool list (from the committed capture), the tool
+// list the Prumod MCP server returns on tools/list (read live, by starting the server), and the harness
+// settings (version, flags, disabled features, the way the instructions are delivered, and the statement
+// of what the fingerprint does not cover: `FINGERPRINT_COVERAGE`). CI calls this with no model; a change
+// to anything it covers changes it.
 import {
   COMMENT_REQUEST_LINE,
   ModelInput,
@@ -12,7 +14,7 @@ import {
 } from "../../src/pages/discovery/modules/assistant/assistant.js";
 import { DEFAULT_EVAL_MODEL } from "./harness/codexHarness.js";
 import { REFERENCE_REQUESTS } from "./requests/referenceRequests.js";
-import { harnessOfCapture } from "./runner/evaluation.js";
+import { harnessOf } from "./runner/evaluation.js";
 import {
   createEvaluationWorld,
   EVALUATION_DATA,
@@ -123,7 +125,7 @@ export const SAMPLE_CONTEXT_VIEWS: readonly ContextItemView[] = [
 export type FingerprintOptions = {
   readonly render?: (views: readonly ContextItemView[]) => string;
   readonly commentRequestLine?: string;
-  readonly harness?: ReturnType<typeof harnessOfCapture>;
+  readonly harness?: Awaited<ReturnType<typeof harnessOf>>;
 };
 
 /**
@@ -133,7 +135,7 @@ export type FingerprintOptions = {
 export async function currentFingerprint({
   render = renderSentContext,
   commentRequestLine = COMMENT_REQUEST_LINE,
-  harness = harnessOfCapture(),
+  harness,
 }: FingerprintOptions = {}) {
   const world = createEvaluationWorld();
   const start = await startingViewOf(world, {});
@@ -147,7 +149,7 @@ export async function currentFingerprint({
     definitions: guardFor(world, start, "confirm").definitions(),
     sentContext: render(SAMPLE_CONTEXT_VIEWS),
     commentRequestLine,
-    harness,
+    harness: harness ?? (await harnessOf(REFERENCE_REQUESTS[0]?.id ?? "")),
   });
 }
 

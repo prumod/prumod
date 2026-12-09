@@ -3,7 +3,6 @@
 // infrastructure failure (a provider error, a rate limit, a timeout, a crash, a tool that is not the
 // assistant's, no trace, an empty reply) is invalid: it is run again, up to three attempts, and then
 // counts as incomplete, which never passes.
-import { spawn } from "node:child_process";
 import { readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
@@ -18,11 +17,18 @@ import {
   DEFAULT_EVAL_MODEL,
   execArguments,
   HARNESS_SETTINGS,
-  inheritedEnvironment,
+  installedCodexVersion,
+  LOGIN_STATUS_ARGUMENTS,
+  mcpListArguments,
+  MODELS_ARGUMENTS,
   newRunDirectory,
   runChild,
+  runProbe,
+  TOOL_SERVER_NAME,
+  type ToolServerInput,
 } from "../harness/codexHarness.js";
 import { readCapture } from "../harness/codexCapture.js";
+import { listToolServerTools } from "../harness/toolServerProbe.js";
 import { eventsOf, isAssistantTool, type ProviderError } from "../harness/codexEvents.js";
 import { jsonPayloadSchema } from "../harness/jsonPayload.js";
 import type { ReferenceRequest } from "../requests/referenceRequests.js";
@@ -81,6 +87,33 @@ export class CodexHomeNotSet extends Exception("CodexHomeNotSet")<{ message: str
 export class CodexNotLoggedIn extends Exception("CodexNotLoggedIn")<{ message: string }> {
   constructor() {
     super({ message: "O Codex não tem sessão iniciada com uma conta ChatGPT em CODEX_HOME." });
+  }
+}
+
+/**
+ * The environment variable the operator sets to `confirmed` to say the Codex login is a free ChatGPT account.
+ * The Codex CLI does not show the account's plan (`codex login status`, `codex debug models` and
+ * `codex doctor` print none), so the evaluation does not check it: this acknowledgement is the guard.
+ */
+export const FREE_ACCOUNT_VARIABLE = "PRUMOD_EVAL_FREE_ACCOUNT";
+
+/** The operator has not confirmed that the account is a free one: the run would spend an account's quota the evaluation cannot identify. */
+export class FreeAccountNotConfirmed extends Exception("FreeAccountNotConfirmed")<{
+  message: string;
+}> {
+  constructor() {
+    super({
+      message: `A avaliação não confirma o plano da conta (o Codex não o mostra): define ${FREE_ACCOUNT_VARIABLE}=confirmed para dizer que o login é de uma conta ChatGPT gratuita.`,
+    });
+  }
+}
+
+/** The Codex configuration of the run exposes a tool server other than Prumod's, which a trial or a judge must not reach. */
+export class ForeignToolServer extends Exception("ForeignToolServer")<{ message: string }> {
+  constructor(count: number) {
+    super({
+      message: `A configuração do Codex expõe ${count} servidor(es) MCP além do ${TOOL_SERVER_NAME} (ou não os lista): uma tentativa não pode chegar a eles.`,
+    });
   }
 }
 
@@ -378,35 +411,16 @@ export function summarise<T extends RequestSummary>(requests: readonly T[]): Run
   };
 }
 
-/**
- * Runs a command and returns its stdout, and its stderr too when `withStderr` is set (`codex login status`
- * prints there), with the inherited environment only.
- */
-function commandOutput(command: string, args: readonly string[], withStderr = false) {
-  return new Promise<string>((resolve) => {
-    const child = spawn(command, [...args], {
-      env: inheritedEnvironment(process.env),
-      stdio: ["ignore", "pipe", "pipe"],
-    });
-
-    let output = "";
-
-    child.stdout.on("data", (chunk: Buffer) => (output += chunk.toString("utf8")));
-    child.stderr.on("data", (chunk: Buffer) => {
-      if (withStderr) output += chunk.toString("utf8");
-    });
-    child.on("close", () => resolve(output));
-    child.on("error", () => resolve(""));
-  });
-}
-
 const catalogueSchema = z.object({ models: z.array(z.object({ slug: z.string() }).passthrough()) });
 
-/** The models Codex offers now, from `codex debug models`; none when it prints no catalogue. */
+/**
+ * The models Codex offers now, from `codex debug models` run with the configuration and the CODEX_HOME
+ * of a trial; none when it prints no catalogue.
+ */
 export async function listedModels() {
   try {
     const parsed = catalogueSchema.safeParse(
-      JSON.parse(await commandOutput("codex", ["debug", "models"])),
+      JSON.parse((await runProbe(MODELS_ARGUMENTS, "inherited")).stdout),
     );
 
     return parsed.success ? parsed.data.models.map((model) => model.slug) : [];
@@ -415,29 +429,91 @@ export async function listedModels() {
   }
 }
 
-/** Checks that `CODEX_HOME` is set, that Codex is the pinned version and logged in with ChatGPT, and that the model is offered now. */
+const serverListSchema = z.array(
+  z.object({ name: z.string(), enabled: z.boolean() }).passthrough(),
+);
+
+/** What `codex mcp list` needs to know of a tool server: nothing is started, so the request and trace are placeholders. */
+const PROBED_TOOL_SERVER: ToolServerInput = {
+  requestId: "probe",
+  tracePath: "/nonexistent/trace.json",
+};
+
+/**
+ * The names of the MCP servers a run's configuration enables, from `codex mcp list` with the run's
+ * overrides and an empty CODEX_HOME (a run ignores the user's configuration; system and managed
+ * configuration still load, and no override can replace them). Null when the command prints no list.
+ */
+export async function enabledToolServers(withToolServer: boolean): Promise<string[] | null> {
+  const child = await runProbe(
+    mcpListArguments(withToolServer ? PROBED_TOOL_SERVER : null),
+    "empty",
+  );
+
+  try {
+    const parsed = serverListSchema.safeParse(JSON.parse(child.stdout));
+
+    return parsed.success
+      ? parsed.data.filter((server) => server.enabled).map((server) => server.name)
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Whether the enabled servers are the ones a run may have: only the tool server for a trial, none for the judge. */
+export function exposesOnlyAllowedServers(
+  names: readonly string[] | null,
+  withToolServer: boolean,
+) {
+  return names !== null && names.every((name) => withToolServer && name === TOOL_SERVER_NAME);
+}
+
+/**
+ * Checks, in order, that the operator confirmed the account is free (the plan itself cannot be read),
+ * that `CODEX_HOME` is set, that the installed Codex binary is the pinned version, that it is logged in
+ * with ChatGPT and offers the model (both read the way a trial reads them), and that a trial's and the
+ * judge's configuration expose no MCP server besides the tool server.
+ */
 export async function checkEnvironment(
   model: string,
 ): Promise<
   Result<
     { readonly version: string },
-    CodexHomeNotSet | CodexVersionMismatch | CodexNotLoggedIn | ModelNotListed
+    | FreeAccountNotConfirmed
+    | CodexHomeNotSet
+    | CodexVersionMismatch
+    | CodexNotLoggedIn
+    | ModelNotListed
+    | ForeignToolServer
   >
 > {
+  if (process.env[FREE_ACCOUNT_VARIABLE] !== "confirmed") return err(new FreeAccountNotConfirmed());
+
   if ((process.env.CODEX_HOME ?? "") === "") return err(new CodexHomeNotSet());
 
-  const found =
-    /\d+\.\d+\.\d+/.exec(await commandOutput("codex", ["--version"], true))?.[0] ?? "desconhecida";
+  const found = (await installedCodexVersion()) ?? "desconhecida";
 
   if (found !== CODEX_VERSION) return err(new CodexVersionMismatch(found));
 
-  if (
-    !(await commandOutput("codex", ["login", "status"], true)).includes("Logged in using ChatGPT")
-  ) {
-    return err(new CodexNotLoggedIn());
-  }
+  const login = await runProbe(LOGIN_STATUS_ARGUMENTS, "inherited");
+
+  if (!login.stdout.includes("Logged in using ChatGPT")) return err(new CodexNotLoggedIn());
 
   if (!(await listedModels()).includes(model)) return err(new ModelNotListed(model));
+
+  const trialServers = await enabledToolServers(true);
+  const judgeServers = await enabledToolServers(false);
+
+  if (!exposesOnlyAllowedServers(trialServers, true)) {
+    return err(
+      new ForeignToolServer((trialServers ?? []).filter((n) => n !== TOOL_SERVER_NAME).length),
+    );
+  }
+
+  if (!exposesOnlyAllowedServers(judgeServers, false)) {
+    return err(new ForeignToolServer((judgeServers ?? []).length));
+  }
 
   return ok({ version: found });
 }
@@ -463,9 +539,17 @@ export async function runRequests(
   return summarise(outcomes);
 }
 
-/** The harness part of the fingerprint, from the committed capture and the settings the harness uses. */
-export function harnessOfCapture() {
+/**
+ * The harness part of the fingerprint: the committed capture of what Codex adds, the tool list the Prumod
+ * server returns now (read by starting it), and the settings the harness uses. The listing is read live,
+ * so a change to the server's descriptions or schemas changes the hash without a new capture.
+ */
+export async function harnessOf(requestId: string) {
   const capture = readCapture();
 
-  return { systemText: capture.systemText, tools: capture.tools, settings: HARNESS_SETTINGS };
+  return {
+    systemText: capture.systemText,
+    tools: [...capture.tools, ...(await listToolServerTools(requestId))],
+    settings: HARNESS_SETTINGS,
+  };
 }
