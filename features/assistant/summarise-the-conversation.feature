@@ -1,7 +1,7 @@
 # language: pt
 Funcionalidade: Resumir a conversa longa com o assistente
   Como [utilizador](../../ROLES.md#utilizador)
-  Quero que o assistente continue a conversa mesmo depois de muitos pedidos, sem perder os comentários e as citações que lhe enviei
+  Quero que o assistente continue a conversa mesmo depois de muitos pedidos, sem perder o que lhe disse nos comentários e nas citações que lhe enviei
   Para não ter de repetir o que já pedi nem de começar uma conversa nova
 
   Contexto:
@@ -68,12 +68,19 @@ Funcionalidade: Resumir a conversa longa com o assistente
     E o resumo fica guardado com o pedido 5
 
   @backend
-  Cenário: O resumo nunca perde um comentário ou uma citação enviados na parte resumida
+  Cenário: O resumo é o único portador dos comentários e das citações enviados na parte resumida
     Dado que são 10:00 de 02/12/2026, hora de Lisboa
     E que a conversa da Ana com o assistente já tem 20 pedidos de ontem, com o pedido 3 enviado com o comentário «O lote 2 não tem preço base» e o pedido 5 enviado com a citação «Prazo de execução: 90 dias»
-    E que a Ana perguntou ao assistente «e agora?» e a conversa ficou resumida
-    Quando a Ana pergunta ao assistente «e depois?»
-    Então o comentário «O lote 2 não tem preço base» e a citação «Prazo de execução: 90 dias» seguem na íntegra, depois do resumo e antes do histórico, nos dois pedidos
+    Quando a Ana pergunta ao assistente «e agora?»
+    Então o comentário «O lote 2 não tem preço base» e a citação «Prazo de execução: 90 dias» seguem na íntegra na chamada que resume a conversa
+    E a entrada enviada ao modelo para responder não inclui o comentário nem a citação, só o resumo
+
+  @backend
+  Cenário: Os comentários e as citações de um pedido que ficou na parte não resumida seguem como foram enviados
+    Dado que são 10:00 de 02/12/2026, hora de Lisboa
+    E que a conversa da Ana com o assistente já tem 20 pedidos de ontem, com o pedido 18 enviado com o comentário «O lote 2 não tem preço base»
+    Quando a Ana pergunta ao assistente «e agora?»
+    Então a entrada enviada ao modelo para responder inclui o comentário «O lote 2 não tem preço base» dentro do pedido 18
 
   @backend
   Cenário: Um resumo que imita o fim do seu bloco não consegue sair dele

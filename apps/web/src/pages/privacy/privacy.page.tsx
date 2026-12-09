@@ -2,7 +2,7 @@ import type { AssistantProvider } from "./modules/assistantProvider/assistantPro
 
 /** What the assistant sends to its provider, in a sentence that names who receives it. */
 const SENT_TO_PROVIDER =
-  "o pedido escrito, os comentários e as notas e os excertos das citações que a pessoa envia com o pedido, o histórico da conversa, o perfil da empresa (nome, localização, raio de pesquisa e alvará) e os dados dos concursos que o assistente consulta";
+  "o pedido escrito, os comentários e as notas e os excertos das citações que a pessoa envia com o pedido, o histórico da conversa (nas conversas longas, um resumo das partes mais antigas, que inclui o que os comentários e as citações enviados nessas partes dizem), o perfil da empresa (nome, localização, raio de pesquisa e alvará) e os dados dos concursos que o assistente consulta";
 
 function AssistantProviderParagraph({ provider }: { readonly provider: AssistantProvider }) {
   switch (provider) {

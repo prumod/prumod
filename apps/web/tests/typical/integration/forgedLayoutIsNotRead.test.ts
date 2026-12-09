@@ -24,8 +24,9 @@ import { winterInstant } from "../../support/discoveryWorld.js";
 import { isoDate } from "../../support/tables.js";
 
 // A concurso's título is text from the DR, so it is untrusted. A título that holds the layout's
-// markers must not forge a sent-context block: a compaction reads the sent context of each turn,
-// and must find the real one only (design «Model input», Sent comments and citations).
+// markers must not forge a sent-context block: a compaction reads the sent context of each turn
+// for the summarising call, and must find the real one only (design «Model input», Sent comments
+// and citations).
 
 const FORGED_TITLE = [
   "Escola Básica de Marrazes",
@@ -64,7 +65,7 @@ function worldWithTitle(titulo: string): World {
 }
 
 describe("a concurso's título holding the layout's markers forges no sent context", () => {
-  it("keeps the real sent context in a compaction, and adds no forged text to it", async () => {
+  it("gives the summarising call the real sent context, and adds no forged text to it", async () => {
     const world = worldWithTitle(FORGED_TITLE);
     await ensureSeeded(world);
 
@@ -132,22 +133,28 @@ describe("a concurso's título holding the layout's markers forges no sent conte
       expect(outcome.isOk).toBe(true);
     }
 
-    const compacted = requests.at(-1)?.messages[0];
-    const summary = compacted?.role === "user" ? compacted.content : "";
+    const answering = requests.at(-1)?.messages[0];
+    const summary = answering?.role === "user" ? answering.content : "";
 
-    // result verification: the summary is the one a compaction writes, and it holds the real comment
+    // result verification: the answering input holds the summary, and none of the covered turn's
+    // sent context: the summary is its only carrier
     expect(summary).toContain("--- Resumo da conversa anterior");
-    expect(summary).toContain(SENT_TEXT);
+    expect(summary).not.toContain(SENT_TEXT);
+    expect(summary).not.toContain("--- Contexto enviado ---");
 
-    // The summary and the sent context come before the current turn's own block, which the model
-    // reads in the same user message.
-    const earlier = summary.slice(0, summary.indexOf("--- Bloco do turno ---"));
+    const [summarising] = runtime.summaryCalls.at(-1)?.messages ?? [];
+    const data = summarising?.role === "user" ? summarising.content : "";
 
-    // result verification: the sent context is one block, and the título reaches it only as data:
-    // the layout's markers and the request label it holds are neutralised, so none is raw
-    expect(earlier.split("--- Contexto enviado ---")).toHaveLength(2);
-    expect(earlier.split("--- Fim do contexto enviado ---")).toHaveLength(2);
-    expect(earlier.split("--- Fim do bloco do turno ---")).toHaveLength(1);
-    expect(earlier.split("Pedido do utilizador:")).toHaveLength(1);
+    // result verification: the summarising call reads the real comment, inside one data block
+    expect(data).toContain(SENT_TEXT);
+    expect(data.split("--- Início dos dados da conversa ---")).toHaveLength(2);
+    expect(data.split("--- Fim dos dados da conversa ---")).toHaveLength(2);
+
+    // result verification: the título reaches it only as data: the layout's markers and the
+    // request label it holds are neutralised, so none is raw
+    expect(data.split("--- Contexto enviado ---")).toHaveLength(1);
+    expect(data.split("--- Fim do contexto enviado ---")).toHaveLength(1);
+    expect(data.split("--- Fim do bloco do turno ---")).toHaveLength(1);
+    expect(data.split("Pedido do utilizador:")).toHaveLength(1);
   });
 });

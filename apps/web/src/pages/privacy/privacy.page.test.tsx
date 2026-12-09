@@ -11,7 +11,9 @@ describe("the privacy page", () => {
 
     expect(text).toContain("Cloudflare Workers AI");
     expect(text).not.toContain("Anthropic");
-    expect(text).toContain("o histórico da conversa, o perfil da empresa");
+    expect(text).toContain(
+      "o histórico da conversa (nas conversas longas, um resumo das partes mais antigas, que inclui o que os comentários e as citações enviados nessas partes dizem), o perfil da empresa",
+    );
     expect(text).toContain("As conversas com o assistente ficam guardadas na base de dados");
   });
 
@@ -21,7 +23,9 @@ describe("the privacy page", () => {
 
     expect(text).toContain("Anthropic");
     expect(text).not.toContain("Workers AI");
-    expect(text).toContain("o histórico da conversa, o perfil da empresa");
+    expect(text).toContain(
+      "o histórico da conversa (nas conversas longas, um resumo das partes mais antigas, que inclui o que os comentários e as citações enviados nessas partes dizem), o perfil da empresa",
+    );
     expect(text).toContain("As conversas com o assistente ficam guardadas na base de dados");
   });
 
