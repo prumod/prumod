@@ -40,6 +40,7 @@ import {
 } from "../../support/assistantWorld.js";
 import { ChangeNotPending, companyName, expectNotPending } from "../../support/dataChangesWorld.js";
 import { isoDate } from "../../support/tables.js";
+import { saveTurnUnderClaim } from "../../support/saveTurnUnderClaim.js";
 
 // High-value acceptance tests binding every @backend scenario of
 // features/assistant/revert-and-new-conversation.feature, on both adapter pairs: in-memory, and
@@ -137,7 +138,7 @@ async function writePast(world: World, owner: string) {
   for (const [index, request] of past.requests.entries()) {
     const loaded = await conversations.load(world.company.id, owner, "2026-12-02");
 
-    await conversations.saveTurn({
+    await saveTurnUnderClaim(conversations, {
       companyId: world.company.id,
       ownerUserId: owner,
       conversationId: loaded.conversationId ?? randomUUID(),

@@ -30,6 +30,7 @@ import {
   ensureSeeded,
   getConversationOf,
 } from "../../support/assistantWorld.js";
+import { saveTurnUnderClaim } from "../../support/saveTurnUnderClaim.js";
 
 // High-value acceptance tests binding all @backend scenarios of features/assistant/summarise-the-conversation.feature
 // on both repository adapter pairs: in-memory, and Drizzle on disposable Postgres accessed as cairn_web.
@@ -74,7 +75,7 @@ async function seedConversation(
     const sentContext =
       override?.sentContext === undefined ? "" : `\n\n${sentContextBlock(override.sentContext)}`;
 
-    await world.store.conversations().saveTurn({
+    await saveTurnUnderClaim(world.store.conversations(), {
       companyId: world.company.id,
       ownerUserId: ANA_ID,
       conversationId,

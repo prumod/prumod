@@ -5,6 +5,7 @@ import {
   createDisposableDatabase,
   type DisposableDatabase,
 } from "../../../../../../../tests/support/disposableDatabase.js";
+import { saveTurnUnderClaim } from "../../../../../../../tests/support/saveTurnUnderClaim.js";
 import { defaultSearch } from "../../../../../../shared/modules/discovery/discovery.js";
 import type {
   ConversationRepository,
@@ -367,7 +368,10 @@ function describeContract(name: string, createFixture: () => Promise<Conversatio
 
       const conversationId = randomUUID();
 
-      await repo.saveTurn(sampleTurn(fixture.companyA, fixture.userA, conversationId, 1, true));
+      await saveTurnUnderClaim(
+        repo,
+        sampleTurn(fixture.companyA, fixture.userA, conversationId, 1, true),
+      );
 
       const loaded = await repo.load(fixture.companyA, fixture.userA, "2026-12-02");
 
@@ -386,7 +390,7 @@ function describeContract(name: string, createFixture: () => Promise<Conversatio
       const turn = pendingTurn(fixture.companyA, fixture.userA, randomUUID());
       const as = { companyId: fixture.companyA, ownerUserId: fixture.userA };
 
-      await repo.saveTurn(turn);
+      await saveTurnUnderClaim(repo, turn);
       await claimOfConfirmation(repo, as);
       await repo.recordAnswer(answerOf(turn, as));
 
@@ -408,7 +412,7 @@ function describeContract(name: string, createFixture: () => Promise<Conversatio
       const repo = fixture.repository();
       const turn = pendingTurn(fixture.companyA, fixture.userA, randomUUID());
 
-      await repo.saveTurn(turn);
+      await saveTurnUnderClaim(repo, turn);
 
       const conflict = await repo.saveConfirmation(
         confirmationOf(turn, { companyId: fixture.companyA, ownerUserId: fixture.userA }, 1),
@@ -432,7 +436,7 @@ function describeContract(name: string, createFixture: () => Promise<Conversatio
         const repo = fixture.repository();
         const turn = pendingTurn(fixture.companyA, fixture.userA, randomUUID());
 
-        await repo.saveTurn(turn);
+        await saveTurnUnderClaim(repo, turn);
 
         const refused = await repo.saveConfirmation(
           confirmationOf(turn, { companyId: fixture[company], ownerUserId: fixture[user] }),
@@ -457,7 +461,7 @@ function describeContract(name: string, createFixture: () => Promise<Conversatio
 
       const as = { companyId: fixture.companyA, ownerUserId: fixture.userA };
 
-      await repo.saveTurn(turn);
+      await saveTurnUnderClaim(repo, turn);
       await claimOfConfirmation(repo, as);
 
       const stored = await repo.recordAnswer(answerOf(turn, as));
@@ -480,7 +484,7 @@ function describeContract(name: string, createFixture: () => Promise<Conversatio
       const turn = pendingTurn(fixture.companyA, fixture.userA, randomUUID());
       const as = { companyId: fixture.companyA, ownerUserId: fixture.userA };
 
-      await repo.saveTurn(turn);
+      await saveTurnUnderClaim(repo, turn);
       await claimOfConfirmation(repo, as);
       await repo.recordAnswer(answerOf(turn, as));
 
@@ -509,7 +513,7 @@ function describeContract(name: string, createFixture: () => Promise<Conversatio
       const turn = pendingTurn(fixture.companyA, fixture.userA, randomUUID());
       const as = { companyId: fixture[company], ownerUserId: fixture[user] };
 
-      await repo.saveTurn(turn);
+      await saveTurnUnderClaim(repo, turn);
       await claimOfConfirmation(repo, as);
       await repo.recordAnswer(answerOf(turn, as));
 
@@ -529,8 +533,8 @@ function describeContract(name: string, createFixture: () => Promise<Conversatio
       const second = pendingTurn(fixture.companyA, fixture.userA, conversationId, 2);
       const as = { companyId: fixture.companyA, ownerUserId: fixture.userA };
 
-      await repo.saveTurn(first);
-      await repo.saveTurn(second);
+      await saveTurnUnderClaim(repo, first);
+      await saveTurnUnderClaim(repo, second);
       await fixture.reopenPendingStepsOf(first.message.id);
       await claimOfConfirmation(repo, as);
 
@@ -549,7 +553,7 @@ function describeContract(name: string, createFixture: () => Promise<Conversatio
       const turn = pendingTurn(fixture.companyA, fixture.userA, randomUUID());
       const as = { companyId: fixture.companyA, ownerUserId: fixture.userA };
 
-      await repo.saveTurn(turn);
+      await saveTurnUnderClaim(repo, turn);
       await claimOfConfirmation(repo, as);
 
       const intended = await repo.recordAnswer(intentOf(turn, as));
@@ -587,7 +591,7 @@ function describeContract(name: string, createFixture: () => Promise<Conversatio
       const turn = pendingTurn(fixture.companyA, fixture.userA, randomUUID());
       const as = { companyId: fixture.companyA, ownerUserId: fixture.userA };
 
-      await repo.saveTurn(turn);
+      await saveTurnUnderClaim(repo, turn);
       await claimOfConfirmation(repo, as);
       // The lease ran out and a later request took the conversation.
       await claimOfConfirmation(
@@ -617,7 +621,7 @@ function describeContract(name: string, createFixture: () => Promise<Conversatio
       const as = { companyId: fixture.companyA, ownerUserId: fixture.userA };
       const { claimUntil: _claimUntil, ...outcome } = answerOf(turn, as);
 
-      await repo.saveTurn(turn);
+      await saveTurnUnderClaim(repo, turn);
       await repo.recordOutcome({
         ...outcome,
         answer: { ...outcome.answer, confirmation: "confirmed" },
@@ -638,7 +642,7 @@ function describeContract(name: string, createFixture: () => Promise<Conversatio
       const as = { companyId: fixture.companyA, ownerUserId: fixture.userA };
       const { claimUntil: _claimUntil, ...outcome } = answerOf(turn, as);
 
-      await repo.saveTurn(turn);
+      await saveTurnUnderClaim(repo, turn);
       await claimOfConfirmation(repo, as);
       await repo.recordAnswer(intentOf(turn, as));
       await repo.releaseRequest(as.companyId, as.ownerUserId, new Date("2026-12-02T10:03:00Z"));
@@ -663,10 +667,13 @@ function describeContract(name: string, createFixture: () => Promise<Conversatio
       const turn = pendingTurn(fixture.companyA, fixture.userA, conversationId);
       const as = { companyId: fixture.companyA, ownerUserId: fixture.userA };
 
-      await repo.saveTurn(turn);
+      await saveTurnUnderClaim(repo, turn);
       await claimOfConfirmation(repo, as);
       await repo.recordAnswer(intentOf(turn, as));
-      await repo.saveTurn(sampleTurn(as.companyId, as.ownerUserId, conversationId, 2, false));
+      await saveTurnUnderClaim(
+        repo,
+        sampleTurn(as.companyId, as.ownerUserId, conversationId, 2, false),
+      );
 
       const [afterTurn] = (await repo.load(fixture.companyA, fixture.userA, "2026-12-02")).messages;
 
@@ -699,7 +706,7 @@ function describeContract(name: string, createFixture: () => Promise<Conversatio
       const repo = fixture.repository();
       const turn = pendingTurn(fixture.companyA, fixture.userA, randomUUID());
 
-      await repo.saveTurn(turn);
+      await saveTurnUnderClaim(repo, turn);
 
       const refused = await repo.saveConfirmation({
         ...confirmationOf(turn, { companyId: fixture.companyA, ownerUserId: fixture.userA }),
@@ -719,8 +726,14 @@ function describeContract(name: string, createFixture: () => Promise<Conversatio
       const repo = fixture.repository();
       const conversationId = randomUUID();
 
-      await repo.saveTurn(pendingTurn(fixture.companyA, fixture.userA, conversationId, 1));
-      await repo.saveTurn(sampleTurn(fixture.companyA, fixture.userA, conversationId, 2, false));
+      await saveTurnUnderClaim(
+        repo,
+        pendingTurn(fixture.companyA, fixture.userA, conversationId, 1),
+      );
+      await saveTurnUnderClaim(
+        repo,
+        sampleTurn(fixture.companyA, fixture.userA, conversationId, 2, false),
+      );
 
       const [first] = (await repo.load(fixture.companyA, fixture.userA, "2026-12-02")).messages;
 
@@ -732,7 +745,10 @@ function describeContract(name: string, createFixture: () => Promise<Conversatio
       const repo = fixture.repository();
       const conversationId = randomUUID();
 
-      await repo.saveTurn(sampleTurn(fixture.companyA, fixture.userA, conversationId, 1, true));
+      await saveTurnUnderClaim(
+        repo,
+        sampleTurn(fixture.companyA, fixture.userA, conversationId, 1, true),
+      );
 
       const brunoInSameCompany = await repo.load(fixture.companyA, fixture.userB, "2026-12-02");
       const anaInOtherCompany = await repo.load(fixture.companyB, fixture.userA, "2026-12-02");
@@ -748,10 +764,14 @@ function describeContract(name: string, createFixture: () => Promise<Conversatio
       const repo = fixture.repository();
       const conversationId = randomUUID();
 
-      await repo.saveTurn(sampleTurn(fixture.companyA, fixture.userA, conversationId, 1, true));
+      await saveTurnUnderClaim(
+        repo,
+        sampleTurn(fixture.companyA, fixture.userA, conversationId, 1, true),
+      );
 
       // result verification
-      const conflict = await repo.saveTurn(
+      const conflict = await saveTurnUnderClaim(
+        repo,
         sampleTurn(fixture.companyA, fixture.userA, conversationId, 1, false),
       );
 
@@ -773,7 +793,8 @@ function describeContract(name: string, createFixture: () => Promise<Conversatio
       const repo = fixture.repository();
       const conversationId = randomUUID();
 
-      await repo.saveTurn(
+      await saveTurnUnderClaim(
+        repo,
         sampleTurn(fixture.companyA, fixture.userA, conversationId, 1, true, "2026-12-02"),
       );
 
@@ -782,7 +803,8 @@ function describeContract(name: string, createFixture: () => Promise<Conversatio
       // state verification
       expect(nextDayBefore.usage.requests).toBe(0);
 
-      await repo.saveTurn(
+      await saveTurnUnderClaim(
+        repo,
         sampleTurn(fixture.companyA, fixture.userA, conversationId, 2, false, "2026-12-03"),
       );
 
@@ -813,7 +835,10 @@ function describeContract(name: string, createFixture: () => Promise<Conversatio
       await repo.releaseRequest(fixture.companyA, fixture.userA, until);
       expect(await claim(fixture.userA, now)).toBe(true);
 
-      await repo.saveTurn(sampleTurn(fixture.companyA, fixture.userA, randomUUID(), 1, true));
+      await saveTurnUnderClaim(
+        repo,
+        sampleTurn(fixture.companyA, fixture.userA, randomUUID(), 1, true),
+      );
       expect(await claim(fixture.userA, now)).toBe(true);
       expect(await claim(fixture.userA, new Date(until.getTime() - 1_000))).toBe(false);
       expect(await claim(fixture.userA, until)).toBe(true);
@@ -854,7 +879,7 @@ function describeContract(name: string, createFixture: () => Promise<Conversatio
       expect(await claim(later, new Date(later.getTime() + 180_000))).toBe(true);
     });
 
-    it("ends only the saving request's own claim, never a later request's", async () => {
+    it("refuses a stalled request's turn once a later request took the claim, saving and counting nothing (review E, finding 2)", async () => {
       const repo = fixture.repository();
       const first = new Date("2026-12-02T10:00:00Z");
       const firstUntil = new Date("2026-12-02T10:03:00Z");
@@ -874,19 +899,20 @@ function describeContract(name: string, createFixture: () => Promise<Conversatio
       // The first request stalls past its claim; a later one claims the conversation.
       expect(await claim(later, laterUntil)).toBe(true);
 
-      // The stalled request answers at last and saves its turn: the later claim stays.
-      await repo.saveTurn({
+      // The stalled request answers at last and tries to save its turn.
+      const saved = await repo.saveTurn({
         ...sampleTurn(fixture.companyA, fixture.userA, randomUUID(), 1, true),
         claimUntil: firstUntil,
       });
 
       // result verification
-      expect(await claim(later, new Date(later.getTime() + 180_000))).toBe(false);
+      expect(saved.isOk ? null : saved.error).toBeInstanceOf(ConversationPositionConflict);
+      // state verification: no message and no request counted; the later request's claim stays
+      const loaded = await repo.load(fixture.companyA, fixture.userA, "2026-12-02");
 
-      // state verification: the stalled request's turn still counts.
-      expect((await repo.load(fixture.companyA, fixture.userA, "2026-12-02")).usage.requests).toBe(
-        1,
-      );
+      expect(loaded.messages).toEqual([]);
+      expect(loaded.usage.requests).toBe(0);
+      expect(await repo.holdsClaim(fixture.companyA, fixture.userA, laterUntil)).toBe(true);
     });
 
     it("refuses a confirmation whose claim a later request took, and leaves that request's claim (risk N1, gate 3)", async () => {
@@ -898,7 +924,7 @@ function describeContract(name: string, createFixture: () => Promise<Conversatio
       const turn = pendingTurn(fixture.companyA, fixture.userA, randomUUID());
       const as = { companyId: fixture.companyA, ownerUserId: fixture.userA };
 
-      await repo.saveTurn(turn);
+      await saveTurnUnderClaim(repo, turn);
 
       expect(await claimOfConfirmation(repo, as, first, firstUntil)).toBe(true);
       // The confirmation stalls past its claim; a later request claims the conversation.
@@ -959,7 +985,7 @@ function describeContract(name: string, createFixture: () => Promise<Conversatio
       const until = new Date("2026-12-02T10:03:00Z");
       const turn = pendingTurn(fixture.companyA, fixture.userA, randomUUID());
 
-      await repo.saveTurn(turn);
+      await saveTurnUnderClaim(repo, turn);
 
       const claim = () =>
         repo.claimRequest({
@@ -1012,8 +1038,14 @@ function describeContract(name: string, createFixture: () => Promise<Conversatio
       const repo = fixture.repository();
       const conversationId = randomUUID();
 
-      await repo.saveTurn(sampleTurn(fixture.companyA, fixture.userA, conversationId, 1, true));
-      await repo.saveTurn(sampleTurn(fixture.companyA, fixture.userA, conversationId, 2, false));
+      await saveTurnUnderClaim(
+        repo,
+        sampleTurn(fixture.companyA, fixture.userA, conversationId, 1, true),
+      );
+      await saveTurnUnderClaim(
+        repo,
+        sampleTurn(fixture.companyA, fixture.userA, conversationId, 2, false),
+      );
 
       const history = await repo.history(fixture.companyA, fixture.userA);
 
@@ -1037,7 +1069,10 @@ function describeContract(name: string, createFixture: () => Promise<Conversatio
     it("gives an empty history to a person with no conversation, and to another person or company", async () => {
       const repo = fixture.repository();
 
-      await repo.saveTurn(sampleTurn(fixture.companyA, fixture.userA, randomUUID(), 1, true));
+      await saveTurnUnderClaim(
+        repo,
+        sampleTurn(fixture.companyA, fixture.userA, randomUUID(), 1, true),
+      );
 
       for (const [companyId, userId] of [
         [fixture.companyA, fixture.userB],
@@ -1066,12 +1101,12 @@ function describeContract(name: string, createFixture: () => Promise<Conversatio
         const turn = person(position);
 
         ids.set(position, turn.message.id);
-        await repo.saveTurn(turn);
+        await saveTurnUnderClaim(repo, turn);
       }
 
       expect((await repo.load(fixture.companyA, fixture.userA, "2026-12-02")).summary).toBeNull();
 
-      await repo.saveTurn(person(4, 2, "Primeiro resumo"));
+      await saveTurnUnderClaim(repo, person(4, 2, "Primeiro resumo"));
 
       // state verification: stored with message 2, which it covers up to
       const first = await repo.load(fixture.companyA, fixture.userA, "2026-12-02");
@@ -1083,7 +1118,7 @@ function describeContract(name: string, createFixture: () => Promise<Conversatio
       });
 
       // A later compaction replaces it: one summary per conversation.
-      await repo.saveTurn(person(5, 3, "Segundo resumo"));
+      await saveTurnUnderClaim(repo, person(5, 3, "Segundo resumo"));
 
       const second = await repo.load(fixture.companyA, fixture.userA, "2026-12-02");
 
@@ -1121,8 +1156,8 @@ function describeContract(name: string, createFixture: () => Promise<Conversatio
       const first = sampleTurn(fixture.companyA, fixture.userA, conversationId, 1, true);
       const second = sampleTurn(fixture.companyA, fixture.userA, conversationId, 2, false);
 
-      await repo.saveTurn(first);
-      await repo.saveTurn({
+      await saveTurnUnderClaim(repo, first);
+      await saveTurnUnderClaim(repo, {
         ...second,
         summary: { messageId: second.message.id, text: "Resumo da conversa" },
       });
@@ -1152,7 +1187,8 @@ function describeContract(name: string, createFixture: () => Promise<Conversatio
         );
 
         ids.set(position, turn.message.id);
-        await repo.saveTurn(
+        await saveTurnUnderClaim(
+          repo,
           position === 4
             ? { ...turn, summary: { messageId: ids.get(2) ?? "", text: "Resumo" } }
             : turn,
@@ -1191,7 +1227,10 @@ function describeContract(name: string, createFixture: () => Promise<Conversatio
       const repo = fixture.repository();
       const conversationId = randomUUID();
 
-      await repo.saveTurn(sampleTurn(fixture.companyA, fixture.userA, conversationId, 1, true));
+      await saveTurnUnderClaim(
+        repo,
+        sampleTurn(fixture.companyA, fixture.userA, conversationId, 1, true),
+      );
       await fixture.removeUser(fixture.userA);
 
       const afterRemoval = await repo.load(fixture.companyA, fixture.userA, "2026-12-02");
@@ -1497,7 +1536,7 @@ async function seedMessages(
     );
 
     ids.push(turn.message.id);
-    await repo.saveTurn(turn);
+    await saveTurnUnderClaim(repo, turn);
   }
 
   return ids;
@@ -1532,7 +1571,8 @@ describe("DrizzleConversationRepository subrequests", () => {
     await fixture.reset();
 
     for (let position = 1; position <= turns; position += 1) {
-      await repo.saveTurn(
+      await saveTurnUnderClaim(
+        repo,
         sampleTurn(fixture.companyA, fixture.userA, conversationId, position, position === 1),
       );
     }

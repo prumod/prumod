@@ -18,10 +18,17 @@ import {
   askNext,
   defaultCompany,
   ensureSeeded,
+  contextFor,
+  makeSendUseCase,
   type ConcursoInput,
 } from "../../support/assistantWorld.js";
+import { saveTurnUnderClaim } from "../../support/saveTurnUnderClaim.js";
 import { InMemoryCompanyRepositorySpy } from "../../../src/shared/modules/company/company.js";
-import { DiscoveryView, defaultSearch } from "../../../src/shared/modules/discovery/discovery.js";
+import {
+  DiscoveryView,
+  defaultSearch,
+  viewDtoOf,
+} from "../../../src/shared/modules/discovery/discovery.js";
 import {
   ChangeNotPending,
   chooseMode,
@@ -649,6 +656,117 @@ describe.each([
       expect(
         await world.store.conversations().holdsClaim(world.company.id, ANA_ID, laterUntil),
       ).toBe(true);
+    });
+
+    it("saves no turn of a send whose claim a later request took while the model answered (review E, finding 2)", async () => {
+      const world = rename("Prumod Leiria");
+
+      await askAna(world, "muda o nome da empresa para Prumod Leiria");
+      await ensureSeeded(world);
+
+      // The send is in the model, holding the conversation, when its lease runs out.
+      let modelEntered: () => void = () => {};
+
+      const entered = new Promise<void>((resolve) => {
+        modelEntered = resolve;
+      });
+
+      let releaseModel: () => void = () => {};
+
+      const held = new Promise<void>((resolve) => {
+        releaseModel = resolve;
+      });
+
+      // The send's model call is the first one, and waits there until released. The confirmation's
+      // call comes after and answers at once. (Not `isResumed`: a send's input carries the answers too.)
+      let sendInModel = false;
+
+      world.runtime = new ScriptedAssistantRuntime(async () => {
+        if (sendInModel) return done();
+
+        sendInModel = true;
+        modelEntered();
+        await held;
+
+        return done();
+      });
+
+      const late = makeSendUseCase(world).execute(contextFor(world), {
+        text: "mostra o que há hoje",
+        view: viewDtoOf(DiscoveryView.initial()),
+        position: 2,
+      });
+
+      await entered;
+
+      // Four minutes later the person confirms the change, and the confirmation takes the conversation.
+      world.now = new Date(world.now.getTime() + 4 * 60_000);
+      await confirmAll(world);
+      releaseModel();
+
+      const outcome = await late;
+
+      // result verification: the late send is refused as a position conflict
+      expect(outcome.isOk ? null : outcome.error).toBeInstanceOf(ConversationPositionConflict);
+      // state verification: no second message was saved
+      expect((await conversationOf(world)).messages.map((message) => message.position)).toEqual([
+        1,
+      ]);
+    });
+
+    it("settles a change that an earlier message left applying, on the next send (review E, finding 2)", async () => {
+      const world = rename("Prumod Leiria");
+
+      await askAna(world, "muda o nome da empresa para Prumod Leiria");
+      await stopBeforeTheWrite(world);
+
+      // A later message is stored after the change was left applying, without settling it: the state
+      // a late send left before the claim check (review E, finding 2).
+      const conversations = world.store.conversations();
+      const loaded = await conversations.load(world.company.id, ANA_ID, "2026-12-02");
+
+      if (loaded.conversationId === null) throw new Error("The conversation is missing.");
+
+      const until = new Date(world.now.getTime() + 3 * 60_000);
+
+      await saveTurnUnderClaim(conversations, {
+        companyId: world.company.id,
+        ownerUserId: ANA_ID,
+        conversationId: loaded.conversationId,
+        createConversation: false,
+        message: {
+          id: randomUUID(),
+          position: 2,
+          kind: "request",
+          text: "mostra o que há hoje",
+          viewAtSend: defaultSearch,
+          turnInput: "Bloco + Pedido",
+          createdAt: world.now,
+        },
+        run: {
+          id: randomUUID(),
+          position: 1,
+          modelMessages: [],
+          outcome: "completed",
+          reply: "Nada de novo.",
+          createdAt: world.now,
+        },
+        steps: [],
+        usageDay: "2026-12-02",
+        claimUntil: until,
+      });
+
+      world.runtime = new ScriptedAssistantRuntime();
+      await askNext(world, "mostra o que há hoje");
+
+      // state verification: the earlier change is settled, written once, and its outcome kept
+      const [first] = (await conversationOf(world)).messages;
+
+      expect(first?.steps.find((step) => step.kind === "data")).toMatchObject({
+        confirmation: "confirmed",
+        outcome: "applied",
+      });
+      expect(await companyName(world)).toBe("Prumod Leiria");
     });
   },
 );

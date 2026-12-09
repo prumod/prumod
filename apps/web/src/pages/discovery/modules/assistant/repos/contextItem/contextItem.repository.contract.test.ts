@@ -23,6 +23,7 @@ import { ContextItemSent } from "../../domain/exceptions/contextItemSent.excepti
 import { contextItemTable } from "../../infra/outgoing/drizzle/contextItemTable.server.js";
 import type { SaveTurnRecord } from "../conversation/conversation.repository.js";
 import { DrizzleConversationRepository } from "../conversation/DrizzleConversationRepository.server.js";
+import { saveTurnUnderClaim } from "../../../../../../../tests/support/saveTurnUnderClaim.js";
 import type { ContextItemRepository } from "./contextItem.repository.js";
 import { InMemoryContextItemRepositorySpy } from "./InMemoryContextItemRepositorySpy.js";
 import { DrizzleContextItemRepository } from "./DrizzleContextItemRepository.server.js";
@@ -224,7 +225,8 @@ async function createDrizzleFixture(): Promise<
 
     conversations.set(key, { id: conversation.id, messages: conversation.position });
 
-    const saved = await new DrizzleConversationRepository(webDb).saveTurn(
+    const saved = await saveTurnUnderClaim(
+      new DrizzleConversationRepository(webDb),
       turnSending(owner, sentIds, conversation, writes),
     );
 

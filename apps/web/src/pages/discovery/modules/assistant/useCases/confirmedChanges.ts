@@ -183,9 +183,10 @@ export class ConfirmedChanges {
 }
 
 /**
- * The conversation once the changes its last message left `applying` are settled (a change is
- * written only by a confirmation of the last message, so no other message holds one). A new request
- * settles them before the model reads the conversation, so the model reads what they did.
+ * The conversation once the changes its messages left `applying` are settled, the oldest message
+ * first. A later message can be stored while an earlier change still waits for its outcome (review
+ * E, finding 2), so every message is settled, not only the last. A new request settles them before
+ * the model reads the conversation, so the model reads what they did.
  */
 export async function settledConversation(
   repositories: ConfirmedChangesRepositories,
@@ -193,20 +194,23 @@ export async function settledConversation(
   loaded: LoadedConversationReadModel,
   request: Omit<AnswerTarget, "messageId"> & { readonly mode: AssistantMode },
 ): Promise<Result<LoadedConversationReadModel, ConversationPositionConflict>> {
-  const last = loaded.messages.at(-1);
+  const { mode, ...claim } = request;
 
-  const unfinished = (last?.runs ?? []).flatMap((run) =>
-    run.steps.filter((step) => step.confirmation === "applying"),
+  // `loaded.messages` is in position order, so the oldest message comes first.
+  const unfinished = loaded.messages.flatMap((message) =>
+    message.runs.flatMap((run) =>
+      run.steps
+        .filter((step) => step.confirmation === "applying")
+        .map((step) => ({ messageId: message.id, step })),
+    ),
   );
 
-  if (last === undefined || unfinished.length === 0) return ok(loaded);
-
-  const { mode, ...claim } = request;
-  const changes = new ConfirmedChanges(repositories, tools, { ...claim, messageId: last.id });
+  if (unfinished.length === 0) return ok(loaded);
 
   const settled = new Map<string, StepAnswer>();
 
-  for (const step of unfinished) {
+  for (const { messageId, step } of unfinished) {
+    const changes = new ConfirmedChanges(repositories, tools, { ...claim, messageId });
     const answer = await changes.settle(step, "write", mode);
 
     if (!answer.isOk) return err(answer.error);
@@ -222,14 +226,10 @@ export async function settledConversation(
 
   return ok({
     ...loaded,
-    messages: loaded.messages.map((message) =>
-      message.id !== last.id
-        ? message
-        : {
-            ...message,
-            runs: message.runs.map((run) => ({ ...run, steps: run.steps.map(withAnswer) })),
-          },
-    ),
+    messages: loaded.messages.map((message) => ({
+      ...message,
+      runs: message.runs.map((run) => ({ ...run, steps: run.steps.map(withAnswer) })),
+    })),
   });
 }
 

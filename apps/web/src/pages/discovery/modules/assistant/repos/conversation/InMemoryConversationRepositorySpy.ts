@@ -228,6 +228,12 @@ export class InMemoryConversationRepositorySpy
   async saveTurn(turn: SaveTurnRecord): Promise<Result<void, ConversationPositionConflict>> {
     this.record("saveTurn", turn);
 
+    // Only while the request's claim is its own, as the database's gate: a request that lost the
+    // conversation to another one saves nothing (review E, finding 2).
+    if (!this.claimHeld(turn.companyId, turn.ownerUserId, turn.claimUntil)) {
+      return err(new ConversationPositionConflict());
+    }
+
     const existingForOwner = this.findByOwner(turn.companyId, turn.ownerUserId);
 
     if (turn.createConversation && existingForOwner !== undefined) {

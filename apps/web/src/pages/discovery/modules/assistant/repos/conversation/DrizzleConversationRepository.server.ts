@@ -142,11 +142,15 @@ const pgErrorSchema = z.object({
 });
 
 /**
- * The run of a confirmation takes its message from a subquery that finds only the person's own
- * message, so another's message gives it no `message_id`: Postgres refuses the insert (SQLSTATE
- * 23502, `not_null_violation`) and the batch, one transaction, writes nothing.
+ * A gate that yields NULL when its check fails breaks the NOT NULL `gate.column` of `gate.table`:
+ * Postgres refuses the insert (SQLSTATE 23502, `not_null_violation`), and the batch, one transaction,
+ * writes nothing. A run of another's message takes its `message_id` from such a gate; a send whose
+ * claim was lost takes its `conversation_id` from one.
  */
-function isNotOwnedError(error: Error): boolean {
+function isRefusedByGate(
+  error: Error,
+  gate: { readonly column: string; readonly table: string },
+): boolean {
   return [error, error.cause].some((candidate) => {
     const parsed = pgErrorSchema.safeParse(candidate);
 
@@ -154,7 +158,7 @@ function isNotOwnedError(error: Error): boolean {
 
     const text = `${parsed.data.column ?? ""} ${parsed.data.table ?? ""} ${parsed.data.message ?? ""}`;
 
-    return text.includes("message_id") && text.includes("assistant_run");
+    return text.includes(gate.column) && text.includes(gate.table);
   });
 }
 
@@ -607,9 +611,20 @@ export class DrizzleConversationRepository implements ConversationRepository {
             ),
           );
 
+    // Only while the request's claim is its own: a request that lost the conversation to another one
+    // stores no message, and so no run. The batch locks the claim first, so no claim can replace it
+    // before the batch commits; the NULL of a lost claim breaks the NOT NULL `conversation_id`
+    // (review E, finding 2).
+    const claimHeld = exists(
+      this.db
+        .select({ one: sql`1` })
+        .from(assistantUsageTable)
+        .where(this.claimHeld(turn.companyId, turn.ownerUserId, turn.claimUntil)),
+    );
+
     const insertMessage = this.db.insert(conversationMessageTable).values({
       id: turn.message.id,
-      conversationId: turn.conversationId,
+      conversationId: sql`(select ${turn.conversationId}::uuid where ${claimHeld})`,
       position: turn.message.position,
       kind: turn.message.kind,
       text: turn.message.text,
@@ -647,7 +662,10 @@ export class DrizzleConversationRepository implements ConversationRepository {
         },
       });
 
-    const statements: [BatchItem<"pg">, ...BatchItem<"pg">[]] = [firstStatement];
+    const statements: [BatchItem<"pg">, ...BatchItem<"pg">[]] = [
+      this.lockClaim(turn.companyId, turn.ownerUserId, turn.claimUntil),
+      firstStatement,
+    ];
 
     // The new request leaves the earlier data changes without an answer «Não confirmada». This
     // runs before the turn's own steps are inserted, so none of them is touched.
@@ -742,7 +760,11 @@ export class DrizzleConversationRepository implements ConversationRepository {
 
       return ok(undefined);
     } catch (error) {
-      if (error instanceof Error && isPositionConflictError(error)) {
+      if (
+        error instanceof Error &&
+        (isPositionConflictError(error) ||
+          isRefusedByGate(error, { column: "conversation_id", table: "conversation_message" }))
+      ) {
         return err(new ConversationPositionConflict());
       }
 
@@ -920,7 +942,11 @@ export class DrizzleConversationRepository implements ConversationRepository {
 
       return ok(undefined);
     } catch (error) {
-      if (error instanceof Error && (isPositionConflictError(error) || isNotOwnedError(error))) {
+      if (
+        error instanceof Error &&
+        (isPositionConflictError(error) ||
+          isRefusedByGate(error, { column: "message_id", table: "assistant_run" }))
+      ) {
         return err(new ConversationPositionConflict());
       }
 
