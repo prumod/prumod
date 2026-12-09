@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -39,9 +39,10 @@ function cruise(expectedRule) {
       join(repository, "node_modules/dependency-cruiser/bin/dependency-cruiser.mjs"),
       "--config",
       join(repository, ".dependency-cruiser.cjs"),
-      "apps/collector",
-      "apps/web",
-      "packages",
+      // The sandbox holds only the folders the proofs wrote.
+      ...["apps/backup", "apps/collector", "apps/web", "packages"].filter((path) =>
+        existsSync(join(sandbox, path)),
+      ),
     ],
     { cwd: sandbox, encoding: "utf8" },
   );
@@ -390,13 +391,36 @@ try {
   prove(
     "apps/collector/src/main.ts",
     "apps/web/src/shared/modules/one/entry.ts",
-    "collector-and-web-are-independent",
+    "apps-are-independent",
   );
   prove(
     "apps/web/src/shared/modules/two/probe.ts",
     "apps/collector/src/main.ts",
-    "collector-and-web-are-independent",
+    "apps-are-independent",
   );
+
+  // The backup app (apps/backup, #270) is a deployment of its own: it imports no other app, no app
+  // imports it, and packages/shared never imports it.
+  write("apps/backup/src/probe.ts", "export const value = 1;\n");
+  write("apps/collector/src/probe.ts", "export const value = 1;\n");
+  write("apps/web/src/probe.ts", "export const value = 1;\n");
+  write("packages/shared/src/probe.ts", "export const value = 1;\n");
+  prove("apps/backup/src/probe.ts", "apps/collector/src/probe.ts", "apps-are-independent");
+  prove("apps/backup/src/probe.ts", "apps/web/src/probe.ts", "apps-are-independent");
+  prove("apps/collector/src/probe.ts", "apps/backup/src/probe.ts", "apps-are-independent");
+  prove("apps/web/src/probe.ts", "apps/backup/src/probe.ts", "apps-are-independent");
+  prove(
+    "packages/shared/src/probe.ts",
+    "apps/backup/src/probe.ts",
+    "cross-application-shared-is-independent",
+  );
+  write(
+    "apps/backup/src/probe.ts",
+    importing("apps/backup/src/probe.ts", "packages/shared/src/probe.ts"),
+  );
+  cruise();
+  console.log("PASS: apps/backup → packages/shared is allowed.");
+  write("apps/backup/src/probe.ts", "export const value = 1;\n");
   write(
     "apps/web/src/pages/two/cycle.ts",
     importing("apps/web/src/pages/two/cycle.ts", "apps/web/src/pages/two/probe.ts"),

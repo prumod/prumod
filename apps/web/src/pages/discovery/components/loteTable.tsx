@@ -1,6 +1,7 @@
 import { Button } from "@ui-sdk/react/button";
 import { useEffect, useRef } from "react";
 import type { KeyboardEvent, MouseEvent } from "react";
+import { CommentedMark } from "./context/commentedMark.js";
 import { LoteCategoriaCell } from "./loteCategoria.js";
 import type { SetCategoria } from "./loteCategoria.js";
 import type { Modifiers } from "./selection/SelectionGestures.js";
@@ -76,11 +77,14 @@ export function LoteTableView({
   onOpen,
   onSetCategoria,
   selection,
+  commentedLoteIds,
 }: {
   table: LoteTableViewModel;
   onOpen: (concursoId: string) => void;
   onSetCategoria: SetCategoria;
   selection: TableSelection;
+  /** The lotes that one of the person's comments refers to. */
+  commentedLoteIds: ReadonlySet<string>;
 }) {
   const tableRef = useRef<HTMLTableElement>(null);
   const { focus } = selection;
@@ -193,7 +197,10 @@ export function LoteTableView({
                             onDoubleClick={() => selection.onDoubleClick(group.concursoId)}
                             onFocus={() => selection.onFocus(lote.id)}
                           >
-                            <td className="tabular-nums">{lote.numero}</td>
+                            <td className="whitespace-nowrap tabular-nums">
+                              {lote.numero}
+                              {commentedLoteIds.has(lote.id) ? <CommentedMark /> : null}
+                            </td>
                             <td className="min-w-[14rem]">
                               {lote.obra}
                               {lote.avisos.map((aviso) => (

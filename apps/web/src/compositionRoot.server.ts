@@ -4,6 +4,12 @@ import { PlaceCatalogue } from "@prumod/shared/places";
 import { createWorkersAI, type WorkersAISettings } from "workers-ai-provider";
 import { z } from "zod";
 import {
+  ClearUnsentContextUseCase,
+  CommentUseCase,
+  contextActions,
+  DeleteContextItemUseCase,
+  EditContextItemUseCase,
+  GetContextUseCase,
   GetConversationUseCase,
   ModelInput,
   ScriptedAssistantRuntime,
@@ -11,10 +17,14 @@ import {
   type AssistantRunOutput,
   type AssistantRuntime,
   type AssistantSummarizeOutput,
+  type AssistantUnavailableReason,
 } from "./pages/discovery/modules/assistant/assistant.js";
 import {
   AiSdkAssistantRuntime,
+  DrizzleContextItemRepository,
+  type AiSdkModelSettings,
   DrizzleConversationRepository,
+  PostHogAlertClient,
 } from "./pages/discovery/modules/assistant/assistant.server.js";
 import { companyActions, UpdateCompanyProfileUseCase } from "./shared/modules/company/company.js";
 import {
@@ -22,6 +32,7 @@ import {
   concursoActions,
   discoveryActions,
   FindConcursoUseCase,
+  FindLotesUseCase,
   GetComparisonUseCase,
   GetConcursoUseCase,
   ListLotesUseCase,
@@ -44,6 +55,23 @@ const DEFAULT_ANTHROPIC_MODEL = "claude-haiku-5-5";
 const DEFAULT_WORKERS_AI_MODEL = "@cf/openai/gpt-oss-120b";
 const DEFAULT_DAILY_REQUESTS = 20;
 
+/**
+ * Claude's settings (design «Model input», Configuration): effort `low`, and the cache on the
+ * prefix (tools and instructions) and on the history.
+ */
+const ANTHROPIC_SETTINGS: AiSdkModelSettings = {
+  callOptions: { anthropic: { effort: "low" } },
+  cacheBreakpoint: { anthropic: { cacheControl: { type: "ephemeral" } } },
+};
+
+/**
+ * Local test stage only: this cookie makes the scripted model answer as unavailable, with its
+ * value as the reason, so the browser tests can show the panel's unavailable messages.
+ */
+export const SCRIPTED_MODEL_UNAVAILABLE_COOKIE = "prumod-test-model-unavailable";
+
+const unavailableReasonSchema = z.enum(["error", "spendLimit", "dailyLimit"]);
+
 type WorkersAiBinding = NonNullable<WorkersAISettings["binding"]>;
 
 const assistantEnvSchema = z.object({
@@ -55,13 +83,14 @@ const assistantEnvSchema = z.object({
   ANTHROPIC_BASE_URL: z.string().trim().min(1).optional(),
   ANTHROPIC_MODEL: z.string().trim().min(1).optional(),
   WORKERS_AI_MODEL: z.string().trim().min(1).optional(),
+  POSTHOG_PROJECT_TOKEN: z.string().trim().optional(),
   AI: z.custom<WorkersAiBinding>((value) => value !== null && value !== undefined).optional(),
 });
 
 export type AssistantEnvironment = z.input<typeof assistantEnvSchema>;
 
 type AssistantRuntimeChoice =
-  | { readonly kind: "scripted" }
+  | { readonly kind: "scripted"; readonly unavailable?: AssistantUnavailableReason }
   | { readonly kind: "unconfigured" }
   | { readonly kind: "workers-ai"; readonly binding: WorkersAiBinding; readonly modelId: string }
   | {
@@ -104,10 +133,40 @@ export type ComposedAssistantRuntime = {
   readonly historyTokenLimit: number;
 };
 
-function resolveRuntimeChoice(env: AssistantEnvironment): ResolvedRuntimeChoice {
+/**
+ * The reason the request's cookie gives, read only by the scripted model of a local stage in the
+ * test environment: a visitor can forge the cookie, so a hosted stage never reads it.
+ */
+function scriptedUnavailableReason(
+  appEnv: string | undefined,
+  hosted: boolean,
+  request: Request | undefined,
+): AssistantUnavailableReason | undefined {
+  if (hosted || appEnv !== "test" || request === undefined) return undefined;
+
+  const prefix = `${SCRIPTED_MODEL_UNAVAILABLE_COOKIE}=`;
+
+  const value = (request.headers.get("cookie") ?? "")
+    .split(";")
+    .map((part) => part.trim())
+    .find((part) => part.startsWith(prefix))
+    ?.slice(prefix.length);
+
+  const reason = unavailableReasonSchema.safeParse(value);
+
+  return reason.success ? reason.data : undefined;
+}
+
+function resolveRuntimeChoice(env: AssistantEnvironment, request?: Request): ResolvedRuntimeChoice {
   const parsed = assistantEnvSchema.parse(env);
+
   const stage = parsed.DEPLOYMENT_STAGE;
   const hosted = stage === "testing" || stage === "production";
+
+  const scripted = {
+    kind: "scripted",
+    unavailable: scriptedUnavailableReason(parsed.APP_ENV, hosted, request),
+  } as const;
 
   const limits = {
     dailyLimit: parsed.ASSISTANT_DAILY_REQUESTS ?? DEFAULT_DAILY_REQUESTS,
@@ -151,7 +210,9 @@ function resolveRuntimeChoice(env: AssistantEnvironment): ResolvedRuntimeChoice 
   }
 
   if (parsed.ASSISTANT_PROVIDER === "scripted") {
-    return { ...limits, choice: { kind: "scripted" } };
+    if (hosted) throw new Error("The scripted model is allowed only on local stages.");
+
+    return { ...limits, choice: scripted };
   }
 
   // An Anthropic key wins, so production moves from Workers AI to Anthropic by setting the key
@@ -183,21 +244,31 @@ function resolveRuntimeChoice(env: AssistantEnvironment): ResolvedRuntimeChoice 
   // assistant is unavailable instead of answering with the fake.
   if (hosted) return { ...limits, choice: { kind: "unconfigured" } };
 
-  return { ...limits, choice: { kind: "scripted" } };
+  return { ...limits, choice: scripted };
 }
 
 /**
  * Picks the AssistantRuntime adapter from typed environment configuration
  * (design «Assistant loop», CODING_STANDARDS.md «Constructor injection, wired by hand»).
  * On testing and production an Anthropic key is used when present, otherwise the Workers AI
- * binding; Workers AI is refused on every other stage.
+ * binding; Workers AI is refused on every other stage. `request` reaches only the local test
+ * stage's scripted model.
  */
-export function createAssistantRuntime(env: AssistantEnvironment): ComposedAssistantRuntime {
-  const { choice, ...limits } = resolveRuntimeChoice(env);
+export function createAssistantRuntime(
+  env: AssistantEnvironment,
+  request?: Request,
+): ComposedAssistantRuntime {
+  const { choice, ...limits } = resolveRuntimeChoice(env, request);
 
   switch (choice.kind) {
     case "scripted":
-      return { runtime: new ScriptedAssistantRuntime(), ...limits };
+      return {
+        runtime:
+          choice.unavailable === undefined
+            ? new ScriptedAssistantRuntime()
+            : ScriptedAssistantRuntime.unavailable(choice.unavailable),
+        ...limits,
+      };
 
     case "unconfigured":
       return { runtime: new UnconfiguredAssistantRuntime(), ...limits };
@@ -214,7 +285,10 @@ export function createAssistantRuntime(env: AssistantEnvironment): ComposedAssis
         baseURL: choice.baseURL,
       });
 
-      return { runtime: new AiSdkAssistantRuntime(anthropic(choice.modelId)), ...limits };
+      return {
+        runtime: new AiSdkAssistantRuntime(anthropic(choice.modelId), ANTHROPIC_SETTINGS),
+        ...limits,
+      };
     }
   }
 }
@@ -230,10 +304,27 @@ export type DiscoveryReads = {
 };
 
 /**
+ * The client of the assistant's alerts: it posts to PostHog only in production, where the project
+ * token is set and the alerts e-mail the owner (design «Production monitoring»); elsewhere it logs.
+ */
+export function createAlertClient(env: AssistantEnvironment) {
+  const parsed = assistantEnvSchema.parse(env);
+  const token = parsed.POSTHOG_PROJECT_TOKEN;
+
+  return new PostHogAlertClient(
+    parsed.DEPLOYMENT_STAGE === "production" && token ? token : undefined,
+  );
+}
+
+/**
  * Builds the web app's ActionCatalogue from its feature action registrations
  * (design «Action catalogue», «Module map»).
  */
-export function createActionCatalogue(companies: CompanyRepository, reads?: DiscoveryReads) {
+export function createActionCatalogue(
+  companies: CompanyRepository,
+  reads?: DiscoveryReads,
+  comment?: CommentUseCase,
+) {
   const updateCompanyProfile = new UpdateCompanyProfileUseCase(companies);
 
   const discovery = reads
@@ -251,6 +342,7 @@ export function createActionCatalogue(companies: CompanyRepository, reads?: Disc
   return new ActionCatalogue<DiscoveryActionContext<Company>, DiscoveryView>([
     ...discovery,
     ...concursoReads,
+    ...(comment ? contextActions(comment) : []),
     ...companyActions(updateCompanyProfile),
   ]);
 }
@@ -278,16 +370,18 @@ export function createAccessContextRepositories(database: Database) {
   };
 }
 
-export function createServices(database: Database, env: AssistantEnvironment) {
+export function createServices(database: Database, env: AssistantEnvironment, request?: Request) {
   const places = PlaceCatalogue.caop2025();
   const companies = new DrizzleCompanyRepository(database);
   const lotes = new DrizzleLoteRepository(database);
   const recolhas = new DrizzleRecolhaRepository(database);
   const conversations = new DrizzleConversationRepository(database);
+  const contexts = new DrizzleContextItemRepository(database);
   const listLotes = new ListLotesUseCase({ lotes, recolhas, places });
   const getComparison = new GetComparisonUseCase({ lotes, places });
   const getConcurso = new GetConcursoUseCase({ lotes, places });
   const findConcurso = new FindConcursoUseCase({ lotes, places, listLotes });
+  const findLotes = new FindLotesUseCase({ lotes, places });
 
   return {
     updateCompanyProfile: new UpdateCompanyProfileUseCase(companies),
@@ -300,11 +394,17 @@ export function createServices(database: Database, env: AssistantEnvironment) {
     }),
     getComparison,
     getConversation: new GetConversationUseCase(conversations),
+    comment: new CommentUseCase({ contexts, findLotes, places, newId: () => crypto.randomUUID() }),
+    getContext: new GetContextUseCase({ contexts, findLotes, places }),
+    editContextItem: new EditContextItemUseCase(contexts),
+    deleteContextItem: new DeleteContextItemUseCase(contexts),
+    clearUnsentContext: new ClearUnsentContextUseCase(contexts),
     get sendMessage() {
-      const { runtime, dailyLimit, historyTokenLimit } = createAssistantRuntime(env);
+      const { runtime, dailyLimit, historyTokenLimit } = createAssistantRuntime(env, request);
 
       return new SendMessageUseCase({
         conversations,
+        alerts: createAlertClient(env),
         listLotes,
         catalogue: createActionCatalogue(companies, {
           listLotes,

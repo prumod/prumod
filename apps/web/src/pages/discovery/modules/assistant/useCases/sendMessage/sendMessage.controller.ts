@@ -67,7 +67,7 @@ export const sendMessage = createServerFn({ method: "POST" })
     }
 
     const request = getRequest();
-    const services = createServices(context.value.database, ENV);
+    const services = createServices(context.value.database, ENV, request);
 
     const result = await services.sendMessage.execute(
       {

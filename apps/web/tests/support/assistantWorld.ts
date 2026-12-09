@@ -2,21 +2,26 @@ import { randomUUID } from "node:crypto";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { createDb } from "@prumod/db";
 import { concursoTable, entidadeAdjudicanteTable, loteTable } from "@prumod/db/schema/concursos";
+import { eq } from "drizzle-orm";
 import { PlaceCatalogue } from "@prumod/shared/places";
 import { expect } from "vitest";
 import { z } from "zod";
 import {
+  InMemoryContextItemRepositorySpy,
+  InMemoryAlertClientSpy,
   InMemoryConversationRepositorySpy,
   ModelInput,
   ScriptedAssistantRuntime,
   SendMessageUseCase,
   type AssistantRuntime,
+  type ContextItemRepository,
   type ConversationRepository,
   type ConversationView,
   type SendMessageOutcome,
 } from "../../src/pages/discovery/modules/assistant/assistant.js";
 import {
   assistantUsageTable,
+  DrizzleContextItemRepository,
   DrizzleConversationRepository,
 } from "../../src/pages/discovery/modules/assistant/assistant.server.js";
 import {
@@ -73,10 +78,13 @@ export type ConcursoInput = {
 export interface AssistantStore {
   reset(company: Company, concursos: readonly ConcursoInput[]): Promise<void>;
   setDailyUsage(companyId: string, userId: string, day: string, requests: number): Promise<void>;
+  /** An alteração of the concurso: it keeps its lotes and takes another title. */
+  renameConcurso(titulo: string, novoTitulo: string): Promise<void>;
   lotes(): LoteRepository;
   recolhas(): RecolhaRepository;
   companies(): CompanyRepository;
   conversations(): ConversationRepository;
+  contexts(): ContextItemRepository;
   close(): Promise<void>;
 }
 
@@ -158,11 +166,24 @@ export class MemoryAssistantStore implements AssistantStore {
   private loteRepo = new InMemoryLoteRepositorySpy([]);
   private companyRepo = new InMemoryCompanyRepositorySpy();
   private conversationRepo = new InMemoryConversationRepositorySpy();
+  private contextRepo = new InMemoryContextItemRepositorySpy();
+  private candidates: readonly PublicLoteReadModel[] = [];
+
+  async renameConcurso(titulo: string, novoTitulo: string) {
+    this.candidates = this.candidates.map((lote) =>
+      lote.concurso.titulo === titulo
+        ? { ...lote, concurso: { ...lote.concurso, titulo: novoTitulo } }
+        : lote,
+    );
+    this.loteRepo = new InMemoryLoteRepositorySpy(this.candidates);
+  }
 
   async reset(company: Company, concursos: readonly ConcursoInput[]) {
-    this.loteRepo = new InMemoryLoteRepositorySpy(toCandidateLotes(concursos));
+    this.candidates = toCandidateLotes(concursos);
+    this.loteRepo = new InMemoryLoteRepositorySpy(this.candidates);
     this.companyRepo = new InMemoryCompanyRepositorySpy([company]);
     this.conversationRepo = new InMemoryConversationRepositorySpy();
+    this.contextRepo = new InMemoryContextItemRepositorySpy();
   }
 
   async setDailyUsage(companyId: string, userId: string, day: string, requests: number) {
@@ -183,6 +204,10 @@ export class MemoryAssistantStore implements AssistantStore {
 
   conversations() {
     return this.conversationRepo;
+  }
+
+  contexts() {
+    return this.contextRepo;
   }
 
   async close() {}
@@ -290,6 +315,13 @@ export class DatabaseAssistantStore implements AssistantStore {
       });
   }
 
+  async renameConcurso(titulo: string, novoTitulo: string) {
+    await this.database.db
+      .update(concursoTable)
+      .set({ titulo: novoTitulo })
+      .where(eq(concursoTable.titulo, titulo));
+  }
+
   lotes() {
     return new DrizzleLoteRepository(this.webDb);
   }
@@ -304,6 +336,10 @@ export class DatabaseAssistantStore implements AssistantStore {
 
   conversations() {
     return new DrizzleConversationRepository(this.webDb);
+  }
+
+  contexts() {
+    return new DrizzleContextItemRepository(this.webDb);
   }
 
   close() {
@@ -511,6 +547,10 @@ export type World = {
   subrequestLimit?: number;
   /** The controlled model server's request that fails with an overload, counting from 1. */
   overloadedAt?: number;
+  /** Answers every request to the controlled model server in place of its default answers. */
+  controlledResponder?: ScriptedResponder;
+  /** The alerts the requests sent; made by the first request that needs it. */
+  alerts?: InMemoryAlertClientSpy;
 };
 
 /** The sign-in before the use case runs (session, access, company): at most 4 (design «Limits»). */
@@ -681,6 +721,7 @@ export function makeSendUseCase(
   });
 
   return new SendMessageUseCase({
+    alerts: (world.alerts ??= new InMemoryAlertClientSpy()),
     conversations: new CountingConversationRepository(world.store.conversations(), () => {
       world.externalRequests += 1;
     }),
@@ -730,7 +771,10 @@ export async function askNext(world: World, text: string) {
 export async function askThroughControlledAiSdk(world: World, text: string) {
   await ensureSeeded(world);
 
-  const controlled = await startControlledAnthropicServer(world.overloadedAt);
+  const controlled = await startControlledAnthropicServer(
+    world.overloadedAt,
+    world.controlledResponder,
+  );
 
   try {
     // Also verify Workers AI is refused outside the testing and production environments.
@@ -759,7 +803,7 @@ export async function askThroughControlledAiSdk(world: World, text: string) {
     });
 
     world.controlledSeen = {
-      count: controlled.requestCount(),
+      count: controlled.requests.length,
       toolNames: [...controlled.seenToolNames],
       maxTokens: [...controlled.seenMaxTokens],
     };
