@@ -155,6 +155,11 @@ export class GuardedTools implements ToolExecutor {
     return this.context.company.id;
   }
 
+  /** The company the actions run for, as it is now (after any `useCompany`). */
+  company(): Company {
+    return this.context.company;
+  }
+
   /**
    * Replaces the company the actions run for, with its current state: the company a confirmation
    * finds at apply time, not the one the proposal saw. It counts the read that made it.

@@ -29,6 +29,8 @@ export type SendMessageOutputDto =
       readonly screen: Screen | null;
       readonly nextPosition: number;
       readonly summarizedThrough: number | null;
+      /** Whether this request settled an earlier change, so the data the page shows may have changed. */
+      readonly changedData: boolean;
     }
   | {
       readonly kind: "refused";

@@ -71,6 +71,11 @@ export function commentReplyToShow(
 
 const DATA_QUERY_KEYS = ["listLotes", "getConcurso", "getComparison", "companyProfile"] as const;
 
+/** The page's data, and the conversation that shows it: stale once the data may have changed. */
+function dataQueryKeys(): readonly (readonly unknown[])[] {
+  return [...DATA_QUERY_KEYS.map((key) => [key]), ["assistantConversation"]];
+}
+
 /**
  * The queries a confirmation makes stale: the page's data and the conversation when a data change
  * applied (the company's profile and radius, a lote's categoria, a consulta or comparison open; the
@@ -82,11 +87,17 @@ export function staleAfterConfirm(message: {
 }): readonly (readonly unknown[])[] {
   const applied = message.steps.some((step) => step.kind === "data" && step.outcome === "applied");
 
-  const dataKeys = applied
-    ? [...DATA_QUERY_KEYS.map((key) => [key]), ["assistantConversation"]]
-    : [];
+  return [...(applied ? dataQueryKeys() : []), contextQueryKey];
+}
 
-  return [...dataKeys, contextQueryKey];
+/**
+ * The queries a send makes stale: when the request settled an earlier change, the data it shows may
+ * have changed, as after a confirmation (review E, finding 3). A send that settled none makes none stale.
+ */
+export function staleAfterSend(reply: {
+  readonly changedData: boolean;
+}): readonly (readonly unknown[])[] {
+  return reply.changedData ? dataQueryKeys() : [];
 }
 
 /**

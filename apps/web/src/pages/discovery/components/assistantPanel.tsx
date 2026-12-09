@@ -29,6 +29,7 @@ import {
   changesWhatIsShown,
   staleAfterConfirm,
   staleAfterFailedConfirm,
+  staleAfterSend,
   supersededPending,
   tooManyItemsRefusal,
 } from "./assistantAnswers.js";
@@ -374,6 +375,10 @@ export function AssistantPanel({
 
       if (response.kind === "replied") {
         showReply(response, variables.sent);
+
+        // A request that settled an earlier change may have changed the data the page shows.
+        for (const queryKey of staleAfterSend(response))
+          void queryClient.invalidateQueries({ queryKey });
 
         setDraft("");
         setNotice(null);

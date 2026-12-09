@@ -768,6 +768,43 @@ describe.each([
       });
       expect(await companyName(world)).toBe("Prumod Leiria");
     });
+
+    it("builds the turn block and the search on the radius a settled change confirmed (review E, finding 3)", async () => {
+      const world = worldWith([pombal], async (request) => {
+        if (isResumed(request)) return done();
+
+        await request.tools.call("updateCompanyProfile", { radiusKm: 10 });
+
+        return waiting(request);
+      });
+
+      world.store = store;
+
+      await askAna(world, "reduz o raio para 10 km");
+      await stopBeforeTheWrite(world);
+
+      // The next request settles the change before it lists the lotes and writes the turn block.
+      let turnBlock = "";
+
+      world.runtime = new ScriptedAssistantRuntime(async (request) => {
+        // The turn block of this request is the last one: the earlier messages carry their own.
+        turnBlock =
+          request.messages
+            .flatMap((message) => ("content" in message ? [message.content] : []))
+            .filter((content) => content.includes("--- Bloco do turno ---"))
+            .at(-1) ?? "";
+
+        return done();
+      });
+
+      await askNext(world, "mostra os lotes");
+
+      // result verification: the reply says the data may have changed
+      expect(world.lastResult?.isOk ? world.lastResult.value.changedData : null).toBe(true);
+      // state verification: the turn block has the confirmed radius, and no lote of the 50-km-only concurso
+      expect(turnBlock).toContain("Raio de pesquisa: 10 km");
+      expect(turnBlock).not.toContain("Escola de Pombal");
+    });
   },
 );
 

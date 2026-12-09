@@ -27,7 +27,7 @@ import type { ConversationMessageView, StoredAssistantStep } from "../../domain/
 import { stepViewOf } from "../conversationView.js";
 import { storedDataChangesOf } from "../storedDataChanges.js";
 import { ConversationPositionConflict } from "../../domain/exceptions/conversationPositionConflict.exception.js";
-import { settledConversation } from "../confirmedChanges.js";
+import { settledConversation, unsettledChanges, useCurrentCompany } from "../confirmedChanges.js";
 import { GuardedTools, SUBREQUEST_LIMIT } from "../guardedTools.js";
 import { ModelInput } from "../modelInput.js";
 import { withRequestClaim } from "../requestClaim.js";
@@ -131,7 +131,10 @@ export type SendMessageReply = {
   readonly summarizedThrough: number | null;
 };
 
-export type SendMessageOutcome = Result<SendMessageReply, SendMessageException>;
+/** A send's reply: whether it settled an earlier change, so the data the page shows may have changed. */
+export type SendMessageSent = SendMessageReply & { readonly changedData: boolean };
+
+export type SendMessageOutcome = Result<SendMessageSent, SendMessageException>;
 
 /**
  * What one message carries into its turn: its kind and text, the sent context the model reads, the
@@ -230,15 +233,43 @@ export class SendMessageUseCase {
       context.actor.userId,
     );
 
+    // A confirmed change an earlier confirmation left unfinished is settled first, so the listing and
+    // the turn block read the company as the settled change left it (design «Confirmar?»; review E,
+    // finding 3). The reads that settling makes count toward the loop's budget.
+    const recovering = unsettledChanges(loaded).length > 0;
+
+    const settling = new GuardedTools({
+      catalogue: this.dependencies.catalogue,
+      context,
+      mode,
+      maxActions: this.maxActions,
+      subrequestLimit: this.dependencies.subrequestLimit ?? SUBREQUEST_LIMIT,
+    });
+
+    const settled = await settledConversation(this.dependencies, settling, loaded, {
+      companyId: context.company.id,
+      ownerUserId: context.actor.userId,
+      claimUntil,
+      mode,
+    });
+
+    if (!settled.isOk) return err(settled.error);
+
+    // The company as the settled changes left it: a change written just now is not in the company the
+    // settle read before it wrote.
+    if (recovering) await useCurrentCompany(this.dependencies.companies, settling);
+
+    const current: ActionContext<Company> = { ...context, company: settling.company() };
+
     const { view, currentList } = await requestViewOf(
       this.dependencies.listLotes,
-      context,
+      current,
       input.view,
     );
 
     const messageId = crypto.randomUUID();
 
-    const planned = await this.planTurn(context, input, messageId);
+    const planned = await this.planTurn(current, input, messageId);
 
     if (!planned.isOk) return err(planned.error);
 
@@ -249,26 +280,15 @@ export class SendMessageUseCase {
 
     const tools = new GuardedTools({
       catalogue: this.dependencies.catalogue,
-      context,
+      context: current,
       view,
       allowedKinds: ["read", "view", "context", "data"],
       mode,
       maxActions: this.maxActions,
-      subrequestsSpent: subrequestsBeforeLoop(view) + plan.subrequests,
+      subrequestsSpent: subrequestsBeforeLoop(view) + plan.subrequests + settling.subrequests(),
       subrequestLimit: this.dependencies.subrequestLimit ?? SUBREQUEST_LIMIT,
       unsent: written,
     });
-
-    // A confirmed change an earlier confirmation left unfinished is settled before the model reads
-    // the conversation (design «Confirmar?»).
-    const settled = await settledConversation(this.dependencies, tools, loaded, {
-      companyId: context.company.id,
-      ownerUserId: context.actor.userId,
-      claimUntil,
-      mode,
-    });
-
-    if (!settled.isOk) return err(settled.error);
 
     let loopResult;
 
@@ -276,7 +296,7 @@ export class SendMessageUseCase {
       loopResult = await this.loop.run({
         conversation: settled.value,
         turn: {
-          company: context.company,
+          company: current.company,
           now: context.now,
           view: view.search,
           currentList,
@@ -380,6 +400,7 @@ export class SendMessageUseCase {
       nextPosition: position + 1,
       summarizedThrough:
         loopResult.compaction?.coversPosition ?? loaded.summary?.throughPosition ?? null,
+      changedData: recovering,
       message: {
         id: messageId,
         position,

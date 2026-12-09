@@ -13,6 +13,7 @@ import {
   shownByCommentReply,
   shownByReply,
   staleAfterConfirm,
+  staleAfterSend,
   supersededPending,
   tooManyItemsRefusal,
 } from "./assistantAnswers.js";
@@ -218,6 +219,22 @@ describe("what a confirmation makes stale", () => {
   it("is still the unsent list, when the answer changed no data: the resumed request may write comments", () => {
     // result verification
     expect(staleAfterConfirm({ steps: [step("data-1", "cancelled")] })).toEqual([contextQueryKey]);
+  });
+});
+
+describe("what a send makes stale (review E, finding 3)", () => {
+  it("makes the data and the conversation stale when the request settled an earlier change", () => {
+    expect(staleAfterSend({ changedData: true })).toEqual([
+      ["listLotes"],
+      ["getConcurso"],
+      ["getComparison"],
+      ["companyProfile"],
+      ["assistantConversation"],
+    ]);
+  });
+
+  it("makes nothing stale when the request settled no earlier change", () => {
+    expect(staleAfterSend({ changedData: false })).toEqual([]);
   });
 });
 

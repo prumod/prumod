@@ -183,6 +183,20 @@ export class ConfirmedChanges {
 }
 
 /**
+ * The changes of the conversation that an earlier request left `applying`, each with the message it
+ * belongs to, the oldest message first (`loaded.messages` is in position order).
+ */
+export function unsettledChanges(loaded: LoadedConversationReadModel) {
+  return loaded.messages.flatMap((message) =>
+    message.runs.flatMap((run) =>
+      run.steps
+        .filter((step) => step.confirmation === "applying")
+        .map((step) => ({ messageId: message.id, step })),
+    ),
+  );
+}
+
+/**
  * The conversation once the changes its messages left `applying` are settled, the oldest message
  * first. A later message can be stored while an earlier change still waits for its outcome (review
  * E, finding 2), so every message is settled, not only the last. A new request settles them before
@@ -196,14 +210,7 @@ export async function settledConversation(
 ): Promise<Result<LoadedConversationReadModel, ConversationPositionConflict>> {
   const { mode, ...claim } = request;
 
-  // `loaded.messages` is in position order, so the oldest message comes first.
-  const unfinished = loaded.messages.flatMap((message) =>
-    message.runs.flatMap((run) =>
-      run.steps
-        .filter((step) => step.confirmation === "applying")
-        .map((step) => ({ messageId: message.id, step })),
-    ),
-  );
+  const unfinished = unsettledChanges(loaded);
 
   if (unfinished.length === 0) return ok(loaded);
 
