@@ -97,7 +97,7 @@ describe("an intent waits for the claim it checks (review E, finding 1)", () => 
   /** How many sessions wait for a lock on a statement whose text starts with `statement`. */
   async function waitingOn(statement: string) {
     const result = await database.admin.query<{ n: number }>(
-      "SELECT count(*)::int AS n FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND query ILIKE $1",
+      "SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock' AND query ILIKE $1",
       [`${statement}%`],
     );
 
@@ -168,21 +168,27 @@ describe("an intent waits for the claim it checks (review E, finding 1)", () => 
 
       await holder.query("COMMIT");
 
-      // result verification: the intent is stored under A's claim, then B takes the conversation
+      // result verification: the intent is stored under A's claim, and B then takes the conversation.
+      // The order of the two promises says nothing about the order of the commits; the state below does.
       expect(await stored).toBe(true);
       expect(await successor).toBe(true);
-      expect(order).toEqual(["intent", "successor"]);
     } finally {
       await holder.query("ROLLBACK").catch(() => undefined);
       holder.release();
     }
 
-    // state verification: the step is applying with its planned outcome
+    // state verification: the step is applying with its planned outcome, and B holds the claim
     const row = await database.admin.query<{ confirmation: string | null; applying: boolean }>(
       "SELECT confirmation, applying FROM assistant_step WHERE id = $1",
       [stepId],
     );
 
+    const claim = await database.admin.query<{ until: Date }>(
+      "SELECT in_flight_until AS until FROM assistant_usage WHERE company_id = $1 AND user_id = $2",
+      [companyId, ownerUserId],
+    );
+
     expect(row.rows[0]).toEqual({ confirmation: "confirmed", applying: true });
+    expect(claim.rows[0]?.until).toEqual(secondClaim);
   });
 });
