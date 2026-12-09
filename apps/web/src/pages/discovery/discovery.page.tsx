@@ -18,6 +18,7 @@ import { LoteTableView } from "./components/loteTable.js";
 import type { TableSelection } from "./components/loteTable.js";
 import { SelectionBar } from "./components/selection/selectionBar.js";
 import { SelectionGestures } from "./components/selection/SelectionGestures.js";
+import { listingStatusOf } from "./listingStatus.js";
 import { useKeepFiltersOnBack } from "./useKeepFiltersOnBack.js";
 import {
   pathTo,
@@ -270,9 +271,12 @@ export function DiscoveryPage() {
     };
   }, []);
 
-  if (result.isPending) return <p>A carregar os lotes…</p>;
+  const listingState = listingStatusOf(result);
 
-  if (result.isError) return <p role="alert">Não foi possível carregar os lotes.</p>;
+  if (listingState === "loading") return <p>A carregar os lotes…</p>;
+
+  if (listingState === "failed" || result.data === undefined)
+    return <p role="alert">Não foi possível carregar os lotes.</p>;
 
   const table = LoteTableViewModel.fromDomain(result.data.list);
 

@@ -28,6 +28,7 @@ import {
   attachedItemIds,
   changesWhatIsShown,
   staleAfterConfirm,
+  dataKeysOf,
   staleAfterFailedRequest,
   staleAfterSend,
   supersededPending,
@@ -377,7 +378,7 @@ export function AssistantPanel({
         showReply(response, variables.sent);
 
         // A request that settled an earlier change may have changed the data the page shows.
-        for (const queryKey of staleAfterSend(response))
+        for (const queryKey of dataKeysOf(staleAfterSend(response)))
           void queryClient.invalidateQueries({ queryKey });
 
         setDraft("");
@@ -396,7 +397,7 @@ export function AssistantPanel({
       }
 
       // The request may have settled an earlier change before it refused the message.
-      for (const queryKey of staleAfterSend(response))
+      for (const queryKey of dataKeysOf(staleAfterSend(response)))
         void queryClient.invalidateQueries({ queryKey });
 
       setDraft(variables.text);
@@ -413,7 +414,7 @@ export function AssistantPanel({
       setDraft(variables.text);
 
       // A refused send may have settled an earlier change first: the page shows what the server kept.
-      for (const queryKey of staleAfterFailedRequest())
+      for (const queryKey of dataKeysOf(staleAfterFailedRequest()))
         void queryClient.invalidateQueries({ queryKey });
 
       if (error instanceof Response && error.status === 409) {

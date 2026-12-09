@@ -10,6 +10,7 @@ import {
   changesWhatIsShown,
   CommentNotSent,
   commentReplyToShow,
+  dataKeysOf,
   shownByCommentReply,
   shownByReply,
   staleAfterConfirm,
@@ -250,6 +251,18 @@ describe("what a send makes stale (review E, finding 3)", () => {
       ]);
     },
   );
+});
+
+describe("dataKeysOf (review E2, finding 4)", () => {
+  it("keeps the page's data and leaves the conversation and the unsent list to the caller that reads them", () => {
+    // result verification
+    expect(dataKeysOf(staleAfterSend({ kind: "unavailable" }))).toEqual([
+      ["listLotes"],
+      ["getConcurso"],
+      ["getComparison"],
+      ["companyProfile"],
+    ]);
+  });
 });
 
 describe("tooManyItemsRefusal", () => {

@@ -107,6 +107,14 @@ export function staleAfterSend(
 }
 
 /**
+ * Only the page's data among some stale queries: a caller that reads the conversation and the
+ * unsent list again on its own asks for these alone, so nothing is read twice (review E2, finding 4).
+ */
+export function dataKeysOf(keys: readonly (readonly unknown[])[]): readonly (readonly unknown[])[] {
+  return keys.filter(([name]) => DATA_QUERY_KEYS.some((key) => key === name));
+}
+
+/**
  * The queries a confirmation or a send that did not come back as a reply makes stale: all of them,
  * because the server may have applied some of its changes, or settled an earlier one, before it
  * refused the request or the page got the error (review E2, finding 2).

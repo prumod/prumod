@@ -519,6 +519,8 @@ export class DrizzleConversationRepository implements ConversationRepository {
 
     // A covered message whose change an earlier request left `applying` keeps its runs, so the next
     // send can settle that change (review E2, finding 3); nothing else of a covered message loads.
+    // It reads this conversation's steps once more per statement: about 6 ms at 100 messages and
+    // 44 ms at 2,100 (Sol's measurement), beside a model call of seconds, so no index is added.
     const unsettledMessages = this.db
       .select({ id: assistantRunTable.messageId })
       .from(assistantStepTable)

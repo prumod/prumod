@@ -8,6 +8,7 @@ import {
 import { getConversation } from "../modules/assistant/useCases/getConversation/getConversation.controller.js";
 import { sendMessage } from "../modules/assistant/useCases/sendMessage/sendMessage.controller.js";
 import {
+  dataKeysOf,
   shownByCommentReply,
   staleAfterFailedRequest,
   staleAfterSend,
@@ -50,7 +51,11 @@ export async function sendCommentToAssistant(
     throw error;
   });
 
-  await invalidate([["assistantConversation"], contextQueryKey, ...staleAfterSend(reply)]);
+  await invalidate([
+    ["assistantConversation"],
+    contextQueryKey,
+    ...dataKeysOf(staleAfterSend(reply)),
+  ]);
 
   return shownByCommentReply(reply);
 }
