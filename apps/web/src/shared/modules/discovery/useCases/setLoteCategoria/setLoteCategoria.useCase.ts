@@ -4,7 +4,7 @@ import { CategoriaNothingToChange } from "../../domain/exceptions/categoriaNothi
 import { LoteNotFound } from "../../domain/exceptions/loteNotFound.exception.js";
 import { LoteOutsideRadius } from "../../domain/exceptions/loteOutsideRadius.exception.js";
 import { DataChange } from "../../../../actions/actions.js";
-import type { ActionContext, Step } from "../../../../actions/actions.js";
+import type { ActionContext, PreparedChange, Step } from "../../../../actions/actions.js";
 import { categoriaOfLote, cpvCategoriaOf } from "../../domain/loteCategoria.js";
 import { categoriaFilterLabel } from "../../domain/loteFormat.js";
 import type { LoteCategoria } from "../../domain/loteCategoria.js";
@@ -95,6 +95,24 @@ export class SetLoteCategoriaUseCase {
     if (write !== undefined) await write();
 
     return ok({ step });
+  }
+
+  /**
+   * `execute` in two parts: the step an applied change gives, planned from the data as it is now,
+   * and the write that applies it; a refusal has no write. A confirmation records the step first.
+   */
+  async prepare(
+    context: ActionContext<CompanyArea>,
+    input: SetLoteCategoriaInputDto,
+  ): Promise<PreparedChange> {
+    const planned = await this.plan(context, input, "applied");
+
+    return planned.match({
+      ok: ({ step, write }): PreparedChange => (write === undefined ? { step } : { step, write }),
+      err: (exception): PreparedChange => ({
+        step: setLoteCategoriaRefusalStep(input, exception),
+      }),
+    });
   }
 
   /** What `execute` would do with this input, with nothing written (the assistant's «Confirmar?»). */

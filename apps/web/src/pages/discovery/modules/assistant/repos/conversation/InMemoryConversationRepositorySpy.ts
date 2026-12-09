@@ -2,10 +2,12 @@ import { err, ok, Spy, type Result } from "@prumod/shared/model";
 import type {
   ConversationRepository,
   RequestClaim,
+  RecordAnswerRecord,
+  RecordOutcomeRecord,
   SaveConfirmationRecord,
   SaveTurnRecord,
 } from "./conversation.repository.js";
-import type { StoredConversationMessage } from "../../domain/conversation.js";
+import type { StoredAssistantStep, StoredConversationMessage } from "../../domain/conversation.js";
 import { InMemoryContextItemRepositorySpy } from "../contextItem/InMemoryContextItemRepositorySpy.js";
 import { ConversationPositionConflict } from "../../domain/exceptions/conversationPositionConflict.exception.js";
 import type { ConversationHistoryReadModel } from "../../domain/conversationHistory.readModel.js";
@@ -65,6 +67,26 @@ export class InMemoryConversationRepositorySpy
     });
   }
 
+  private attachConfirmationItems(confirmation: SaveConfirmationRecord): void {
+    const added = confirmation.contextItems?.added ?? [];
+
+    if (added.length === 0) return;
+
+    if (this.contextItems === undefined) {
+      throw new Error(
+        "This conversation spy has no context item store for the confirmation's items.",
+      );
+    }
+
+    this.contextItems.attachTurn({
+      companyId: confirmation.companyId,
+      ownerUserId: confirmation.ownerUserId,
+      messageId: confirmation.messageId,
+      added,
+      sentIds: [],
+    });
+  }
+
   private findByOwner(companyId: string, ownerUserId: string): StoredConversation | undefined {
     for (const conversation of this.conversations.values()) {
       if (conversation.companyId === companyId && conversation.ownerUserId === ownerUserId) {
@@ -104,9 +126,12 @@ export class InMemoryConversationRepositorySpy
     const last = sorted[sorted.length - 1];
     const covered = sorted.find((message) => message.id === conversation.summary?.messageId);
 
-    // As the Drizzle adapter reads them: a message the summary covers has no runs.
+    // As the Drizzle adapter reads them: a message the summary covers has no runs, unless one of
+    // its steps is still `applying`.
     const messages = sorted.map((message) =>
-      covered !== undefined && message.position <= covered.position
+      covered !== undefined &&
+      message.position <= covered.position &&
+      !message.runs.some((run) => run.steps.some((step) => step.confirmation === "applying"))
         ? { ...message, runs: [] }
         : message,
     );
@@ -172,11 +197,26 @@ export class InMemoryConversationRepositorySpy
       return true;
     }
 
+    if (usage.companyId !== claim.companyId) return false;
+
     if (usage.inFlightUntil !== null && usage.inFlightUntil > claim.now) return false;
 
     usage.inFlightUntil = claim.until;
 
     return true;
+  }
+
+  async holdsClaim(companyId: string, ownerUserId: string, until: Date): Promise<boolean> {
+    this.record("holdsClaim", companyId, ownerUserId, until);
+
+    return this.claimHeld(companyId, ownerUserId, until);
+  }
+
+  /** The person's usage still holds the claim that ends at `until`. */
+  private claimHeld(companyId: string, ownerUserId: string, until: Date): boolean {
+    const usage = this.usage.get(ownerUserId);
+
+    return usage?.companyId === companyId && usage.inFlightUntil?.getTime() === until.getTime();
   }
 
   async releaseRequest(companyId: string, ownerUserId: string, until: Date): Promise<void> {
@@ -190,6 +230,12 @@ export class InMemoryConversationRepositorySpy
 
   async saveTurn(turn: SaveTurnRecord): Promise<Result<void, ConversationPositionConflict>> {
     this.record("saveTurn", turn);
+
+    // Only while the request's claim is its own, as the database's gate: a request that lost the
+    // conversation to another one saves nothing (review E, finding 2).
+    if (!this.claimHeld(turn.companyId, turn.ownerUserId, turn.claimUntil)) {
+      return err(new ConversationPositionConflict());
+    }
 
     const existingForOwner = this.findByOwner(turn.companyId, turn.ownerUserId);
 
@@ -287,6 +333,59 @@ export class InMemoryConversationRepositorySpy
     return ok(undefined);
   }
 
+  async recordAnswer(record: RecordAnswerRecord): Promise<boolean> {
+    this.record("recordAnswer", record);
+
+    if (!this.claimHeld(record.companyId, record.ownerUserId, record.claimUntil)) return false;
+
+    // Only an unfinished step takes an answer, as the Drizzle update's filter.
+    return this.answerStep(record, (step) =>
+      ["pending", "applying"].includes(step.confirmation ?? ""),
+    );
+  }
+
+  async recordOutcome(record: RecordOutcomeRecord): Promise<void> {
+    this.record("recordOutcome", record);
+
+    this.answerStep(record, (step) => step.confirmation === "applying");
+  }
+
+  /** Stores the answer on the named step of the person's message when `takes` admits it. */
+  private answerStep(
+    record: RecordOutcomeRecord | RecordAnswerRecord,
+    takes: (step: StoredAssistantStep) => boolean,
+  ): boolean {
+    const { answer } = record;
+    const conversation = this.findByOwner(record.companyId, record.ownerUserId);
+    const message = conversation?.messages.find((each) => each.id === record.messageId);
+
+    const step = message?.runs
+      .flatMap((run) => run.steps)
+      .find((each) => each.id === answer.stepId);
+
+    if (conversation === undefined || step === undefined || !takes(step)) return false;
+
+    const answered = (each: StoredAssistantStep): StoredAssistantStep =>
+      each.id !== answer.stepId
+        ? each
+        : {
+            ...each,
+            confirmation: answer.confirmation,
+            outcome: answer.outcome,
+            reason: answer.reason,
+            effect: answer.effect,
+            dataChanges: answer.dataChanges,
+          };
+
+    conversation.messages = conversation.messages.map((each) =>
+      each.id !== record.messageId
+        ? each
+        : { ...each, runs: each.runs.map((run) => ({ ...run, steps: run.steps.map(answered) })) },
+    );
+
+    return true;
+  }
+
   async saveConfirmation(
     confirmation: SaveConfirmationRecord,
   ): Promise<Result<void, ConversationPositionConflict>> {
@@ -298,36 +397,20 @@ export class InMemoryConversationRepositorySpy
     if (
       conversation === undefined ||
       message === undefined ||
+      !(await this.holdsClaim(
+        confirmation.companyId,
+        confirmation.ownerUserId,
+        confirmation.claimUntil,
+      )) ||
       message.runs.some((run) => run.position === confirmation.run.position)
     ) {
       return err(new ConversationPositionConflict());
     }
 
-    const answers = new Map(confirmation.answered.map((answer) => [answer.stepId, answer]));
-
-    const answeredRuns = message.runs.map((run) => ({
-      ...run,
-      steps: run.steps.map((step) => {
-        const answer = answers.get(step.id);
-
-        // Only a step still waiting for the person takes an answer, as the Drizzle update's filter.
-        return answer === undefined || step.confirmation !== "pending"
-          ? step
-          : {
-              ...step,
-              confirmation: answer.confirmation,
-              outcome: answer.outcome,
-              reason: answer.reason,
-              effect: answer.effect,
-              dataChanges: answer.dataChanges,
-            };
-      }),
-    }));
-
     const next = {
       ...message,
       runs: [
-        ...answeredRuns,
+        ...message.runs,
         {
           id: confirmation.run.id,
           position: confirmation.run.position,
@@ -346,7 +429,14 @@ export class InMemoryConversationRepositorySpy
 
     const usage = this.usage.get(confirmation.ownerUserId);
 
-    if (usage?.companyId === confirmation.companyId) usage.inFlightUntil = null;
+    this.attachConfirmationItems(confirmation);
+
+    // Ends this request's claim only; a later request's claim stays (as releaseRequest).
+    if (
+      usage?.companyId === confirmation.companyId &&
+      usage.inFlightUntil?.getTime() === confirmation.claimUntil.getTime()
+    )
+      usage.inFlightUntil = null;
 
     return ok(undefined);
   }

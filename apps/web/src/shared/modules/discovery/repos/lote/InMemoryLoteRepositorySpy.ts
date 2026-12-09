@@ -12,7 +12,10 @@ import { titleHoldsWords } from "../../domain/concursoName.js";
 import type { ConcursoSummaryReadModel } from "../../domain/concursoSummary.readModel.js";
 import type { EntidadeReadModel } from "../../domain/entidade.readModel.js";
 import type { InMemoryLoteCategoriaRepositorySpy } from "../loteCategoria/InMemoryLoteCategoriaRepositorySpy.js";
+import { distanceOf, groupedBy, insideTheRadius, lotesReadOf } from "../../domain/titleSearch.js";
 import type { LoteRepository, Narrowing } from "./lote.repository.js";
+import type { NearestConcursos } from "../../domain/titleSearch.js";
+import type { TitleMatchesReadModel } from "../../domain/titleMatches.readModel.js";
 
 /**
  * Holds the lotes and concursos in memory and narrows nothing: it returns every one, as the
@@ -67,10 +70,40 @@ export class InMemoryLoteRepositorySpy extends Spy<LoteRepository> implements Lo
     return [...found].map(([id, designacao]) => ({ id, designacao }));
   }
 
-  async findByTitleWords(words: readonly string[]): Promise<PublicLoteReadModel[]> {
-    this.record("findByTitleWords", words);
+  async findByTitleWords(
+    words: readonly string[],
+    nearest: NearestConcursos,
+  ): Promise<TitleMatchesReadModel> {
+    this.record("findByTitleWords", words, nearest);
 
-    return this.lotes.filter((lote) => titleHoldsWords(lote.concurso.titulo, words));
+    const concursos = [
+      ...groupedBy(
+        this.lotes.filter((lote) => titleHoldsWords(lote.concurso.titulo, words)),
+        (lote) => lote.concurso.id,
+      ),
+    ].map(([id, lotes]) => ({
+      id,
+      lotes,
+      outside: lotes.some((lote) => insideTheRadius(lote, nearest)) ? 0 : 1,
+      distance: Math.min(...lotes.map((lote) => distanceOf(lote, nearest) ?? Infinity)),
+    }));
+
+    const kept = concursos
+      .toSorted(
+        (one, other) =>
+          one.outside - other.outside ||
+          (one.distance === other.distance ? 0 : one.distance - other.distance) ||
+          one.id.localeCompare(other.id),
+      )
+      .slice(0, nearest.limit);
+
+    const read = kept.flatMap((concurso) => lotesReadOf(concurso.lotes, nearest));
+
+    return {
+      lotes: read,
+      omittedLotes:
+        kept.reduce((total, concurso) => total + concurso.lotes.length, 0) - read.length,
+    };
   }
 
   async findConcurso(

@@ -18,19 +18,20 @@ Funcionalidade: Enviar comentários e citações ao assistente
     E que a Ana tem o comentário «Estas interessam, mas a equipa está ocupada até dezembro» sobre o lote 1 de «Escola Básica de Marrazes» e o lote 1 de «Pavilhão Desportivo»
     E que a Ana tem a citação «Município de Leiria» do campo «entidade adjudicante» de «Escola Básica de Marrazes» por enviar
     E que a seleção de lotes atual tem o lote 1 de «Requalificação do Moinho»
+    E que a seleção de locais atual tem o concelho de Leiria
     Quando a Ana pergunta ao assistente «resume o que comentei»
     Então o modelo do assistente recebe o comentário «Estas interessam, mas a equipa está ocupada até dezembro» no bloco de contexto enviado
     E o modelo do assistente recebe a citação «Município de Leiria» no bloco de contexto enviado
-    Mas o modelo do assistente não recebe a seleção de lotes no bloco do turno, nem como contexto enviado
+    Mas o modelo do assistente não recebe a seleção de lotes nem a de locais em nenhuma mensagem da sua entrada
 
   @backend
   Cenário: Um comentário ou uma citação enviados com um pedido só entram nesse turno
     Dado que são 10:00 de 02/12/2026, hora de Lisboa
     E que o Prumod tem o concurso «Escola Básica de Marrazes» com o lote 1 em Leiria, Leiria, Marrazes e Barosa
-    E que a Ana enviou o comentário «Estas interessam, mas a equipa está ocupada até dezembro» com o pedido «o que há hoje até 30 km?»
+    E que a Ana enviou o comentário «Estas interessam, mas a equipa está ocupada até dezembro» e a citação «Município de Leiria» do campo «entidade adjudicante» de «Escola Básica de Marrazes» com o pedido «o que há hoje até 30 km?»
     Quando a Ana pergunta ao assistente «e os de Leiria?»
-    Então o modelo do assistente não recebe o comentário «Estas interessam, mas a equipa está ocupada até dezembro» no bloco de contexto enviado do segundo pedido
-    E o comentário continua ligado à primeira mensagem
+    Então o modelo do assistente não recebe o comentário «Estas interessam, mas a equipa está ocupada até dezembro» nem a citação «Município de Leiria» no bloco de contexto enviado do segundo pedido
+    E o comentário e a citação continuam ligados à primeira mensagem
 
   @backend
   Cenário: Um comentário guardado durante um pedido fica por enviar e fica fora da entrada do modelo
@@ -49,6 +50,15 @@ Funcionalidade: Enviar comentários e citações ao assistente
     Quando a Ana pergunta ao assistente «deixa um comentário sobre a Escola»
     Então o passo «comment» termina com o resultado «applied»
     E a Ana tem 1 comentário por enviar com o autor «Assistente»
+
+  @backend
+  Cenário: O assistente cita um excerto de um concurso, que fica por enviar com o autor «Assistente»
+    Dado que são 10:00 de 02/12/2026, hora de Lisboa
+    E que o Prumod tem o concurso «Escola Básica de Marrazes» com o lote 1 em Leiria, Leiria, Marrazes e Barosa
+    E que o modelo do assistente pede a ação «cite» do excerto «Município de Leiria» do campo «entidade adjudicante» de «Escola Básica de Marrazes»
+    Quando a Ana pergunta ao assistente «cita a entidade da Escola»
+    Então o passo «cite» termina com o resultado «applied»
+    E a Ana tem 1 citação por enviar com o autor «Assistente» e o excerto «Município de Leiria»
 
   @backend
   Cenário: Editar um comentário escrito pelo assistente passa a mostrar a pessoa como autora

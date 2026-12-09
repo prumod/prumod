@@ -320,11 +320,14 @@ Then(
   /^os lotes selecionados são o lote (\d+) de «([^»]+)» e o lote (\d+) de «([^»]+)»$/,
   async ({ browser }, numero, titulo, otherNumero, otherTitulo) => {
     const { page } = await actorFor(browser, "Ana");
+    const names = [loteName(numero, titulo), loteName(otherNumero, otherTitulo)];
 
-    await expectSelected(
-      page,
-      await inTableOrder(page, [loteName(numero, titulo), loteName(otherNumero, otherTitulo)]),
-    );
+    // Both lotes are expected on screen and selected: the table order is read once both rows are
+    // there, so a row that the table shows a moment later cannot be left out of the expectation.
+    await expect
+      .poll(async () => (await inTableOrder(page, names)).length, SHOW)
+      .toBe(names.length);
+    await expectSelected(page, await inTableOrder(page, names));
   },
 );
 

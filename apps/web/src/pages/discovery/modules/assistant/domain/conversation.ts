@@ -34,9 +34,11 @@ export type AssistantModelMessage =
 
 /**
  * Where a data change stands: waiting for the person's answer, answered, or left without an answer
- * when the person made a new request («Não confirmada»).
+ * when the person made a new request («Não confirmada»). `applying` is a confirmed change whose
+ * write may not have finished: the step holds the outcome it was planned to have, and the next
+ * request that holds the conversation settles it against the data (design «Confirmar?»).
  */
-export type StepConfirmation = "pending" | "confirmed" | "cancelled" | "naoConfirmada";
+export type StepConfirmation = "pending" | "applying" | "confirmed" | "cancelled" | "naoConfirmada";
 
 /** A `DataChange` as it is stored with its step, and as the panel shows it (design «Action catalogue»). */
 export type StoredDataChange = {
@@ -56,6 +58,8 @@ export type RecordedStep = Omit<Step, "input"> & {
   readonly input: ActionInputPayload;
   /** Set on a data change that waits for the person: `pending`. */
   readonly confirmation?: StepConfirmation;
+  /** Set on a call a guard refused before it reached its action: it took a slot, and ran nothing. */
+  readonly refusedByGuard?: true;
 };
 
 /** What the panel draws of a data change: the field, and its old and new value. */
@@ -78,6 +82,8 @@ export type StoredAssistantStep = {
   readonly effect: string;
   readonly confirmation?: StepConfirmation;
   readonly dataChanges?: readonly StoredDataChange[];
+  /** As `RecordedStep.refusedByGuard`: a confirmation counts the actions its message ran with it. */
+  readonly refusedByGuard?: true;
 };
 
 /** A step as the panel shows it: everything but the input the model sent. */

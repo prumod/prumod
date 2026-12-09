@@ -4,6 +4,7 @@ import type { StepOutcome } from "../../../shared/actions/actions.js";
 import {
   DiscoveryView,
   viewDtoOf,
+  type DiscoveryViewDto,
   type Screen,
 } from "../../../shared/modules/discovery/discovery.js";
 import type {
@@ -27,6 +28,9 @@ import {
   attachedItemIds,
   changesWhatIsShown,
   staleAfterConfirm,
+  dataKeysOf,
+  staleAfterFailedRequest,
+  staleAfterSend,
   supersededPending,
   tooManyItemsRefusal,
 } from "./assistantAnswers.js";
@@ -50,8 +54,10 @@ const stepOutcomeLabel = {
   awaitingConfirmation: "",
 } as const satisfies Record<StepOutcome, string>;
 
-// What a data change that is no longer waiting says about itself.
+// What a data change that is no longer waiting says about itself. A change still `applying` was
+// confirmed, and the request that wrote it failed before it could tell: the next request settles it.
 const confirmationLabel = {
+  applying: " (por verificar)",
   confirmed: "",
   cancelled: " (Cancelada)",
   naoConfirmada: " (Não confirmada)",
@@ -143,7 +149,11 @@ function StepList({
         >
           <span className="font-mono text-muted">{index + 1}</span>
           <span className="min-w-0 flex-1 break-words">
-            <span className={`font-semibold ${stepOutcomeTone[step.outcome]}`}>{step.effect}</span>
+            <span
+              className={`font-semibold ${stepOutcomeTone[step.confirmation === "applying" ? "awaitingConfirmation" : step.outcome]}`}
+            >
+              {step.effect}
+            </span>
             {stepLabelOf(step) ? <span className="text-muted">{stepLabelOf(step)}</span> : null}
             <DataChangeList changes={step.dataChanges} />
           </span>
@@ -328,6 +338,24 @@ export function AssistantPanel({
   // The unsent list a request sends with it: until it has loaded, the page does not send without it.
   const context = useQuery({ queryKey: contextQueryKey, queryFn: () => contextOperations.load() });
 
+  // A reply's view goes to the page when the person's view is still the one the request carried;
+  // otherwise the person keeps theirs and the panel offers the result (PRD story 37).
+  function showReply(
+    reply: { readonly view: DiscoveryViewDto; readonly screen: Screen | null },
+    sent: DiscoveryView,
+  ) {
+    const result: AssistantViewChange = {
+      view: DiscoveryView.of(reply.view.search, reply.view.selection),
+      screen: reply.screen,
+    };
+
+    // A reply that changed neither the view nor the screen has nothing to show or to offer.
+    if (!changesWhatIsShown(result, sent) || !mounted.current) return;
+
+    if (DiscoveryView.same(shown.current, sent)) void onShow(result);
+    else setOfferedResult(result);
+  }
+
   const send = useMutation({
     mutationFn: async (payload: {
       text: string;
@@ -347,19 +375,11 @@ export function AssistantPanel({
       setPendingText(null);
 
       if (response.kind === "replied") {
-        const result: AssistantViewChange = {
-          view: DiscoveryView.of(response.view.search, response.view.selection),
-          screen: response.screen,
-        };
+        showReply(response, variables.sent);
 
-        // A reply that changed neither the view nor the screen has nothing to show or to offer.
-        const changed = changesWhatIsShown(result, variables.sent);
-
-        // The person's view is theirs when it changed meanwhile: the reply never replaces it.
-        if (changed && mounted.current) {
-          if (DiscoveryView.same(shown.current, variables.sent)) void onShow(result);
-          else setOfferedResult(result);
-        }
+        // A request that settled an earlier change may have changed the data the page shows.
+        for (const queryKey of dataKeysOf(staleAfterSend(response)))
+          void queryClient.invalidateQueries({ queryKey });
 
         setDraft("");
         setNotice(null);
@@ -376,6 +396,10 @@ export function AssistantPanel({
         return;
       }
 
+      // The request may have settled an earlier change before it refused the message.
+      for (const queryKey of dataKeysOf(staleAfterSend(response)))
+        void queryClient.invalidateQueries({ queryKey });
+
       setDraft(variables.text);
       setNotice(response.message);
     },
@@ -389,9 +413,12 @@ export function AssistantPanel({
       setPendingText(null);
       setDraft(variables.text);
 
+      // A refused send may have settled an earlier change first: the page shows what the server kept.
+      for (const queryKey of dataKeysOf(staleAfterFailedRequest()))
+        void queryClient.invalidateQueries({ queryKey });
+
       if (error instanceof Response && error.status === 409) {
         setNotice("A conversa foi atualizada por outro pedido. Tente novamente.");
-        void queryClient.invalidateQueries({ queryKey: ["assistantConversation"] });
 
         return;
       }
@@ -405,16 +432,21 @@ export function AssistantPanel({
     mutationFn: async (payload: {
       answers: ReadonlyMap<string, boolean>;
       message: ConversationMessageView;
+      sent: DiscoveryView;
     }) =>
       confirmChanges({
         data: {
           answers: answersToSend(payload.message, payload.answers),
+          view: viewDtoOf(payload.sent),
           position: payload.message.nextRunPosition,
         },
       }),
-    onSuccess: (response) => {
+    onSuccess: (response, variables) => {
       setAnswers(new Map());
       setNotice(null);
+
+      // The resumed request may have changed the view or opened a screen, as a send's reply does.
+      showReply(response, variables.sent);
 
       // A confirmed change alters what the page shows, and the resumed request may write comments and
       // citations: the queries it makes stale are read again.
@@ -434,14 +466,15 @@ export function AssistantPanel({
     onError: (error) => {
       setAnswers(new Map());
 
-      if (error instanceof Response && error.status === 409) {
-        setNotice("A conversa foi atualizada por outro pedido. Tente novamente.");
-        void queryClient.invalidateQueries({ queryKey: ["assistantConversation"] });
+      // The page shows what the server kept, whatever the error.
+      for (const queryKey of staleAfterFailedRequest())
+        void queryClient.invalidateQueries({ queryKey });
 
-        return;
-      }
-
-      setNotice("Não foi possível enviar a resposta ao assistente.");
+      setNotice(
+        error instanceof Response && error.status === 409
+          ? "A conversa foi atualizada por outro pedido. Tente novamente."
+          : "Houve um erro ao enviar a resposta ao assistente. O painel mostra o que ficou guardado.",
+      );
     },
   });
 
@@ -526,7 +559,8 @@ export function AssistantPanel({
 
     setAnswers(next);
 
-    if (pending.every((step) => next.has(step.id))) confirm.mutate({ answers: next, message });
+    if (pending.every((step) => next.has(step.id)))
+      confirm.mutate({ answers: next, message, sent: view });
   }
 
   function submit(text: string) {

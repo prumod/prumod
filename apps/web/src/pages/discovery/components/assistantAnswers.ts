@@ -1,3 +1,4 @@
+import { err, Exception, ok, type Result } from "@prumod/shared/model";
 import {
   DiscoveryView,
   type DiscoveryViewDto,
@@ -34,7 +35,11 @@ export function shownByReply(reply: {
 }
 
 /** A comment the assistant did not take: its message is the sentence the server gives the person. */
-export class CommentNotSent extends Error {}
+export class CommentNotSent extends Exception("CommentNotSent")<{ message: string }> {
+  constructor(message: string) {
+    super({ message });
+  }
+}
 
 /** The server's answer to a comment sent on its own: the reply, or the refusal with its sentence. */
 type CommentReply =
@@ -42,13 +47,13 @@ type CommentReply =
   | { readonly kind: "refused" | "unavailable"; readonly message: string };
 
 /**
- * The view and the screen that a comment's reply shows. A refused or unavailable comment throws
+ * The view and the screen that a comment's reply shows. A refused or unavailable comment returns
  * `CommentNotSent` with the server's sentence, so the person reads the same message as a request's.
  */
-export function shownByCommentReply(reply: CommentReply): ShownView {
-  if (reply.kind !== "replied") throw new CommentNotSent(reply.message);
+export function shownByCommentReply(reply: CommentReply): Result<ShownView, CommentNotSent> {
+  if (reply.kind !== "replied") return err(new CommentNotSent(reply.message));
 
-  return shownByReply(reply);
+  return ok(shownByReply(reply));
 }
 
 /**
@@ -66,6 +71,11 @@ export function commentReplyToShow(
 
 const DATA_QUERY_KEYS = ["listLotes", "getConcurso", "getComparison", "companyProfile"] as const;
 
+/** The page's data, and the conversation that shows it: stale once the data may have changed. */
+function dataQueryKeys(): readonly (readonly unknown[])[] {
+  return [...DATA_QUERY_KEYS.map((key) => [key]), ["assistantConversation"]];
+}
+
 /**
  * The queries a confirmation makes stale: the page's data and the conversation when a data change
  * applied (the company's profile and radius, a lote's categoria, a consulta or comparison open; the
@@ -77,11 +87,40 @@ export function staleAfterConfirm(message: {
 }): readonly (readonly unknown[])[] {
   const applied = message.steps.some((step) => step.kind === "data" && step.outcome === "applied");
 
-  const dataKeys = applied
-    ? [...DATA_QUERY_KEYS.map((key) => [key]), ["assistantConversation"]]
-    : [];
+  return [...(applied ? dataQueryKeys() : []), contextQueryKey];
+}
 
-  return [...dataKeys, contextQueryKey];
+/**
+ * The queries a send makes stale. A reply that settled an earlier change may have changed the data
+ * the page shows, as a confirmation does (review E, finding 3); a reply that settled none makes none
+ * stale. A request the server refused or could not serve may still have settled an earlier change
+ * before it did, so it makes all of them stale (review E2, finding 2).
+ */
+export function staleAfterSend(
+  reply:
+    | { readonly kind: "replied"; readonly changedData: boolean }
+    | { readonly kind: "refused" | "unavailable" },
+): readonly (readonly unknown[])[] {
+  if (reply.kind !== "replied") return staleAfterFailedRequest();
+
+  return reply.changedData ? dataQueryKeys() : [];
+}
+
+/**
+ * Only the page's data among some stale queries: a caller that reads the conversation and the
+ * unsent list again on its own asks for these alone, so nothing is read twice (review E2, finding 4).
+ */
+export function dataKeysOf(keys: readonly (readonly unknown[])[]): readonly (readonly unknown[])[] {
+  return keys.filter(([name]) => DATA_QUERY_KEYS.some((key) => key === name));
+}
+
+/**
+ * The queries a confirmation or a send that did not come back as a reply makes stale: all of them,
+ * because the server may have applied some of its changes, or settled an earlier one, before it
+ * refused the request or the page got the error (review E2, finding 2).
+ */
+export function staleAfterFailedRequest(): readonly (readonly unknown[])[] {
+  return [...DATA_QUERY_KEYS.map((key) => [key]), ["assistantConversation"], contextQueryKey];
 }
 
 /**

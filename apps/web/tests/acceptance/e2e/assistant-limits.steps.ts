@@ -83,15 +83,16 @@ Then(
   },
 );
 
+// The local test stage answers with the scripted model: the page names no provider, and says so.
 Then(
-  /^a página de privacidade indica «([^»]+)» como fornecedor do modelo do assistente$/,
-  async ({ browser }, provider: string) => {
+  /^a página de privacidade diz que o assistente não envia as mensagens a nenhum fornecedor externo$/,
+  async ({ browser }) => {
     const { page } = await actorFor(browser, "Ana");
     const assistantSection = page.getByRole("heading", { name: "Assistente" }).locator("xpath=..");
 
     await expect(page.getByRole("heading", { name: "Assistente" })).toBeVisible(SHOW);
-    await expect(assistantSection).toContainText(
-      `o Prumod envia ao ${provider}, o serviço da Cloudflare que executa o modelo de linguagem`,
-    );
+    await expect(assistantSection).toContainText("a nenhum fornecedor externo");
+    await expect(assistantSection).not.toContainText("Workers AI");
+    await expect(assistantSection).not.toContainText("Anthropic");
   },
 );

@@ -170,6 +170,7 @@ export {
   estadoLabels,
   formatCount,
   formatEuros,
+  plural,
   portugueseDate,
   prazoText,
   warningLabels,
@@ -225,6 +226,10 @@ export { ListLotesUseCase } from "./useCases/listLotes/listLotes.useCase.js";
 
 export type { LoteRepository, Narrowing } from "./repos/lote/lote.repository.js";
 
+export type { NearestConcursos } from "./domain/titleSearch.js";
+
+export type { TitleMatchesReadModel } from "./domain/titleMatches.readModel.js";
+
 export type {
   AnuncioRecord,
   ConcursoDetail,
@@ -250,7 +255,13 @@ export {
   getComparisonInputSchema,
 } from "./useCases/getComparison/getComparison.schema.js";
 
-export { FindConcursoUseCase } from "./useCases/findConcurso/findConcurso.useCase.js";
+export {
+  FindConcursoUseCase,
+  MAX_CANDIDATES,
+  MAX_LOTES_PER_CONCURSO,
+} from "./useCases/findConcurso/findConcurso.useCase.js";
+
+export { nameWords } from "./domain/concursoName.js";
 
 export {
   FindLotesUseCase,
@@ -668,6 +679,7 @@ export function loteCategoriaActions<TCompany extends CompanyArea = CompanyArea>
       });
     },
     preview: (context, input) => setLoteCategoria.preview(context, input),
+    prepare: (context, input) => setLoteCategoria.prepare(context, input),
   };
 
   // SAFETY: ActionCatalogue validates raw input with entry.inputSchema before invoking execute.

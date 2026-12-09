@@ -36,9 +36,11 @@ import {
   listingOf,
   makeCite,
   makeComment,
+  makeGetContext,
 } from "../../support/assistantWorld.js";
 import { ChangeNotPending, companyName, expectNotPending } from "../../support/dataChangesWorld.js";
 import { isoDate } from "../../support/tables.js";
+import { saveTurnUnderClaim } from "../../support/saveTurnUnderClaim.js";
 
 // High-value acceptance tests binding every @backend scenario of
 // features/assistant/revert-and-new-conversation.feature, on both adapter pairs: in-memory, and
@@ -136,7 +138,7 @@ async function writePast(world: World, owner: string) {
   for (const [index, request] of past.requests.entries()) {
     const loaded = await conversations.load(world.company.id, owner, "2026-12-02");
 
-    await conversations.saveTurn({
+    await saveTurnUnderClaim(conversations, {
       companyId: world.company.id,
       ownerUserId: owner,
       conversationId: loaded.conversationId ?? randomUUID(),
@@ -288,6 +290,11 @@ async function revertAt(world: World, position: number, owner = ANA_ID) {
       position,
     })
   ).getOrThrow();
+}
+
+/** The «Comentado» marks the person sees: the lotes and places that one of their comments refers to. */
+async function marksOf(world: World, owner = ANA_ID) {
+  return (await makeGetContext(world).execute(contextFor(world, owner))).getOrThrow().marks;
 }
 
 async function startNewConversation(world: World, owner = ANA_ID) {
@@ -630,6 +637,59 @@ function bind(createStore: () => Promise<AssistantStore>) {
         "assistant",
       );
     })
+    .scenario(
+      "Nova conversa apaga os comentários e as citações enviados, e a marca de comentado que o comentário punha",
+    )
+    .given("que são 10:00 de 02/12/2026, hora de Lisboa")(at10)
+    .and("que a conversa da Ana com o assistente já tem 2 pedidos de ontem")((world: World) => {
+      declareRequest(world, ANA_ID, "pedido 1");
+      declareRequest(world, ANA_ID, "pedido 2");
+    })
+    .and(
+      "que o pedido 1 foi enviado com o comentário «Estas interessam, mas a equipa está ocupada até dezembro» sobre a Escola e com a citação «Município de Leiria» da Escola",
+    )(async (world: World) => {
+      const first = pastRequestsOf(world, ANA_ID).requests[0]!;
+
+      const comment = await prepareComment(
+        world,
+        [ESCOLA],
+        "Estas interessam, mas a equipa está ocupada até dezembro",
+      );
+
+      const citation = (
+        await makeCite(world).execute(contextFor(world, ANA_ID), {
+          concursoId: await concursoIdOf(world, ESCOLA),
+          field: "entidade",
+          excerpt: "Município de Leiria",
+        })
+      ).getOrThrow();
+
+      first.sentIds.push(comment.id, citation.id);
+      await writePast(world, ANA_ID);
+
+      // fixture verification: both items went with request 1, and the sent comment marks the lote
+      const sent = await world.store.contexts().sentOf(world.company.id, ANA_ID);
+
+      expect(sent.map((item) => item.id).sort()).toEqual([comment.id, citation.id].sort());
+      expect((await marksOf(world)).loteIds).toContain(await loteOf(world, ESCOLA));
+    })
+    .when("a Ana inicia uma nova conversa")(async (world: World) => {
+      await startNewConversation(world);
+    })
+    .then("a Ana não tem comentários nem citações enviados")(async (world: World) => {
+      // state verification
+      expect(await world.store.contexts().sentOf(world.company.id, ANA_ID)).toEqual([]);
+      expect(await unsentTextsOf(world)).toEqual([]);
+    })
+    .and("o lote 1 de «Escola Básica de Marrazes» deixa de ter a marca de comentado para a Ana")(
+      async (world: World) => {
+        // The lote is still listed (loteOf fails otherwise), and no comment marks it.
+        const escola = await loteOf(world, ESCOLA);
+
+        // state verification
+        expect((await marksOf(world)).loteIds).not.toContain(escola);
+      },
+    )
     .scenario("<ação> não repõe o limite diário de pedidos ao assistente")
     .given("que são 10:00 de 02/12/2026, hora de Lisboa")(at10)
     .and(

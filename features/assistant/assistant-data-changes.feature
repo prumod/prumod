@@ -28,6 +28,16 @@ Funcionalidade: Alterações de dados pelo assistente, com confirmação ou desl
     E o assistente executa depois o passo «searchLotes» com o resultado «applied»
 
   @backend
+  Cenário: Depois de confirmar, uma ação sobre o que é mostrado aplica-se logo e a vista fica na resposta
+    Dado que são 10:00 de 02/12/2026, hora de Lisboa
+    E que o Prumod tem o concurso «Escola Básica de Marrazes» com o lote 1 em Leiria, Leiria, Marrazes e Barosa
+    E que o modo de alterações da Ana é «Confirmar»
+    Quando a Ana pede ao assistente «muda o nome da empresa para Prumod Leiria e mostra só os concursos até 30 km»
+    E a Ana confirma a alteração do nome
+    Então o assistente executa depois o passo «setFilters» com o resultado «applied»
+    E a vista devolvida pela confirmação filtra por distância até 30 km
+
+  @backend
   Cenário: Uma alteração sem resposta fica «Não confirmada» quando a pessoa faz um novo pedido
     Dado que são 10:00 de 02/12/2026, hora de Lisboa
     E que a Ana tem a alteração do nome «Prumod Leiria» à espera de «Confirmar?»
@@ -208,3 +218,23 @@ Funcionalidade: Alterações de dados pelo assistente, com confirmação ou desl
     E a Ana enviou ao assistente o pedido «muda o nome da empresa para Prumod Leiria»
     Quando a Ana clica em «Confirmar» no painel do assistente
     Então a Ana vê no cabeçalho da descoberta o nome «Prumod Leiria»
+
+  Cenário: Quando a resposta a uma confirmação se perde depois de o servidor a guardar, o painel e o cabeçalho mostram a alteração aplicada sem recarregar a página
+    Dado que a Ana tem o e-mail verificado "ana@exemplo.test" e o acesso aprovado
+    E a Ana tem sessão iniciada
+    E a Ana abriu a descoberta
+    E a Ana enviou ao assistente o pedido «muda o nome da empresa para Prumod Leiria»
+    E a resposta à próxima confirmação da Ana perde-se depois de o servidor a guardar
+    Quando a Ana clica em «Confirmar» no painel do assistente
+    Então a Ana vê no painel do assistente o aviso «Houve um erro ao enviar a resposta ao assistente. O painel mostra o que ficou guardado.»
+    E a Ana vê no painel do assistente o passo com a alteração de «Prumod de teste» para «Prumod Leiria»
+    E a Ana não vê os botões «Confirmar» e «Cancelar» no painel do assistente
+    E a Ana vê no cabeçalho da descoberta o nome «Prumod Leiria»
+
+  Cenário: Depois de confirmar no painel, a descoberta mostra a vista que o assistente deixou
+    Dado que a Ana tem o e-mail verificado "ana@exemplo.test" e o acesso aprovado
+    E a Ana tem sessão iniciada
+    E a Ana abriu a descoberta
+    E a Ana enviou ao assistente o pedido «muda o nome da empresa para Prumod Leiria e mostra só os concursos até 30 km»
+    Quando a Ana clica em «Confirmar» no painel do assistente
+    Então a Ana vê o filtro de distância em 30 km

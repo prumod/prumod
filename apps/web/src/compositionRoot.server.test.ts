@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { ScriptedAssistantRuntime } from "./pages/discovery/modules/assistant/assistant.js";
 import { AiSdkAssistantRuntime } from "./pages/discovery/modules/assistant/assistant.server.js";
 import {
+  assistantProviderOf,
   createAlertClient,
   createAssistantRuntime,
   SCRIPTED_MODEL_UNAVAILABLE_COOKIE,
@@ -21,6 +22,57 @@ const request = {
   },
   maxSteps: 1,
 };
+
+describe("the provider that the privacy page names", () => {
+  // SAFETY: only the choice of provider is read here; the binding is never called.
+  const AI = {} as never;
+
+  // SAFETY: a stage's configuration can name a provider the schema does not know; the type forbids it.
+  const NOT_A_PROVIDER = "gpt" as never;
+
+  it.each([
+    [
+      "an Anthropic key wins on a hosted stage",
+      { DEPLOYMENT_STAGE: "production", AI, ANTHROPIC_API_KEY: "key" },
+      "anthropic",
+    ],
+    [
+      "ASSISTANT_PROVIDER=anthropic",
+      { ASSISTANT_PROVIDER: "anthropic", ANTHROPIC_API_KEY: "key" },
+      "anthropic",
+    ],
+    ["the AI binding on a hosted stage", { DEPLOYMENT_STAGE: "testing", AI }, "workers-ai"],
+    ["a hosted stage with no provider", { DEPLOYMENT_STAGE: "production" }, "unconfigured"],
+    ["a local stage", {}, "scripted"],
+    [
+      "an Anthropic base URL override (a gateway the Prumod does not name)",
+      {
+        ASSISTANT_PROVIDER: "anthropic",
+        ANTHROPIC_API_KEY: "key",
+        ANTHROPIC_BASE_URL: "https://gateway.test/v1",
+      },
+      "anthropic-compatible",
+    ],
+    [
+      "an ASSISTANT_PROVIDER that is none of the three (no runtime can be built)",
+      { DEPLOYMENT_STAGE: "production", AI, ASSISTANT_PROVIDER: NOT_A_PROVIDER },
+      "unconfigured",
+    ],
+    [
+      "ASSISTANT_PROVIDER=anthropic with no key (no runtime can be built)",
+      { ASSISTANT_PROVIDER: "anthropic" },
+      "unconfigured",
+    ],
+    [
+      "ASSISTANT_PROVIDER=workers-ai with no AI binding (no runtime can be built)",
+      { DEPLOYMENT_STAGE: "production", ASSISTANT_PROVIDER: "workers-ai" },
+      "unconfigured",
+    ],
+  ] as const)("is the one that runs: %s", (_case, env, provider) => {
+    // result verification: the same choice that builds the runtime
+    expect(assistantProviderOf(env)).toBe(provider);
+  });
+});
 
 describe("the assistant runtime of a stage", () => {
   it.each(["testing", "production"])(

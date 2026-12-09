@@ -15,7 +15,11 @@ export type RefusalReason =
   | "excerptNotInField"
   | "nothingToChange"
   | "invalidInput"
-  | "actionLimit";
+  | "actionLimit"
+  /** A confirmed change whose write failed: nothing was changed. */
+  | "writeFailed"
+  /** A confirmed change whose write may not have finished, and whose data changed since. */
+  | "changedMeanwhile";
 
 export type StepOutcome = "applied" | "limited" | "refused" | "awaitingConfirmation";
 
@@ -87,6 +91,16 @@ export type ActionCallOutput<TView = never> = {
   readonly view?: TView;
 };
 
+/**
+ * A data action's change, planned against the data as it is now with nothing written: the step it
+ * gives once applied, and the write that applies it. A refusal has no write; its step is the one
+ * `execute` would give.
+ */
+export type PreparedChange = {
+  readonly step: Step;
+  readonly write?: () => Promise<void>;
+};
+
 /** One registered entry in the action catalogue. */
 export type ActionEntry<TContext = ActionContext, TInput = unknown, TView = never> = {
   readonly name: string;
@@ -105,6 +119,11 @@ export type ActionEntry<TContext = ActionContext, TInput = unknown, TView = neve
    * would give. The assistant's «Confirmar» mode shows it before the person decides.
    */
   preview?(context: TContext, input: TInput): Promise<Step> | Step;
+  /**
+   * A data action only: what `execute` does, split in two. A confirmation records the planned step
+   * before it runs the write, so a failure between the write and its record never hides a change.
+   */
+  prepare?(context: TContext, input: TInput): Promise<PreparedChange> | PreparedChange;
   call?(
     context: TContext,
     input: TInput,
@@ -159,37 +178,11 @@ export class ActionCatalogue<TContext = ActionContext, TView = never> {
   ): Promise<ActionCallOutput<TView>> {
     const entry = this.entries.get(name);
 
-    if (!entry) {
-      const step: Step = {
-        action: name,
-        input: rawInput,
-        outcome: "refused",
-        reason: "notFound",
-        effect: `Ação desconhecida: ${name}.`,
-      };
-
-      return {
-        step,
-        result: { outcome: step.outcome, reason: "notFound", effect: step.effect },
-      };
-    }
+    if (!entry) return refusedCall(unknownActionStep(name, rawInput));
 
     const parsed = entry.inputSchema.safeParse(rawInput);
 
-    if (!parsed.success) {
-      const step: Step = {
-        action: name,
-        input: rawInput,
-        outcome: "refused",
-        reason: "invalidInput",
-        effect: "Os dados fornecidos para a ação são inválidos.",
-      };
-
-      return {
-        step,
-        result: { outcome: step.outcome, reason: "invalidInput", effect: step.effect },
-      };
-    }
+    if (!parsed.success) return refusedCall(invalidInputStep(name, rawInput));
 
     if (entry.call) return entry.call(context, parsed.data);
 
@@ -206,42 +199,57 @@ export class ActionCatalogue<TContext = ActionContext, TView = never> {
   ): Promise<ActionCallOutput<TView>> {
     const entry = this.entries.get(name);
 
-    if (!entry?.preview) {
-      const step: Step = {
-        action: name,
-        input: rawInput,
-        outcome: "refused",
-        reason: "notFound",
-        effect: `Ação desconhecida: ${name}.`,
-      };
-
-      return {
-        step,
-        result: { outcome: step.outcome, reason: "notFound", effect: step.effect },
-      };
-    }
+    if (!entry?.preview) return refusedCall(unknownActionStep(name, rawInput));
 
     const parsed = entry.inputSchema.safeParse(rawInput);
 
-    if (!parsed.success) {
-      const step: Step = {
-        action: name,
-        input: rawInput,
-        outcome: "refused",
-        reason: "invalidInput",
-        effect: "Os dados fornecidos para a ação são inválidos.",
-      };
-
-      return {
-        step,
-        result: { outcome: step.outcome, reason: "invalidInput", effect: step.effect },
-      };
-    }
+    if (!parsed.success) return refusedCall(invalidInputStep(name, rawInput));
 
     const step = await entry.preview(context, parsed.data);
 
     return { step, result: resultOf(step) };
   }
+
+  /** Runs an entry's `prepare` with the same input checks as `call`; an entry without one refuses. */
+  async prepare(
+    name: string,
+    context: TContext,
+    rawInput: ActionInputPayload,
+  ): Promise<PreparedChange> {
+    const entry = this.entries.get(name);
+
+    if (!entry?.prepare) return { step: unknownActionStep(name, rawInput) };
+
+    const parsed = entry.inputSchema.safeParse(rawInput);
+
+    if (!parsed.success) return { step: invalidInputStep(name, rawInput) };
+
+    return entry.prepare(context, parsed.data);
+  }
+}
+
+function unknownActionStep(name: string, rawInput: ActionInputPayload): Step {
+  return {
+    action: name,
+    input: rawInput,
+    outcome: "refused",
+    reason: "notFound",
+    effect: `Ação desconhecida: ${name}.`,
+  };
+}
+
+function invalidInputStep(name: string, rawInput: ActionInputPayload): Step {
+  return {
+    action: name,
+    input: rawInput,
+    outcome: "refused",
+    reason: "invalidInput",
+    effect: "Os dados fornecidos para a ação são inválidos.",
+  };
+}
+
+function refusedCall<TView>(step: Step): ActionCallOutput<TView> {
+  return { step, result: resultOf(step) };
 }
 
 function resultOf(step: Step): ActionInputPayload {

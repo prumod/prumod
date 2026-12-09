@@ -60,6 +60,40 @@ export const SAMPLE_CONTEXT_VIEWS: readonly ContextItemView[] = [
     targets: [],
   },
   {
+    id: "amostra-comentario-local",
+    kind: "comment",
+    author: "person",
+    text: "Ver o local.",
+    createdAt: "2026-10-21T09:03:00.000Z",
+    updatedAt: "2026-10-21T09:03:00.000Z",
+    targetKind: "places",
+    targets: [
+      {
+        id: "amostra-local",
+        name: "Leiria",
+        label: "concelho de Leiria",
+        outsideRadius: false,
+      },
+    ],
+  },
+  {
+    id: "amostra-comentario-fora-do-raio",
+    kind: "comment",
+    author: "assistant",
+    text: "Fora do raio.",
+    createdAt: "2026-10-21T09:04:00.000Z",
+    updatedAt: "2026-10-21T09:04:00.000Z",
+    targetKind: "lotes",
+    targets: [
+      {
+        id: "amostra-lote-fora",
+        name: "Mercado de Vila Norte",
+        label: "Mercado · fora do raio (27 km; raio de 50 km)",
+        outsideRadius: true,
+      },
+    ],
+  },
+  {
     id: "amostra-citacao-pessoa",
     kind: "citation",
     author: "person",

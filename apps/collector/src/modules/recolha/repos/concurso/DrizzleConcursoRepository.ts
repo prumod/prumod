@@ -13,7 +13,8 @@ import type { Anuncio, Concurso, Lote } from "../../domain/Concurso.entity";
 import { Concurso as ConcursoEntity } from "../../domain/Concurso.entity";
 import type { CpvTable } from "../../domain/cpvTable";
 import type { ConcursoRepository } from "./concurso.repository";
-import type { EntidadeAdjudicante, EntidadeKey } from "../../domain/entidadeAdjudicante";
+import type { EntidadeAdjudicanteReadModel } from "../../domain/entidadeAdjudicante.readModel";
+import type { EntidadeKey } from "../../domain/entidadeAdjudicante";
 import { lotePlaceKinds } from "../../domain/lotePlace";
 import type { WriteBatch } from "../../domain/writeBatch.unitOfWork";
 import { neonBatch } from "../../infra/outgoing/writeBatch/NeonWriteBatches";
@@ -25,7 +26,9 @@ const localAnuncioSchema = z.array(
 const placeKindSchema = z.enum(lotePlaceKinds);
 const categoriaSchema = z.enum(["1", "2", "3", "4", "5"]).nullable();
 
-function toEntidade(row: typeof entidadeAdjudicanteTable.$inferSelect): EntidadeAdjudicante {
+function toEntidade(
+  row: typeof entidadeAdjudicanteTable.$inferSelect,
+): EntidadeAdjudicanteReadModel {
   return {
     id: row.id,
     nipc: row.nipc,

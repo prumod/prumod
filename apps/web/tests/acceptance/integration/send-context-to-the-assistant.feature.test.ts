@@ -22,6 +22,7 @@ import type { Step } from "../../../src/shared/actions/actions.js";
 import { createActionCatalogue } from "../../../src/compositionRoot.server.js";
 import { Company, SearchRadius } from "../../../src/shared/modules/company/company.js";
 import { winterInstant } from "../../support/discoveryWorld.js";
+import { placeIdOf } from "../../support/places.js";
 import { isoDate } from "../../support/tables.js";
 import {
   ANA_ID,
@@ -54,14 +55,13 @@ const ESCOLA = "Escola Básica de Marrazes";
 const PAVILHAO = "Pavilhão Desportivo";
 const MOINHO = "Requalificação do Moinho";
 
-/** The sent context of a turn, between the markers ModelInput writes around it. */
-const TURN_BLOCK_END = "--- Fim do bloco do turno ---";
-
 type SendWorld = World & {
   step?: Step;
   lastResult?: SendMessageOutcome;
   /** The lote the page selects when the request is sent (the view's selection). */
   selectedLote?: string;
+  /** The place the page selects when the request is sent (the view's place selection). */
+  selectedPlace?: string;
 };
 
 function addConcursos(world: SendWorld, titulos: readonly string[]) {
@@ -102,12 +102,33 @@ function between(text: string, start: string, end: string): string {
   return from === -1 || to === -1 ? "" : text.slice(from, to + end.length);
 }
 
-function sentContextOf(world: SendWorld): string {
-  return between(lastTurnInput(world), ModelInput.SENT_CONTEXT_START, ModelInput.SENT_CONTEXT_END);
+/**
+ * Everything the model received in the last run, except what it reads rather than is told: the
+ * tool results and the turn block's «Resumo da listagem atual» line, which names every listed lote
+ * with its id, the selected one included. The instructions and the rest of every message stay, so
+ * the selection can be in none of them (decision #279-1).
+ */
+function wholeInputOf(world: SendWorld): string {
+  const call = scriptedOf(world).calls.at(-1);
+
+  if (call === undefined) throw new Error("The model was not called.");
+
+  const withoutListing = (text: string) =>
+    text
+      .split("\n")
+      .filter((line) => !line.startsWith("Resumo da listagem atual:"))
+      .join("\n");
+
+  return JSON.stringify({
+    instructions: call.instructions,
+    messages: call.messages.flatMap((message) =>
+      message.role === "tool" ? [] : [{ ...message, content: withoutListing(message.content) }],
+    ),
+  });
 }
 
-function turnBlockOf(world: SendWorld): string {
-  return between(lastTurnInput(world), "--- Bloco do turno ---", TURN_BLOCK_END);
+function sentContextOf(world: SendWorld): string {
+  return between(lastTurnInput(world), ModelInput.SENT_CONTEXT_START, ModelInput.SENT_CONTEXT_END);
 }
 
 async function loteIdOf(world: SendWorld, titulo: string, numero = 1) {
@@ -200,6 +221,7 @@ async function ask(
   text: string,
   attached: "all" | readonly string[] = [],
   selection: readonly string[] = [],
+  selectedPlaces: readonly string[] = [],
 ) {
   await ensureSeeded(world);
 
@@ -210,7 +232,9 @@ async function ask(
   world.lastResult = await makeSendUseCase(world).execute(contextFor(world), {
     text,
     itemIds: [...itemIds],
-    view: viewDtoOf(DiscoveryView.of(defaultSearch, { loteIds: [...selection], placeIds: [] })),
+    view: viewDtoOf(
+      DiscoveryView.of(defaultSearch, { loteIds: [...selection], placeIds: [...selectedPlaces] }),
+    ),
     position: loaded.nextPosition,
   });
 }
@@ -301,12 +325,16 @@ function bind(createStore: () => Promise<AssistantStore>) {
         world.selectedLote = await loteIdOf(world, MOINHO);
       },
     )
+    .and("que a seleção de locais atual tem o concelho de Leiria")((world: SendWorld) => {
+      world.selectedPlace = placeIdOf("concelho de Leiria");
+    })
     .when("a Ana pergunta ao assistente «resume o que comentei»")(async (world: SendWorld) => {
       await ask(
         world,
         "resume o que comentei",
         "all",
         world.selectedLote ? [world.selectedLote] : [],
+        world.selectedPlace ? [world.selectedPlace] : [],
       );
     })
     .then(
@@ -324,10 +352,18 @@ function bind(createStore: () => Promise<AssistantStore>) {
       expect(sentContextOf(world)).toContain("Município de Leiria");
     })
     .but(
-      "o modelo do assistente não recebe a seleção de lotes no bloco do turno, nem como contexto enviado",
+      "o modelo do assistente não recebe a seleção de lotes nem a de locais em nenhuma mensagem da sua entrada",
     )((world: SendWorld) => {
-      // communication verification: the view that the turn block shows carries no selection
-      expect(turnBlockOf(world)).not.toContain("selection");
+      // fixture verification: both selections were really sent with the request
+      expect(world.selectedLote).toBeDefined();
+      expect(world.selectedPlace).toBeDefined();
+
+      // communication verification: neither selected lote id nor selected place id appears in
+      // the instructions or any message of the run, not only in the turn block
+      const input = wholeInputOf(world);
+
+      expect(input).not.toContain(world.selectedLote!);
+      expect(input).not.toContain(world.selectedPlace!);
       expect(sentContextOf(world)).not.toContain(MOINHO);
     })
     .scenario("Um comentário ou uma citação enviados com um pedido só entram nesse turno")
@@ -336,10 +372,17 @@ function bind(createStore: () => Promise<AssistantStore>) {
       "que o Prumod tem o concurso «Escola Básica de Marrazes» com o lote 1 em Leiria, Leiria, Marrazes e Barosa",
     )(concursoOf(ESCOLA))
     .and(
-      "que a Ana enviou o comentário «Estas interessam, mas a equipa está ocupada até dezembro» com o pedido «o que há hoje até 30 km?»",
+      "que a Ana enviou o comentário «Estas interessam, mas a equipa está ocupada até dezembro» e a citação «Município de Leiria» do campo «entidade adjudicante» de «Escola Básica de Marrazes» com o pedido «o que há hoje até 30 km?»",
     )(async (world: SendWorld) => {
       await commentAs(world, [ESCOLA], "Estas interessam, mas a equipa está ocupada até dezembro");
+      await citeEntidade(world, ESCOLA, "Município de Leiria");
       await ask(world, "o que há hoje até 30 km?", "all");
+
+      // fixture verification: both items went with the first request
+      expect(sentContextOf(world)).toContain(
+        "Estas interessam, mas a equipa está ocupada até dezembro",
+      );
+      expect(sentContextOf(world)).toContain("Município de Leiria");
     })
     .when("a Ana pergunta ao assistente «e os de Leiria?»")(async (world: SendWorld) => {
       // The comment is already sent, so the id names an item that is no longer unsent: the request
@@ -353,20 +396,25 @@ function bind(createStore: () => Promise<AssistantStore>) {
       );
     })
     .then(
-      "o modelo do assistente não recebe o comentário «Estas interessam, mas a equipa está ocupada até dezembro» no bloco de contexto enviado do segundo pedido",
+      "o modelo do assistente não recebe o comentário «Estas interessam, mas a equipa está ocupada até dezembro» nem a citação «Município de Leiria» no bloco de contexto enviado do segundo pedido",
     )((world: SendWorld) => {
       // communication verification
       expect(sentContextOf(world)).not.toContain(
         "Estas interessam, mas a equipa está ocupada até dezembro",
       );
+      expect(sentContextOf(world)).not.toContain("Município de Leiria");
     })
-    .and("o comentário continua ligado à primeira mensagem")(async (world: SendWorld) => {
-      const sent = await world.store.contexts().sentOf(world.company.id, ANA_ID);
-      const history = await world.store.conversations().history(world.company.id, ANA_ID);
+    .and("o comentário e a citação continuam ligados à primeira mensagem")(
+      async (world: SendWorld) => {
+        const sent = await world.store.contexts().sentOf(world.company.id, ANA_ID);
+        const history = await world.store.conversations().history(world.company.id, ANA_ID);
+        const first = history.messages[0]?.id;
 
-      // state verification
-      expect(sent.map((item) => item.sentWithMessageId)).toEqual([history.messages[0]?.id]);
-    })
+        // state verification
+        expect(sent.map((item) => item.content.kind).sort()).toEqual(["citation", "comment"]);
+        expect(sent.map((item) => item.sentWithMessageId)).toEqual([first, first]);
+      },
+    )
     .scenario(
       "Um comentário guardado durante um pedido fica por enviar e fica fora da entrada do modelo",
     )
@@ -433,6 +481,48 @@ function bind(createStore: () => Promise<AssistantStore>) {
 
       // state verification
       expect(items.map((item) => item.author)).toEqual(["assistant"]);
+    })
+    .scenario(
+      "O assistente cita um excerto de um concurso, que fica por enviar com o autor «Assistente»",
+    )
+    .given("que são 10:00 de 02/12/2026, hora de Lisboa")(at10)
+    .and(
+      "que o Prumod tem o concurso «Escola Básica de Marrazes» com o lote 1 em Leiria, Leiria, Marrazes e Barosa",
+    )(concursoOf(ESCOLA))
+    .and(
+      "que o modelo do assistente pede a ação «cite» do excerto «Município de Leiria» do campo «entidade adjudicante» de «Escola Básica de Marrazes»",
+    )((world: SendWorld) => {
+      world.customRuntime = new ScriptedAssistantRuntime(async (request) => {
+        const called = await request.tools.call("cite", {
+          concursoId: await concursoIdOf(world, ESCOLA),
+          field: "entidade",
+          excerpt: "Município de Leiria",
+        });
+
+        world.step = called.step;
+
+        return repliedTo("Citei a entidade.");
+      });
+    })
+    .when("a Ana pergunta ao assistente «cita a entidade da Escola»")((world: SendWorld) =>
+      ask(world, "cita a entidade da Escola"),
+    )
+    .then("o passo «cite» termina com o resultado «applied»")((world: SendWorld) => {
+      // result verification
+      expect(world.step?.outcome).toBe("applied");
+    })
+    .and(
+      "a Ana tem 1 citação por enviar com o autor «Assistente» e o excerto «Município de Leiria»",
+    )(async (world: SendWorld) => {
+      const items = await unsentOf(world);
+
+      // state verification
+      expect(
+        items.map((item) => ({
+          author: item.author,
+          excerpt: item.content.kind === "citation" ? item.content.citation.value : null,
+        })),
+      ).toEqual([{ author: "assistant", excerpt: "Município de Leiria" }]);
     })
     .scenario("Editar um comentário escrito pelo assistente passa a mostrar a pessoa como autora")
     .given("que são 10:00 de 02/12/2026, hora de Lisboa")(at10)

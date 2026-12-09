@@ -228,6 +228,28 @@ function bind(createStore: () => Promise<AssistantStore>) {
     .then("o pedido da Ana é aceite e o modelo do assistente é chamado para ela")(
       acceptedAndModelCalled,
     )
+    .scenario(
+      "No verão, o limite diário recomeça à meia-noite de Lisboa, quando em UTC ainda é o dia anterior",
+    )
+    .given("que o limite diário de pedidos ao assistente é de 20")((world: World) => {
+      world.dailyLimit = 20;
+    })
+    .and("que a Ana fez 20 pedidos ao assistente em 14/07/2026")((world: World) => {
+      world.dailyUsageSeed = 20;
+      world.dailyUsageDay = "2026-07-14";
+    })
+    .and("que são 00:05 de 15/07/2026, hora de Lisboa, e 23:05 de 14/07/2026 em UTC")(
+      (world: World) => {
+        // July: Lisbon is UTC+1, so the Lisbon day starts while UTC is still on the day before.
+        world.now = new Date(Date.UTC(2026, 6, 14, 23, 5));
+      },
+    )
+    .when("a Ana pergunta ao assistente «o que há hoje até 30 km?»")((world: World) =>
+      askAna(world, "o que há hoje até 30 km?"),
+    )
+    .then("o pedido da Ana é aceite e o modelo do assistente é chamado para ela")(
+      acceptedAndModelCalled,
+    )
     .run({ includeTags: ["@backend"] });
 }
 

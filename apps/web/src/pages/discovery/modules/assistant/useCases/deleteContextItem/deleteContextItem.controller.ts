@@ -10,6 +10,7 @@ import {
   approvedContext,
 } from "../../../../../../shared/modules/access/access.server.js";
 import { HttpStatus } from "../../../../../../shared/api/httpStatus.js";
+import { httpError } from "../../infra/incoming/http/httpError.js";
 import { contextItemRefusalResponse } from "../../infra/incoming/http/contextItemResponse.js";
 import {
   deleteContextItemInputSchema,
@@ -31,10 +32,7 @@ export const deleteContextItem = createServerFn({ method: "POST" })
     const parsed = deleteContextItemInputSchema.safeParse(data);
 
     if (!parsed.success) {
-      throw Response.json(
-        { error: "O comentário é inválido." },
-        { status: HttpStatus.BadRequest, headers: { "Cache-Control": "no-store" } },
-      );
+      throw httpError(HttpStatus.BadRequest, "O comentário é inválido.");
     }
 
     const result = await createServices(context.value.database, ENV).deleteContextItem.execute(

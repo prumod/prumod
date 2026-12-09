@@ -201,6 +201,46 @@ function bind(createStore: () => Promise<AssistantStore>) {
         expect(steps[searched]?.outcome).toBe("applied");
       },
     )
+    .scenario(
+      "Depois de confirmar, uma ação sobre o que é mostrado aplica-se logo e a vista fica na resposta",
+    )
+    .given("que são 10:00 de 02/12/2026, hora de Lisboa")(at10)
+    .and(
+      "que o Prumod tem o concurso «Escola Básica de Marrazes» com o lote 1 em Leiria, Leiria, Marrazes e Barosa",
+    )(escola)
+    .and("que o modo de alterações da Ana é «Confirmar»")(async (world: DataWorld) => {
+      await chooseMode(world, "confirm");
+    })
+    .when(
+      "a Ana pede ao assistente «muda o nome da empresa para Prumod Leiria e mostra só os concursos até 30 km»",
+    )(async (world: DataWorld) => {
+      await askAna(
+        world,
+        "muda o nome da empresa para Prumod Leiria e mostra só os concursos até 30 km",
+      );
+    })
+    .and("a Ana confirma a alteração do nome")((world: DataWorld) => answerPending(world, true))
+    .then("o assistente executa depois o passo «setFilters» com o resultado «applied»")(
+      (world: DataWorld) => {
+        const { steps } = confirmedMessage(world);
+        const renamed = steps.findIndex((step) => step.action === "updateCompanyProfile");
+        const filtered = steps.findIndex((step) => step.action === "setFilters");
+
+        // result verification
+        expect(steps[renamed]?.outcome).toBe("applied");
+        expect(filtered).toBeGreaterThan(renamed);
+        expect(steps[filtered]?.kind).toBe("view");
+        expect(steps[filtered]?.outcome).toBe("applied");
+      },
+    )
+    .and("a vista devolvida pela confirmação filtra por distância até 30 km")(
+      (world: DataWorld) => {
+        // state verification
+        expect(
+          world.confirmed?.isOk ? world.confirmed.value.view.search.distanceKm : undefined,
+        ).toBe(30);
+      },
+    )
     .scenario("Uma alteração sem resposta fica «Não confirmada» quando a pessoa faz um novo pedido")
     .given("que são 10:00 de 02/12/2026, hora de Lisboa")(at10)
     .and("que a Ana tem a alteração do nome «Prumod Leiria» à espera de «Confirmar?»")(pendingName)

@@ -13,7 +13,9 @@ export type {
 
 export type {
   ConversationRepository,
+  RecordAnswerRecord,
   SaveConfirmationRecord,
+  StepAnswer,
   SaveTurnRecord,
 } from "./repos/conversation/conversation.repository.js";
 
@@ -52,9 +54,10 @@ export type { LoadedConversationReadModel } from "./domain/loadedConversation.re
 
 export { ConversationPositionConflict } from "./domain/exceptions/conversationPositionConflict.exception.js";
 
+export { InvalidContextText } from "./domain/exceptions/invalidContextText.exception.js";
+
 export {
   ContextItem,
-  InvalidContextText,
   MAX_CONTEXT_TEXT_LENGTH,
   type ContextAuthor,
   type ContextContent,
@@ -193,19 +196,23 @@ export {
   type SendMessageInputDto,
 } from "./useCases/sendMessage/sendMessage.schema.js";
 
+export { ASSISTANT_UNAVAILABLE_NOW } from "./domain/assistantUnavailable.js";
+
 export {
   AssistantUnavailable,
   ConversationTooLarge,
+  DEFAULT_DAILY_REQUESTS,
   DailyRequestLimitReached,
   InvalidMessageInput,
   RequestAborted,
   SendMessageUseCase,
-  subrequestsBeforeLoop,
   type SendMessageDependencies,
   type SendMessageException,
   type SendMessageReply,
   type SendMessageOutcome,
 } from "./useCases/sendMessage/sendMessage.useCase.js";
+
+export { subrequestsBeforeLoop } from "./useCases/requestView.js";
 
 export { InMemoryConversationRepositorySpy } from "./repos/conversation/InMemoryConversationRepositorySpy.js";
 

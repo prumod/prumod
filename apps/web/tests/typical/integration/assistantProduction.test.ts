@@ -207,13 +207,16 @@ function sendMessage(options: {
     places,
   });
 
+  const companies = new InMemoryCompanyRepositorySpy([company]);
+
   return new SendMessageUseCase({
     ...contextDependencies(options.lotes),
     conversations: options.conversations,
     preferences: new InMemoryAssistantPreferenceRepositorySpy(),
     alerts: options.alerts ?? new InMemoryAlertClientSpy(),
     listLotes,
-    catalogue: createActionCatalogue(new InMemoryCompanyRepositorySpy([company]), {
+    companies,
+    catalogue: createActionCatalogue(companies, {
       listLotes,
       getComparison: new GetComparisonUseCase({ lotes: options.lotes, places }),
       getConcurso: new GetConcursoUseCase({ lotes: options.lotes, places }),
@@ -599,8 +602,8 @@ describe("the end of a request's tool calls", () => {
       ["reading the company again", (tools: GuardedTools) => tools.useCompany(company), 6],
       ["counting a call of the loop", (tools: GuardedTools) => tools.spend(2), 5],
       [
-        "applying a confirmed change",
-        (tools: GuardedTools) => tools.apply("updateCompanyProfile", { name: "Novo nome" }),
+        "preparing a confirmed change",
+        (tools: GuardedTools) => tools.prepare("updateCompanyProfile", { name: "Novo nome" }),
         4,
       ],
     ] as const)("stops tool calls once %s reaches the reserve", async (_name, spend, before) => {
@@ -621,7 +624,7 @@ describe("the end of a request's tool calls", () => {
 
       tools.useCompany(company);
       tools.spend(2);
-      await tools.apply("updateCompanyProfile", { name: "Novo nome" });
+      await tools.prepare("updateCompanyProfile", { name: "Novo nome" });
 
       // result verification: 1 + 2 + 3 = 6, and 6 + 3 < 10
       expect(tools.limitRefused()).toBe(false);
@@ -710,11 +713,20 @@ describe("the end of a request's tool calls", () => {
     ).toHaveLength(1);
   });
 
+  // Spec review A MED 2: the reply says which limit ended the request, what ran, and what the limit
+  // left undone. 11 subrequests go before the loop; a search takes 3 and 3 stay reserved, so a limit
+  // of 20 runs 2 searches and refuses the 3rd.
   it.each([
-    [undefined, "Atingi o limite de 10 ações neste pedido. Veja os passos executados acima."],
-    [20, "Atingi o limite de pedidos externos neste pedido. Veja os passos executados acima."],
+    [
+      undefined,
+      "Fiz 10 ações, que os passos acima mostram. Atingi o limite de 10 ações neste pedido, por isso 1 ação pedida ficou por fazer, e com ela o resto do pedido.",
+    ],
+    [
+      20,
+      "Fiz 2 ações, que os passos acima mostram. Atingi o limite de pedidos externos neste pedido, por isso 1 ação pedida ficou por fazer, e com ela o resto do pedido.",
+    ],
   ])(
-    "with subrequest limit %s and an empty final reply, says which limit ended it",
+    "with subrequest limit %s and an empty final reply, says which limit ended it, what ran and what was left",
     async (subrequestLimit, reply) => {
       vi.spyOn(console, "log").mockImplementation(() => {});
       stubModel(searchesUntilToolsAreOff(""));
@@ -734,6 +746,33 @@ describe("the end of a request's tool calls", () => {
       expect(sent.isOk ? sent.value.message.reply : sent.error.message).toBe(reply);
     },
   );
+
+  it("with the 10 actions spent, no call refused and an empty final reply, says that no more action ran", async () => {
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    stubModel((request, call) =>
+      toolResultsRead(request).length < 10
+        ? message(
+            [{ type: "tool_use", id: `toolu_${call}`, name: "searchLotes", input: validSearch }],
+            "tool_use",
+          )
+        : message([{ type: "text", text: "" }], "end_turn"),
+    );
+
+    const sent = await sendMessage({
+      lotes: new InMemoryLoteRepositorySpy(toCandidateLotes(concursos(1))),
+      conversations: new InMemoryConversationRepositorySpy(),
+      runtime: anthropicRuntime().runtime,
+    }).execute(context, {
+      text: "pesquisa várias vezes",
+      view: viewDtoOf(DiscoveryView.initial()),
+      position: 1,
+    });
+
+    // result verification
+    expect(sent.isOk ? sent.value.message.reply : sent.error.message).toBe(
+      "Fiz 10 ações, que os passos acima mostram. Atingi o limite de 10 ações neste pedido, por isso não fiz mais nenhuma ação, e o que faltava do pedido ficou por fazer.",
+    );
+  });
 
   it.each([
     [[], "applied"],

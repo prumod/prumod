@@ -16,8 +16,8 @@ import {
 import { getRuntime } from "../../../../../runtime.server.js";
 import { ENV } from "../../../../../env.server.js";
 
-/** Editable and fixed fields shown on the company profile page. */
-export type CompanyProfileViewModel = {
+/** The company's profile as the server sends it: its editable and fixed fields. */
+export type CompanyProfileOutputDto = {
   readonly name: string;
   readonly morada: string;
   readonly locationLabel: string;
@@ -26,13 +26,13 @@ export type CompanyProfileViewModel = {
 };
 
 export type UpdateCompanyProfileOutputDto = {
-  readonly profile: CompanyProfileViewModel;
+  readonly profile: CompanyProfileOutputDto;
   readonly outcome: StepOutcome;
   readonly reason?: RefusalReason;
   readonly message: string;
 };
 
-function toViewModel(company: Company): CompanyProfileViewModel {
+function toProfileDto(company: Company): CompanyProfileOutputDto {
   return {
     name: company.name,
     morada: company.morada,
@@ -47,13 +47,13 @@ function refused(status: HttpStatusCode, error: string) {
 }
 
 export const getCompanyProfile = createServerFn({ method: "GET" }).handler(
-  async (): Promise<CompanyProfileViewModel> => {
+  async (): Promise<CompanyProfileOutputDto> => {
     const runtime = getRuntime();
     const context = await approvedContext(runtime, createAccessContextRepositories(runtime.db));
 
     if (!context.isOk) throw accessRefusalResponse(context.error);
 
-    return toViewModel(context.value.company);
+    return toProfileDto(context.value.company);
   },
 );
 
@@ -85,7 +85,7 @@ export const updateCompanyProfile = createServerFn({ method: "POST" })
 
     return result.match({
       ok: ({ company, step }): UpdateCompanyProfileOutputDto => ({
-        profile: toViewModel(company),
+        profile: toProfileDto(company),
         outcome: step.outcome,
         reason: step.reason,
         message: step.effect,
@@ -101,7 +101,7 @@ export const updateCompanyProfile = createServerFn({ method: "POST" })
             setResponseStatus(updateCompanyProfileStatusOf(e));
 
             return {
-              profile: toViewModel(context.value.company),
+              profile: toProfileDto(context.value.company),
               outcome: "refused",
               reason: "nothingToChange",
               message: e.message,

@@ -11,6 +11,7 @@ import type {
 } from "./assistant.runtime.js";
 import { unavailableReply } from "./providerUnavailability.js";
 import type { AssistantModelMessage } from "../../../domain/conversation.js";
+import { WHAT_THE_ASSISTANT_CAN_DO } from "../../../domain/assistantCapabilities.js";
 
 export type ScriptedRunHandler = (request: AssistantRunRequest) => Promise<AssistantRunOutput>;
 
@@ -66,11 +67,8 @@ const urgentSummarySchema = z.object({
   ),
 });
 
-/** What the scripted runtime says it can do in this slice: its reply to a request it cannot serve. */
-const WHAT_I_CAN_DO =
-  "pesquisar lotes, encontrar concursos pelo nome, consultar concursos dentro do raio de pesquisa, filtrar, ordenar, abrir e fechar concursos, comparar e selecionar lotes, abrir os ecrãs e alterar o perfil da empresa e a categoria de um lote";
-
-const UNKNOWN_REQUEST_REPLY = `Não sei fazer isso. Sei ${WHAT_I_CAN_DO}.`;
+/** The scripted runtime's reply to a request it cannot serve: PRD rule 10's list. */
+const UNKNOWN_REQUEST_REPLY = `Não sei fazer isso. Sei ${WHAT_THE_ASSISTANT_CAN_DO}.`;
 
 /** The parts of a request that the assistant cannot do, and what it says about each. */
 const unsupportedParts = [

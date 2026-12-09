@@ -6,12 +6,19 @@ export interface Restorable {
   snapshot(): () => void;
 }
 
+/** A write batch that in-memory repositories queue their writes on, each with the store it changes. */
+export interface InMemoryWriteBatch extends WriteBatch {
+  add(store: Restorable, write: () => void): void;
+}
+
 /** Applies its queued writes in order on commit; when one throws, it undoes them all. */
-export class InMemoryWriteBatchSpy extends Spy<WriteBatch> implements WriteBatch {
+export class InMemoryWriteBatchSpy extends Spy<InMemoryWriteBatch> implements InMemoryWriteBatch {
   private readonly writes: { store: Restorable; write: () => void }[] = [];
   private committed = false;
 
   add(store: Restorable, write: () => void) {
+    this.record("add", store, write);
+
     if (this.committed) throw new Error("This batch is already committed.");
 
     this.writes.push({ store, write });

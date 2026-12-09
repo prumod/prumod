@@ -13,7 +13,7 @@
     "@effect/ai-cloudflare": "4.1.4",
     "@effect/ai-openrouter": "4.1.4",
     "@effect/ai-typesafe": "4.1.4",
-    "effect": "4.1.4",
+    "effect": "4.2.0",
     "valibot": "1.5.0"
   },
   "devDependencies": {

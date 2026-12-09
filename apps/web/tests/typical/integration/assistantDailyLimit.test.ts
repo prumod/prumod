@@ -45,13 +45,16 @@ async function askAfterTwentyOnSecondOfJuly(now: Date) {
     places,
   });
 
+  const companies = new InMemoryCompanyRepositorySpy([company]);
+
   return new SendMessageUseCase({
     ...contextDependencies(lotes),
     conversations,
     preferences: new InMemoryAssistantPreferenceRepositorySpy(),
     alerts: new InMemoryAlertClientSpy(),
     listLotes,
-    catalogue: createActionCatalogue(new InMemoryCompanyRepositorySpy([company]), {
+    companies,
+    catalogue: createActionCatalogue(companies, {
       listLotes,
       getComparison: new GetComparisonUseCase({ lotes, places }),
       getConcurso: new GetConcursoUseCase({ lotes, places }),

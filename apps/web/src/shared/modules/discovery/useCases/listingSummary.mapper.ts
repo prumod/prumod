@@ -7,6 +7,7 @@ import {
   distanceText,
   estadoLabels,
   formatEuros,
+  plural,
   prazoText,
   warningLabels,
 } from "../domain/loteFormat.js";
@@ -16,16 +17,23 @@ import type { SearchLotesInputDto } from "./searchLotes/searchLotes.schema.js";
 
 const MAX_SUMMARY_CONCURSOS = 10;
 
+/** The lotes the summary lists for one concurso, and for all of its concursos together. */
+const MAX_LOTES_PER_CONCURSO = 5;
+const MAX_SUMMARY_LOTES = 24;
+
+/** The longest obra the summary carries, for each of its lotes; `getConcurso` has the whole text. */
+const MAX_OBRA_CHARS = 120;
+
+function clipped(text: string, limit: number) {
+  return text.length <= limit ? text : `${text.slice(0, limit - 1)}…`;
+}
+
 const estadoNames: Record<Estado, string> = {
   aberto: "Aberto",
   prazoTerminado: "Prazo terminado",
   prazoNaoIndicado: "Prazo não indicado",
   intencaoCancelamento: "Intenção de cancelamento",
 };
-
-function plural(count: number, singular: string, pluralWord: string) {
-  return `${count} ${count === 1 ? singular : pluralWord}`;
-}
 
 function portugueseDate(iso: string) {
   const [year, month, day] = iso.split("-");
@@ -141,8 +149,12 @@ export function presentSearchLotesStep(
 }
 
 /**
- * Structured listing summary for the model (design «Action catalogue», «Model input»):
- * total counts and the first 10 concursos with ids, titles, estados, dates and lotes.
+ * Structured listing summary for the model (design «Action catalogue», «Model input»): total
+ * counts and the first 10 concursos with ids, titles, estados and dates. Its lotes are bounded, so
+ * one concurso of thousands of lotes cannot spend the turn: at most 5 for a concurso and 24 in all,
+ * shared out one lote of each concurso at a time, and a long obra is clipped (the titles are 10 at most). Each concurso says how many
+ * lotes it left out (`lotesNotShown`), and the summary says how many it left out in all
+ * (`omittedLotes`, and a `note` when there are some).
  */
 export function presentListingSummary(
   list: LoteList,
@@ -151,9 +163,22 @@ export function presentListingSummary(
 ): ActionInputPayload {
   const limited = requestedDistanceKm !== undefined && requestedDistanceKm > companyRadiusKm;
 
-  const concursos: ActionInputValue[] = list.groups
-    .slice(0, MAX_SUMMARY_CONCURSOS)
-    .map((group): ActionInputPayload => ({
+  const groups = list.groups.slice(0, MAX_SUMMARY_CONCURSOS);
+
+  // One lote of each concurso in turn, so that every concurso lists some before one lists many.
+  const shares = Array.from({ length: MAX_LOTES_PER_CONCURSO }, (_, round) =>
+    groups.flatMap((group, index) => (group.lotes.length > round ? [index] : [])),
+  )
+    .flat()
+    .slice(0, MAX_SUMMARY_LOTES);
+
+  const listed = groups.map((_, index) => shares.filter((each) => each === index).length);
+
+  const concursos: ActionInputValue[] = groups.map((group, index): ActionInputPayload => {
+    const count = listed[index] ?? 0;
+    const notShown = group.lotes.length - count;
+
+    return {
       concursoId: group.concursoId,
       titulo: group.titulo,
       publicationDate: group.publicationDate,
@@ -161,10 +186,10 @@ export function presentListingSummary(
       // Null when the anúncio gives no prazo, so a reply can leave such a concurso out of the most urgent.
       prazoEntrega: group.deadline === null ? null : lisbonDateTime(new Date(group.deadline)),
       estado: estadoLabels[group.estado],
-      lotes: group.lotes.map((lote): ActionInputPayload => ({
+      lotes: group.lotes.slice(0, count).map((lote): ActionInputPayload => ({
         loteId: lote.id,
         numero: lote.numero,
-        obra: lote.obra,
+        obra: clipped(lote.obra, MAX_OBRA_CHARS),
         categoria: categoriaName(lote.categoria),
         valor: lote.valorCents === null ? "não indicado" : formatEuros(lote.valorCents),
         distrito: lote.place.distrito ?? EMPTY,
@@ -173,7 +198,11 @@ export function presentListingSummary(
         distancia: distanceText(lote),
         avisos: lote.warnings.map((warning) => warningLabels[warning]),
       })),
-    }));
+      lotesNotShown: notShown,
+    };
+  });
+
+  const omittedLotes = list.count - listed.reduce((total, count) => total + count, 0);
 
   return {
     totalConcursos: list.groups.length,
@@ -184,5 +213,10 @@ export function presentListingSummary(
     limitedToRadius: limited,
     shownConcursos: concursos.length,
     concursos,
+    omittedLotes,
+    note:
+      omittedLotes > 0
+        ? `e mais ${omittedLotes} lotes não mostrados; restrinja a pesquisa para os ver`
+        : null,
   };
 }

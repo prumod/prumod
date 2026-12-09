@@ -1,7 +1,7 @@
 {
   "version": "8",
   "dialect": "postgres",
-  "id": "6fcbb281-9780-46a9-a146-c8c18c5419b7",
+  "id": "5fb4c30a-c736-47b3-aea8-3a9ac2e6f9c6",
   "prevIds": ["8647ca31-59dd-4141-b5c6-e36ec3c89119", "aaa28fe0-ee45-4c0f-81a3-d146a1955125"],
   "ddl": [
     {
@@ -2319,6 +2319,32 @@
       "table": "assistant_step"
     },
     {
+      "type": "boolean",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "false",
+      "generated": null,
+      "identity": null,
+      "name": "applying",
+      "entityType": "columns",
+      "schema": "public",
+      "table": "assistant_step"
+    },
+    {
+      "type": "boolean",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "false",
+      "generated": null,
+      "identity": null,
+      "name": "refused_by_guard",
+      "entityType": "columns",
+      "schema": "public",
+      "table": "assistant_step"
+    },
+    {
       "type": "jsonb",
       "typeSchema": null,
       "notNull": false,
@@ -3552,7 +3578,7 @@
       "tableTo": "conversation_message",
       "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
-      "onDelete": "CASCADE",
+      "onDelete": "SET NULL",
       "name": "context_item_sent_with_message_id_conversation_message_id_fkey",
       "entityType": "fks",
       "schema": "public",
@@ -4183,6 +4209,20 @@
     {
       "value": "\"confirmation\" IS NULL OR \"confirmation\" IN ('pending', 'confirmed', 'cancelled', 'naoConfirmada')",
       "name": "assistant_step_confirmation_check",
+      "entityType": "checks",
+      "schema": "public",
+      "table": "assistant_step"
+    },
+    {
+      "value": "NOT \"applying\" OR \"confirmation\" IS NOT DISTINCT FROM 'confirmed'",
+      "name": "assistant_step_applying_check",
+      "entityType": "checks",
+      "schema": "public",
+      "table": "assistant_step"
+    },
+    {
+      "value": "NOT \"refused_by_guard\" OR \"outcome\" = 'refused'",
+      "name": "assistant_step_refused_by_guard_check",
       "entityType": "checks",
       "schema": "public",
       "table": "assistant_step"

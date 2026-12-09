@@ -64,8 +64,28 @@ jobs:
           day=$(date -u +%F)
           echo "day=$day" >> "$GITHUB_OUTPUT"
           # A draft or an incomplete release is not a backup. The publish job replaces it.
+          # Each file must match by its exact name, as in the publish job (`contains` would also
+          # accept a part of a name, such as collection.dump.old), be fully uploaded, and have bytes.
+          # The dump must also be the one the manifest describes: a truncated upload has another digest.
+          released_dump_matches_manifest() {
+            local dir="$RUNNER_TEMP/today" expected digest
+            mkdir -p "$dir"
+            gh release download "backup-$day" --repo "$GITHUB_REPOSITORY" --pattern manifest.json --dir "$dir" --clobber 2> /dev/null || return 1
+            expected=$(jq -r '.checksum // ""' "$dir/manifest.json" 2> /dev/null) || return 1
+            [[ "$expected" =~ ^[0-9a-f]{64}$ ]] || return 1
+            digest=$(jq -r '.assets[] | select(.name == "collection.dump") | .digest // ""' <<< "$release")
+            if [[ -z "$digest" ]]; then
+              # The API gave no digest for the asset: hash the released file itself.
+              gh release download "backup-$day" --repo "$GITHUB_REPOSITORY" --pattern collection.dump --dir "$dir" --clobber 2> /dev/null || return 1
+              digest="sha256:$(sha256sum "$dir/collection.dump" | cut -d ' ' -f 1)"
+            fi
+            [[ "$digest" == "sha256:$expected" ]]
+          }
+
           if release=$(gh release view "backup-$day" --repo "$GITHUB_REPOSITORY" --json isDraft,assets 2> /dev/null) \
-            && jq -e '.isDraft == false and ([.assets[].name] | contains(["collection.dump", "manifest.json"]))' <<< "$release" > /dev/null; then
+            && jq -e '.isDraft == false and ([.assets[] | select(.state == "uploaded" and .size > 0) | .name] as $names
+              | all("collection.dump", "manifest.json"; . as $file | $names | any(.[]; . == $file)))' <<< "$release" > /dev/null \
+            && released_dump_matches_manifest; then
             echo "exists=true" >> "$GITHUB_OUTPUT"
             echo "backup-$day is published and complete; one release per day."
           else
@@ -225,10 +245,29 @@ jobs:
       - name: Check that both files are on the draft
         if: needs.backup.outputs.exists == 'false'
         run: |
-          names=$(gh release view "backup-$DAY" --repo "$GITHUB_REPOSITORY" --json assets --jq '[.assets[].name]')
+          assets=$(gh release view "backup-$DAY" --repo "$GITHUB_REPOSITORY" --json assets | jq -c '.assets')
           for file in collection.dump manifest.json; do
-            if ! jq -e --arg file "$file" 'any(.[]; . == $file)' <<< "$names" > /dev/null; then
+            asset=$(jq -c --arg file "$file" '[.[] | select(.name == $file)] | first // empty' <<< "$assets")
+            if [[ -z "$asset" ]]; then
               echo "::error::$file is not on backup-$DAY."
+              exit 1
+            fi
+            # The released file must be the staged one: uploaded, not empty, and with its size and digest.
+            local_size=$(stat -c %s "$RUNNER_TEMP/backup/$file")
+            local_digest="sha256:$(sha256sum "$RUNNER_TEMP/backup/$file" | cut -d ' ' -f 1)"
+            released_digest=$(jq -r '.digest // ""' <<< "$asset")
+            if [[ -z "$released_digest" ]]; then
+              # The API gave no digest for the asset: hash the file the draft really holds, so that
+              # other bytes of the same size cannot pass.
+              dir="$RUNNER_TEMP/draft"
+              mkdir -p "$dir"
+              if gh release download "backup-$DAY" --repo "$GITHUB_REPOSITORY" --pattern "$file" --dir "$dir" --clobber 2> /dev/null; then
+                released_digest="sha256:$(sha256sum "$dir/$file" | cut -d ' ' -f 1)"
+              fi
+            fi
+            if ! jq -e --argjson size "$local_size" --arg digest "$local_digest" --arg released "$released_digest" \
+              '.state == "uploaded" and .size > 0 and .size == $size and $released == $digest' <<< "$asset" > /dev/null; then
+              echo "::error::$file on backup-$DAY is not the staged file (expected $local_size bytes, $local_digest): $asset"
               exit 1
             fi
           done

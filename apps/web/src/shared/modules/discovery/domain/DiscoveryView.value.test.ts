@@ -76,3 +76,41 @@ describe("DiscoveryView.historyStepsTo", () => {
     });
   });
 });
+
+describe("DiscoveryView.afterBack", () => {
+  it("shows the screen of the entry that Back reached with the filters and the sort the person has now (PRD story 23)", () => {
+    const entry = DiscoveryView.openConcurso(initial, consulta);
+    const current = DiscoveryView.withSort(initial, "deadline");
+
+    // result verification
+    expect(DiscoveryView.afterBack(entry, current).search).toEqual({
+      ...defaultSearch,
+      sort: "deadline",
+      consultaId: consulta,
+    });
+  });
+
+  it("closes the consulta that was open when the entry Back reached has none, and keeps the filters", () => {
+    const current = DiscoveryView.withSort(
+      DiscoveryView.openConcurso(initial, consulta),
+      "deadline",
+    );
+
+    // result verification
+    expect(DiscoveryView.afterBack(initial, current).search).toEqual({
+      ...defaultSearch,
+      sort: "deadline",
+    });
+  });
+
+  it("closes the comparison and keeps the sort that changed while it was open", () => {
+    const compared = DiscoveryView.withComparison(initial, [consulta, outra]);
+    const current = DiscoveryView.withSort(compared, "deadline");
+
+    // result verification
+    expect(DiscoveryView.afterBack(initial, current).search).toEqual({
+      ...defaultSearch,
+      sort: "deadline",
+    });
+  });
+});

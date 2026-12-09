@@ -14,7 +14,7 @@ import type {
   DiscoveryViewDto,
   Screen,
 } from "../../../../../../shared/modules/discovery/discovery.js";
-import type { HttpStatusCode } from "../../../../../../shared/api/httpStatus.js";
+import { httpError } from "../../infra/incoming/http/httpError.js";
 import type { ConversationMessageView } from "../../domain/conversation.js";
 import { contextItemRefusalResponse } from "../../infra/incoming/http/contextItemResponse.js";
 import { sendMessageStatusOf } from "../../infra/incoming/http/refusalStatus.js";
@@ -29,6 +29,8 @@ export type SendMessageOutputDto =
       readonly screen: Screen | null;
       readonly nextPosition: number;
       readonly summarizedThrough: number | null;
+      /** Whether this request settled an earlier change, so the data the page shows may have changed. */
+      readonly changedData: boolean;
     }
   | {
       readonly kind: "refused";
@@ -39,10 +41,6 @@ export type SendMessageOutputDto =
       readonly kind: "unavailable";
       readonly message: string;
     };
-
-function httpError(status: HttpStatusCode, error: string) {
-  return Response.json({ error }, { status, headers: { "Cache-Control": "no-store" } });
-}
 
 /** A refusal the person is told about: its status, and its typed body as the reply. */
 function answered(

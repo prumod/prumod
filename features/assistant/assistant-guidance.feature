@@ -29,6 +29,7 @@ Funcionalidade: Orientação, prazos mais urgentes e respeito pelo raio no assis
     E que o Prumod tem o concurso «Biblioteca Municipal de Coimbra», da entidade «Município de Coimbra», com o lote 1 a 62 km da empresa e valor anunciado 950 000 €
     Quando o assistente lê o concurso «Biblioteca Municipal de Coimbra» através de «getConcurso»
     Então o passo «getConcurso» é recusado com o motivo «outsideRadius»
+    E o resultado diz que o concurso está a 62 km, fora do raio de pesquisa de 50 km
     E o resultado não inclui «Município de Coimbra» nem «950 000 €»
 
   @backend
@@ -80,7 +81,7 @@ Funcionalidade: Orientação, prazos mais urgentes e respeito pelo raio no assis
     Então o passo «findConcurso» termina com o resultado «applied» e não devolve candidatos
 
   @backend
-  Cenário: Os prazos mais urgentes filtram por «Aberto», ordenam por prazo de entrega e deixam de fora os prazos desconhecidos
+  Cenário: A pesquisa dos prazos mais urgentes filtra por «Aberto», ordena por prazo de entrega e deixa os prazos desconhecidos por último
     Dado que são 10:00 de 22/10/2026, hora de Lisboa
     E que o Prumod tem os concursos, cada um com o lote 1 em Leiria, Leiria, Marrazes e Barosa:
       | concurso                                    | prazo de entrega |
@@ -89,29 +90,29 @@ Funcionalidade: Orientação, prazos mais urgentes e respeito pelo raio no assis
       | Pavilhão Desportivo                         | 05/11/2026 17:00 |
       | Mercado Municipal de Pombal                 | não indicado     |
       | Estrada Municipal Antiga                    | 20/10/2026 17:00 |
-    Quando a Ana pergunta ao assistente «os 2 prazos mais urgentes»
-    Então o assistente pesquisa concursos com estado «Aberto» e ordem por prazo de entrega
-    E a resposta do assistente indica «Requalificação do Moinho» (24/10/2026 12:00) e «Requalificação da Escola Básica de Marrazes» (28/10/2026 17:00), por esta ordem
-    Mas a resposta do assistente não inclui «Mercado Municipal de Pombal» entre os mais urgentes
-    E a resposta do assistente não inclui «Estrada Municipal Antiga»
+    Quando o assistente pesquisa os concursos abertos, por prazo de entrega, através de «searchLotes»
+    Então o resultado lista os concursos «Requalificação do Moinho», «Requalificação da Escola Básica de Marrazes», «Pavilhão Desportivo» e «Mercado Municipal de Pombal», por esta ordem
+    E o prazo de «Requalificação do Moinho» é 24/10/2026 12:00 e o de «Requalificação da Escola Básica de Marrazes» é 28/10/2026 17:00
+    E o prazo de «Mercado Municipal de Pombal» não está indicado
+    Mas o resultado não inclui «Estrada Municipal Antiga»
 
   @backend
-  Cenário: Com menos concursos de prazo conhecido do que os pedidos, os prazos desconhecidos continuam de fora
+  Cenário: Com um só prazo conhecido, o concurso de prazo desconhecido vem depois dele
     Dado que são 10:00 de 22/10/2026, hora de Lisboa
     E que o Prumod tem os concursos, cada um com o lote 1 em Leiria, Leiria, Marrazes e Barosa:
       | concurso                    | prazo de entrega |
-      | Requalificação do Moinho    | 24/10/2026 12:00 |
       | Mercado Municipal de Pombal | não indicado     |
-    Quando a Ana pergunta ao assistente «os 2 prazos mais urgentes»
-    Então a resposta do assistente indica apenas «Requalificação do Moinho» (24/10/2026 12:00)
-    Mas a resposta do assistente não inclui «Mercado Municipal de Pombal» entre os mais urgentes
+      | Requalificação do Moinho    | 24/10/2026 12:00 |
+    Quando o assistente pesquisa os concursos abertos, por prazo de entrega, através de «searchLotes»
+    Então o resultado lista os concursos «Requalificação do Moinho» e «Mercado Municipal de Pombal», por esta ordem
+    E o prazo de «Mercado Municipal de Pombal» não está indicado
 
   @backend
   Cenário: Quando o pedido pede uma opinião ou está fora do que sabe fazer, o assistente diz o que não sabe fazer e lista o que sabe fazer
     Dado que são 10:00 de 22/10/2026, hora de Lisboa
     Quando a Ana pergunta ao assistente «qual é a melhor obra para nós?»
     Então a resposta do assistente diz que não sabe fazer isso
-    E a resposta do assistente lista apenas o que sabe fazer nesta fatia (pesquisar lotes, encontrar concursos pelo nome, consultar concursos dentro do raio de pesquisa, filtrar, ordenar, abrir e fechar concursos, comparar e selecionar lotes, abrir os ecrãs e alterar o perfil da empresa e a categoria de um lote)
+    E a resposta do assistente lista o que sabe fazer (pesquisar lotes, encontrar concursos pelo nome, consultar concursos dentro do raio de pesquisa, filtrar, incluindo por locais e por datas, ordenar, abrir e fechar concursos, comparar e selecionar lotes, comentar lotes ou locais, citar excertos, abrir os ecrãs e alterar o perfil da empresa e a categoria de um lote)
 
   @backend
   Cenário: Quando só sabe fazer parte do pedido, o assistente executa essa parte e diz o que não fez

@@ -1,7 +1,8 @@
 import { err, type Result } from "@prumod/shared/model";
 import type { ActionContext } from "../../../../../../shared/actions/actions.js";
 import type { Company } from "../../../../../../shared/modules/company/company.js";
-import type { ContextItem, InvalidContextText } from "../../domain/ContextItem.entity.js";
+import type { ContextItem } from "../../domain/ContextItem.entity.js";
+import type { InvalidContextText } from "../../domain/exceptions/invalidContextText.exception.js";
 import { ContextItemNotFound } from "../../domain/exceptions/contextItemNotFound.exception.js";
 import { ContextItemSent } from "../../domain/exceptions/contextItemSent.exception.js";
 import type { ContextItemRepository } from "../../repos/contextItem/contextItem.repository.js";

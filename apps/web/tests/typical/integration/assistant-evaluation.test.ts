@@ -615,6 +615,17 @@ describe("the assistant's context tools in the evaluation", () => {
     { name: "a citation with an excerpt", marker: "excerto «", changed: "EXCERTO «" },
     { name: "a citation without an excerpt", marker: "sem excerto", changed: "SEM EXCERTO" },
     { name: "a citation with a note", marker: " · nota «", changed: " · NOTA «" },
+    { name: "a comment on a place", marker: "concelho de Leiria", changed: "CONCELHO DE LEIRIA" },
+    {
+      name: "a comment on a lote outside the radius",
+      marker: "fora do raio (27 km",
+      changed: "FORA DO RAIO (27 km",
+    },
+    {
+      name: "a comment on a lote inside the radius, with its id",
+      marker: " (loteId ",
+      changed: " (LOTEID ",
+    },
   ];
 
   test.each(RENDERER_BRANCHES)(

@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { expect } from "@playwright/test";
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { createBdd } from "playwright-bdd";
 import { actorFor } from "./support/actors.js";
 import { database } from "./support/database.js";
@@ -51,6 +51,24 @@ async function openCommentBoxOnSelection(page: Page) {
     .getByRole("toolbar", { name: "Seleção de lotes" })
     .getByRole("button", { name: "Comentar", exact: true })
     .click();
+}
+
+/**
+ * Presses the key until the focus is on the control or inside it, as a person who uses only the
+ * keyboard does: Tab or Shift+Tab between tab stops, an arrow inside a toolbar.
+ */
+async function pressUntilFocused(
+  page: Page,
+  control: Locator,
+  key: "Tab" | "Shift+Tab" | "ArrowRight",
+) {
+  for (let presses = 0; presses < 80; presses += 1) {
+    if (await control.evaluate((element) => element.contains(document.activeElement))) return;
+
+    await page.keyboard.press(key);
+  }
+
+  throw new Error(`${key} never reached the control.`);
 }
 
 async function saveComment(page: Page, text: string) {
@@ -255,6 +273,43 @@ Then(/^o contexto por enviar não tem nenhum comentário$/, async ({ browser }) 
   await expect(commentItems(page)).toHaveCount(0, SHOW);
 });
 
+When(
+  /^(?:a|o) (\p{L}+), só com o teclado, seleciona o lote (\d+) de «([^»]+)», abre «Comentar», escreve «([^»]+)» e guarda$/u,
+  async ({ browser }, name, numero, titulo, text) => {
+    const { page } = await actorFor(browser, name);
+    const row = loteRow(page, numero, titulo);
+
+    await expect(row).toBeFocused(SHOW);
+    await page.keyboard.press("Space");
+    await expect(row).toHaveAttribute("aria-selected", "true", SHOW);
+
+    const toolbar = page.getByRole("toolbar", { name: "Seleção de lotes" });
+
+    await pressUntilFocused(page, toolbar, "Shift+Tab");
+    await pressUntilFocused(
+      page,
+      toolbar.getByRole("button", { name: "Comentar", exact: true }),
+      "ArrowRight",
+    );
+
+    await page.keyboard.press("Enter");
+    await expect(commentBox(page)).toBeVisible(SHOW);
+    await pressUntilFocused(
+      page,
+      commentBox(page).getByRole("textbox", { name: "Texto do comentário" }),
+      "Tab",
+    );
+    await page.keyboard.type(text);
+    await pressUntilFocused(
+      page,
+      commentBox(page).getByRole("button", { name: "Guardar", exact: true }),
+      "Tab",
+    );
+    await page.keyboard.press("Enter");
+    await expect(commentBox(page)).toHaveCount(0, SHOW);
+  },
+);
+
 Then(/^o comentário continua no contexto por enviar$/, async ({ browser }) => {
   const { page } = await actorFor(browser, "Ana");
 
@@ -269,9 +324,14 @@ Then(
     const lotes = [[numero, titulo], ...(otherNumero ? [[otherNumero, otherTitulo]] : [])];
 
     for (const [each, eachTitulo] of lotes) {
-      const mark = loteRow(page, each!, eachTitulo!).getByRole("img", { name: "Comentado" });
+      const row = loteRow(page, each!, eachTitulo!);
 
-      await expect(mark).toHaveCount(shows === "não mostra" ? 0 : 1, SHOW);
+      // The row must be listed: a missing row has no mark either.
+      await expect(row).toBeVisible(SHOW);
+      await expect(row.getByRole("img", { name: "Comentado" })).toHaveCount(
+        shows === "não mostra" ? 0 : 1,
+        SHOW,
+      );
     }
   },
 );

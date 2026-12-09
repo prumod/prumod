@@ -6,22 +6,26 @@ import { ConversationPositionConflict } from "../domain/exceptions/conversationP
 import type { ConversationRepository } from "../repos/conversation/conversation.repository.js";
 
 /** How long a claim holds the conversation when its request never ends it, for example after a crash. */
-const CLAIM_MS = 3 * 60_000;
+export const REQUEST_CLAIM_MS = 3 * 60_000;
 
 /**
  * Runs `work` while the person's conversation is claimed, so one request at a time changes it
  * (design «One request at a time per conversation»). A claim that another request holds refuses
- * the work with ConversationPositionConflict (409). The claim ends when the work ends, also when
- * the work fails, so a failed Reverter or «Nova conversa» does not hold the conversation.
+ * the work with ConversationPositionConflict (409). The work gets the claim's end, which names the
+ * claim. A failed work always ends the claim, so a failed request, Reverter or «Nova conversa» does
+ * not hold the conversation. A work that succeeds ends the claim itself when `successEndsClaim`
+ * holds (a turn or a confirmation ends it in the same write as its reply, with no more subrequest);
+ * otherwise the claim ends here too.
  */
-export async function withRequestClaim<T>(
+export async function withRequestClaim<T, E>(
   conversations: ConversationRepository,
   context: ActionContext<Company>,
-  work: () => Promise<Result<T, ConversationPositionConflict>>,
-): Promise<Result<T, ConversationPositionConflict>> {
+  work: (until: Date) => Promise<Result<T, E>>,
+  options: { readonly successEndsClaim: boolean } = { successEndsClaim: false },
+): Promise<Result<T, E | ConversationPositionConflict>> {
   const companyId = context.company.id;
   const ownerUserId = context.actor.userId;
-  const until = new Date(context.now.getTime() + CLAIM_MS);
+  const until = new Date(context.now.getTime() + REQUEST_CLAIM_MS);
 
   const claimed = await conversations.claimRequest({
     companyId,
@@ -33,9 +37,15 @@ export async function withRequestClaim<T>(
 
   if (!claimed) return err(new ConversationPositionConflict());
 
+  let result: Result<T, E> | undefined;
+
   try {
-    return await work();
+    result = await work(until);
+
+    return result;
   } finally {
-    await conversations.releaseRequest(companyId, ownerUserId, until);
+    if (!(options.successEndsClaim && result?.isOk)) {
+      await conversations.releaseRequest(companyId, ownerUserId, until);
+    }
   }
 }

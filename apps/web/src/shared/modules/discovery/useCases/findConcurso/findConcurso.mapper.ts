@@ -3,9 +3,19 @@ import type { ConcursoCandidates } from "../../domain/concursoCandidates.js";
 import { distanceText } from "../../domain/loteFormat.js";
 import type { FindConcursoInputDto } from "./findConcurso.schema.js";
 
+/** What the model reads when the lists leave concursos out, and what the panel shows. */
+const cutNotice =
+  "há mais concursos com este nome do que os mostrados; use um nome mais específico";
+
+const omittedLotesNotice = (omittedLotes: number) =>
+  `não li ${omittedLotes} ${omittedLotes === 1 ? "lote" : "lotes"} destes concursos, só os mais próximos de cada um`;
+
+const outsideDistanceText = (distanceKm: number | null) =>
+  distanceKm === null ? "distância desconhecida" : `${distanceKm} km`;
+
 /** The candidates as the model reads them: outside the radius, a title, a distance and the radius. */
 export function presentCandidates(found: ConcursoCandidates): ActionInputPayload {
-  return {
+  const candidates = {
     inside: found.inside.map((candidate) => ({
       concursoId: candidate.concursoId,
       titulo: candidate.titulo,
@@ -17,10 +27,19 @@ export function presentCandidates(found: ConcursoCandidates): ActionInputPayload
     })),
     outside: found.outside.map((candidate) => ({
       titulo: candidate.titulo,
-      distancia: `${candidate.distanceKm} km`,
+      distancia: outsideDistanceText(candidate.distanceKm),
       raio: `${found.radiusKm} km`,
     })),
   };
+
+  const notices = [
+    ...(found.cut ? [cutNotice] : []),
+    ...(found.omittedLotes > 0 ? [omittedLotesNotice(found.omittedLotes)] : []),
+  ];
+
+  return notices.length === 0
+    ? candidates
+    : { ...candidates, aviso: `Atenção: ${notices.join("; ")}.` };
 }
 
 /** The Portuguese effect of one `findConcurso` call, which the panel shows as a step. */
@@ -36,8 +55,10 @@ export function presentFindConcursoEffect(
       `${candidate.titulo} (${distanceText({ distanceKm: candidate.distanceKm, pointApproximate: candidate.pointApproximate })})`,
   );
 
-  const outside = found.outside.map(
-    (candidate) => `${candidate.titulo} a ${candidate.distanceKm} km`,
+  const outside = found.outside.map((candidate) =>
+    candidate.distanceKm === null
+      ? `${candidate.titulo} (${outsideDistanceText(null)})`
+      : `${candidate.titulo} a ${candidate.distanceKm} km`,
   );
 
   const parts = [
@@ -47,5 +68,10 @@ export function presentFindConcursoEffect(
       : [`fora do raio de ${found.radiusKm} km: ${outside.join("; ")}`]),
   ];
 
-  return `Procurar concurso «${input.name}» → ${parts.join(". ")}`;
+  const notices = [
+    ...(found.cut ? [cutNotice] : []),
+    ...(found.omittedLotes > 0 ? [omittedLotesNotice(found.omittedLotes)] : []),
+  ];
+
+  return `Procurar concurso «${input.name}» → ${[...parts, ...notices].join(". ")}`;
 }

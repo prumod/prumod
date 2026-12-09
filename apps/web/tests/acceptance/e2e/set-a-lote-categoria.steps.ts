@@ -120,6 +120,18 @@ Given(
   },
 );
 
+// The page still shows the manual categoria: only the database changes, and the page is not reloaded.
+Given(
+  /^que outra pessoa da empresa repôs entretanto a categoria do CPV do lote (\d+)$/,
+  async ({ $testInfo: _testInfo }, numero) => {
+    await database().query(
+      `DELETE FROM lote_categoria_manual
+      WHERE lote_id = (SELECT id FROM lote WHERE numero = $2 AND concurso_id = $1)`,
+      [await concursoId(await currentConcurso()), Number(numero)],
+    );
+  },
+);
+
 // Actions
 
 When(/^(?:a|o) (\p{L}+) abre o concurso «([^»]+)»$/u, async ({ browser }, name, titulo) => {

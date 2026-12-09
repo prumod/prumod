@@ -10,9 +10,11 @@ import {
   changesWhatIsShown,
   CommentNotSent,
   commentReplyToShow,
+  dataKeysOf,
   shownByCommentReply,
   shownByReply,
   staleAfterConfirm,
+  staleAfterSend,
   supersededPending,
   tooManyItemsRefusal,
 } from "./assistantAnswers.js";
@@ -153,7 +155,7 @@ describe("what a comment's reply shows, or why it was not sent", () => {
       kind: "replied",
       view: viewDtoOf(view),
       screen: "empresa",
-    });
+    }).getOrThrow();
 
     // result verification
     expect(DiscoveryView.same(shown.view, view)).toBe(true);
@@ -165,10 +167,10 @@ describe("what a comment's reply shows, or why it was not sent", () => {
     const sentence = new DailyRequestLimitReached().message;
 
     // result verification
-    expect(() => shownByCommentReply({ kind: "refused", message: sentence })).toThrow(
-      CommentNotSent,
-    );
-    expect(() => shownByCommentReply({ kind: "refused", message: sentence })).toThrow(sentence);
+    const shown = shownByCommentReply({ kind: "refused", message: sentence });
+
+    expect(shown.isOk ? null : shown.error).toBeInstanceOf(CommentNotSent);
+    expect(shown.isOk ? null : shown.error.message).toBe(sentence);
   });
 
   it("says that the turn is too large, with the server's sentence", () => {
@@ -176,20 +178,20 @@ describe("what a comment's reply shows, or why it was not sent", () => {
       .message;
 
     // result verification
-    expect(() => shownByCommentReply({ kind: "refused", message: sentence })).toThrow(
-      CommentNotSent,
-    );
-    expect(() => shownByCommentReply({ kind: "refused", message: sentence })).toThrow(sentence);
+    const shown = shownByCommentReply({ kind: "refused", message: sentence });
+
+    expect(shown.isOk ? null : shown.error).toBeInstanceOf(CommentNotSent);
+    expect(shown.isOk ? null : shown.error.message).toBe(sentence);
   });
 
   it("says that the assistant is unavailable, with the server's sentence", () => {
     const sentence = new AssistantUnavailable().message;
 
     // result verification
-    expect(() => shownByCommentReply({ kind: "unavailable", message: sentence })).toThrow(
-      CommentNotSent,
-    );
-    expect(() => shownByCommentReply({ kind: "unavailable", message: sentence })).toThrow(sentence);
+    const shown = shownByCommentReply({ kind: "unavailable", message: sentence });
+
+    expect(shown.isOk ? null : shown.error).toBeInstanceOf(CommentNotSent);
+    expect(shown.isOk ? null : shown.error.message).toBe(sentence);
   });
 });
 
@@ -218,6 +220,48 @@ describe("what a confirmation makes stale", () => {
   it("is still the unsent list, when the answer changed no data: the resumed request may write comments", () => {
     // result verification
     expect(staleAfterConfirm({ steps: [step("data-1", "cancelled")] })).toEqual([contextQueryKey]);
+  });
+});
+
+describe("what a send makes stale (review E, finding 3)", () => {
+  it("makes the data and the conversation stale when the request settled an earlier change", () => {
+    expect(staleAfterSend({ kind: "replied", changedData: true })).toEqual([
+      ["listLotes"],
+      ["getConcurso"],
+      ["getComparison"],
+      ["companyProfile"],
+      ["assistantConversation"],
+    ]);
+  });
+
+  it("makes nothing stale when the request settled no earlier change", () => {
+    expect(staleAfterSend({ kind: "replied", changedData: false })).toEqual([]);
+  });
+
+  it.each(["refused", "unavailable"] as const)(
+    "makes all of them stale when the request was %s, because it may have settled an earlier change first (review E2, finding 2)",
+    (kind) => {
+      expect(staleAfterSend({ kind })).toEqual([
+        ["listLotes"],
+        ["getConcurso"],
+        ["getComparison"],
+        ["companyProfile"],
+        ["assistantConversation"],
+        contextQueryKey,
+      ]);
+    },
+  );
+});
+
+describe("dataKeysOf (review E2, finding 4)", () => {
+  it("keeps the page's data and leaves the conversation and the unsent list to the caller that reads them", () => {
+    // result verification
+    expect(dataKeysOf(staleAfterSend({ kind: "unavailable" }))).toEqual([
+      ["listLotes"],
+      ["getConcurso"],
+      ["getComparison"],
+      ["companyProfile"],
+    ]);
   });
 });
 
