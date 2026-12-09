@@ -322,12 +322,16 @@ Then(
     const { page } = await actorFor(browser, "Ana");
     const names = [loteName(numero, titulo), loteName(otherNumero, otherTitulo)];
 
-    // Both lotes are expected on screen and selected: the table order is read once both rows are
-    // there, so a row that the table shows a moment later cannot be left out of the expectation.
-    await expect
-      .poll(async () => (await inTableOrder(page, names)).length, SHOW)
-      .toBe(names.length);
-    await expectSelected(page, await inTableOrder(page, names));
+    // Both lotes are expected on screen and selected, in the order the table lists them. The table
+    // order is read again on every attempt together with the selection: a row that the table shows
+    // a moment later cannot fix the expectation to one lote, as a single earlier read did (CI run
+    // 48259962912).
+    await expect(async () => {
+      const listed = await inTableOrder(page, names);
+
+      expect(listed).toHaveLength(names.length);
+      expect(await selectedLotes(page)).toEqual(listed);
+    }).toPass(SHOW);
   },
 );
 
