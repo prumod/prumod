@@ -9,8 +9,8 @@
     "import:caop": "node scripts/importCaop.ts"
   },
   "dependencies": {
-    "@primitivestack/core": "2.0.1",
-    "@primitivestack/domain": "^2.0.0",
+    "@primitivestack/core": "2.1.0",
+    "@primitivestack/domain": "^2.2.0",
     "effect": "4.2.0"
   },
   "devDependencies": {

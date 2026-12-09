@@ -1,4 +1,4 @@
-import { expect, type Browser, type Route } from "@playwright/test";
+import { expect, type Browser, type Page, type Route } from "@playwright/test";
 import { createBdd, type DataTable } from "playwright-bdd";
 import { addSessionCookies, signInWithFakeGoogle } from "../../support/testAuth.js";
 import { concursoId, insertLote } from "./discovery.steps.js";
@@ -34,9 +34,14 @@ After(async () => {
   await clearAssistantTables();
 });
 
-async function learnSendMessageRequest(
+/**
+ * Runs `work` on the discovery page of a signed-in person made for it alone, so a request the
+ * page makes can be learned and sent again with another person's session or origin.
+ */
+export async function withLearnerPage<T>(
   browser: Browser,
   request: Parameters<typeof signInWithFakeGoogle>[0],
+  work: (page: Page) => Promise<T>,
 ) {
   const identity = {
     sub: "google-assistant-learner",
@@ -66,9 +71,22 @@ async function learnSendMessageRequest(
 
   try {
     await addSessionCookies(context, ORIGIN, cookies);
+
     const page = await context.newPage();
 
     await page.goto("/");
+
+    return await work(page);
+  } finally {
+    await context.close();
+  }
+}
+
+async function learnSendMessageRequest(
+  browser: Browser,
+  request: Parameters<typeof signInWithFakeGoogle>[0],
+) {
+  return withLearnerPage(browser, request, async (page) => {
     const panel = page.getByRole("region", { name: "Assistente" });
 
     await expect(panel.getByLabel("Mensagem")).toBeVisible(SHOW);
@@ -89,9 +107,7 @@ async function learnSendMessageRequest(
     await clearAssistantTables();
 
     return { url: found.url(), headers, postData };
-  } finally {
-    await context.close();
-  }
+  });
 }
 
 // Preconditions

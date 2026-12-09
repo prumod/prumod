@@ -1,18 +1,28 @@
 import { randomUUID } from "node:crypto";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { createDb } from "@prumod/db";
-import { concursoTable, entidadeAdjudicanteTable, loteTable } from "@prumod/db/schema/concursos";
+import {
+  anuncioTable,
+  concursoTable,
+  entidadeAdjudicanteTable,
+  loteTable,
+} from "@prumod/db/schema/concursos";
+import type { CategoriaId } from "@prumod/shared/categorias";
 import { eq } from "drizzle-orm";
 import { PlaceCatalogue } from "@prumod/shared/places";
 import { expect } from "vitest";
 import { z } from "zod";
 import {
+  ConfirmChangesUseCase,
+  type ConfirmChangesOutcome,
+  InMemoryAssistantPreferenceRepositorySpy,
   InMemoryContextItemRepositorySpy,
   InMemoryAlertClientSpy,
   InMemoryConversationRepositorySpy,
   ModelInput,
   ScriptedAssistantRuntime,
   SendMessageUseCase,
+  type AssistantPreferenceRepository,
   type AssistantRuntime,
   type ContextItemRepository,
   type ConversationRepository,
@@ -21,24 +31,33 @@ import {
 } from "../../src/pages/discovery/modules/assistant/assistant.js";
 import {
   assistantUsageTable,
+  DrizzleAssistantPreferenceRepository,
   DrizzleContextItemRepository,
   DrizzleConversationRepository,
 } from "../../src/pages/discovery/modules/assistant/assistant.server.js";
 import {
   GetComparisonUseCase,
+  InMemoryLoteCategoriaRepositorySpy,
   InMemoryLoteRepositorySpy,
   InMemoryRecolhaRepositorySpy,
   ListLotesUseCase,
+  SetLoteCategoriaUseCase,
   defaultSearch,
+  type LoteCategoriaRepository,
   type PublicLoteReadModel,
   type LoteRepository,
   type RecolhaRepository,
 } from "../../src/shared/modules/discovery/discovery.js";
 import {
+  DrizzleLoteCategoriaRepository,
   DrizzleLoteRepository,
   DrizzleRecolhaRepository,
 } from "../../src/shared/modules/discovery/discovery.server.js";
 import { createActionCatalogue, createAssistantRuntime } from "../../src/compositionRoot.server.js";
+import type {
+  AnuncioRecord,
+  ConcursoReadModel,
+} from "../../src/shared/modules/discovery/discovery.js";
 import {
   Alvara,
   Company,
@@ -66,10 +85,36 @@ export const BRUNO_ID = "user-bruno";
 
 export type Rows = readonly Readonly<Record<string, string>>[];
 
+/** One anúncio of a concurso. An alteração alters the first anúncio and carries its descrição. */
+export type AnuncioInput = {
+  readonly numero: string;
+  readonly publicationDate: string;
+  readonly altera?: boolean;
+  readonly descricaoAlteracoes?: string | null;
+};
+
 export type ConcursoInput = {
   readonly titulo: string;
   readonly texto: string;
   readonly publicationDate: string;
+  readonly distrito: string;
+  readonly concelho: string;
+  readonly freguesia: string;
+  /** The entidade adjudicante; «Município de teste» when the scenario names none. */
+  readonly entidade?: string;
+  readonly plataforma?: string | null;
+  /** The anúncios in publication order; the last is the current one. Default: one, «1001/2026». */
+  readonly anuncios?: readonly AnuncioInput[];
+  /** The CPV categoria of the concurso's lote; «Por classificar» is null, and a missing one is «1». */
+  readonly categoriaCpv?: CategoriaId | null;
+  /** The obra of the lote; the título when the scenario names none. */
+  readonly obra?: string;
+  /** Lotes after the first one, each with its own obra and place: a concurso may span the radius. */
+  readonly lotes?: readonly LoteInput[];
+};
+
+export type LoteInput = {
+  readonly obra: string;
   readonly distrito: string;
   readonly concelho: string;
   readonly freguesia: string;
@@ -84,6 +129,8 @@ export interface AssistantStore {
   recolhas(): RecolhaRepository;
   companies(): CompanyRepository;
   conversations(): ConversationRepository;
+  preferences(): AssistantPreferenceRepository;
+  categorias(): LoteCategoriaRepository;
   contexts(): ContextItemRepository;
   close(): Promise<void>;
 }
@@ -133,41 +180,108 @@ export function resolvePlace(row: { distrito: string; concelho: string; freguesi
   };
 }
 
-export function toCandidateLotes(concursos: readonly ConcursoInput[]): PublicLoteReadModel[] {
-  const entidadeId = randomUUID();
+/**
+ * The concursos as the stores hold them: one concurso record each, and one lote candidate for each
+ * of its lotes, with the same ids. A concurso's current anúncio is its last one.
+ */
+export function seedConcursos(concursos: readonly ConcursoInput[]) {
+  const entidadeIds = new Map<string, string>();
 
-  return concursos.map((item) => {
+  const entidadeIdOf = (designacao: string) => {
+    const found = entidadeIds.get(designacao) ?? randomUUID();
+
+    entidadeIds.set(designacao, found);
+
+    return found;
+  };
+
+  const seeded = concursos.map((item) => {
     const concursoId = randomUUID();
-    const resolved = resolvePlace(item);
+    const entidade = item.entidade ?? "Município de teste";
+    const deadline = winterInstant(14, 12, 17, 0);
 
-    return {
+    const anuncios = item.anuncios ?? [
+      { numero: "1001/2026", publicationDate: item.publicationDate },
+    ];
+
+    const concurso: PublicLoteReadModel["concurso"] = {
+      id: concursoId,
+      titulo: item.titulo,
+      entidadeId: entidadeIdOf(entidade),
+      entidadeDesignacao: entidade,
+      publicationDate: item.publicationDate,
+      deadline,
+      intencaoCancelamento: false,
+      lotesAlterados: false,
+    };
+
+    // The first lote is the concurso's own place and obra; the others follow, numbered in order.
+    const lotes: readonly LoteInput[] = [
+      {
+        obra: item.obra ?? item.titulo,
+        distrito: item.distrito,
+        concelho: item.concelho,
+        freguesia: item.freguesia,
+      },
+      ...(item.lotes ?? []),
+    ];
+
+    const candidates = lotes.map((lote, index): PublicLoteReadModel => ({
       id: randomUUID(),
-      numero: 1,
-      obra: item.titulo,
-      ...resolved,
+      numero: index + 1,
+      obra: lote.obra,
+      ...resolvePlace(lote),
       valorCents: 22_000_000,
       prazoExecucaoDias: null,
-      categoriaCpv: "1",
-      concurso: {
-        id: concursoId,
-        titulo: item.titulo,
-        entidadeId,
-        entidadeDesignacao: "Município de teste",
-        publicationDate: item.publicationDate,
-        deadline: winterInstant(14, 12, 17, 0),
-        intencaoCancelamento: false,
-        lotesAlterados: false,
-      },
+      categoriaCpv: item.categoriaCpv === undefined ? "1" : item.categoriaCpv,
+      concurso,
+    }));
+
+    const record: ConcursoReadModel = {
+      id: concursoId,
+      titulo: item.titulo,
+      entidade,
+      plataforma: item.plataforma ?? null,
+      texto: item.texto,
+      publicationDate: item.publicationDate,
+      deadline,
+      alterado: anuncios.some((anuncio) => anuncio.altera === true),
+      intencaoCancelamento: false,
+      lotesAlterados: false,
+      anuncios: anuncios.map((anuncio, index): AnuncioRecord => ({
+        id: randomUUID(),
+        isCurrent: index === anuncios.length - 1,
+        numero: anuncio.numero,
+        publicationDate: anuncio.publicationDate,
+        link: null,
+        altera: anuncio.altera === true,
+        motivo: anuncio.altera === true ? "Alteração" : null,
+        descricaoAlteracoes: anuncio.altera === true ? (anuncio.descricaoAlteracoes ?? null) : null,
+      })),
     };
+
+    return { candidates, record };
   });
+
+  return {
+    candidates: seeded.flatMap((each) => each.candidates),
+    records: seeded.map((each) => each.record),
+  };
+}
+
+export function toCandidateLotes(concursos: readonly ConcursoInput[]): PublicLoteReadModel[] {
+  return seedConcursos(concursos).candidates;
 }
 
 export class MemoryAssistantStore implements AssistantStore {
+  private categoriaRepo = new InMemoryLoteCategoriaRepositorySpy();
   private loteRepo = new InMemoryLoteRepositorySpy([]);
   private companyRepo = new InMemoryCompanyRepositorySpy();
   private conversationRepo = new InMemoryConversationRepositorySpy();
+  private preferenceRepo = new InMemoryAssistantPreferenceRepositorySpy();
   private contextRepo = new InMemoryContextItemRepositorySpy();
   private candidates: readonly PublicLoteReadModel[] = [];
+  private records: readonly ConcursoReadModel[] = [];
 
   async renameConcurso(titulo: string, novoTitulo: string) {
     this.candidates = this.candidates.map((lote) =>
@@ -175,14 +289,30 @@ export class MemoryAssistantStore implements AssistantStore {
         ? { ...lote, concurso: { ...lote.concurso, titulo: novoTitulo } }
         : lote,
     );
-    this.loteRepo = new InMemoryLoteRepositorySpy(this.candidates);
+    this.records = this.records.map((concurso) =>
+      concurso.titulo === titulo ? { ...concurso, titulo: novoTitulo } : concurso,
+    );
+    this.loteRepo = new InMemoryLoteRepositorySpy(
+      this.candidates,
+      this.records,
+      this.categoriaRepo,
+    );
   }
 
   async reset(company: Company, concursos: readonly ConcursoInput[]) {
-    this.candidates = toCandidateLotes(concursos);
-    this.loteRepo = new InMemoryLoteRepositorySpy(this.candidates);
+    const seeded = seedConcursos(concursos);
+
+    this.categoriaRepo = new InMemoryLoteCategoriaRepositorySpy();
+    this.candidates = seeded.candidates;
+    this.records = seeded.records;
+    this.loteRepo = new InMemoryLoteRepositorySpy(
+      this.candidates,
+      this.records,
+      this.categoriaRepo,
+    );
     this.companyRepo = new InMemoryCompanyRepositorySpy([company]);
     this.conversationRepo = new InMemoryConversationRepositorySpy();
+    this.preferenceRepo = new InMemoryAssistantPreferenceRepositorySpy();
     this.contextRepo = new InMemoryContextItemRepositorySpy();
   }
 
@@ -204,6 +334,14 @@ export class MemoryAssistantStore implements AssistantStore {
 
   conversations() {
     return this.conversationRepo;
+  }
+
+  preferences() {
+    return this.preferenceRepo;
+  }
+
+  categorias() {
+    return this.categoriaRepo;
   }
 
   contexts() {
@@ -228,7 +366,7 @@ export class DatabaseAssistantStore implements AssistantStore {
     const { admin, db } = this.database;
 
     await admin.query(
-      'TRUNCATE TABLE assistant_step, assistant_run, conversation_message, conversation, assistant_usage, lote, concurso, entidade_adjudicante, company_alvara, company, session, account, verification, user_access, "user" RESTART IDENTITY CASCADE',
+      'TRUNCATE TABLE assistant_step, assistant_run, conversation_message, conversation, assistant_usage, assistant_preference, lote_categoria_manual, lote, concurso, entidade_adjudicante, company_alvara, company, session, account, verification, user_access, "user" RESTART IDENTITY CASCADE',
     );
 
     await db.insert(companyTable).values({
@@ -261,29 +399,67 @@ export class DatabaseAssistantStore implements AssistantStore {
 
     if (concursos.length === 0) return;
 
-    const [entidade] = await db
-      .insert(entidadeAdjudicanteTable)
-      .values({
-        nipcFlag: true,
-        designacao: "Município de teste",
-        designacaoNormalizada: "municipio de teste",
-      })
-      .returning({ id: entidadeAdjudicanteTable.id });
+    const { candidates, records } = seedConcursos(concursos);
 
-    const candidates = toCandidateLotes(concursos);
+    const entidades = [
+      ...new Map(
+        candidates.map((candidate) => [
+          candidate.concurso.entidadeId,
+          { id: candidate.concurso.entidadeId, designacao: candidate.concurso.entidadeDesignacao },
+        ]),
+      ).values(),
+    ];
+
+    await db.insert(entidadeAdjudicanteTable).values(
+      entidades.map((entidade) => ({
+        id: entidade.id,
+        nipcFlag: true,
+        designacao: entidade.designacao,
+        designacaoNormalizada: entidade.designacao.toLowerCase(),
+      })),
+    );
 
     await db.insert(concursoTable).values(
-      candidates.map((candidate, index) => ({
-        id: candidate.concurso.id,
-        entidadeId: entidade!.id,
-        titulo: candidate.concurso.titulo,
-        texto: concursos[index]!.texto,
-        publicationDate: candidate.concurso.publicationDate,
-        deadline: candidate.concurso.deadline,
-        alterado: false,
+      records.map((record) => ({
+        id: record.id,
+        entidadeId: candidates.find((candidate) => candidate.concurso.id === record.id)!.concurso
+          .entidadeId,
+        titulo: record.titulo,
+        plataforma: record.plataforma,
+        texto: record.texto,
+        publicationDate: record.publicationDate,
+        deadline: record.deadline,
+        alterado: record.alterado,
         intencaoCancelamento: false,
         lotesAlterados: false,
       })),
+    );
+
+    // The originals first: an alteração refers to the anúncio it alters.
+    const anuncios = records
+      .flatMap((record) => record.anuncios.map((anuncio) => ({ concursoId: record.id, anuncio })))
+      .toSorted((one, other) => Number(one.anuncio.altera) - Number(other.anuncio.altera));
+
+    await db.insert(anuncioTable).values(
+      anuncios.map(({ concursoId, anuncio }) => {
+        const original = records
+          .find((record) => record.id === concursoId)
+          ?.anuncios.find((each) => !each.altera);
+
+        return {
+          id: anuncio.id,
+          concursoId,
+          fonte: "dr",
+          identificacao: anuncio.id,
+          numero: anuncio.numero,
+          publicationDate: anuncio.publicationDate,
+          link: anuncio.link,
+          altersAnuncioId: anuncio.altera ? (original?.id ?? null) : null,
+          motivo: anuncio.motivo,
+          descricaoAlteracoes: anuncio.descricaoAlteracoes,
+          isCurrent: anuncio.isCurrent,
+        };
+      }),
     );
 
     await db.insert(loteTable).values(
@@ -336,6 +512,14 @@ export class DatabaseAssistantStore implements AssistantStore {
 
   conversations() {
     return new DrizzleConversationRepository(this.webDb);
+  }
+
+  preferences() {
+    return new DrizzleAssistantPreferenceRepository(this.webDb);
+  }
+
+  categorias() {
+    return new DrizzleLoteCategoriaRepository(this.webDb);
   }
 
   contexts() {
@@ -528,6 +712,8 @@ export type World = {
   dailyLimit: number;
   dailyUsageSeed?: number;
   lastResult?: SendMessageOutcome;
+  /** The outcome of the person's last answer to a pending data change. */
+  confirmed?: ConfirmChangesOutcome;
   readActionKind?: string;
   readActionStep?: Step;
   brunoConversation?: ConversationView;
@@ -646,6 +832,12 @@ class CountingConversationRepository implements ConversationRepository {
     return this.inner.saveTurn(...args);
   }
 
+  saveConfirmation(...args: Parameters<ConversationRepository["saveConfirmation"]>) {
+    this.count();
+
+    return this.inner.saveConfirmation(...args);
+  }
+
   discardFrom(...args: Parameters<ConversationRepository["discardFrom"]>) {
     this.count();
 
@@ -689,6 +881,12 @@ class CountingLoteRepository implements LoteRepository {
     return this.inner.findConcurso(...args);
   }
 
+  findConcursoSummaries(...args: Parameters<LoteRepository["findConcursoSummaries"]>) {
+    this.count();
+
+    return this.inner.findConcursoSummaries(...args);
+  }
+
   findLote(...args: Parameters<LoteRepository["findLote"]>) {
     this.count();
 
@@ -709,22 +907,66 @@ class CountingRecolhaRepository implements RecolhaRepository {
   }
 }
 
+/** The catalogue the assistant runs: the reads, and the two data actions under the person's mode. */
+function makeCatalogue(world: World, listLotes: ListLotesUseCase) {
+  return createActionCatalogue(world.store.companies(), {
+    listLotes,
+    getComparison: makeGetComparison(world),
+    setLoteCategoria: new SetLoteCategoriaUseCase({
+      lotes: world.store.lotes(),
+      categorias: world.store.categorias(),
+      places,
+    }),
+  });
+}
+
+function countedConversations(world: World) {
+  return new CountingConversationRepository(world.store.conversations(), () => {
+    world.externalRequests += 1;
+  });
+}
+
+/** Reads the person's mode through the store, counting the request as the Drizzle adapter makes it. */
+function countedPreferences(world: World): AssistantPreferenceRepository {
+  const preferences = world.store.preferences();
+
+  return {
+    modeOf: (...args) => {
+      world.externalRequests += 1;
+
+      return preferences.modeOf(...args);
+    },
+    setMode: (...args) => preferences.setMode(...args),
+  };
+}
+
+export function makeConfirmUseCase(
+  world: World,
+  runtime: AssistantRuntime = world.customRuntime ?? world.runtime,
+) {
+  return new ConfirmChangesUseCase({
+    conversations: countedConversations(world),
+    preferences: countedPreferences(world),
+    companies: world.store.companies(),
+    catalogue: makeCatalogue(world, makeListLotes(world)),
+    runtime,
+    modelInput: world.modelInput,
+    subrequestLimit: world.subrequestLimit,
+  });
+}
+
 export function makeSendUseCase(
   world: World,
   runtime: AssistantRuntime = world.customRuntime ?? world.runtime,
 ) {
   const listLotes = makeListLotes(world);
 
-  const catalogue = createActionCatalogue(world.store.companies(), {
-    listLotes,
-    getComparison: makeGetComparison(world),
-  });
+  const catalogue = makeCatalogue(world, listLotes);
 
   return new SendMessageUseCase({
     alerts: (world.alerts ??= new InMemoryAlertClientSpy()),
-    conversations: new CountingConversationRepository(world.store.conversations(), () => {
-      world.externalRequests += 1;
-    }),
+    conversations: countedConversations(world),
+    preferences: countedPreferences(world),
     listLotes,
     catalogue,
     runtime,
@@ -811,4 +1053,30 @@ export async function askThroughControlledAiSdk(world: World, text: string) {
   } finally {
     await controlled.close();
   }
+}
+
+/** The person asks at the next position, as the panel would send it. */
+export async function askAs(world: World, userId: string, text: string) {
+  await ensureSeeded(world);
+
+  const loaded = await world.store.conversations().load(world.company.id, userId, "2026-12-02");
+
+  world.lastResult = await makeSendUseCase(world).execute(contextFor(world, userId), {
+    text,
+    view: defaultSearch,
+    position: loaded.nextPosition,
+  });
+}
+
+/** The person answers the pending data changes of the last message, at the run position given. */
+export async function answer(
+  world: World,
+  stepIds: readonly string[],
+  confirmed: boolean,
+  position: number,
+) {
+  world.confirmed = await makeConfirmUseCase(world).execute(contextFor(world), {
+    answers: stepIds.map((stepId) => ({ stepId, confirmed })),
+    position,
+  });
 }

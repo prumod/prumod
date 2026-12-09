@@ -8,6 +8,7 @@ const request = {
   messages: [{ role: "user" as const, content: "Olá" }],
   tools: {
     definitions: () => [],
+    hasPendingConfirmation: () => false,
     call: async () => Promise.reject(new Error("no tools")),
     reject: () => {
       throw new Error("no tools");

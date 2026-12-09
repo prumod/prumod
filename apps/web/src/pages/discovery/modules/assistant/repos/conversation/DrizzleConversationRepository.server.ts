@@ -13,6 +13,7 @@ import { discoverySearchSchema } from "../../../../../../shared/modules/discover
 import type {
   ConversationRepository,
   RequestClaim,
+  SaveConfirmationRecord,
   SaveTurnRecord,
 } from "./conversation.repository.js";
 import type {
@@ -22,7 +23,9 @@ import type {
   StoredAssistantRun,
   StoredAssistantStep,
   StoredConversationMessage,
+  StepConfirmation,
   StoredConversationSummary,
+  StoredDataChange,
   StoredStepSummary,
 } from "../../domain/conversation.js";
 import { ConversationPositionConflict } from "../../domain/exceptions/conversationPositionConflict.exception.js";
@@ -79,6 +82,22 @@ const actionKindSchema = z.enum(["read", "view", "context", "data"]);
 const stepOutcomeSchema = z.enum(["applied", "limited", "refused", "awaitingConfirmation"]);
 const runOutcomeSchema = z.enum(["completed", "awaitingConfirmation", "unavailable"]);
 const messageKindSchema = z.enum(["request", "comment"]);
+const confirmationSchema = z.enum(["pending", "confirmed", "cancelled", "naoConfirmada"]);
+
+const dataChangeTextSchema = z.object({ text: z.string(), origin: z.string().optional() });
+
+const storedDataChangesSchema: z.ZodType<readonly StoredDataChange[]> = z.array(
+  z.object({
+    entity: z.string(),
+    entityId: z.string(),
+    field: z.string(),
+    oldValue: z.unknown(),
+    newValue: z.unknown(),
+    label: z.string(),
+    from: dataChangeTextSchema,
+    to: dataChangeTextSchema,
+  }),
+);
 
 const refusalReasonSchema = z.enum([
   "outsideRadius",
@@ -96,8 +115,27 @@ const refusalReasonSchema = z.enum([
 const pgErrorSchema = z.object({
   code: z.string().optional(),
   constraint: z.string().optional(),
+  column: z.string().optional(),
+  table: z.string().optional(),
   message: z.string().optional(),
 });
+
+/**
+ * The run of a confirmation takes its message from a subquery that finds only the person's own
+ * message, so another's message gives it no `message_id`: Postgres refuses the insert (SQLSTATE
+ * 23502, `not_null_violation`) and the batch, one transaction, writes nothing.
+ */
+function isNotOwnedError(error: Error): boolean {
+  return [error, error.cause].some((candidate) => {
+    const parsed = pgErrorSchema.safeParse(candidate);
+
+    if (!parsed.success || parsed.data.code !== "23502") return false;
+
+    const text = `${parsed.data.column ?? ""} ${parsed.data.table ?? ""} ${parsed.data.message ?? ""}`;
+
+    return text.includes("message_id") && text.includes("assistant_run");
+  });
+}
 
 function isPositionConflictError(error: Error): boolean {
   const candidates = [error, error.cause];
@@ -131,12 +169,17 @@ function stepSummaryOf(row: {
   outcome: string;
   reason: string | null;
   effect: string;
+  confirmation: string | null;
+  dataChanges: unknown;
 }): StoredStepSummary {
   const kind: ActionKind = actionKindSchema.parse(row.kind);
   const outcome: StepOutcome = stepOutcomeSchema.parse(row.outcome);
 
   const reason: RefusalReason | undefined =
     row.reason === null ? undefined : refusalReasonSchema.parse(row.reason);
+
+  const confirmation: StepConfirmation | undefined =
+    row.confirmation === null ? undefined : confirmationSchema.parse(row.confirmation);
 
   return {
     id: row.id,
@@ -146,6 +189,11 @@ function stepSummaryOf(row: {
     outcome,
     reason,
     effect: row.effect,
+    confirmation,
+    dataChanges:
+      row.dataChanges === null || row.dataChanges === undefined
+        ? undefined
+        : storedDataChangesSchema.parse(row.dataChanges),
   };
 }
 
@@ -322,6 +370,8 @@ export class DrizzleConversationRepository implements ConversationRepository {
           outcome: assistantStepTable.outcome,
           reason: assistantStepTable.reason,
           effect: assistantStepTable.effect,
+          confirmation: assistantStepTable.confirmation,
+          dataChanges: assistantStepTable.dataChanges,
         })
         .from(assistantStepTable)
         .where(inArray(assistantStepTable.runId, runs))
@@ -536,11 +586,27 @@ export class DrizzleConversationRepository implements ConversationRepository {
         },
       });
 
-    const statements: [BatchItem<"pg">, ...BatchItem<"pg">[]] = [
-      firstStatement,
-      insertMessage,
-      insertRun,
-    ];
+    const statements: [BatchItem<"pg">, ...BatchItem<"pg">[]] = [firstStatement];
+
+    // The new request leaves the earlier data changes without an answer «Não confirmada». This
+    // runs before the turn's own steps are inserted, so none of them is touched.
+    if (!turn.createConversation) {
+      const { runs } = this.ownedBy(turn.companyId, turn.ownerUserId);
+
+      statements.push(
+        this.db
+          .update(assistantStepTable)
+          .set({ confirmation: "naoConfirmada" })
+          .where(
+            and(
+              eq(assistantStepTable.confirmation, "pending"),
+              inArray(assistantStepTable.runId, runs),
+            ),
+          ),
+      );
+    }
+
+    statements.push(insertMessage, insertRun);
 
     if (turn.steps.length > 0) {
       statements.push(
@@ -555,6 +621,8 @@ export class DrizzleConversationRepository implements ConversationRepository {
             outcome: step.outcome,
             reason: step.reason ?? null,
             effect: step.effect,
+            confirmation: step.confirmation ?? null,
+            dataChanges: step.dataChanges ?? null,
             createdAt: turn.run.createdAt,
           })),
         ),
@@ -591,6 +659,109 @@ export class DrizzleConversationRepository implements ConversationRepository {
       return ok(undefined);
     } catch (error) {
       if (error instanceof Error && isPositionConflictError(error)) {
+        return err(new ConversationPositionConflict());
+      }
+
+      throw error;
+    }
+  }
+
+  async saveConfirmation(
+    confirmation: SaveConfirmationRecord,
+  ): Promise<Result<void, ConversationPositionConflict>> {
+    const { run } = confirmation;
+    const { messages } = this.ownedBy(confirmation.companyId, confirmation.ownerUserId);
+
+    // The message must be the person's own. This subquery finds it only then, and finds nothing
+    // (NULL) for another's message or none: the run's insert below breaks its NOT NULL
+    // `message_id` and the whole batch rolls back before anything is written.
+    const ownMessageId = sql`(${this.db
+      .select({ id: conversationMessageTable.id })
+      .from(conversationMessageTable)
+      .where(
+        and(
+          eq(conversationMessageTable.id, confirmation.messageId),
+          inArray(conversationMessageTable.id, messages),
+        ),
+      )})`;
+
+    // The steps this confirmation can answer are those of the runs of its own message.
+    const messageRuns = this.db
+      .select({ id: assistantRunTable.id })
+      .from(assistantRunTable)
+      .where(eq(assistantRunTable.messageId, confirmation.messageId));
+
+    const answers = confirmation.answered.map((answer) =>
+      this.db
+        .update(assistantStepTable)
+        .set({
+          confirmation: answer.confirmation,
+          outcome: answer.outcome,
+          reason: answer.reason ?? null,
+          effect: answer.effect,
+          dataChanges: answer.dataChanges,
+        })
+        .where(
+          and(
+            eq(assistantStepTable.id, answer.stepId),
+            eq(assistantStepTable.confirmation, "pending"),
+            inArray(assistantStepTable.runId, messageRuns),
+          ),
+        ),
+    );
+
+    const statements: [BatchItem<"pg">, ...BatchItem<"pg">[]] = [
+      this.db.insert(assistantRunTable).values({
+        id: run.id,
+        messageId: ownMessageId,
+        position: run.position,
+        modelMessages: run.modelMessages,
+        outcome: run.outcome,
+        reply: run.reply,
+        createdAt: run.createdAt,
+      }),
+      ...answers,
+    ];
+
+    if (confirmation.steps.length > 0) {
+      statements.push(
+        this.db.insert(assistantStepTable).values(
+          confirmation.steps.map((step) => ({
+            id: step.id,
+            runId: run.id,
+            position: step.position,
+            action: step.action,
+            kind: step.kind,
+            input: step.input,
+            outcome: step.outcome,
+            reason: step.reason ?? null,
+            effect: step.effect,
+            confirmation: step.confirmation ?? null,
+            dataChanges: step.dataChanges ?? null,
+            createdAt: run.createdAt,
+          })),
+        ),
+      );
+    }
+
+    statements.push(
+      this.db
+        .update(assistantUsageTable)
+        .set({ inFlightUntil: null })
+        .where(
+          and(
+            eq(assistantUsageTable.companyId, confirmation.companyId),
+            eq(assistantUsageTable.userId, confirmation.ownerUserId),
+          ),
+        ),
+    );
+
+    try {
+      await this.db.batch(statements);
+
+      return ok(undefined);
+    } catch (error) {
+      if (error instanceof Error && (isPositionConflictError(error) || isNotOwnedError(error))) {
         return err(new ConversationPositionConflict());
       }
 

@@ -30,3 +30,13 @@ export function presentNoManualCategoria(): string {
 export function presentSameManualCategoria(categoria: CategoriaOfCpv): string {
   return `O lote já tem a categoria manual «${categoriaFilterLabel(categoria)}».`;
 }
+
+/** The text of a pending manual categoria, before the person confirms it. */
+export function presentCategoriaSetPending(lote: LoteName, categoria: CategoriaOfCpv): string {
+  return `Mudar a categoria do ${loteOf(lote)} para «${categoriaFilterLabel(categoria)}» (manual).`;
+}
+
+/** The text of a pending reset to the CPV categoria, before the person confirms it. */
+export function presentCategoriaResetPending(lote: LoteName, categoria: CategoriaOfCpv): string {
+  return `Repor a categoria do ${loteOf(lote)} à do CPV: «${categoriaFilterLabel(categoria)}».`;
+}

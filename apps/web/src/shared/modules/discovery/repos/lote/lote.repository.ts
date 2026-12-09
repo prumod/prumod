@@ -5,6 +5,7 @@ import type {
   PublicLoteReadModel,
 } from "../../domain/candidateLote.readModel.js";
 import type { ConcursoWithLotesReadModel } from "../../domain/concurso.readModel.js";
+import type { ConcursoSummaryReadModel } from "../../domain/concursoSummary.readModel.js";
 import type { DateRange } from "../../domain/discoverySearch.js";
 import type { EntidadeReadModel } from "../../domain/entidade.readModel.js";
 
@@ -50,6 +51,13 @@ export interface LoteRepository {
    * no concurso has this id.
    */
   findConcurso(companyId: string, concursoId: string): Promise<ConcursoWithLotesReadModel | null>;
+
+  /**
+   * The concursos with these ids, each with its título, its anúncios and its lotes' places, and
+   * nothing else of the concurso: no texto, entidade or plataforma. Ids matching no concurso are
+   * omitted. It reads all of them in one batch, so a read of many concursos is one round trip.
+   */
+  findConcursoSummaries(ids: readonly string[]): Promise<ConcursoSummaryReadModel[]>;
 
   /**
    * The public lote with this id, or null when none has it. It carries no company's categoria, so

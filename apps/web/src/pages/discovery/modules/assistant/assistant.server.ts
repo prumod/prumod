@@ -9,6 +9,10 @@ export {
   PostHogAlertClient,
 } from "./infra/outgoing/alerts/PostHogAlertClient.server.js";
 
+export { DrizzleAssistantPreferenceRepository } from "./repos/assistantPreference/DrizzleAssistantPreferenceRepository.server.js";
+
+export { assistantPreferenceTable } from "./infra/outgoing/drizzle/assistantPreferenceTable.server.js";
+
 export { DrizzleContextItemRepository } from "./repos/contextItem/DrizzleContextItemRepository.server.js";
 
 export { DrizzleConversationRepository } from "./repos/conversation/DrizzleConversationRepository.server.js";

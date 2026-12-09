@@ -1,6 +1,6 @@
 import type { CategoriaId } from "@prumod/shared/categorias";
 import { Entity, err, Exception, ok, Result } from "@prumod/shared/model";
-import { Alvara } from "./Alvara.value.js";
+import { Alvara, type AlvaraEntry } from "./Alvara.value.js";
 import type { CompanyLocation } from "./CompanyLocation.value.js";
 import type { SearchRadius } from "./SearchRadius.value.js";
 
@@ -31,11 +31,15 @@ export type CompanyProfilePatch = {
   readonly alvara?: Alvara;
 };
 
-export type CompanyFieldChange = {
-  readonly field: "name" | "morada" | "radiusKm" | "alvara";
-  readonly oldValue: unknown;
-  readonly newValue: unknown;
-};
+/** One field the profile update changed, with its old and new value. */
+export type CompanyFieldChange =
+  | { readonly field: "name" | "morada"; readonly oldValue: string; readonly newValue: string }
+  | { readonly field: "radiusKm"; readonly oldValue: SearchRadius; readonly newValue: SearchRadius }
+  | {
+      readonly field: "alvara";
+      readonly oldValue: readonly AlvaraEntry[];
+      readonly newValue: readonly AlvaraEntry[];
+    };
 
 export type CompanyProfileUpdate = {
   readonly company: Company;

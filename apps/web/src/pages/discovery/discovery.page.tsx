@@ -1,6 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getRouteApi } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
+import { AssistantOptions } from "./components/assistantOptions.js";
 import { AssistantPanel } from "./components/assistantPanel.js";
 import { ComparisonPanel } from "./components/comparisonPanel.js";
 import { ConcursoConsultaView } from "./components/consultaPanel.js";
@@ -33,6 +34,8 @@ import { getConcurso } from "../../shared/modules/discovery/useCases/getConcurso
 import { setLoteCategoria } from "../../shared/modules/discovery/useCases/setLoteCategoria/setLoteCategoria.controller.js";
 import type { SetCategoria } from "./components/loteCategoria.js";
 import { listLotes } from "../../shared/modules/discovery/useCases/listLotes/listLotes.controller.js";
+import type { CiteInputDto } from "./modules/assistant/assistant.js";
+import { cite } from "./modules/assistant/useCases/cite/cite.controller.js";
 import { comment } from "./modules/assistant/useCases/comment/comment.controller.js";
 import { getContext } from "./modules/assistant/useCases/getContext/getContext.controller.js";
 
@@ -273,6 +276,15 @@ export function DiscoveryPage() {
     await queryClient.invalidateQueries({ queryKey: contextQueryKey });
   }
 
+  // A citation joins the unsent context; the page shows the context list again (PRD story 31).
+  async function citeExcerpt(input: CiteInputDto) {
+    await cite({ data: input }).catch(async (refusal: Error | Response) => {
+      throw await refusalMessage(refusal, "Não foi possível citar o excerto.");
+    });
+
+    await queryClient.invalidateQueries({ queryKey: contextQueryKey });
+  }
+
   // «Comparar» and Enter act on 2 to 4 selected lotes; with 5 or more, the page says why it does not.
   function compareSelected() {
     const inTableOrder = groups
@@ -328,9 +340,12 @@ export function DiscoveryPage() {
   return (
     <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_24rem] lg:items-start">
       <section aria-labelledby="discovery-title" className="min-w-0">
-        <h1 id="discovery-title" className="mb-3 text-xl font-semibold">
-          Concursos dentro do raio
-        </h1>
+        <div className="mb-3 flex items-center justify-between gap-3">
+          <h1 id="discovery-title" className="m-0 text-xl font-semibold">
+            Concursos dentro do raio
+          </h1>
+          <AssistantOptions />
+        </div>
         <SearchProfileHeader profile={result.data.profile} />
         {refusal === null ? null : (
           <p role="alert" className="mb-4 text-amber">
@@ -352,6 +367,7 @@ export function DiscoveryPage() {
             panel={ConcursoPanelViewModel.fromDomain(outcome.concurso)}
             onClose={() => change((latest) => DiscoveryView.closeConcurso(latest))}
             onSetCategoria={setCategoria}
+            onCite={citeExcerpt}
           />
         ) : null}
         {consultaId !== undefined && consulta.isError ? (
