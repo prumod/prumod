@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { comparisonLoteIdsSchema } from "../getComparison/getComparison.schema.js";
 import {
   defaultSearch,
   filterCategorias,
@@ -62,4 +63,5 @@ export const discoverySearchSchema = z.object({
     .catch([]),
   sort: z.enum(sorts).catch(defaultSearch.sort),
   consultaId: z.uuid().optional().catch(undefined),
+  comparisonLoteIds: comparisonLoteIdsSchema.optional().catch(undefined),
 });

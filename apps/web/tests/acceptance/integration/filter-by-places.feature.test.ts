@@ -3,6 +3,8 @@ import { feature } from "../../../../../features/discovery/filter-by-places.feat
 import { PlaceCatalogue } from "@prumod/shared/places";
 import { z } from "zod";
 import {
+  ChangeViewUseCase,
+  GetComparisonUseCase,
   DiscoveryView,
   discoveryActions,
   InMemoryRecolhaRepositorySpy,
@@ -10,13 +12,13 @@ import {
   pathTo,
 } from "../../../src/shared/modules/discovery/discovery.js";
 import { LoteTableViewModel } from "../../../src/pages/discovery/viewModels/loteTable.viewModel.js";
-import type { LoteList, PlaceNode } from "../../../src/shared/modules/discovery/discovery.js";
-import { ActionCatalogue } from "../../../src/shared/actions/actions.js";
 import type {
-  ActionContext,
-  ActionInputPayload,
-  Step,
-} from "../../../src/shared/actions/actions.js";
+  DiscoveryActionContext,
+  LoteList,
+  PlaceNode,
+} from "../../../src/shared/modules/discovery/discovery.js";
+import { ActionCatalogue } from "../../../src/shared/actions/actions.js";
+import type { ActionInputPayload, Step } from "../../../src/shared/actions/actions.js";
 import type { Company } from "../../../src/shared/modules/company/company.js";
 import {
   DatabaseLoteStore,
@@ -164,8 +166,15 @@ function bind(createStore: () => Promise<LoteStore>) {
       places,
     });
 
-    const catalogue = new ActionCatalogue<ActionContext<Company>>(
-      discoveryActions<Company>(listLotes, places),
+    const catalogue = new ActionCatalogue<DiscoveryActionContext<Company>, DiscoveryView>(
+      discoveryActions<Company>(
+        listLotes,
+        places,
+        new ChangeViewUseCase({
+          listLotes,
+          getComparison: new GetComparisonUseCase({ lotes: requireStore().repository(), places }),
+        }),
+      ),
     );
 
     return catalogue.call(

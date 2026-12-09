@@ -1,5 +1,9 @@
 import type { Company } from "../../../../../shared/modules/company/company.js";
 import type {
+  DiscoveryActionContext,
+  DiscoveryView,
+} from "../../../../../shared/modules/discovery/discovery.js";
+import type {
   ActionCatalogue,
   ActionContext,
   ActionInputPayload,
@@ -36,8 +40,10 @@ const QUERIES_PER_TOOL_CALL = 2;
 const SUBREQUEST_NOTE = "Limite de pedidos externos atingido neste pedido.";
 
 export type GuardedToolsOptions = {
-  readonly catalogue: ActionCatalogue<ActionContext<Company>>;
+  readonly catalogue: ActionCatalogue<DiscoveryActionContext<Company>, DiscoveryView>;
   readonly context: ActionContext<Company>;
+  /** The current DiscoveryView for view actions; updated after each view action runs. */
+  readonly view?: DiscoveryView;
   readonly allowedKinds?: readonly ActionKind[];
   readonly maxActions?: number;
   /** Subrequests the request has already made or reserved before the first tool call. */
@@ -59,8 +65,9 @@ export type GuardedToolsOptions = {
  * still fit under the Worker's limit.
  */
 export class GuardedTools implements ToolExecutor {
-  private readonly catalogue: ActionCatalogue<ActionContext<Company>>;
+  private readonly catalogue: ActionCatalogue<DiscoveryActionContext<Company>, DiscoveryView>;
   private readonly context: ActionContext<Company>;
+  private currentView: DiscoveryView | undefined;
   private readonly allowedKinds: ReadonlySet<ActionKind>;
   private readonly maxActions: number;
   /** One slot per call, taken synchronously; a slot stays empty until its call finishes. */
@@ -76,10 +83,16 @@ export class GuardedTools implements ToolExecutor {
       actor: { kind: "assistant", userId: options.context.actor.userId },
       now: options.context.now,
     };
+    this.currentView = options.view;
     this.allowedKinds = new Set(options.allowedKinds ?? DEFAULT_ALLOWED_KINDS);
     this.maxActions = options.maxActions ?? DEFAULT_MAX_ACTIONS;
     this.subrequestLimit = options.subrequestLimit ?? SUBREQUEST_LIMIT;
     this.subrequestsSpent = options.subrequestsSpent ?? 0;
+  }
+
+  /** The view after the view actions executed so far, or undefined when none was supplied. */
+  view(): DiscoveryView | undefined {
+    return this.currentView;
   }
 
   definitions(): readonly ToolDefinition[] {
@@ -183,7 +196,14 @@ export class GuardedTools implements ToolExecutor {
     this.subrequestsSpent += cost;
 
     const slot = this.slots.push(undefined) - 1;
-    const executed = await this.catalogue.call(name, this.context, rawInput);
+
+    const callContext: DiscoveryActionContext<Company> =
+      this.currentView === undefined ? this.context : { ...this.context, view: this.currentView };
+
+    const executed = await this.catalogue.call(name, callContext, rawInput);
+
+    if (executed.view !== undefined) this.currentView = executed.view;
+
     const step: RecordedStep = { ...executed.step, input: rawInput, kind: entry.kind };
 
     this.slots[slot] = step;

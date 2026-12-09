@@ -10,6 +10,7 @@ import {
   prazoText,
   warningLabels,
 } from "../../domain/loteFormat.js";
+import { lisbonDateTime } from "../../domain/lisbon.js";
 import { isValorInverted } from "../../domain/ValorFilter.js";
 import type { SearchLotesInputDto } from "./searchLotes.schema.js";
 
@@ -157,6 +158,8 @@ export function presentListingSummary(
       titulo: group.titulo,
       publicationDate: group.publicationDate,
       deadline: prazoText(group.deadline),
+      // Null when the anúncio gives no prazo, so a reply can leave such a concurso out of the most urgent.
+      prazoEntrega: group.deadline === null ? null : lisbonDateTime(new Date(group.deadline)),
       estado: estadoLabels[group.estado],
       lotes: group.lotes.map((lote): ActionInputPayload => ({
         loteId: lote.id,

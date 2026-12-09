@@ -130,11 +130,25 @@ Slice 12 ([#266](https://github.com/prumod/prumod/issues/266)) adds the valor, e
 - `apps/web/tests/acceptance/integration/filter-by-valor-entidade-categoria.feature.test.ts` binds the `@backend` scenarios of `features/discovery/filter-by-valor-entidade-categoria.feature` on both `LoteRepository` adapters (in-memory, and Drizzle read as `cairn_web`), through `ListLotesUseCase`, `DiscoveryView`, `discoverySearchSchema` and the `searchLotes` action.
 - `apps/web/tests/acceptance/e2e/filter-by-valor-entidade-categoria.steps.ts` binds the browser scenarios (valor suggestions and inverted-range warning, dynamic entidade options with 0-lote retention, alvará categoria chips, and URL reload persistence).
 
+Slice 17 ([#271](https://github.com/prumod/prumod/issues/271)) adds the manual categoria tests:
+
+- `apps/web/tests/acceptance/integration/set-a-lote-categoria.feature.test.ts` binds the `@backend` scenarios of `features/discovery/set-a-lote-categoria.feature` on both adapter pairs of `LoteRepository` and `LoteCategoriaRepository` (in-memory, and Drizzle on the disposable database read as `cairn_web`), through `SetLoteCategoriaUseCase`, `ListLotesUseCase` and `DiscoveryWorld`. The «recolha seguinte recalcula» step changes `lote.categoria_cpv` the way the collector's recompute does, without importing the collector (`apps/web` and `apps/collector` never import each other); the recompute itself is the scenario of [#269](https://github.com/prumod/prumod/issues/269).
+- `apps/web/tests/acceptance/e2e/set-a-lote-categoria.steps.ts` binds the browser scenarios: the editor with its 5 categorias, the origin, «Repor categoria do CPV» only for a manual categoria and with no confirmation, and the table, the categoria filter and the consulta using the company's value.
+- `apps/web/src/shared/modules/discovery/repos/loteCategoria/loteCategoria.repository.contract.test.ts` is the kept contract test of the pair.
+- One typical test stays by a risk decision, with no scenario: `setLoteCategoria.useCase.test.ts` (a lote outside the radius is refused before the company's old categoria is read; only a spy on the repository shows that it was not).
+- One more typical test stays by a risk decision, with no scenario: `apps/web/tests/typical/integration/getComparison.categoria.test.ts` (the comparison, which reads its lotes apart from the listing and the consulta, shows the manual categoria of the company that compares and never another company's, on both `LoteRepository` adapters; the `compare-lotes` scenarios set no manual categoria).
+- `discoveryWorld.ts` saves the scenario's lotes again only when a Given changed them, and gives each lote one id for the whole scenario, because a manual categoria keys on the lote id. Its tagged-template chain starts from a stored `feature.background()` builder, because `oxfmt` and the `format-fluent-chain` lint rule lay out a tagged chain differently, and the rule skips chains that start from a stored builder.
+
 Slice 08 ([#262](https://github.com/prumod/prumod/issues/262)) adds the read-only assistant tests:
 
 - `apps/web/tests/acceptance/integration/ask-the-assistant.feature.test.ts` binds all `@backend` scenarios of `features/assistant/ask-the-assistant.feature` on both repository adapters (in-memory, and Drizzle on the disposable database as `cairn_web`), including `AiSdkAssistantRuntime` against a local controlled Anthropic Messages API server.
 - `apps/web/src/pages/discovery/modules/assistant/repos/conversation/conversation.repository.contract.test.ts` runs the shared contract test on both `ConversationRepository` adapters (`InMemoryConversationRepositorySpy` and `DrizzleConversationRepository` as `cairn_web`).
 - `apps/web/tests/acceptance/e2e/assistant.steps.ts` binds the browser scenarios for the assistant panel: empty state, working «a trabalhar…», reply with steps before text, persistence across reload, and 401/403/foreign-Origin refusals.
+
+Slice 13 ([#267](https://github.com/prumod/prumod/issues/267)) adds the assistant's guidance tests:
+
+- `apps/web/tests/acceptance/integration/assistant-guidance.feature.test.ts` binds the `@backend` scenarios of `features/assistant/assistant-guidance.feature` on both `LoteRepository` adapters (in-memory, and Drizzle read as `cairn_web`), through `GuardedTools` (tool calls) and `SendMessageUseCase` with `ScriptedAssistantRuntime` (requests). The conversation is in memory: no guidance rule depends on how it is stored. `apps/web/tests/support/guidanceWorld.ts` is its world.
+- `apps/web/tests/acceptance/e2e/assistant-guidance.steps.ts` binds the browser scenarios: the suggested requests before the first request, their disappearance after it, and a radius refusal with its step.
 
 Slice 07 ([#261](https://github.com/prumod/prumod/issues/261)) adds the recolha messages:
 
@@ -155,6 +169,11 @@ The conversation compaction adds, on top of the assistant's tests:
 - The contract test of `ConversationRepository` also checks that a summary is stored with its covered message, replaced by a later one, and deleted with that message by `discardFrom`, and that `load` returns the runs only of the messages after the summary (the Drizzle adapter must not even parse the model messages of the covered ones: the test corrupts them).
 - `apps/web/src/pages/discovery/modules/assistant/useCases/modelInput.test.ts` is a typical test of the turn input's layout: a comment or request holding the request marker or a sent-context marker cannot forge one, a stored summary is quoted like any other data block, and adjacent `user` messages become one. The scenarios cover the same through the use case, and the worst case of a request with a summary (10 searches, one failed attempt, one summarising call) stays within 45 external requests.
 - `apps/web/tests/acceptance/e2e/assistant.steps.ts` also binds the browser scenario that shows «Conversa resumida» after the covered message.
+
+Slice 21 ([#275](https://github.com/prumod/prumod/issues/275)) adds the lote selection:
+
+- `apps/web/tests/acceptance/integration/select-lotes.feature.test.ts` binds the `@backend` scenarios of `features/discovery/select-lotes.feature` on both `LoteRepository` adapters: `selectLotes` and `clearSelection` through `ActionCatalogue` and `GuardedTools`, and the pruning of the selection through `ChangeViewUseCase`'s `setFilters` case, which slice 19 ([#273](https://github.com/prumod/prumod/issues/273)) registers in the catalogue.
+- `apps/web/tests/acceptance/e2e/select-lotes.steps.ts` binds the browser scenarios: the gestures and keys of `SelectionGestures`, collapsed groups, the selection bar, pruning by a filter, reload and typing in the assistant's field. A step that both sets up and checks a selection («os lotes selecionados são…») reads the Gherkin keyword from `$bddContext`: after «Dado» it selects with clicks, after «Então» it checks.
 
 Lint rejects module mocking (`vi.mock`); tests inject fake dependencies through the public interface instead.
 

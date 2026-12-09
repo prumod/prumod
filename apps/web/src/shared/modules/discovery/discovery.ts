@@ -4,13 +4,28 @@ import { POR_CLASSIFICAR, type CategoriaOfCpv } from "@prumod/shared/categorias"
 import type { PlaceCatalogue } from "@prumod/shared/places";
 import { Alvara } from "../company/company.js";
 import type { ActionContext, ActionEntry, Step } from "../../actions/actions.js";
-import type { ListingCompany, SearchArea } from "./domain/searchArea.js";
+import type { CompanyArea, ListingCompany, SearchArea } from "./domain/searchArea.js";
 import { resolveCategoria } from "./domain/categoriaName.js";
 import { resolveEntidade } from "./domain/entidadeName.js";
 import type { EntidadeOption } from "./domain/loteList.js";
 import { PlaceNameIndex } from "./domain/placeName.js";
 import { placeTreeOf } from "./domain/placeTree.js";
 import { RadiusFilter } from "./domain/RadiusFilter.js";
+import type { DiscoveryView } from "./domain/DiscoveryView.value.js";
+import {
+  ChangeViewUseCase,
+  type ViewActionContext,
+} from "./useCases/changeView/changeView.useCase.js";
+import {
+  clearSelectionInputSchema,
+  closeComparisonInputSchema,
+  compareLotesInputSchema,
+  selectLotesInputSchema,
+  type ClearSelectionInputDto,
+  type CloseComparisonInputDto,
+  type CompareLotesInputDto,
+  type SelectLotesInputDto,
+} from "./useCases/changeView/changeView.schema.js";
 import type { ListLotesUseCase } from "./useCases/listLotes/listLotes.useCase.js";
 import {
   presentListingSummary,
@@ -21,10 +36,33 @@ import {
   toDiscoverySearch,
   type SearchLotesInputDto,
 } from "./useCases/searchLotes/searchLotes.schema.js";
+import type { FindConcursoUseCase } from "./useCases/findConcurso/findConcurso.useCase.js";
+import {
+  presentCandidates,
+  presentFindConcursoEffect,
+} from "./useCases/findConcurso/findConcurso.mapper.js";
+import {
+  findConcursoInputSchema,
+  type FindConcursoInputDto,
+} from "./useCases/findConcurso/findConcurso.schema.js";
+import type { GetConcursoUseCase } from "./useCases/getConcurso/getConcurso.useCase.js";
+import { presentGetConcurso } from "./useCases/getConcurso/getConcurso.mapper.js";
+import {
+  getConcursoInputSchema,
+  type GetConcursoInputDto,
+} from "./useCases/getConcurso/getConcurso.schema.js";
 
 export type { BoundingBox } from "./domain/boundingBox.js";
 
-export type { CandidateLoteReadModel, LotePlaceKind } from "./domain/candidateLote.readModel.js";
+export type {
+  CandidateLoteReadModel,
+  LotePlaceKind,
+  PublicLoteReadModel,
+} from "./domain/candidateLote.readModel.js";
+
+export { categoriaOfLote, cpvCategoriaOf } from "./domain/loteCategoria.js";
+
+export type { CategoriaOrigin, LoteCategoria } from "./domain/loteCategoria.js";
 
 export type { EntidadeReadModel } from "./domain/entidade.readModel.js";
 
@@ -68,7 +106,17 @@ export type {
 
 export { DiscoveryView } from "./domain/DiscoveryView.value.js";
 
-export type { FiltersPatch } from "./domain/DiscoveryView.value.js";
+export type { FiltersPatch, SelectionMode } from "./domain/DiscoveryView.value.js";
+
+export { ChangeViewUseCase };
+
+export type { ViewActionContext };
+
+/** Context accepted by discovery catalogue entries: read actions ignore view, view actions read it. */
+export type DiscoveryActionContext<TCompany extends CompanyArea = CompanyArea> =
+  ActionContext<TCompany> & {
+    readonly view?: DiscoveryView;
+  };
 
 export type { Estado } from "./domain/estado.js";
 
@@ -99,9 +147,26 @@ export {
 
 export { RadiusFilter } from "./domain/RadiusFilter.js";
 
-export type { ListingCompany, SearchArea } from "./domain/searchArea.js";
+export type { CompanyArea, ListingCompany, SearchArea } from "./domain/searchArea.js";
 
 export { InMemoryLoteRepositorySpy } from "./repos/lote/InMemoryLoteRepositorySpy.js";
+
+export { InMemoryLoteCategoriaRepositorySpy } from "./repos/loteCategoria/InMemoryLoteCategoriaRepositorySpy.js";
+
+export type {
+  LoteCategoriaChoice,
+  LoteCategoriaRepository,
+} from "./repos/loteCategoria/loteCategoria.repository.js";
+
+export {
+  setLoteCategoriaInputSchema,
+  type SetLoteCategoriaInputDto,
+} from "./useCases/setLoteCategoria/setLoteCategoria.schema.js";
+
+export {
+  SetLoteCategoriaUseCase,
+  type SetLoteCategoriaOutput,
+} from "./useCases/setLoteCategoria/setLoteCategoria.useCase.js";
 
 export { InMemoryRecolhaRepositorySpy } from "./repos/recolha/InMemoryRecolhaRepositorySpy.js";
 
@@ -125,6 +190,28 @@ export type {
 export type { ConcursoReadModel, ConcursoWithLotesReadModel } from "./domain/concurso.readModel.js";
 
 export { GetConcursoUseCase } from "./useCases/getConcurso/getConcurso.useCase.js";
+
+export { InvalidComparisonSize, LoteComparison } from "./domain/LoteComparison.value.js";
+
+export { GetComparisonUseCase } from "./useCases/getComparison/getComparison.useCase.js";
+
+export type {
+  ComparedLote,
+  ComparisonOutcome,
+} from "./useCases/getComparison/getComparison.useCase.js";
+
+export {
+  comparisonLoteIdsSchema,
+  getComparisonInputSchema,
+} from "./useCases/getComparison/getComparison.schema.js";
+
+export { FindConcursoUseCase } from "./useCases/findConcurso/findConcurso.useCase.js";
+
+export type {
+  ConcursoCandidates,
+  InsideCandidate,
+  OutsideCandidate,
+} from "./domain/concursoCandidates.js";
 
 export type { SearchProfile } from "./domain/searchProfile.js";
 
@@ -180,6 +267,17 @@ function resolvePlaces(
   }
 
   return { placeIds };
+}
+
+/** A view action changes the view it is given; a caller that offers view actions must give one. */
+function viewContextOf<TCompany extends CompanyArea>(
+  context: DiscoveryActionContext<TCompany>,
+): ViewActionContext<TCompany> {
+  const { view } = context;
+
+  if (view === undefined) throw new Error("A view action was called without the current view.");
+
+  return { ...context, view };
 }
 
 function resolveCategorias(
@@ -273,12 +371,17 @@ function refusalCallResult(input: SearchLotesInputDto, refusal: FilterRefusal) {
   };
 }
 
-/** Registers the discovery module's read actions for the shared ActionCatalogue. */
+/** Registers the discovery module's read and view actions for the shared ActionCatalogue. */
 export function discoveryActions<TCompany extends ListingCompany = ListingCompany>(
   listLotes: ListLotesUseCase,
   places: PlaceCatalogue,
-): readonly ActionEntry<ActionContext<TCompany>, unknown>[] {
-  const entry: ActionEntry<ActionContext<TCompany>, SearchLotesInputDto> = {
+  changeView: ChangeViewUseCase,
+): readonly ActionEntry<DiscoveryActionContext<TCompany>, unknown, DiscoveryView>[] {
+  const searchEntry: ActionEntry<
+    DiscoveryActionContext<TCompany>,
+    SearchLotesInputDto,
+    DiscoveryView
+  > = {
     name: "searchLotes",
     kind: "read",
     description:
@@ -341,6 +444,163 @@ export function discoveryActions<TCompany extends ListingCompany = ListingCompan
     },
   };
 
+  const compareLotesEntry: ActionEntry<
+    DiscoveryActionContext<TCompany>,
+    CompareLotesInputDto,
+    DiscoveryView
+  > = {
+    name: "compareLotes",
+    kind: "view",
+    description:
+      "Compara de 2 a 4 lotes dentro do raio da empresa, lado a lado, abrindo a comparação e fechando a consulta. Recusa se o número de lotes não for de 2 a 4 ou se algum lote estiver fora do raio.",
+    inputSchema: compareLotesInputSchema,
+    async execute(context, input) {
+      const { step } = await this.call!(context, input);
+
+      return step;
+    },
+    async call(context, input) {
+      return changeView.execute(viewContextOf(context), { name: "compareLotes", input });
+    },
+  };
+
+  const closeComparisonEntry: ActionEntry<
+    DiscoveryActionContext<TCompany>,
+    CloseComparisonInputDto,
+    DiscoveryView
+  > = {
+    name: "closeComparison",
+    kind: "view",
+    description: "Fecha a comparação de lotes aberta.",
+    inputSchema: closeComparisonInputSchema,
+    async execute(context, input) {
+      const { step } = await this.call!(context, input);
+
+      return step;
+    },
+    async call(context, input) {
+      return changeView.execute(viewContextOf(context), { name: "closeComparison", input });
+    },
+  };
+
+  const selectLotesEntry: ActionEntry<
+    DiscoveryActionContext<TCompany>,
+    SelectLotesInputDto,
+    DiscoveryView
+  > = {
+    name: "selectLotes",
+    kind: "view",
+    description:
+      "Altera a seleção de lotes listados na tabela em modo substituir (replace), acrescentar (add) ou retirar (remove). Recusa se algum lote não estiver listado.",
+    inputSchema: selectLotesInputSchema,
+    async execute(context, input) {
+      const { step } = await this.call!(context, input);
+
+      return step;
+    },
+    async call(context, input) {
+      return changeView.execute(viewContextOf(context), { name: "selectLotes", input });
+    },
+  };
+
+  const clearSelectionEntry: ActionEntry<
+    DiscoveryActionContext<TCompany>,
+    ClearSelectionInputDto,
+    DiscoveryView
+  > = {
+    name: "clearSelection",
+    kind: "view",
+    description: "Limpa a seleção de lotes (lotes) ou a seleção de locais (places).",
+    inputSchema: clearSelectionInputSchema,
+    async execute(context, input) {
+      const { step } = await this.call!(context, input);
+
+      return step;
+    },
+    async call(context, input) {
+      return changeView.execute(viewContextOf(context), { name: "clearSelection", input });
+    },
+  };
+
+  return [
+    // SAFETY: ActionCatalogue validates raw input with entry.inputSchema before invoking execute or call.
+    searchEntry as ActionEntry<DiscoveryActionContext<TCompany>, unknown, DiscoveryView>,
+    // SAFETY: ActionCatalogue validates raw input with entry.inputSchema before invoking execute or call.
+    selectLotesEntry as ActionEntry<DiscoveryActionContext<TCompany>, unknown, DiscoveryView>,
+    // SAFETY: ActionCatalogue validates raw input with entry.inputSchema before invoking execute or call.
+    clearSelectionEntry as ActionEntry<DiscoveryActionContext<TCompany>, unknown, DiscoveryView>,
+    // SAFETY: ActionCatalogue validates raw input with entry.inputSchema before invoking execute or call.
+    compareLotesEntry as ActionEntry<DiscoveryActionContext<TCompany>, unknown, DiscoveryView>,
+    // SAFETY: ActionCatalogue validates raw input with entry.inputSchema before invoking execute or call.
+    closeComparisonEntry as ActionEntry<DiscoveryActionContext<TCompany>, unknown, DiscoveryView>,
+  ];
+}
+
+/**
+ * Registers the two read actions on a single concurso: `getConcurso` reads one by id, `findConcurso`
+ * finds concursos by name. The radius is their only limit (design «Action catalogue», radius guard).
+ */
+export function concursoActions<TCompany extends ListingCompany = ListingCompany>(
+  getConcurso: GetConcursoUseCase,
+  findConcurso: FindConcursoUseCase,
+): readonly ActionEntry<ActionContext<TCompany>, unknown>[] {
+  const get: ActionEntry<ActionContext<TCompany>, GetConcursoInputDto> = {
+    name: "getConcurso",
+    kind: "read",
+    description:
+      "Lê os dados de um concurso dentro do raio da empresa pelo seu identificador: entidade adjudicante, plataforma, prazo de entrega, estado e, em cada lote, a obra, a categoria, o valor, o prazo de execução e o local. Um concurso fora do raio é recusado sem os seus dados.",
+    inputSchema: getConcursoInputSchema,
+    async execute(context, input) {
+      const { step } = await this.call!(context, input);
+
+      return step;
+    },
+    async call(context, input) {
+      const presented = presentGetConcurso(await getConcurso.execute(context, input.concursoId));
+
+      const step: Step = {
+        action: "getConcurso",
+        input,
+        outcome: presented.outcome,
+        effect: presented.effect,
+      };
+
+      return {
+        step: presented.reason === undefined ? step : { ...step, reason: presented.reason },
+        result: presented.result,
+      };
+    },
+  };
+
+  const find: ActionEntry<ActionContext<TCompany>, FindConcursoInputDto> = {
+    name: "findConcurso",
+    kind: "read",
+    description:
+      "Procura concursos pelo nome. Devolve os candidatos dentro do raio da empresa (identificador, título, distância e se estão na listagem) e, fora do raio, só o título, a distância e o raio. Um nome que corresponde a vários concursos devolve todos: pergunte à pessoa qual quer.",
+    inputSchema: findConcursoInputSchema,
+    async execute(context, input) {
+      const { step } = await this.call!(context, input);
+
+      return step;
+    },
+    async call(context, input) {
+      const found = await findConcurso.execute(context, input.name);
+
+      return {
+        step: {
+          action: "findConcurso",
+          input,
+          outcome: "applied",
+          effect: presentFindConcursoEffect(input, found),
+        },
+        result: presentCandidates(found),
+      };
+    },
+  };
+
   // SAFETY: ActionCatalogue validates raw input with entry.inputSchema before invoking execute or call.
-  return [entry as ActionEntry<ActionContext<TCompany>, unknown>];
+  return [
+    get as ActionEntry<ActionContext<TCompany>, unknown>,
+    find as ActionEntry<ActionContext<TCompany>, unknown>,
+  ];
 }

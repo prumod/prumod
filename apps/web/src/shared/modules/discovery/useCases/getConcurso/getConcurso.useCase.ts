@@ -18,7 +18,7 @@ export class GetConcursoUseCase {
     const { lotes, places } = this.dependencies;
     const radiusKm = context.company.radius;
 
-    const found = await lotes.findConcurso(concursoId);
+    const found = await lotes.findConcurso(context.company.id, concursoId);
 
     if (found === null) return { outcome: "refused", reason: "notFound", radiusKm };
 

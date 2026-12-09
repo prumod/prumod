@@ -1,6 +1,6 @@
 import { PlaceCatalogue } from "@prumod/shared/places";
 import { describe, expect, it } from "vitest";
-import type { CandidateLoteReadModel } from "./candidateLote.readModel.js";
+import type { PublicLoteReadModel } from "./candidateLote.readModel.js";
 import { RadiusFilter } from "./RadiusFilter.js";
 
 const places = PlaceCatalogue.caop2025();
@@ -12,8 +12,8 @@ const leiria = {
 
 function loteAt(
   kmNorth: number,
-  overrides: Partial<CandidateLoteReadModel> = {},
-): CandidateLoteReadModel {
+  overrides: Partial<PublicLoteReadModel> = {},
+): PublicLoteReadModel {
   return {
     id: "lote",
     numero: 1,

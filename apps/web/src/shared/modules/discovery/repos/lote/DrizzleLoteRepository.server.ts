@@ -10,14 +10,18 @@ import type { CategoriaId } from "@prumod/shared/categorias";
 import { lotePlaceKinds } from "../../domain/candidateLote.readModel.js";
 import type {
   CandidateLoteReadModel,
+  ComparisonLoteReadModel,
   LotePlaceKind,
+  PublicLoteReadModel,
 } from "../../domain/candidateLote.readModel.js";
+import { accentedLetters, plainLetters } from "../../domain/concursoName.js";
 import type { AnuncioRecord } from "../../domain/concurso.js";
 import type {
   ConcursoReadModel,
   ConcursoWithLotesReadModel,
 } from "../../domain/concurso.readModel.js";
 import type { EntidadeReadModel } from "../../domain/entidade.readModel.js";
+import { loteCategoriaManualTable } from "../../infra/outgoing/drizzle/loteCategoriaManualTable.server.js";
 import type { LoteRepository, Narrowing } from "./lote.repository.js";
 
 function placeKindOf(value: string): LotePlaceKind {
@@ -31,7 +35,7 @@ function placeKindOf(value: string): LotePlaceKind {
 // The lote and concurso columns both listings read, with the concurso's publication date as text
 // in a fixed format, so the Worker and Node both give «2026-12-02»: the driver returns a date
 // column as a string in Node and not in the Worker.
-const candidateColumns = {
+const publicColumns = {
   id: loteTable.id,
   numero: loteTable.numero,
   obra: loteTable.obra,
@@ -54,7 +58,10 @@ const candidateColumns = {
   lotesAlterados: concursoTable.lotesAlterados,
 };
 
-type CandidateRecord = {
+// The same columns with the viewing company's manual categoria, null when it chose none.
+const candidateColumns = { ...publicColumns, categoriaManual: loteCategoriaManualTable.categoria };
+
+type PublicRecord = {
   id: string;
   numero: number;
   obra: string;
@@ -77,7 +84,9 @@ type CandidateRecord = {
   lotesAlterados: boolean;
 };
 
-function candidateOf(row: CandidateRecord): CandidateLoteReadModel {
+type CandidateRecord = PublicRecord & { categoriaManual: string | null };
+
+function publicLoteOf(row: PublicRecord): PublicLoteReadModel {
   return {
     id: row.id,
     numero: row.numero,
@@ -105,8 +114,22 @@ function candidateOf(row: CandidateRecord): CandidateLoteReadModel {
   };
 }
 
-function narrowingKey({ box, publicationDate, deadlineNotBefore }: Narrowing): string {
+function candidateOf(row: CandidateRecord): CandidateLoteReadModel {
+  return {
+    ...publicLoteOf(row),
+    // SAFETY: the lote_categoria_manual_categoria_check constraint allows only the five categoria ids.
+    categoriaManual: row.categoriaManual as CategoriaId | null,
+  };
+}
+
+/** A word as a LIKE pattern's literal text: «%», «_» and the escape character lose their meaning. */
+function escapeLike(word: string) {
+  return word.replaceAll(/[\\%_]/g, (character) => `\\${character}`);
+}
+
+function narrowingKey(companyId: string, { box, publicationDate, deadlineNotBefore }: Narrowing) {
   return JSON.stringify({
+    companyId,
     box,
     publicationDate,
     deadlineNotBefore: deadlineNotBefore === null ? null : deadlineNotBefore.toISOString(),
@@ -119,8 +142,8 @@ export class DrizzleLoteRepository implements LoteRepository {
 
   constructor(private readonly db: Database) {}
 
-  async findCandidates(narrowing: Narrowing) {
-    const key = narrowingKey(narrowing);
+  async findCandidates(companyId: string, narrowing: Narrowing) {
+    const key = narrowingKey(companyId, narrowing);
     const cached = this.cache.get(key);
 
     if (cached !== undefined) return [...cached];
@@ -134,6 +157,13 @@ export class DrizzleLoteRepository implements LoteRepository {
       .innerJoin(
         entidadeAdjudicanteTable,
         eq(entidadeAdjudicanteTable.id, concursoTable.entidadeId),
+      )
+      .leftJoin(
+        loteCategoriaManualTable,
+        and(
+          eq(loteCategoriaManualTable.loteId, loteTable.id),
+          eq(loteCategoriaManualTable.companyId, companyId),
+        ),
       )
       .where(
         and(
@@ -167,6 +197,48 @@ export class DrizzleLoteRepository implements LoteRepository {
     return [...candidates];
   }
 
+  async findLotes(companyId: string, ids: readonly string[]): Promise<ComparisonLoteReadModel[]> {
+    if (ids.length === 0) return [];
+
+    const rows = await this.db
+      .select({ ...candidateColumns, plataforma: concursoTable.plataforma })
+      .from(loteTable)
+      .innerJoin(concursoTable, eq(concursoTable.id, loteTable.concursoId))
+      .innerJoin(
+        entidadeAdjudicanteTable,
+        eq(entidadeAdjudicanteTable.id, concursoTable.entidadeId),
+      )
+      .leftJoin(
+        loteCategoriaManualTable,
+        and(
+          eq(loteCategoriaManualTable.loteId, loteTable.id),
+          eq(loteCategoriaManualTable.companyId, companyId),
+        ),
+      )
+      .where(inArray(loteTable.id, [...ids]));
+
+    return rows.map((row) => ({ ...candidateOf(row), plataforma: row.plataforma }));
+  }
+
+  async findByTitleWords(words: readonly string[]): Promise<PublicLoteReadModel[]> {
+    if (words.length === 0) return [];
+
+    // The title is folded as `foldTitle` does: accents removed, then lower case.
+    const folded = sql`lower(translate(${concursoTable.titulo}, ${accentedLetters}, ${plainLetters}))`;
+
+    const rows = await this.db
+      .select(publicColumns)
+      .from(loteTable)
+      .innerJoin(concursoTable, eq(concursoTable.id, loteTable.concursoId))
+      .innerJoin(
+        entidadeAdjudicanteTable,
+        eq(entidadeAdjudicanteTable.id, concursoTable.entidadeId),
+      )
+      .where(and(...words.map((word) => sql`${folded} like ${`%${escapeLike(word)}%`}`)));
+
+    return rows.map(publicLoteOf);
+  }
+
   async findEntidades(ids: readonly string[]): Promise<EntidadeReadModel[]> {
     if (ids.length === 0) return [];
 
@@ -179,40 +251,63 @@ export class DrizzleLoteRepository implements LoteRepository {
       .where(inArray(entidadeAdjudicanteTable.id, [...ids]));
   }
 
-  async findConcurso(concursoId: string): Promise<ConcursoWithLotesReadModel | null> {
-    const [header] = await this.db
-      .select({
-        id: concursoTable.id,
-        titulo: concursoTable.titulo,
-        entidade: entidadeAdjudicanteTable.designacao,
-        plataforma: concursoTable.plataforma,
-        publicationDate: sql<string>`to_char(${concursoTable.publicationDate}, 'YYYY-MM-DD')`,
-        deadline: concursoTable.deadline,
-        alterado: concursoTable.alterado,
-        intencaoCancelamento: concursoTable.intencaoCancelamento,
-        lotesAlterados: concursoTable.lotesAlterados,
-      })
-      .from(concursoTable)
-      .innerJoin(
-        entidadeAdjudicanteTable,
-        eq(entidadeAdjudicanteTable.id, concursoTable.entidadeId),
-      )
-      .where(eq(concursoTable.id, concursoId));
+  /** One `db.batch`, so a concurso costs one subrequest, as a tool call of the assistant is budgeted. */
+  async findConcurso(
+    companyId: string,
+    concursoId: string,
+  ): Promise<ConcursoWithLotesReadModel | null> {
+    const [headers, anuncios, lotes] = await this.db.batch([
+      this.db
+        .select({
+          id: concursoTable.id,
+          titulo: concursoTable.titulo,
+          entidade: entidadeAdjudicanteTable.designacao,
+          plataforma: concursoTable.plataforma,
+          publicationDate: sql<string>`to_char(${concursoTable.publicationDate}, 'YYYY-MM-DD')`,
+          deadline: concursoTable.deadline,
+          alterado: concursoTable.alterado,
+          intencaoCancelamento: concursoTable.intencaoCancelamento,
+          lotesAlterados: concursoTable.lotesAlterados,
+        })
+        .from(concursoTable)
+        .innerJoin(
+          entidadeAdjudicanteTable,
+          eq(entidadeAdjudicanteTable.id, concursoTable.entidadeId),
+        )
+        .where(eq(concursoTable.id, concursoId)),
+      this.db
+        .select({
+          numero: anuncioTable.numero,
+          publicationDate: sql<string>`to_char(${anuncioTable.publicationDate}, 'YYYY-MM-DD')`,
+          link: anuncioTable.link,
+          altersAnuncioId: anuncioTable.altersAnuncioId,
+          motivo: anuncioTable.motivo,
+          descricaoAlteracoes: anuncioTable.descricaoAlteracoes,
+        })
+        .from(anuncioTable)
+        .where(eq(anuncioTable.concursoId, concursoId))
+        .orderBy(asc(anuncioTable.publicationDate), asc(anuncioTable.identificacao)),
+      this.db
+        .select(candidateColumns)
+        .from(loteTable)
+        .innerJoin(concursoTable, eq(concursoTable.id, loteTable.concursoId))
+        .innerJoin(
+          entidadeAdjudicanteTable,
+          eq(entidadeAdjudicanteTable.id, concursoTable.entidadeId),
+        )
+        .leftJoin(
+          loteCategoriaManualTable,
+          and(
+            eq(loteCategoriaManualTable.loteId, loteTable.id),
+            eq(loteCategoriaManualTable.companyId, companyId),
+          ),
+        )
+        .where(eq(loteTable.concursoId, concursoId)),
+    ]);
+
+    const [header] = headers;
 
     if (header === undefined) return null;
-
-    const anuncios = await this.db
-      .select({
-        numero: anuncioTable.numero,
-        publicationDate: sql<string>`to_char(${anuncioTable.publicationDate}, 'YYYY-MM-DD')`,
-        link: anuncioTable.link,
-        altersAnuncioId: anuncioTable.altersAnuncioId,
-        motivo: anuncioTable.motivo,
-        descricaoAlteracoes: anuncioTable.descricaoAlteracoes,
-      })
-      .from(anuncioTable)
-      .where(eq(anuncioTable.concursoId, concursoId))
-      .orderBy(asc(anuncioTable.publicationDate), asc(anuncioTable.identificacao));
 
     const concurso: ConcursoReadModel = {
       ...header,
@@ -226,16 +321,20 @@ export class DrizzleLoteRepository implements LoteRepository {
       })),
     };
 
-    const lotes = await this.db
-      .select(candidateColumns)
+    return { concurso, lotes: lotes.map(candidateOf) };
+  }
+
+  async findLote(loteId: string): Promise<PublicLoteReadModel | null> {
+    const [row] = await this.db
+      .select(publicColumns)
       .from(loteTable)
       .innerJoin(concursoTable, eq(concursoTable.id, loteTable.concursoId))
       .innerJoin(
         entidadeAdjudicanteTable,
         eq(entidadeAdjudicanteTable.id, concursoTable.entidadeId),
       )
-      .where(eq(loteTable.concursoId, concursoId));
+      .where(eq(loteTable.id, loteId));
 
-    return { concurso, lotes: lotes.map(candidateOf) };
+    return row === undefined ? null : publicLoteOf(row);
   }
 }

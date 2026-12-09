@@ -18,17 +18,25 @@ import {
 } from "./pages/discovery/modules/assistant/assistant.server.js";
 import { companyActions, UpdateCompanyProfileUseCase } from "./shared/modules/company/company.js";
 import {
+  ChangeViewUseCase,
+  concursoActions,
   discoveryActions,
+  FindConcursoUseCase,
+  GetComparisonUseCase,
   GetConcursoUseCase,
   ListLotesUseCase,
+  SetLoteCategoriaUseCase,
+  type DiscoveryActionContext,
+  type DiscoveryView,
 } from "./shared/modules/discovery/discovery.js";
 import {
+  DrizzleLoteCategoriaRepository,
   DrizzleLoteRepository,
   DrizzleRecolhaRepository,
 } from "./shared/modules/discovery/discovery.server.js";
 import { DrizzleAccessRepository } from "./shared/modules/access/access.server.js";
 import type { AccessRepository } from "./shared/modules/access/access.js";
-import { ActionCatalogue, type ActionContext } from "./shared/actions/actions.js";
+import { ActionCatalogue } from "./shared/actions/actions.js";
 import type { Company, CompanyRepository } from "./shared/modules/company/company.js";
 import { DrizzleCompanyRepository } from "./shared/modules/company/company.server.js";
 
@@ -211,19 +219,38 @@ export function createAssistantRuntime(env: AssistantEnvironment): ComposedAssis
   }
 }
 
+/** The discovery reads the catalogue's entries run; the concurso reads are optional. */
+export type DiscoveryReads = {
+  readonly listLotes: ListLotesUseCase;
+  readonly getComparison: GetComparisonUseCase;
+  readonly concursos?: {
+    readonly getConcurso: GetConcursoUseCase;
+    readonly findConcurso: FindConcursoUseCase;
+  };
+};
+
 /**
  * Builds the web app's ActionCatalogue from its feature action registrations
  * (design «Action catalogue», «Module map»).
  */
-export function createActionCatalogue(companies: CompanyRepository, listLotes?: ListLotesUseCase) {
+export function createActionCatalogue(companies: CompanyRepository, reads?: DiscoveryReads) {
   const updateCompanyProfile = new UpdateCompanyProfileUseCase(companies);
 
-  const discovery = listLotes
-    ? discoveryActions<Company>(listLotes, PlaceCatalogue.caop2025())
+  const discovery = reads
+    ? discoveryActions<Company>(
+        reads.listLotes,
+        PlaceCatalogue.caop2025(),
+        new ChangeViewUseCase({ listLotes: reads.listLotes, getComparison: reads.getComparison }),
+      )
     : [];
 
-  return new ActionCatalogue<ActionContext<Company>>([
+  const concursoReads = reads?.concursos
+    ? concursoActions<Company>(reads.concursos.getConcurso, reads.concursos.findConcurso)
+    : [];
+
+  return new ActionCatalogue<DiscoveryActionContext<Company>, DiscoveryView>([
     ...discovery,
+    ...concursoReads,
     ...companyActions(updateCompanyProfile),
   ]);
 }
@@ -258,11 +285,20 @@ export function createServices(database: Database, env: AssistantEnvironment) {
   const recolhas = new DrizzleRecolhaRepository(database);
   const conversations = new DrizzleConversationRepository(database);
   const listLotes = new ListLotesUseCase({ lotes, recolhas, places });
+  const getComparison = new GetComparisonUseCase({ lotes, places });
+  const getConcurso = new GetConcursoUseCase({ lotes, places });
+  const findConcurso = new FindConcursoUseCase({ lotes, places, listLotes });
 
   return {
     updateCompanyProfile: new UpdateCompanyProfileUseCase(companies),
     listLotes,
-    getConcurso: new GetConcursoUseCase({ lotes, places }),
+    getConcurso,
+    setLoteCategoria: new SetLoteCategoriaUseCase({
+      lotes,
+      categorias: new DrizzleLoteCategoriaRepository(database),
+      places,
+    }),
+    getComparison,
     getConversation: new GetConversationUseCase(conversations),
     get sendMessage() {
       const { runtime, dailyLimit, historyTokenLimit } = createAssistantRuntime(env);
@@ -270,7 +306,11 @@ export function createServices(database: Database, env: AssistantEnvironment) {
       return new SendMessageUseCase({
         conversations,
         listLotes,
-        catalogue: createActionCatalogue(companies, listLotes),
+        catalogue: createActionCatalogue(companies, {
+          listLotes,
+          getComparison,
+          concursos: { getConcurso, findConcurso },
+        }),
         runtime,
         modelInput: new ModelInput(historyTokenLimit),
         dailyLimit,

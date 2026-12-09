@@ -7,10 +7,11 @@ import type {
 } from "../../src/shared/modules/access/access.js";
 import type { CompanyRepository } from "../../src/shared/modules/company/company.js";
 import type {
-  CandidateLoteReadModel,
   ConcursoWithLotesReadModel,
   EntidadeReadModel,
+  LoteCategoriaRepository,
   LoteRepository,
+  PublicLoteReadModel,
   RecolhaReadModel,
   RecolhaRepository,
 } from "../../src/shared/modules/discovery/discovery.js";
@@ -52,8 +53,10 @@ const _companyRepository: AssertRepository<CompanyRepository> = true;
 
 const _loteRepository: AssertRepository<
   LoteRepository,
-  CandidateLoteReadModel | ConcursoWithLotesReadModel | EntidadeReadModel
+  PublicLoteReadModel | ConcursoWithLotesReadModel | EntidadeReadModel
 > = true;
+
+const _loteCategoriaRepository: AssertRepository<LoteCategoriaRepository> = true;
 
 const _recolhaRepository: AssertRepository<RecolhaRepository, RecolhaReadModel> = true;
 
@@ -105,6 +108,7 @@ describe("Decision 7: web repository return types", () => {
       _accessRepository,
       _companyRepository,
       _loteRepository,
+      _loteCategoriaRepository,
       _recolhaRepository,
       _conversationRepository,
       _badPlainObject,

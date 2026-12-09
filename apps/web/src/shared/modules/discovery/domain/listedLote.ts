@@ -1,6 +1,6 @@
 import type { Place, PlaceCatalogue } from "@prumod/shared/places";
-import { POR_CLASSIFICAR } from "@prumod/shared/categorias";
 import type { CandidateLoteReadModel } from "./candidateLote.readModel.js";
+import { categoriaOfLote } from "./loteCategoria.js";
 import type { ListedLote, LoteWarning } from "./loteList.js";
 import type { RadiusFilter } from "./RadiusFilter.js";
 
@@ -39,11 +39,14 @@ export function listedLoteOf(
   radius: RadiusFilter,
   places: PlaceCatalogue,
 ): ListedLote {
+  const { categoria, origem } = categoriaOfLote(lote);
+
   return {
     id: lote.id,
     numero: lote.numero,
     obra: lote.obra,
-    categoria: lote.categoriaCpv ?? POR_CLASSIFICAR,
+    categoria,
+    categoriaOrigem: origem,
     valorCents: lote.valorCents,
     place: placeNames(lote.placeId === null ? undefined : places.get(lote.placeId), places),
     distanceKm: radius.distanceKmOf(lote),

@@ -51,6 +51,18 @@ const places = new Map<string, Place>([
     },
   ],
   [
+    "Leiria|Leiria|Todas",
+    {
+      placeKind: "todoConcelho",
+      placeId: "1009:todo",
+      distritoCode: "10",
+      concelhoCode: "1009",
+      freguesiaCode: null,
+      latitude: 39.76205,
+      longitude: -8.77453,
+    },
+  ],
+  [
     "Coimbra|Soure|Todas",
     {
       placeKind: "todoConcelho",
@@ -94,13 +106,13 @@ let listLotesRequest: { url: string; headers: Record<string, string> } | undefin
 Before(async () => {
   resetRefusalStatus();
   await database().query(
-    "DELETE FROM lote; DELETE FROM anuncio; DELETE FROM concurso; DELETE FROM entidade_adjudicante",
+    "DELETE FROM lote_categoria_manual; DELETE FROM lote; DELETE FROM anuncio; DELETE FROM concurso; DELETE FROM entidade_adjudicante",
   );
 });
 
 After(async () => {
   await database().query(
-    "DELETE FROM lote; DELETE FROM anuncio; DELETE FROM concurso; DELETE FROM entidade_adjudicante",
+    "DELETE FROM lote_categoria_manual; DELETE FROM lote; DELETE FROM anuncio; DELETE FROM concurso; DELETE FROM entidade_adjudicante",
   );
 });
 

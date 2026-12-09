@@ -1,6 +1,5 @@
 import {
   EMPTY,
-  categoriaName,
   distanceText,
   estadoLabels,
   formatEuros,
@@ -10,6 +9,7 @@ import {
   type ConcursoDetail,
   type ConcursoOutcome,
 } from "../../../shared/modules/discovery/discovery.js";
+import { LoteCategoriaViewModel } from "./loteCategoria.viewModel.js";
 
 /** A stored anúncio link opens only when it is an https address; any other scheme is shown as text. */
 export function httpsLinkOf(link: string | null) {
@@ -38,7 +38,7 @@ export type ConcursoAnuncioRowViewModel = {
 export type ConcursoLoteRowViewModel = {
   readonly numero: number;
   readonly obra: string;
-  readonly categoria: string;
+  readonly categoria: LoteCategoriaViewModel;
   readonly valor: string;
   readonly prazoExecucao: string;
   readonly distrito: string;
@@ -88,7 +88,7 @@ export const ConcursoPanelViewModel = {
       lotes: concurso.lotes.map((lote) => ({
         numero: lote.numero,
         obra: lote.obra,
-        categoria: categoriaName(lote.categoria),
+        categoria: LoteCategoriaViewModel.fromDomain(lote),
         valor: lote.valorCents === null ? EMPTY : formatEuros(lote.valorCents),
         prazoExecucao: lote.prazoExecucaoDias === null ? EMPTY : `${lote.prazoExecucaoDias} dias`,
         distrito: lote.place.distrito ?? EMPTY,
