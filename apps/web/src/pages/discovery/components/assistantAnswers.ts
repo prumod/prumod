@@ -91,20 +91,27 @@ export function staleAfterConfirm(message: {
 }
 
 /**
- * The queries a send makes stale: when the request settled an earlier change, the data it shows may
- * have changed, as after a confirmation (review E, finding 3). A send that settled none makes none stale.
+ * The queries a send makes stale. A reply that settled an earlier change may have changed the data
+ * the page shows, as a confirmation does (review E, finding 3); a reply that settled none makes none
+ * stale. A request the server refused or could not serve may still have settled an earlier change
+ * before it did, so it makes all of them stale (review E2, finding 2).
  */
-export function staleAfterSend(reply: {
-  readonly changedData: boolean;
-}): readonly (readonly unknown[])[] {
+export function staleAfterSend(
+  reply:
+    | { readonly kind: "replied"; readonly changedData: boolean }
+    | { readonly kind: "refused" | "unavailable" },
+): readonly (readonly unknown[])[] {
+  if (reply.kind !== "replied") return staleAfterFailedRequest();
+
   return reply.changedData ? dataQueryKeys() : [];
 }
 
 /**
- * The queries a confirmation that failed makes stale: all of them, because the server may have
- * applied some of its changes, or the whole confirmation, before the page got the error.
+ * The queries a confirmation or a send that did not come back as a reply makes stale: all of them,
+ * because the server may have applied some of its changes, or settled an earlier one, before it
+ * refused the request or the page got the error (review E2, finding 2).
  */
-export function staleAfterFailedConfirm(): readonly (readonly unknown[])[] {
+export function staleAfterFailedRequest(): readonly (readonly unknown[])[] {
   return [...DATA_QUERY_KEYS.map((key) => [key]), ["assistantConversation"], contextQueryKey];
 }
 

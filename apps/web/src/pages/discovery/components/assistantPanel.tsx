@@ -28,7 +28,7 @@ import {
   attachedItemIds,
   changesWhatIsShown,
   staleAfterConfirm,
-  staleAfterFailedConfirm,
+  staleAfterFailedRequest,
   staleAfterSend,
   supersededPending,
   tooManyItemsRefusal,
@@ -395,6 +395,10 @@ export function AssistantPanel({
         return;
       }
 
+      // The request may have settled an earlier change before it refused the message.
+      for (const queryKey of staleAfterSend(response))
+        void queryClient.invalidateQueries({ queryKey });
+
       setDraft(variables.text);
       setNotice(response.message);
     },
@@ -408,9 +412,12 @@ export function AssistantPanel({
       setPendingText(null);
       setDraft(variables.text);
 
+      // A refused send may have settled an earlier change first: the page shows what the server kept.
+      for (const queryKey of staleAfterFailedRequest())
+        void queryClient.invalidateQueries({ queryKey });
+
       if (error instanceof Response && error.status === 409) {
         setNotice("A conversa foi atualizada por outro pedido. Tente novamente.");
-        void queryClient.invalidateQueries({ queryKey: ["assistantConversation"] });
 
         return;
       }
@@ -459,7 +466,7 @@ export function AssistantPanel({
       setAnswers(new Map());
 
       // The page shows what the server kept, whatever the error.
-      for (const queryKey of staleAfterFailedConfirm())
+      for (const queryKey of staleAfterFailedRequest())
         void queryClient.invalidateQueries({ queryKey });
 
       setNotice(

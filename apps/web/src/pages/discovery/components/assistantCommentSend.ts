@@ -7,7 +7,12 @@ import {
 } from "../../../shared/modules/discovery/discovery.js";
 import { getConversation } from "../modules/assistant/useCases/getConversation/getConversation.controller.js";
 import { sendMessage } from "../modules/assistant/useCases/sendMessage/sendMessage.controller.js";
-import { shownByCommentReply, type CommentNotSent } from "./assistantAnswers.js";
+import {
+  shownByCommentReply,
+  staleAfterFailedRequest,
+  staleAfterSend,
+  type CommentNotSent,
+} from "./assistantAnswers.js";
 import { contextQueryKey } from "./context/contextList.js";
 
 /** The lotes or the places a comment is about: one kind, by id. */
@@ -32,14 +37,20 @@ export async function sendCommentToAssistant(
     queryFn: () => getConversation(),
   });
 
+  const invalidate = (keys: readonly (readonly unknown[])[]) =>
+    Promise.all(keys.map((queryKey) => queryClient.invalidateQueries({ queryKey })));
+
+  // A request the server refused may still have settled an earlier change first, so a failure makes
+  // the page's data stale as well (review E2, findings 1 and 2).
   const reply = await sendMessage({
     data: { comment, view: viewDtoOf(view), position: conversation.nextPosition },
+  }).catch(async (error: Error | Response) => {
+    await invalidate(staleAfterFailedRequest());
+
+    throw error;
   });
 
-  await Promise.all([
-    queryClient.invalidateQueries({ queryKey: ["assistantConversation"] }),
-    queryClient.invalidateQueries({ queryKey: contextQueryKey }),
-  ]);
+  await invalidate([["assistantConversation"], contextQueryKey, ...staleAfterSend(reply)]);
 
   return shownByCommentReply(reply);
 }

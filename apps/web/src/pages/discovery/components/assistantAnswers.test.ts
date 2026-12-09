@@ -224,7 +224,7 @@ describe("what a confirmation makes stale", () => {
 
 describe("what a send makes stale (review E, finding 3)", () => {
   it("makes the data and the conversation stale when the request settled an earlier change", () => {
-    expect(staleAfterSend({ changedData: true })).toEqual([
+    expect(staleAfterSend({ kind: "replied", changedData: true })).toEqual([
       ["listLotes"],
       ["getConcurso"],
       ["getComparison"],
@@ -234,8 +234,22 @@ describe("what a send makes stale (review E, finding 3)", () => {
   });
 
   it("makes nothing stale when the request settled no earlier change", () => {
-    expect(staleAfterSend({ changedData: false })).toEqual([]);
+    expect(staleAfterSend({ kind: "replied", changedData: false })).toEqual([]);
   });
+
+  it.each(["refused", "unavailable"] as const)(
+    "makes all of them stale when the request was %s, because it may have settled an earlier change first (review E2, finding 2)",
+    (kind) => {
+      expect(staleAfterSend({ kind })).toEqual([
+        ["listLotes"],
+        ["getConcurso"],
+        ["getComparison"],
+        ["companyProfile"],
+        ["assistantConversation"],
+        contextQueryKey,
+      ]);
+    },
+  );
 });
 
 describe("tooManyItemsRefusal", () => {
