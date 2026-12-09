@@ -1,7 +1,7 @@
 {
   "version": "8",
   "dialect": "postgres",
-  "id": "1a343c88-5275-4377-b690-3512c108d4d8",
+  "id": "5fb4c30a-c736-47b3-aea8-3a9ac2e6f9c6",
   "prevIds": ["8647ca31-59dd-4141-b5c6-e36ec3c89119", "aaa28fe0-ee45-4c0f-81a3-d146a1955125"],
   "ddl": [
     {
@@ -4214,7 +4214,7 @@
       "table": "assistant_step"
     },
     {
-      "value": "NOT \"applying\" OR \"confirmation\" = 'confirmed'",
+      "value": "NOT \"applying\" OR \"confirmation\" IS NOT DISTINCT FROM 'confirmed'",
       "name": "assistant_step_applying_check",
       "entityType": "checks",
       "schema": "public",

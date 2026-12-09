@@ -150,9 +150,10 @@ export const assistantStepTable = pgTable(
       "assistant_step_confirmation_check",
       sql`${table.confirmation} IS NULL OR ${table.confirmation} IN ('pending', 'confirmed', 'cancelled', 'naoConfirmada')`,
     ),
+    // NULL is not confirmed: an applying step with no confirmation fails the check, not passes it.
     check(
       "assistant_step_applying_check",
-      sql`NOT ${table.applying} OR ${table.confirmation} = 'confirmed'`,
+      sql`NOT ${table.applying} OR ${table.confirmation} IS NOT DISTINCT FROM 'confirmed'`,
     ),
     check(
       "assistant_step_refused_by_guard_check",
