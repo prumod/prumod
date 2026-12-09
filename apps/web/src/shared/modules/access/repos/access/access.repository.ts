@@ -1,11 +1,5 @@
 import type { Access } from "../../domain/Access.entity.js";
-
-export type PersonAccess = {
-  userId: string;
-  name: string;
-  email: string;
-  access: Access;
-};
+import type { PersonAccessReadModel } from "../../domain/personAccess.readModel.js";
 
 export interface AccessRepository {
   findAccess(userId: string): Promise<Access | undefined>;
@@ -14,6 +8,6 @@ export interface AccessRepository {
   insertAccessIfAbsent(access: Access): Promise<void>;
   hasAdministrator(): Promise<boolean>;
   save(access: Access): Promise<void>;
-  listPeople(): Promise<PersonAccess[]>;
+  listPeople(): Promise<PersonAccessReadModel[]>;
   installationCompanyId(): Promise<string>;
 }

@@ -35,4 +35,4 @@ export const updateCompanyProfileInputSchema = z
   })
   .strict();
 
-export type UpdateCompanyProfileInput = z.infer<typeof updateCompanyProfileInputSchema>;
+export type UpdateCompanyProfileInputDto = z.infer<typeof updateCompanyProfileInputSchema>;

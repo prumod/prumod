@@ -1,5 +1,8 @@
 import { Button } from "@ui-sdk/react/button";
-import type { LoteTable, RecolhaNotice } from "../../../shared/modules/discovery/discovery.js";
+import type {
+  LoteTableViewModel,
+  RecolhaNoticeViewModel,
+} from "../viewModels/loteTable.viewModel.js";
 
 const columns = [
   "Lote",
@@ -13,7 +16,7 @@ const columns = [
 ] as const;
 
 // The recolha message, or one warning with a link for each failed date of the range.
-function RecolhaNoticeView({ notice }: { notice: RecolhaNotice }) {
+function RecolhaNoticeView({ notice }: { notice: RecolhaNoticeViewModel }) {
   if (notice.kind === "day")
     return (
       <section aria-label="Recolha" className="mb-3">
@@ -43,7 +46,7 @@ export function LoteTableView({
   table,
   onOpen,
 }: {
-  table: LoteTable;
+  table: LoteTableViewModel;
   onOpen: (concursoId: string) => void;
 }) {
   return (

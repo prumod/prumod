@@ -3,19 +3,19 @@ import { type ReactNode, useEffect, useState } from "react";
 import { authClient } from "./accessAuthClient.js";
 import {
   getMyAccess,
-  type MyAccessView,
-} from "../../shared/modules/access/useCases/getMyAccess/getMyAccess.functions.js";
+  type MyAccessOutputDto,
+} from "../../shared/modules/access/useCases/getMyAccess/getMyAccess.controller.js";
 import {
   listPeople,
-  type PersonView,
-} from "../../shared/modules/access/useCases/listPeople/listPeople.functions.js";
-import { changeAccess } from "../../shared/modules/access/useCases/changeAccess/changeAccess.functions.js";
+  type PersonOutputDto,
+} from "../../shared/modules/access/useCases/listPeople/listPeople.controller.js";
+import { changeAccess } from "../../shared/modules/access/useCases/changeAccess/changeAccess.controller.js";
 
 type View =
   | { kind: "loading" }
   | { kind: "signedOut"; signInFailed: boolean }
   | { kind: "failed" }
-  | { kind: "access"; me: MyAccessView };
+  | { kind: "access"; me: MyAccessOutputDto };
 
 const statusLabels = { pending: "pendente", approved: "aprovado", revoked: "revogado" } as const;
 
@@ -141,7 +141,7 @@ function SignOutButton({ onSignOut }: { onSignOut: () => void }) {
 }
 
 function ManageAccess({ currentUserId }: { currentUserId: string }) {
-  const [people, setPeople] = useState<PersonView[] | null>(null);
+  const [people, setPeople] = useState<PersonOutputDto[] | null>(null);
   const [message, setMessage] = useState<string | null>(null);
 
   async function load() {

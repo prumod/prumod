@@ -7,11 +7,11 @@ import type {
   ConversationStepView,
   ConversationView,
 } from "../modules/assistant/assistant.js";
-import { getConversation } from "../modules/assistant/useCases/getConversation/getConversation.functions.js";
+import { getConversation } from "../modules/assistant/useCases/getConversation/getConversation.controller.js";
 import {
   sendMessage,
-  type SendMessageResponse,
-} from "../modules/assistant/useCases/sendMessage/sendMessage.functions.js";
+  type SendMessageOutputDto,
+} from "../modules/assistant/useCases/sendMessage/sendMessage.controller.js";
 
 const stepOutcomeTone = {
   applied: "text-accent",
@@ -101,7 +101,7 @@ export function AssistantPanel({ view }: { readonly view: DiscoverySearch }) {
           position: payload.position,
         },
       }),
-    onSuccess: (response: SendMessageResponse, variables) => {
+    onSuccess: (response: SendMessageOutputDto, variables) => {
       setPendingText(null);
 
       if (response.kind === "replied") {

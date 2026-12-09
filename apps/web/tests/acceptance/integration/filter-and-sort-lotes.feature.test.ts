@@ -4,13 +4,13 @@ import {
   DiscoveryView,
   defaultSearch,
   discoverySearchSchema,
-  presentLoteList,
 } from "../../../src/shared/modules/discovery/discovery.js";
+import { LoteTableViewModel } from "../../../src/pages/discovery/viewModels/loteTable.viewModel.js";
 import type { LoteList } from "../../../src/shared/modules/discovery/discovery.js";
 import {
   DatabaseLoteStore,
   DiscoveryWorld,
-  InMemoryLoteStore,
+  MemoryLoteStore,
   companyInLeiria,
 } from "../../support/discoveryWorld.js";
 import type { LoteStore, PlaceSeed } from "../../support/discoveryWorld.js";
@@ -129,7 +129,7 @@ const filter = async ({ world }: World, { table }: { table: Rows }) => {
 };
 
 function titles(list: LoteList) {
-  return presentLoteList(list).groups.map((group) => group.titulo);
+  return LoteTableViewModel.fromDomain(list).groups.map((group) => group.titulo);
 }
 
 function expectOrder({ list }: Opened, { table }: { table: Rows }) {
@@ -152,7 +152,7 @@ function expectNotListed(titulo: string) {
 function expectLote1(titulo: string, distancia: string) {
   return ({ list }: Opened) => {
     // result verification
-    const rows = presentLoteList(list).groups.flatMap((group) =>
+    const rows = LoteTableViewModel.fromDomain(list).groups.flatMap((group) =>
       group.lotes.map((lote) => [group.titulo, lote.numero, lote.distancia] as const),
     );
 
@@ -225,7 +225,7 @@ function bind(createStore: () => Promise<LoteStore>) {
     .then("a tabela lista os lotes:")(({ list }: Opened, { table }) => {
       // result verification
       expect(
-        presentLoteList(list).groups.flatMap((group) =>
+        LoteTableViewModel.fromDomain(list).groups.flatMap((group) =>
           group.lotes.map((lote) => [group.titulo, String(lote.numero), lote.distancia]),
         ),
       ).toEqual(table.map((row) => [row["concurso"], row["lote"], row["distância"]]));
@@ -288,7 +288,7 @@ function bind(createStore: () => Promise<LoteStore>) {
       ({ list }: Opened) => {
         // result verification
         expect(
-          presentLoteList(list).groups.flatMap((group) =>
+          LoteTableViewModel.fromDomain(list).groups.flatMap((group) =>
             group.lotes.map((lote) => [group.titulo, lote.numero, lote.distancia]),
           ),
         ).toEqual([["Obra de teste", 1, "—"]]);
@@ -315,20 +315,20 @@ function bind(createStore: () => Promise<LoteStore>) {
     )
     .given(concursosHeader)(addConcursosTable)
     .when("a Ana ordena a descoberta por prazo de entrega")(async ({ world }: World) => {
-      world.view = world.view.withSort("deadline");
+      world.view = DiscoveryView.withSort(world.view, "deadline");
 
       return { list: await world.list() };
     })
     .then("a tabela lista os concursos por esta ordem:")(expectOrder)
     .scenario("Limpar os filtros repõe os valores por omissão e mantém a ordem")
     .given("que a Ana ordenou a descoberta por prazo de entrega")(({ world }: World) => {
-      world.view = world.view.withSort("deadline");
+      world.view = DiscoveryView.withSort(world.view, "deadline");
     })
     .and("que a Ana filtrou os lotes por:")(({ world }: World, { table }) => {
       applyFilters(world, table);
     })
     .when("a Ana limpa os filtros")(({ world }: World) => {
-      world.view = world.view.clearFilters();
+      world.view = DiscoveryView.clearFilters(world.view);
     })
     .then("a descoberta fica sem distância, sem datas e só com o estado «Aberto»")(
       ({ world }: World) => {
@@ -361,7 +361,7 @@ function bind(createStore: () => Promise<LoteStore>) {
       if (key === undefined) throw new Error("Unknown campo: " + rawExample["campo"]);
 
       // The router hands the schema what the URL says: JSON when it parses, else the text.
-      world.view = DiscoveryView.of(
+      world.view = DiscoveryView.make(
         discoverySearchSchema.parse({ [key]: urlValue(rawExample["valor"]!), sort: "deadline" }),
       );
     })
@@ -379,7 +379,7 @@ function bind(createStore: () => Promise<LoteStore>) {
 }
 
 describe("The in-memory LoteRepository, filtering and sorting", () => {
-  bind(async () => new InMemoryLoteStore());
+  bind(async () => new MemoryLoteStore());
 });
 
 describe("The Drizzle LoteRepository, filtering and sorting", () => {

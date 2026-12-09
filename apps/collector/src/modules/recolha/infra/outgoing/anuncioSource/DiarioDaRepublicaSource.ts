@@ -5,7 +5,7 @@ import type { AnuncioRead } from "../../../domain/anuncio";
 import { FeedUnavailable } from "./anuncio.source";
 import type { AnuncioSource, FeedItem, FeedListing } from "./anuncio.source";
 import type { Clock } from "../../../domain/clock";
-import { parseAnuncioText } from "./anuncioText";
+import { parseAnuncioText, unreadableReason } from "./anuncioText";
 import { parseFeed } from "./feed";
 import { feedCursorTable } from "../drizzle/feedCursorTable";
 
@@ -234,7 +234,11 @@ export class DiarioDaRepublicaSource implements AnuncioSource {
     }
 
     try {
-      return parseAnuncioText(text, item);
+      const parsed = parseAnuncioText(text, item);
+
+      return parsed.isOk
+        ? parsed.value
+        : { kind: "unreadable", reason: unreadableReason[parsed.error._tag] };
     } catch {
       return { kind: "unreadable", reason: "unparseableText" };
     }

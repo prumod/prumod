@@ -1,3 +1,4 @@
+import { err, Exception, ok, type Result } from "@prumod/shared/model";
 import type { Company } from "../../../../../../shared/modules/company/company.js";
 import type { ActionCatalogue, ActionContext } from "../../../../../../shared/actions/actions.js";
 import {
@@ -7,14 +8,11 @@ import {
 import type { AssistantRuntime } from "../../infra/outgoing/assistantRuntime/assistant.runtime.js";
 import { AssistantLoop } from "../assistantLoop.js";
 import type { ConversationRepository } from "../../repos/conversation/conversation.repository.js";
-import {
-  ConversationPositionConflictError,
-  type ConversationMessageView,
-  type StoredAssistantStep,
-} from "../../domain/conversation.types.js";
+import type { ConversationMessageView, StoredAssistantStep } from "../../domain/conversation.js";
+import { ConversationPositionConflict } from "../../domain/exceptions/conversationPositionConflict.exception.js";
 import { GuardedTools, SUBREQUEST_LIMIT } from "../guardedTools.js";
 import { ModelInput } from "../modelInput.js";
-import { sendMessageInputSchema, type SendMessageInput } from "./sendMessage.schema.js";
+import { sendMessageInputSchema, type SendMessageInputDto } from "./sendMessage.schema.js";
 
 const DEFAULT_DAILY_LIMIT = 20;
 const DEFAULT_MAX_ACTIONS = 10;
@@ -33,7 +31,45 @@ const REQUEST_CLAIM_MS = 3 * 60_000;
  */
 const SUBREQUESTS_BEFORE_LOOP = 4 + 1 + 1 + 2 + 2;
 
-const CONFLICT_MESSAGE = "A conversa foi atualizada por outro pedido.";
+export class InvalidMessageInput extends Exception("InvalidMessageInput")<{ message: string }> {
+  constructor(message = "Escreva um pedido antes de enviar.") {
+    super({ message });
+  }
+}
+
+export class DailyRequestLimitReached extends Exception("DailyRequestLimitReached")<{
+  message: string;
+}> {
+  constructor() {
+    super({ message: "Atingiu o limite de pedidos ao assistente por hoje." });
+  }
+}
+
+export class ConversationTooLarge extends Exception("ConversationTooLarge")<{ message: string }> {
+  constructor(message: string) {
+    super({ message });
+  }
+}
+
+export class AssistantUnavailable extends Exception("AssistantUnavailable")<{ message: string }> {
+  constructor(message = "O assistente não está disponível agora.") {
+    super({ message });
+  }
+}
+
+export class RequestAborted extends Exception("RequestAborted")<{ message: string }> {
+  constructor() {
+    super({ message: "Pedido cancelado." });
+  }
+}
+
+export type SendMessageException =
+  | InvalidMessageInput
+  | DailyRequestLimitReached
+  | ConversationTooLarge
+  | ConversationPositionConflict
+  | AssistantUnavailable
+  | RequestAborted;
 
 export type SendMessageDependencies = {
   readonly conversations: ConversationRepository;
@@ -47,30 +83,14 @@ export type SendMessageDependencies = {
   readonly subrequestLimit?: number;
 };
 
-export type SendMessageResult =
-  | {
-      readonly kind: "replied";
-      readonly message: ConversationMessageView;
-      readonly nextPosition: number;
-      /** Position of the last message the conversation's summary covers after this request, or null. */
-      readonly summarizedThrough: number | null;
-    }
-  | {
-      readonly kind: "refused";
-      readonly reason: "invalidInput" | "dailyLimit" | "tooLarge";
-      readonly message: string;
-    }
-  | {
-      readonly kind: "conflict";
-      readonly message: string;
-    }
-  | {
-      readonly kind: "unavailable";
-      readonly message: string;
-    }
-  | {
-      readonly kind: "aborted";
-    };
+export type SendMessageReply = {
+  readonly message: ConversationMessageView;
+  readonly nextPosition: number;
+  /** Position of the last message the conversation's summary covers after this request, or null. */
+  readonly summarizedThrough: number | null;
+};
+
+export type SendMessageOutcome = Result<SendMessageReply, SendMessageException>;
 
 /**
  * Handles one natural-language request from an approved person (PRD stories 33, 36; design «Assistant loop»):
@@ -96,17 +116,17 @@ export class SendMessageUseCase {
 
   async execute(
     context: ActionContext<Company>,
-    input: SendMessageInput,
+    input: SendMessageInputDto,
     signal?: AbortSignal,
-  ): Promise<SendMessageResult> {
+  ): Promise<SendMessageOutcome> {
     const parsed = sendMessageInputSchema.safeParse(input);
 
     if (!parsed.success) {
-      return {
-        kind: "refused",
-        reason: "invalidInput",
-        message: parsed.error.issues[0]?.message ?? "Escreva um pedido antes de enviar.",
-      };
+      return err(
+        new InvalidMessageInput(
+          parsed.error.issues[0]?.message ?? "Escreva um pedido antes de enviar.",
+        ),
+      );
     }
 
     const today = lisbonDate(context.now);
@@ -122,16 +142,16 @@ export class SendMessageUseCase {
       until,
     });
 
-    if (!claimed) return { kind: "conflict", message: CONFLICT_MESSAGE };
+    if (!claimed) return err(new ConversationPositionConflict());
 
-    let result: SendMessageResult | undefined;
+    let result: SendMessageOutcome | undefined;
 
     try {
       result = await this.answer(context, parsed.data, today, signal);
 
       return result;
     } finally {
-      if (result?.kind !== "replied") {
+      if (!result?.isOk) {
         await conversations.releaseRequest(context.company.id, context.actor.userId, until);
       }
     }
@@ -139,10 +159,10 @@ export class SendMessageUseCase {
 
   private async answer(
     context: ActionContext<Company>,
-    input: SendMessageInput,
+    input: SendMessageInputDto,
     today: string,
     signal: AbortSignal | undefined,
-  ): Promise<SendMessageResult> {
+  ): Promise<SendMessageOutcome> {
     const { text, view, position } = input;
 
     const loaded = await this.dependencies.conversations.load(
@@ -152,15 +172,11 @@ export class SendMessageUseCase {
     );
 
     if (loaded.usage.requests >= this.dailyLimit) {
-      return {
-        kind: "refused",
-        reason: "dailyLimit",
-        message: "Atingiu o limite de pedidos ao assistente por hoje.",
-      };
+      return err(new DailyRequestLimitReached());
     }
 
     if (position !== loaded.nextPosition) {
-      return { kind: "conflict", message: CONFLICT_MESSAGE };
+      return err(new ConversationPositionConflict());
     }
 
     const currentList = await this.dependencies.listLotes.execute(
@@ -194,29 +210,19 @@ export class SendMessageUseCase {
         signal,
       });
     } catch {
-      if (signal?.aborted) return { kind: "aborted" };
+      if (signal?.aborted) return err(new RequestAborted());
 
-      return {
-        kind: "unavailable",
-        message: "O assistente não está disponível agora.",
-      };
+      return err(new AssistantUnavailable());
     }
 
-    if (signal?.aborted) return { kind: "aborted" };
+    if (signal?.aborted) return err(new RequestAborted());
 
     if (loopResult.outcome === "tooLarge") {
-      return {
-        kind: "refused",
-        reason: "tooLarge",
-        message: loopResult.reply,
-      };
+      return err(new ConversationTooLarge(loopResult.reply));
     }
 
     if (loopResult.outcome === "unavailable" && loopResult.steps.length === 0) {
-      return {
-        kind: "unavailable",
-        message: loopResult.reply,
-      };
+      return err(new AssistantUnavailable(loopResult.reply));
     }
 
     const conversationId = loaded.conversationId ?? crypto.randomUUID();
@@ -235,49 +241,42 @@ export class SendMessageUseCase {
       effect: step.effect,
     }));
 
-    try {
-      await this.dependencies.conversations.saveTurn({
-        companyId: context.company.id,
-        ownerUserId: context.actor.userId,
-        conversationId,
-        createConversation: loaded.conversationId === null,
-        message: {
-          id: messageId,
-          position,
-          kind: "request",
-          text,
-          viewAtSend: view,
-          turnInput: loopResult.turnInput,
-          createdAt,
-        },
-        run: {
-          id: runId,
-          position: 1,
-          modelMessages: loopResult.modelMessages,
-          outcome: loopResult.outcome,
-          reply: loopResult.reply,
-          createdAt,
-        },
-        steps: storedSteps,
-        summary:
-          loopResult.compaction === undefined
-            ? undefined
-            : {
-                messageId: loopResult.compaction.coversMessageId,
-                text: loopResult.compaction.text,
-              },
-        usageDay: today,
-      });
-    } catch (error) {
-      if (error instanceof ConversationPositionConflictError) {
-        return { kind: "conflict", message: error.message };
-      }
+    const saved = await this.dependencies.conversations.saveTurn({
+      companyId: context.company.id,
+      ownerUserId: context.actor.userId,
+      conversationId,
+      createConversation: loaded.conversationId === null,
+      message: {
+        id: messageId,
+        position,
+        kind: "request",
+        text,
+        viewAtSend: view,
+        turnInput: loopResult.turnInput,
+        createdAt,
+      },
+      run: {
+        id: runId,
+        position: 1,
+        modelMessages: loopResult.modelMessages,
+        outcome: loopResult.outcome,
+        reply: loopResult.reply,
+        createdAt,
+      },
+      steps: storedSteps,
+      summary:
+        loopResult.compaction === undefined
+          ? undefined
+          : {
+              messageId: loopResult.compaction.coversMessageId,
+              text: loopResult.compaction.text,
+            },
+      usageDay: today,
+    });
 
-      throw error;
-    }
+    if (!saved.isOk) return err(saved.error);
 
-    return {
-      kind: "replied",
+    return ok({
       nextPosition: position + 1,
       summarizedThrough:
         loopResult.compaction?.coversPosition ?? loaded.summary?.throughPosition ?? null,
@@ -298,6 +297,6 @@ export class SendMessageUseCase {
           effect: step.effect,
         })),
       },
-    };
+    });
   }
 }

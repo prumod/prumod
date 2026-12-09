@@ -1,6 +1,6 @@
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
-import { composeCollector } from "./composition";
+import { composeCollector } from "./compositionRoot";
 import { collectionFailedEvent, runRecolha, SystemClock } from "./modules/recolha/recolha";
 import type { Clock } from "./modules/recolha/recolha";
 

@@ -3,8 +3,8 @@ import { createDb } from "@prumod/db";
 import { afterAll, beforeAll, describe, expect } from "vitest";
 import { feature } from "../../../../../features/company/update-the-company-profile.feature";
 import { UpdateCompanyProfileUseCase } from "../../../src/shared/modules/company/company.js";
-import type { UpdateCompanyProfileInput } from "../../../src/shared/modules/company/company.js";
-import { createActionCatalogue } from "../../../src/composition.server.js";
+import type { UpdateCompanyProfileInputDto } from "../../../src/shared/modules/company/company.js";
+import { createActionCatalogue } from "../../../src/compositionRoot.server.js";
 import {
   Alvara,
   Company,
@@ -12,7 +12,7 @@ import {
   SearchRadius,
 } from "../../../src/shared/modules/company/company.js";
 import type { CompanyRepository } from "../../../src/shared/modules/company/company.js";
-import { InMemoryCompanyRepository } from "../../../src/shared/modules/company/company.js";
+import { InMemoryCompanyRepositorySpy } from "../../../src/shared/modules/company/company.js";
 import {
   companyAlvaraTable,
   companyTable,
@@ -33,11 +33,11 @@ interface CompanyStore {
   close(): Promise<void>;
 }
 
-class InMemoryCompanyStore implements CompanyStore {
-  private repo = new InMemoryCompanyRepository();
+class MemoryCompanyStore implements CompanyStore {
+  private repo = new InMemoryCompanyRepositorySpy();
 
   async reset(companies: readonly Company[]) {
-    this.repo = new InMemoryCompanyRepository(companies);
+    this.repo = new InMemoryCompanyRepositorySpy(companies);
   }
 
   repository() {
@@ -291,7 +291,7 @@ function bind(createStore: () => Promise<CompanyStore>) {
       async (world: World, { rawExample }) => {
         const useCase = new UpdateCompanyProfileUseCase(world.store.repository());
 
-        const input: UpdateCompanyProfileInput =
+        const input: UpdateCompanyProfileInputDto =
           rawExample["campo"] === "nome" ? { name: "   " } : { morada: "   " };
 
         const result = await useCase.execute(contextFor(world.company), input);
@@ -439,7 +439,7 @@ function bind(createStore: () => Promise<CompanyStore>) {
 }
 
 describe("The in-memory CompanyRepository", () => {
-  bind(async () => new InMemoryCompanyStore());
+  bind(async () => new MemoryCompanyStore());
 });
 
 describe("The Drizzle CompanyRepository", () => {

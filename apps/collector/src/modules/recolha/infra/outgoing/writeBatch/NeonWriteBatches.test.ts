@@ -3,7 +3,7 @@ import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createDisposableDatabase } from "../../../../../../tests/support/disposableDatabase";
 import type { DisposableDatabase } from "../../../../../../tests/support/disposableDatabase";
-import { WriteConflict, WriteRejected } from "../../../domain/writeBatch";
+import { WriteConflict, WriteRejected } from "../../../domain/writeBatch.unitOfWork";
 import { DrizzleRecolhaRepository } from "../../../repos/recolha/DrizzleRecolhaRepository";
 import { NeonWriteBatches } from "./NeonWriteBatches";
 

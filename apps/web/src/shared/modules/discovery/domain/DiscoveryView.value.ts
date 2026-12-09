@@ -1,6 +1,19 @@
-import { ValueObject } from "@prumod/shared/model";
-import { defaultSearch, normalisePlaceIds, normaliseEstados } from "./discoverySearch.js";
-import type { DateRange, DiscoverySearch, FilterEstado, Sort } from "./discoverySearch.js";
+import { ok, Value } from "@prumod/shared/model";
+import {
+  defaultSearch,
+  normaliseCategorias,
+  normaliseEntidadeIds,
+  normaliseEstados,
+  normalisePlaceIds,
+} from "./discoverySearch.js";
+import type {
+  DateRange,
+  DiscoverySearch,
+  FilterCategoria,
+  FilterEstado,
+  Sort,
+  ValorRange,
+} from "./discoverySearch.js";
 import type { ConcursoOutcome } from "./concurso.js";
 
 /** What a change to the filters says: only the filters it names change. */
@@ -9,94 +22,91 @@ export type FiltersPatch = {
   readonly publicationDate?: DateRange;
   readonly deadline?: DateRange;
   readonly estado?: readonly FilterEstado[];
+  readonly valor?: ValorRange;
+  readonly entidadeIds?: readonly string[];
+  readonly categorias?: readonly FilterCategoria[];
 };
 
 /**
  * What the person sees of the discovery: the filters, the sort and the concurso in the consulta,
  * which the URL keeps. Each change returns a new view.
  */
-export class DiscoveryView extends ValueObject<{ search: DiscoverySearch }> {
-  static initial() {
-    return new DiscoveryView({ search: defaultSearch });
-  }
+export type DiscoveryView = Value<"DiscoveryView", null, { search: DiscoverySearch }>;
 
-  static of(search: DiscoverySearch) {
-    return new DiscoveryView({ search });
-  }
+export const DiscoveryView = {
+  make: Value.make<DiscoveryView>()((search: DiscoverySearch) => ok({ value: null, search })),
 
-  get search() {
-    return this.props.search;
-  }
+  initial(): DiscoveryView {
+    return DiscoveryView.make(defaultSearch);
+  },
 
   /** The search the listing depends on: the open consulta does not change which lotes are listed. */
-  get listing(): DiscoverySearch {
-    const { consultaId: _open, ...filters } = this.props.search;
+  listing(view: DiscoveryView): DiscoverySearch {
+    const { consultaId: _open, ...filters } = view.search;
 
     return filters;
-  }
+  },
 
   /** A distance at or above the radius is no filter, because the search never goes past it. */
-  withFilters(patch: FiltersPatch, radius: number) {
-    const { distanceKm: current, ...others } = this.props.search;
+  withFilters(view: DiscoveryView, patch: FiltersPatch, radius: number): DiscoveryView {
+    const { distanceKm: current, ...others } = view.search;
 
     const search: DiscoverySearch = {
       ...others,
       publicationDate: patch.publicationDate ?? others.publicationDate,
       deadline: patch.deadline ?? others.deadline,
       estado: normaliseEstados(patch.estado ?? others.estado),
+      valor: patch.valor ?? others.valor,
+      entidadeIds: normaliseEntidadeIds(patch.entidadeIds ?? others.entidadeIds),
+      categorias: normaliseCategorias(patch.categorias ?? others.categorias),
     };
 
     const asked = "distanceKm" in patch ? patch.distanceKm : current;
 
-    return new DiscoveryView({
-      search:
-        asked === undefined || asked >= radius
-          ? search
-          : { ...search, distanceKm: Math.max(1, asked) },
-    });
-  }
+    return DiscoveryView.make(
+      asked === undefined || asked >= radius
+        ? search
+        : { ...search, distanceKm: Math.max(1, asked) },
+    );
+  },
 
   /** Back to the defaults of the filters; the sort and the open consulta stay (PRD stories 19, 23). */
-  clearFilters() {
-    const { consultaId } = this.props.search;
-    const cleared: DiscoverySearch = { ...defaultSearch, sort: this.props.search.sort };
+  clearFilters(view: DiscoveryView): DiscoveryView {
+    const { consultaId } = view.search;
+    const cleared: DiscoverySearch = { ...defaultSearch, sort: view.search.sort };
 
-    return new DiscoveryView({
-      search: consultaId === undefined ? cleared : { ...cleared, consultaId },
-    });
-  }
+    return DiscoveryView.make(consultaId === undefined ? cleared : { ...cleared, consultaId });
+  },
 
-  withSort(sort: Sort) {
-    return new DiscoveryView({ search: { ...this.props.search, sort } });
-  }
+  withSort(view: DiscoveryView, sort: Sort): DiscoveryView {
+    return DiscoveryView.make({ ...view.search, sort });
+  },
 
   /** The chosen places become the place filter, replacing the one before; none removes it. */
-  filterByPlaces(placeIds: readonly string[]) {
-    return new DiscoveryView({
-      search: { ...this.props.search, placeIds: normalisePlaceIds(placeIds) },
-    });
-  }
+  filterByPlaces(view: DiscoveryView, placeIds: readonly string[]): DiscoveryView {
+    return DiscoveryView.make({ ...view.search, placeIds: normalisePlaceIds(placeIds) });
+  },
 
-  openConcurso(concursoId: string) {
-    return new DiscoveryView({ search: { ...this.props.search, consultaId: concursoId } });
-  }
+  openConcurso(view: DiscoveryView, concursoId: string): DiscoveryView {
+    return DiscoveryView.make({ ...view.search, consultaId: concursoId });
+  },
 
-  closeConcurso() {
-    const { consultaId: _closed, ...others } = this.props.search;
+  closeConcurso(view: DiscoveryView): DiscoveryView {
+    const { consultaId: _closed, ...others } = view.search;
 
-    return new DiscoveryView({ search: others });
-  }
+    return DiscoveryView.make(others);
+  },
 
   /** A concurso that does not open, from the server, drops out of the view (design «Stale ids»). */
-  withConsultaOutcome(outcome: ConcursoOutcome) {
-    return outcome.outcome === "refused" ? this.closeConcurso() : this;
-  }
+  withConsultaOutcome(view: DiscoveryView, outcome: ConcursoOutcome): DiscoveryView {
+    return outcome.outcome === "refused" ? DiscoveryView.closeConcurso(view) : view;
+  },
 
   /**
    * How the browser records this view after `previous`: a change of the open concurso pushes an
    * entry, so Back closes it; filters, the sort and «Limpar filtros» replace the entry.
    */
-  historyModeFor(previous: DiscoveryView): "push" | "replace" {
-    return this.search.consultaId === previous.search.consultaId ? "replace" : "push";
-  }
-}
+  historyModeFor(view: DiscoveryView, previous: DiscoveryView): "push" | "replace" {
+    return view.search.consultaId === previous.search.consultaId ? "replace" : "push";
+  },
+};

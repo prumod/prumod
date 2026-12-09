@@ -22,7 +22,7 @@ export type Subcategoria = {
   name: string;
 };
 
-export type CpvPrefixRow = {
+export type CpvPrefixEntry = {
   /** Leading digits of a CPV code, 3 to 8 of them, without the check digit. */
   prefix: string;
   categoria: CategoriaOfCpv;

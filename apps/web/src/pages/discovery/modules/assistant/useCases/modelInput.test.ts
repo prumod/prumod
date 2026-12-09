@@ -8,12 +8,12 @@ import {
   SearchRadius,
 } from "../../../../../shared/modules/company/company.js";
 import {
-  InMemoryLoteRepository,
-  InMemoryRecolhaRepository,
+  InMemoryLoteRepositorySpy,
+  InMemoryRecolhaRepositorySpy,
   ListLotesUseCase,
   defaultSearch,
 } from "../../../../../shared/modules/discovery/discovery.js";
-import type { StoredConversationMessage } from "../domain/conversation.types.js";
+import type { StoredConversationMessage } from "../domain/conversation.js";
 import { ModelInput, type ModelTurnInput } from "./modelInput.js";
 
 // Typical tests of the layout of a turn input and of the messages built from it; the scenarios in
@@ -31,8 +31,8 @@ const now = new Date("2026-12-02T10:00:00Z");
 
 async function turn(text: string, sentContext?: string): Promise<ModelTurnInput> {
   const currentList = await new ListLotesUseCase({
-    lotes: new InMemoryLoteRepository([]),
-    recolhas: new InMemoryRecolhaRepository([]),
+    lotes: new InMemoryLoteRepositorySpy([]),
+    recolhas: new InMemoryRecolhaRepositorySpy([]),
     places: PlaceCatalogue.caop2025(),
   }).execute({ company, now }, defaultSearch);
 

@@ -81,7 +81,7 @@ function deadlineOf(text: string) {
   const [day, month, year] = (date ?? "").split("/").map(Number);
   const [hour, minute] = (time ?? "").split(":").map(Number);
 
-  return lisbonWallTime(year!, month!, day!, hour!, minute!);
+  return lisbonWallTime(year!, month!, day!, hour!, minute!).getOrThrow();
 }
 
 async function collectOnce(world: RecolhaWorld, numero: string, read: AnuncioRead) {

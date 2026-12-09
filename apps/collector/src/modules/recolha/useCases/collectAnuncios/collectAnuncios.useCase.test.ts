@@ -8,18 +8,18 @@ import {
   CollectAnunciosUseCase,
   FixedClock,
   FixtureAnuncioSource,
-  InMemoryConcursoRepository,
-  InMemoryRecolhaRepository,
-  InMemoryWriteBatches,
+  InMemoryConcursoRepositorySpy,
+  InMemoryRecolhaRepositorySpy,
+  InMemoryWriteBatchesSpy,
 } from "../../recolha";
-import { WriteConflict } from "../../domain/writeBatch";
+import { WriteConflict } from "../../domain/writeBatch.unitOfWork";
 
 // Typical tests: an anúncio whose concurso is stored but whose feed item has no record goes
 // through Concurso.applyAnuncio, twice over two runs, and is never stored again; and two runs that
 // race to store the same keys.
 
 /** Another run stores between this run's read and its write: the next read misses what it stored. */
-class RacedConcursoRepository extends InMemoryConcursoRepository {
+class RacedConcursoRepository extends InMemoryConcursoRepositorySpy {
   private missAnuncio = false;
   private missEntidade = false;
 
@@ -54,8 +54,8 @@ class RacedConcursoRepository extends InMemoryConcursoRepository {
 
 function collector(
   source: AnuncioSource,
-  concursos: InMemoryConcursoRepository,
-  recolhas = new InMemoryRecolhaRepository(),
+  concursos: InMemoryConcursoRepositorySpy,
+  recolhas = new InMemoryRecolhaRepositorySpy(),
 ) {
   return {
     recolhas,
@@ -63,7 +63,7 @@ function collector(
       source,
       concursos,
       recolhas,
-      batches: new InMemoryWriteBatches(),
+      batches: new InMemoryWriteBatchesSpy(),
       places: PlaceCatalogue.caop2025(),
       clock: new FixedClock(new Date("2026-12-02T10:25:00Z")),
       newId: randomUUID,
@@ -74,7 +74,7 @@ function collector(
 describe("CollectAnunciosUseCase", () => {
   it("applies an anúncio its concurso already holds without storing it again", async () => {
     const source = new FixtureAnuncioSource("2026-12-02");
-    const concursos = new InMemoryConcursoRepository();
+    const concursos = new InMemoryConcursoRepositorySpy();
     const read = { kind: "empreitada", anuncio: empreitada("28442/2026") } as const;
 
     source.publish(idIncmOf("28442/2026"), read);
@@ -120,7 +120,7 @@ describe("CollectAnunciosUseCase", () => {
   it("fails the run on a key conflict that leaves the anúncio unstored, and stores it next run", async () => {
     const source = new FixtureAnuncioSource("2026-12-02");
     const concursos = new RacedConcursoRepository();
-    const recolhas = new InMemoryRecolhaRepository();
+    const recolhas = new InMemoryRecolhaRepositorySpy();
 
     // Another anúncio of the same entidade, stored by a run that raced this one's entidade read.
     source.publish(idIncmOf("28443/2026"), {
@@ -150,8 +150,8 @@ describe("CollectAnunciosUseCase", () => {
   describe("the date's state before the feed is listed", () => {
     /** A run already went well today; this run's source lists `listing` (pending: never answers). */
     async function afterAnOkRun(listToday: AnuncioSource["listToday"]) {
-      const recolhas = new InMemoryRecolhaRepository();
-      const concursos = new InMemoryConcursoRepository();
+      const recolhas = new InMemoryRecolhaRepositorySpy();
+      const concursos = new InMemoryConcursoRepositorySpy();
 
       await collector(
         new FixtureAnuncioSource("2026-12-02"),
@@ -192,7 +192,7 @@ describe("CollectAnunciosUseCase", () => {
     });
 
     it("creates no row for today when the feed still lists an earlier day", async () => {
-      const recolhas = new InMemoryRecolhaRepository();
+      const recolhas = new InMemoryRecolhaRepositorySpy();
 
       const source: AnuncioSource = {
         listToday: async () => ({
@@ -203,7 +203,7 @@ describe("CollectAnunciosUseCase", () => {
         read: async () => ({ kind: "outroContrato" }),
       };
 
-      await collector(source, new InMemoryConcursoRepository(), recolhas).useCase.execute();
+      await collector(source, new InMemoryConcursoRepositorySpy(), recolhas).useCase.execute();
 
       expect(await recolhas.find("2026-12-02")).toBeUndefined();
     });

@@ -19,19 +19,19 @@ import {
 import {
   DiscoveryView,
   GetConcursoUseCase,
-  InMemoryLoteRepository,
-  InMemoryRecolhaRepository,
+  InMemoryLoteRepositorySpy,
+  InMemoryRecolhaRepositorySpy,
   ListLotesUseCase,
 } from "../../src/shared/modules/discovery/discovery.js";
 import type {
   AnuncioRecord,
-  CandidateLote,
+  CandidateLoteReadModel,
   ConcursoOutcome,
-  ConcursoRecord,
+  ConcursoReadModel,
   LoteList,
   LoteRepository,
   RecolhaRepository,
-  RecolhaRow,
+  RecolhaReadModel,
 } from "../../src/shared/modules/discovery/discovery.js";
 import {
   DrizzleLoteRepository,
@@ -87,24 +87,24 @@ export type ConcursoSeed = {
 export interface LoteStore {
   /** Replaces what the store holds with these lotes, concursos and recolha rows. */
   save(
-    lotes: readonly CandidateLote[],
-    concursos: readonly ConcursoRecord[],
-    recolhas: readonly RecolhaRow[],
+    lotes: readonly CandidateLoteReadModel[],
+    concursos: readonly ConcursoReadModel[],
+    recolhas: readonly RecolhaReadModel[],
   ): Promise<void>;
   repository(): LoteRepository;
   recolhaRepository(): RecolhaRepository;
   close(): Promise<void>;
 }
 
-export class InMemoryLoteStore implements LoteStore {
-  private lotes: readonly CandidateLote[] = [];
-  private concursos: readonly ConcursoRecord[] = [];
-  private recolhas: readonly RecolhaRow[] = [];
+export class MemoryLoteStore implements LoteStore {
+  private lotes: readonly CandidateLoteReadModel[] = [];
+  private concursos: readonly ConcursoReadModel[] = [];
+  private recolhas: readonly RecolhaReadModel[] = [];
 
   async save(
-    lotes: readonly CandidateLote[],
-    concursos: readonly ConcursoRecord[],
-    recolhas: readonly RecolhaRow[],
+    lotes: readonly CandidateLoteReadModel[],
+    concursos: readonly ConcursoReadModel[],
+    recolhas: readonly RecolhaReadModel[],
   ) {
     this.lotes = lotes;
     this.concursos = concursos;
@@ -112,18 +112,18 @@ export class InMemoryLoteStore implements LoteStore {
   }
 
   repository() {
-    return new InMemoryLoteRepository(this.lotes, this.concursos);
+    return new InMemoryLoteRepositorySpy(this.lotes, this.concursos);
   }
 
   recolhaRepository() {
-    return new InMemoryRecolhaRepository(this.recolhas);
+    return new InMemoryRecolhaRepositorySpy(this.recolhas);
   }
 
   async close() {}
 }
 
 /** The anúncio ids, so an alteração can name the original it alters. */
-function withAnuncioIds(concurso: ConcursoRecord) {
+function withAnuncioIds(concurso: ConcursoReadModel) {
   return concurso.anuncios.map((anuncio) => ({ anuncio, id: randomUUID() }));
 }
 
@@ -135,9 +135,9 @@ export class DatabaseLoteStore implements LoteStore {
   }
 
   async save(
-    lotes: readonly CandidateLote[],
-    concursos: readonly ConcursoRecord[],
-    recolhas: readonly RecolhaRow[],
+    lotes: readonly CandidateLoteReadModel[],
+    concursos: readonly ConcursoReadModel[],
+    recolhas: readonly RecolhaReadModel[],
   ) {
     const { admin, db } = this.database;
 
@@ -157,23 +157,26 @@ export class DatabaseLoteStore implements LoteStore {
 
     if (concursos.length === 0) return;
 
-    const designacoes = [...new Set(concursos.map((concurso) => concurso.entidade))];
+    const entidadeOf = new Map<string, string>();
 
-    const entidades = await db
-      .insert(entidadeAdjudicanteTable)
-      .values(
-        designacoes.map((designacao) => ({
-          nipcFlag: true,
-          designacao,
-          designacaoNormalizada: designacao.toLowerCase(),
-        })),
-      )
-      .returning({
-        id: entidadeAdjudicanteTable.id,
-        designacao: entidadeAdjudicanteTable.designacao,
-      });
+    for (const lote of lotes) {
+      entidadeOf.set(lote.concurso.entidadeDesignacao, lote.concurso.entidadeId);
+    }
 
-    const entidadeOf = new Map(entidades.map((entidade) => [entidade.designacao, entidade.id]));
+    for (const concurso of concursos) {
+      if (!entidadeOf.has(concurso.entidade)) {
+        entidadeOf.set(concurso.entidade, randomUUID());
+      }
+    }
+
+    await db.insert(entidadeAdjudicanteTable).values(
+      [...entidadeOf].map(([designacao, id]) => ({
+        id,
+        nipcFlag: true,
+        designacao,
+        designacaoNormalizada: designacao.toLowerCase(),
+      })),
+    );
 
     await db.insert(concursoTable).values(
       concursos.map((concurso) => ({
@@ -280,7 +283,7 @@ export function companyInLeiria(radiusKm: number, name = "Prumod de teste") {
 }
 
 type Resolved = Pick<
-  CandidateLote,
+  CandidateLoteReadModel,
   "placeKind" | "placeId" | "distritoCode" | "latitude" | "longitude" | "pointApproximate"
 >;
 
@@ -403,6 +406,7 @@ export class DiscoveryWorld {
   private readonly concursos = new Map<string, ConcursoSeed>();
   private readonly recolhas = new Map<string, RecolhaRun>();
   private readonly ids = new Map<string, string>();
+  private readonly entidadeIds = new Map<string, string>();
 
   /** What the person has chosen to see; the Given steps that name a filter or a sort change it. */
   view = DiscoveryView.initial();
@@ -411,6 +415,25 @@ export class DiscoveryWorld {
     public company: Company,
     private readonly store: LoteStore,
   ) {}
+
+  setAlvara(alvara: Alvara) {
+    this.company = new Company(
+      this.company.id,
+      this.company.name,
+      this.company.morada,
+      this.company.location,
+      this.company.radius,
+      alvara,
+    );
+  }
+
+  entidadeIdOf(designacao: string) {
+    const found = this.entidadeIds.get(designacao) ?? randomUUID();
+
+    this.entidadeIds.set(designacao, found);
+
+    return found;
+  }
 
   /** The recolha of a publication date, by its latest run. A date never set has no run. */
   recolha(publicationDate: string, run: RecolhaRun) {
@@ -460,7 +483,7 @@ export class DiscoveryWorld {
     return found;
   }
 
-  private concursoRecords(): ConcursoRecord[] {
+  private concursoRecords(): ConcursoReadModel[] {
     return [...this.concursos].map(([titulo, seed]) => ({
       id: this.idOf(titulo),
       titulo,
@@ -489,7 +512,7 @@ export class DiscoveryWorld {
     const concursos = this.concursoRecords();
     const titulos = new Map(concursos.map((concurso) => [concurso.titulo, concurso]));
 
-    const candidates = this.lotes.map((seed): CandidateLote => {
+    const candidates = this.lotes.map((seed): CandidateLoteReadModel => {
       const concurso = titulos.get(seed.concurso)!;
 
       return {
@@ -503,6 +526,8 @@ export class DiscoveryWorld {
         concurso: {
           id: concurso.id,
           titulo: concurso.titulo,
+          entidadeId: this.entidadeIdOf(concurso.entidade),
+          entidadeDesignacao: concurso.entidade,
           publicationDate: concurso.publicationDate,
           deadline: concurso.deadline,
           intencaoCancelamento: concurso.intencaoCancelamento,
@@ -527,7 +552,7 @@ export class DiscoveryWorld {
       lotes,
       recolhas: this.store.recolhaRepository(),
       places,
-    }).execute({ company: this.company, now: this.now }, this.view.listing);
+    }).execute({ company: this.company, now: this.now }, DiscoveryView.listing(this.view));
   }
 
   /** The consulta of a concurso, as the server answers it. */
@@ -545,11 +570,11 @@ export class DiscoveryWorld {
    * from the view, as the page does.
    */
   async open(titulo: string): Promise<ConcursoOutcome> {
-    this.view = this.view.openConcurso(this.idOf(titulo));
+    this.view = DiscoveryView.openConcurso(this.view, this.idOf(titulo));
 
     const outcome = await this.consulta(titulo);
 
-    this.view = this.view.withConsultaOutcome(outcome);
+    this.view = DiscoveryView.withConsultaOutcome(this.view, outcome);
 
     return outcome;
   }

@@ -1,14 +1,30 @@
+import {
+  Autocomplete,
+  AutocompleteContent,
+  AutocompleteInput,
+  AutocompleteItem,
+  AutocompleteList,
+} from "@ui-sdk/react/autocomplete";
+import { Toggle, ToggleGroup } from "@ui-sdk/react/toggle";
 import { useState } from "react";
+import type { CategoriaOfCpv } from "@prumod/shared/categorias";
 import {
   DiscoveryView,
+  categoriaFilterLabel,
+  filterCategorias,
   filterEstados,
+  formatCount,
+  formatEuros,
+  isValorInverted,
   sorts,
 } from "../../../shared/modules/discovery/discovery.js";
 import type {
   DateRange,
   DiscoverySearch,
+  EntidadeOption,
   FilterEstado,
   Sort,
+  ValorRange,
 } from "../../../shared/modules/discovery/discovery.js";
 
 const estadoLabels = {
@@ -22,11 +38,13 @@ const sortLabels = {
   deadline: "Prazo de entrega",
 } as const satisfies Record<Sort, string>;
 
+const VALOR_SUGGESTIONS = [50_000, 100_000, 200_000, 500_000] as const;
+
 // The panel of initial-visual's «Filtros»: a field is a label with its value, then the control.
 const field = "min-w-40 flex-[1_1_180px]";
 
 // The base rules give every label, input, form and button a roomy look; the panel is compact.
-const fieldLabel = "mx-0 mt-0 mb-1 flex items-baseline justify-between text-xs font-semibold";
+const fieldLabel = "mx-0 mt-0 mb-1 flex items-baseline justify-between gap-2 text-xs font-semibold";
 
 const input =
   "h-8 w-full rounded-[7px] border border-line bg-panel2 px-2.5 py-0 text-xs focus:border-accent";
@@ -45,6 +63,39 @@ function withEnd(range: DateRange, end: keyof DateRange, text: string): DateRang
   const { [end]: _replaced, ...others } = range;
 
   return text === "" ? others : { ...others, [end]: text };
+}
+
+function withValorEnd(
+  range: ValorRange,
+  end: keyof ValorRange,
+  amount: number | undefined,
+): ValorRange {
+  const { [end]: _replaced, ...others } = range;
+
+  return amount === undefined ? others : { ...others, [end]: amount };
+}
+
+function parseWholeEuros(text: string): number | undefined {
+  const stripped = text.replace(/[\s\u00a0€]/g, "");
+
+  if (stripped === "" || !/^\d+$/.test(stripped)) return undefined;
+
+  const value = Number(stripped);
+
+  return Number.isSafeInteger(value) ? value : undefined;
+}
+
+function formatValorEnd(amount: number | undefined): string {
+  return amount === undefined ? "" : formatEuros(amount * 100);
+}
+
+function valorSummary(valor: ValorRange): string {
+  if (valor.min === undefined && valor.max === undefined) return "qualquer";
+
+  const left = valor.min === undefined ? "0 €" : formatEuros(valor.min * 100);
+  const right = valor.max === undefined ? "∞" : formatEuros(valor.max * 100);
+
+  return `${left} – ${right}`;
 }
 
 function DateField(props: {
@@ -74,6 +125,78 @@ function DateField(props: {
   );
 }
 
+function ValorEndField(props: {
+  id: string;
+  placeholder: string;
+  ariaLabel: string;
+  listLabel: string;
+  value: number | undefined;
+  onChange: (amount: number | undefined) => void;
+}) {
+  const [state, setState] = useState(() => ({
+    propValue: props.value,
+    text: formatValorEnd(props.value),
+  }));
+
+  if (state.propValue !== props.value) {
+    const nextText =
+      parseWholeEuros(state.text) === props.value ? state.text : formatValorEnd(props.value);
+
+    setState({ propValue: props.value, text: nextText });
+  }
+
+  return (
+    <Autocomplete
+      openOnFocus
+      filter={false}
+      value={state.text}
+      onValueChange={(next) => {
+        setState({ propValue: props.value, text: next });
+
+        if (next.trim() === "") {
+          props.onChange(undefined);
+
+          return;
+        }
+
+        const parsed = parseWholeEuros(next);
+
+        if (parsed !== undefined) props.onChange(parsed);
+      }}
+    >
+      <AutocompleteInput
+        id={props.id}
+        inputMode="numeric"
+        placeholder={props.placeholder}
+        aria-label={props.ariaLabel}
+        className={`${input} font-mono tabular-nums`}
+      />
+      <AutocompleteContent
+        side="bottom"
+        align="start"
+        sideOffset={4}
+        className="z-20 min-w-(--anchor-width) rounded-lg border border-line bg-panel p-1 text-xs text-fg shadow-md"
+      >
+        <AutocompleteList aria-label={props.listLabel}>
+          {VALOR_SUGGESTIONS.map((amount) => {
+            const label = formatEuros(amount * 100);
+
+            return (
+              <AutocompleteItem
+                key={amount}
+                value={label}
+                className="min-h-0 cursor-pointer rounded-[5px] px-2 py-1 font-mono text-xs tabular-nums text-fg data-highlighted:bg-accent-soft data-highlighted:text-accent"
+              >
+                {label}
+              </AutocompleteItem>
+            );
+          })}
+        </AutocompleteList>
+      </AutocompleteContent>
+    </Autocomplete>
+  );
+}
+
 /** A change to the view. The page applies it to the latest view, not to the one this render saw. */
 export type ViewChange = (latest: DiscoveryView) => DiscoveryView;
 
@@ -84,13 +207,20 @@ export type ViewChange = (latest: DiscoveryView) => DiscoveryView;
 export function FilterControls(props: {
   search: DiscoverySearch;
   radiusKm: number;
+  entidadeOptions: readonly EntidadeOption[];
+  categoriaOptions: readonly CategoriaOfCpv[];
   onChange: (change: ViewChange) => void;
 }) {
-  const { search, radiusKm, onChange } = props;
+  const { search, radiusKm, entidadeOptions, categoriaOptions, onChange } = props;
   const radius = radiusKm;
   const [km, setKm] = useMirrored(Math.min(search.distanceKm ?? radiusKm, radiusKm));
   const [estados, setEstados] = useMirrored(search.estado);
+  const [valor, setValor] = useMirrored(search.valor);
+  const [entidadeIds, setEntidadeIds] = useMirrored(search.entidadeIds);
+  const [selectedCategorias, setSelectedCategorias] = useMirrored(search.categorias);
   const [sort, setSort] = useMirrored(search.sort);
+
+  const valorInverted = isValorInverted(valor);
 
   return (
     <form
@@ -103,7 +233,7 @@ export function FilterControls(props: {
         <button
           type="button"
           className="mt-0 cursor-pointer rounded-[7px] border border-line bg-panel2 px-[7px] py-0.5 text-xs text-fg hover:border-accent"
-          onClick={() => onChange((latest) => latest.clearFilters())}
+          onClick={() => onChange((latest) => DiscoveryView.clearFilters(latest))}
         >
           Limpar filtros
         </button>
@@ -126,7 +256,7 @@ export function FilterControls(props: {
             const next = Number(event.target.value);
 
             setKm(next);
-            onChange((latest) => latest.withFilters({ distanceKm: next }, radius));
+            onChange((latest) => DiscoveryView.withFilters(latest, { distanceKm: next }, radius));
           }}
         />
         <div className="flex justify-between text-xs text-muted" aria-hidden="true">
@@ -134,13 +264,70 @@ export function FilterControls(props: {
           <span>{radiusKm} km, o raio</span>
         </div>
       </div>
+      <div className="min-w-64 flex-[1_1_260px]">
+        <div className={fieldLabel}>
+          <span className="whitespace-nowrap">Valor anunciado</span>
+          <output
+            htmlFor="valor-min valor-max"
+            className="whitespace-nowrap font-mono font-normal tabular-nums text-muted"
+          >
+            {valorSummary(valor)}
+          </output>
+        </div>
+        <div className="grid grid-cols-2 gap-2">
+          <ValorEndField
+            id="valor-min"
+            placeholder="Mín €"
+            ariaLabel="Valor mínimo em euros"
+            listLabel="Sugestões de valor mínimo"
+            value={valor.min}
+            onChange={(amount) => {
+              const next = withValorEnd(valor, "min", amount);
+
+              setValor(next);
+              onChange((latest) =>
+                DiscoveryView.withFilters(
+                  latest,
+                  { valor: withValorEnd(latest.search.valor, "min", amount) },
+                  radius,
+                ),
+              );
+            }}
+          />
+          <ValorEndField
+            id="valor-max"
+            placeholder="Máx €"
+            ariaLabel="Valor máximo em euros"
+            listLabel="Sugestões de valor máximo"
+            value={valor.max}
+            onChange={(amount) => {
+              const next = withValorEnd(valor, "max", amount);
+
+              setValor(next);
+              onChange((latest) =>
+                DiscoveryView.withFilters(
+                  latest,
+                  { valor: withValorEnd(latest.search.valor, "max", amount) },
+                  radius,
+                ),
+              );
+            }}
+          />
+        </div>
+        {valorInverted ? (
+          <p role="status" className="mt-1 mb-0 min-h-0 text-xs text-amber">
+            O mínimo é superior ao máximo.
+          </p>
+        ) : null}
+      </div>
       <DateField
         id="publication-from"
         label="Publicação de"
         value={search.publicationDate.from}
         onChange={(text) =>
           onChange((latest) =>
-            latest.withFilters(
+            DiscoveryView.withFilters(
+              latest,
               { publicationDate: withEnd(latest.search.publicationDate, "from", text) },
               radius,
             ),
@@ -153,7 +340,8 @@ export function FilterControls(props: {
         value={search.publicationDate.to}
         onChange={(text) =>
           onChange((latest) =>
-            latest.withFilters(
+            DiscoveryView.withFilters(
+              latest,
               { publicationDate: withEnd(latest.search.publicationDate, "to", text) },
               radius,
             ),
@@ -166,7 +354,11 @@ export function FilterControls(props: {
         value={search.deadline.from}
         onChange={(text) =>
           onChange((latest) =>
-            latest.withFilters({ deadline: withEnd(latest.search.deadline, "from", text) }, radius),
+            DiscoveryView.withFilters(
+              latest,
+              { deadline: withEnd(latest.search.deadline, "from", text) },
+              radius,
+            ),
           )
         }
       />
@@ -176,7 +368,11 @@ export function FilterControls(props: {
         value={search.deadline.to}
         onChange={(text) =>
           onChange((latest) =>
-            latest.withFilters({ deadline: withEnd(latest.search.deadline, "to", text) }, radius),
+            DiscoveryView.withFilters(
+              latest,
+              { deadline: withEnd(latest.search.deadline, "to", text) },
+              radius,
+            ),
           )
         }
       />
@@ -197,7 +393,11 @@ export function FilterControls(props: {
 
                   setEstados(toggled(estados));
                   onChange((latest) =>
-                    latest.withFilters({ estado: toggled(latest.search.estado) }, radius),
+                    DiscoveryView.withFilters(
+                      latest,
+                      { estado: toggled(latest.search.estado) },
+                      radius,
+                    ),
                   );
                 }}
               />
@@ -220,7 +420,7 @@ export function FilterControls(props: {
             if (next === undefined) return;
 
             setSort(next);
-            onChange((latest) => latest.withSort(next));
+            onChange((latest) => DiscoveryView.withSort(latest, next));
           }}
         >
           {sorts.map((each) => (
@@ -229,6 +429,94 @@ export function FilterControls(props: {
             </option>
           ))}
         </select>
+      </div>
+      <fieldset
+        aria-label="Entidade adjudicante"
+        className="m-0 min-w-52 flex-[1_1_240px] border-0 p-0"
+      >
+        <legend className={`${fieldLabel} w-full p-0`}>
+          <span>Entidade adjudicante</span>
+          <span className="font-normal text-muted">
+            {entidadeIds.length === 0
+              ? "todas"
+              : `${entidadeIds.length} ${entidadeIds.length === 1 ? "escolhida" : "escolhidas"}`}
+          </span>
+        </legend>
+        <div className="max-h-40 overflow-y-auto rounded-[7px] border border-line bg-panel2 p-1.5">
+          {entidadeOptions.length === 0 ? (
+            <p className="m-0 px-1 py-0.5 text-xs text-muted">Nenhuma entidade</p>
+          ) : (
+            <div className="grid gap-0.5">
+              {entidadeOptions.map((option) => (
+                <label
+                  key={option.id}
+                  data-entidade-id={option.id}
+                  className={`m-0 flex cursor-pointer items-center justify-between gap-2 rounded-[5px] px-1.5 py-0.5 text-xs font-normal hover:bg-panel ${option.lotes === 0 ? "text-muted" : ""}`}
+                >
+                  <span className="flex min-w-0 items-center gap-2">
+                    <input
+                      type="checkbox"
+                      aria-label={option.designacao}
+                      className="m-0 inline-block w-auto shrink-0 p-0 accent-accent"
+                      checked={entidadeIds.includes(option.id)}
+                      onChange={(event) => {
+                        const toggled = (marked: readonly string[]) =>
+                          event.target.checked
+                            ? [...marked, option.id]
+                            : marked.filter((each) => each !== option.id);
+
+                        setEntidadeIds(toggled(entidadeIds));
+                        onChange((latest) =>
+                          DiscoveryView.withFilters(
+                            latest,
+                            { entidadeIds: toggled(latest.search.entidadeIds) },
+                            radius,
+                          ),
+                        );
+                      }}
+                    />
+                    <span className="truncate">{option.designacao}</span>
+                  </span>
+                  <span className="shrink-0 font-mono text-xs tabular-nums text-muted">
+                    {formatCount(option.lotes)}
+                  </span>
+                </label>
+              ))}
+            </div>
+          )}
+        </div>
+      </fieldset>
+      <div className="basis-full">
+        <div className={fieldLabel}>
+          <span id="categoria-filter-label">Categoria</span>
+          <span className="font-normal text-muted">
+            {selectedCategorias.length === 0
+              ? "todas"
+              : `${selectedCategorias.length} ${selectedCategorias.length === 1 ? "escolhida" : "escolhidas"}`}
+          </span>
+        </div>
+        <ToggleGroup
+          multiple
+          aria-labelledby="categoria-filter-label"
+          className="flex flex-wrap gap-1.5 pl-0"
+          value={selectedCategorias}
+          onValueChange={(next) => {
+            const valid = filterCategorias.filter((each) => next.includes(each));
+
+            setSelectedCategorias(valid);
+            onChange((latest) => DiscoveryView.withFilters(latest, { categorias: valid }, radius));
+          }}
+        >
+          {categoriaOptions.map((categoria) => (
+            <Toggle
+              key={categoria}
+              value={categoria}
+              className="ms-0 mt-0 cursor-pointer rounded-[6px] border border-line bg-panel2 px-2.5 py-1 text-left text-xs font-normal text-muted hover:border-accent data-pressed:border-accent data-pressed:bg-accent-soft data-pressed:font-semibold data-pressed:text-accent"
+            >
+              {categoriaFilterLabel(categoria)}
+            </Toggle>
+          ))}
+        </ToggleGroup>
       </div>
     </form>
   );

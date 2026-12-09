@@ -1,7 +1,7 @@
 import type { Company } from "../../../../../../shared/modules/company/company.js";
 import type { ActionContext } from "../../../../../../shared/actions/actions.js";
 import type { ConversationRepository } from "../../repos/conversation/conversation.repository.js";
-import type { ConversationMessageView, ConversationView } from "../../domain/conversation.types.js";
+import type { ConversationMessageView, ConversationView } from "../../domain/conversation.js";
 
 /** Loads the signed-in person's private conversation in their company. */
 export class GetConversationUseCase {

@@ -9,14 +9,14 @@ import { PlacesFilter } from "./components/placesFilter.js";
 import { SearchProfileHeader } from "./components/searchProfile.js";
 import { LoteTableView } from "./components/loteTable.js";
 import { prunePlaces, togglePlace } from "../../shared/modules/discovery/discovery.js";
-import {
-  presentConcurso,
-  presentConcursoRefusal,
-} from "../../shared/modules/discovery/discovery.js";
 import { DiscoveryView } from "../../shared/modules/discovery/discovery.js";
-import { presentLoteList } from "../../shared/modules/discovery/discovery.js";
-import { getConcurso } from "../../shared/modules/discovery/useCases/getConcurso/getConcurso.functions.js";
-import { listLotes } from "../../shared/modules/discovery/useCases/listLotes/listLotes.functions.js";
+import {
+  ConcursoPanelViewModel,
+  concursoRefusalText,
+} from "./viewModels/concursoPanel.viewModel.js";
+import { LoteTableViewModel } from "./viewModels/loteTable.viewModel.js";
+import { getConcurso } from "../../shared/modules/discovery/useCases/getConcurso/getConcurso.controller.js";
+import { listLotes } from "../../shared/modules/discovery/useCases/listLotes/listLotes.controller.js";
 
 const route = getRouteApi("/");
 
@@ -24,16 +24,29 @@ const route = getRouteApi("/");
 // open in the consulta. The filters, the sort and the consulta are the URL's search. Filters and
 // the sort replace the history entry; opening or closing the consulta adds one, so Back closes it.
 export function DiscoveryPage() {
-  const { distanceKm, publicationDate, deadline, estado, placeIds, sort, consultaId } =
-    route.useSearch();
-
-  const navigate = route.useNavigate();
-
-  const view = DiscoveryView.of({
+  const {
     distanceKm,
     publicationDate,
     deadline,
     estado,
+    valor,
+    entidadeIds,
+    categorias,
+    placeIds,
+    sort,
+    consultaId,
+  } = route.useSearch();
+
+  const navigate = route.useNavigate();
+
+  const view = DiscoveryView.make({
+    distanceKm,
+    publicationDate,
+    deadline,
+    estado,
+    valor,
+    entidadeIds,
+    categorias,
     placeIds,
     sort,
     consultaId,
@@ -42,9 +55,11 @@ export function DiscoveryPage() {
   // The places ticked in the location filter. They are in memory, so a reload empties them.
   const [selection, setSelection] = useState<readonly string[]>([]);
 
+  const listing = DiscoveryView.listing(view);
+
   const result = useQuery({
-    queryKey: ["listLotes", view.listing],
-    queryFn: () => listLotes({ data: view.listing }),
+    queryKey: ["listLotes", listing],
+    queryFn: () => listLotes({ data: listing }),
     placeholderData: keepPreviousData,
   });
 
@@ -69,13 +84,13 @@ export function DiscoveryPage() {
       return;
     }
 
-    setRefusal(presentConcursoRefusal(outcome));
+    setRefusal(concursoRefusalText(outcome));
 
     // The refusal belongs to the concurso it answered; a newer consulta opened meanwhile stays.
     void navigate({
       search: (latest) =>
         latest.consultaId === consultaId
-          ? DiscoveryView.of(latest).withConsultaOutcome(outcome).search
+          ? DiscoveryView.withConsultaOutcome(DiscoveryView.make(latest), outcome).search
           : latest,
       replace: true,
     });
@@ -85,7 +100,7 @@ export function DiscoveryPage() {
 
   if (result.isError) return <p role="alert">Não foi possível carregar os lotes.</p>;
 
-  const table = presentLoteList(result.data.list);
+  const table = LoteTableViewModel.fromDomain(result.data.list);
   const tree = result.data.list.placeTree;
   const ticked = prunePlaces(tree, selection);
 
@@ -93,14 +108,14 @@ export function DiscoveryPage() {
   // still on its way, so two quick changes to different controls both land.
   function change(apply: ViewChange) {
     void navigate({
-      search: (latest) => apply(DiscoveryView.of(latest)).search,
-      replace: apply(view).historyModeFor(view) === "replace",
+      search: (latest) => apply(DiscoveryView.make(latest)).search,
+      replace: DiscoveryView.historyModeFor(apply(view), view) === "replace",
     });
   }
 
   function openConcurso(concursoId: string) {
     setRefusal(null);
-    change((latest) => latest.openConcurso(concursoId));
+    change((latest) => DiscoveryView.openConcurso(latest, concursoId));
   }
 
   return (
@@ -117,8 +132,8 @@ export function DiscoveryPage() {
         )}
         {consultaId !== undefined && outcome?.outcome === "shown" ? (
           <ConcursoConsultaView
-            panel={presentConcurso(outcome.concurso)}
-            onClose={() => change((latest) => latest.closeConcurso())}
+            panel={ConcursoPanelViewModel.fromDomain(outcome.concurso)}
+            onClose={() => change((latest) => DiscoveryView.closeConcurso(latest))}
           />
         ) : null}
         {consultaId !== undefined && consulta.isError ? (
@@ -134,6 +149,8 @@ export function DiscoveryPage() {
         <FilterControls
           search={view.search}
           radiusKm={result.data.profile.radiusKm}
+          entidadeOptions={result.data.list.entidadeOptions}
+          categoriaOptions={result.data.list.categoriaOptions}
           onChange={change}
         />
         <PlacesFilter
@@ -142,10 +159,10 @@ export function DiscoveryPage() {
           selection={ticked}
           onToggle={(placeId) => setSelection(togglePlace(tree, ticked, placeId))}
           onApply={() => {
-            change((latest) => latest.filterByPlaces(ticked));
+            change((latest) => DiscoveryView.filterByPlaces(latest, ticked));
             setSelection([]);
           }}
-          onRemove={() => change((latest) => latest.filterByPlaces([]))}
+          onRemove={() => change((latest) => DiscoveryView.filterByPlaces(latest, []))}
         />
         <p role="status" className="mb-2 text-muted">
           {table.count}

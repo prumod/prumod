@@ -19,18 +19,18 @@ export { CompanyLocation } from "./domain/CompanyLocation.value.js";
 
 export { SearchRadius } from "./domain/SearchRadius.value.js";
 
-export { InMemoryCompanyRepository } from "./repos/company/InMemoryCompanyRepository.js";
+export { InMemoryCompanyRepositorySpy } from "./repos/company/InMemoryCompanyRepositorySpy.js";
 
 export { companyActions } from "./useCases/updateCompanyProfile/companyActions.js";
 
-export { presentUpdateCompanyProfileStep } from "./useCases/updateCompanyProfile/updateCompanyProfile.presenter.js";
+export { presentUpdateCompanyProfileStep } from "./useCases/updateCompanyProfile/updateCompanyProfile.mapper.js";
 
 export {
   updateCompanyProfileInputSchema,
-  type UpdateCompanyProfileInput,
+  type UpdateCompanyProfileInputDto,
 } from "./useCases/updateCompanyProfile/updateCompanyProfile.schema.js";
 
 export {
   UpdateCompanyProfileUseCase,
-  type UpdateCompanyProfileResult,
+  type UpdateCompanyProfileOutput,
 } from "./useCases/updateCompanyProfile/updateCompanyProfile.useCase.js";

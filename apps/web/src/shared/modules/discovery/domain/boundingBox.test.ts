@@ -33,7 +33,7 @@ describe("boundingBoxOf", () => {
         longitude: location.longitude + (random() - 0.5) * 12,
       };
 
-      if (Distance.between(location, point).rounded() > km) continue;
+      if (Distance.rounded(Distance.between(location, point)) > km) continue;
 
       expect(point.latitude).toBeGreaterThanOrEqual(box.minLatitude);
       expect(point.latitude).toBeLessThanOrEqual(box.maxLatitude);

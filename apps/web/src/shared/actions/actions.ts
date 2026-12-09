@@ -1,4 +1,4 @@
-import { ValueObject } from "@prumod/shared/model";
+import { ok, Value } from "@prumod/shared/model";
 import type { z } from "zod";
 
 /** The four kinds of actions in the catalogue (design «Action catalogue» + slice 08 read tools). */
@@ -41,37 +41,20 @@ type DataChangeProps = {
 };
 
 /** One field-level change produced by a data action (design growth guardrail 5). */
-export class DataChange extends ValueObject<DataChangeProps> {
-  static of(props: DataChangeProps) {
-    return new DataChange({
+export type DataChange = Value<"DataChange", string, DataChangeProps>;
+
+export const DataChange = {
+  make: Value.make<DataChange>()((props: DataChangeProps) =>
+    ok({
+      value: `${props.entity}:${props.entityId}:${props.field}`,
       entity: props.entity,
       entityId: props.entityId,
       field: props.field,
       oldValue: props.oldValue,
       newValue: props.newValue,
-    });
-  }
-
-  get entity() {
-    return this.props.entity;
-  }
-
-  get entityId() {
-    return this.props.entityId;
-  }
-
-  get field() {
-    return this.props.field;
-  }
-
-  get oldValue() {
-    return this.props.oldValue;
-  }
-
-  get newValue() {
-    return this.props.newValue;
-  }
-}
+    }),
+  ),
+};
 
 /** Recorded outcome of one action call. */
 export type Step = {
@@ -84,7 +67,7 @@ export type Step = {
 };
 
 /** Result returned by an action call: the recorded step plus structured data for the model. */
-export type ActionCallResult = {
+export type ActionCallOutput = {
   readonly step: Step;
   readonly result: ActionInputPayload;
 };
@@ -96,7 +79,7 @@ export type ActionEntry<TContext = ActionContext, TInput = unknown> = {
   readonly description: string;
   readonly inputSchema: z.ZodType<TInput>;
   execute(context: TContext, input: TInput): Promise<Step> | Step;
-  call?(context: TContext, input: TInput): Promise<ActionCallResult> | ActionCallResult;
+  call?(context: TContext, input: TInput): Promise<ActionCallOutput> | ActionCallOutput;
 };
 
 export type ActionInputValue =
@@ -144,7 +127,7 @@ export class ActionCatalogue<TContext = ActionContext> {
     name: string,
     context: TContext,
     rawInput: ActionInputPayload,
-  ): Promise<ActionCallResult> {
+  ): Promise<ActionCallOutput> {
     const entry = this.entries.get(name);
 
     if (!entry) {

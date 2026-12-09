@@ -1,6 +1,7 @@
+import { err, Exception, ok, Result } from "@prumod/shared/model";
 import type {
   AlteredAnuncio,
-  AnuncioRead,
+  ParsedAnuncio,
   ParsedLote,
   PrintedLocal,
 } from "../../../domain/anuncio";
@@ -61,12 +62,81 @@ const authorsSection = 28;
 const maxLoteNumero = 32_767;
 const maxPrazoDias = 2_147_483_647;
 
-/** A value the anúncio prints in a shape the parser does not accept: the anúncio stays unread. */
-class Unreadable extends Error {
-  constructor(readonly reason: string) {
-    super("Unreadable anúncio: " + reason);
+export class InvalidPrice extends Exception("InvalidPrice")<{ message: string }> {
+  constructor() {
+    super({ message: "Unreadable anúncio: invalid price." });
   }
 }
+
+export class InvalidPrazo extends Exception("InvalidPrazo")<{ message: string }> {
+  constructor() {
+    super({ message: "Unreadable anúncio: invalid prazo." });
+  }
+}
+
+export class InvalidDate extends Exception("InvalidDate")<{ message: string }> {
+  constructor() {
+    super({ message: "Unreadable anúncio: invalid date." });
+  }
+}
+
+export class NoLotes extends Exception("NoLotes")<{ message: string }> {
+  constructor() {
+    super({ message: "Unreadable anúncio: no lotes found." });
+  }
+}
+
+export class InvalidLoteNumero extends Exception("InvalidLoteNumero")<{ message: string }> {
+  constructor() {
+    super({ message: "Unreadable anúncio: invalid lote numero." });
+  }
+}
+
+export class NulCharacter extends Exception("NulCharacter")<{ message: string }> {
+  constructor() {
+    super({ message: "Unreadable anúncio: NUL character in text." });
+  }
+}
+
+export class NoContractType extends Exception("NoContractType")<{ message: string }> {
+  constructor() {
+    super({ message: "Unreadable anúncio: missing contract type." });
+  }
+}
+
+export class MissingIdentity extends Exception("MissingIdentity")<{ message: string }> {
+  constructor() {
+    super({ message: "Unreadable anúncio: missing identity." });
+  }
+}
+
+/** A value the anúncio prints in a shape the parser does not accept: the anúncio stays unread. */
+export type Unreadable =
+  | InvalidPrice
+  | InvalidPrazo
+  | InvalidDate
+  | NoLotes
+  | InvalidLoteNumero
+  | NulCharacter
+  | NoContractType
+  | MissingIdentity;
+
+/** Explicit map from exception `_tag` to stored `recolha_item.last_error` reason string. */
+export const unreadableReason: Record<Unreadable["_tag"], string> = {
+  InvalidPrice: "invalidPrice",
+  InvalidPrazo: "invalidPrazo",
+  InvalidDate: "invalidDate",
+  NoLotes: "noLotes",
+  InvalidLoteNumero: "invalidLoteNumero",
+  NulCharacter: "nulCharacter",
+  NoContractType: "noContractType",
+  MissingIdentity: "missingIdentity",
+};
+
+/** A readable anúncio text: an empreitada or another contract type. */
+export type ParsedAnuncioText =
+  | { readonly kind: "empreitada"; readonly anuncio: ParsedAnuncio }
+  | { readonly kind: "outroContrato" };
 
 /**
  * Drops the lines each page adds: «2.ª série», «N.º 233», the date, the entidade in capitals, the
@@ -156,15 +226,15 @@ function wrappedValueOf(lines: readonly string[], label: string): string | null 
 }
 
 /** «220.000,00 EUR» in cents; null when the anúncio does not state it. */
-function centsOf(amount: string | null): number | null {
-  if (amount === null) return null;
+function centsOf(amount: string | null): Result<number | null, InvalidPrice> {
+  if (amount === null) return ok(null);
 
   const match = /^(\d{1,3}(?:\.\d{3})*|\d+),(\d{2}) EUR$/.exec(amount);
   const cents = match ? Number(match[1]!.replaceAll(".", "")) * 100 + Number(match[2]) : NaN;
 
-  if (!Number.isSafeInteger(cents)) throw new Unreadable("invalidPrice");
+  if (!Number.isSafeInteger(cents)) return err(new InvalidPrice());
 
-  return cents;
+  return ok(cents);
 }
 
 function cpvOf(vocabulario: string | null): string | null {
@@ -172,33 +242,28 @@ function cpvOf(vocabulario: string | null): string | null {
 }
 
 /** A prazo in days; null when it is missing or stated in another unit, such as «12 MESES». */
-function daysOf(prazo: string | null): number | null {
+function daysOf(prazo: string | null): Result<number | null, InvalidPrazo> {
   const match = prazo === null ? null : /^(\d+) DIAS?$/i.exec(prazo);
 
-  if (!match) return null;
+  if (!match) return ok(null);
 
   const days = Number(match[1]);
 
-  if (days > maxPrazoDias) throw new Unreadable("invalidPrazo");
+  if (days > maxPrazoDias) return err(new InvalidPrazo());
 
-  return days;
+  return ok(days);
 }
 
 /** «14-12-2026 17:00», Lisbon time; null when the anúncio states it in another shape or not at all. */
-function deadlineOf(prazo: string | null): Date | null {
+function deadlineOf(prazo: string | null): Result<Date | null, InvalidDate> {
   const match = prazo === null ? null : /^(\d{2})-(\d{2})-(\d{4}) (\d{2}):(\d{2})$/.exec(prazo);
 
-  if (!match) return null;
+  if (!match) return ok(null);
 
   const [, day, month, year, hour, minute] = match.map(Number);
+  const instant = lisbonWallTime(year!, month!, day!, hour!, minute!);
 
-  try {
-    return lisbonWallTime(year!, month!, day!, hour!, minute!);
-  } catch (error) {
-    if (error instanceof RangeError) throw new Unreadable("invalidDate");
-
-    throw error;
-  }
+  return instant.isOk ? ok(instant.value) : err(new InvalidDate());
 }
 
 function loteNumbers(identificador: string): number[] {
@@ -249,7 +314,7 @@ function locaisOf(lines: readonly string[]): PrintedLocal[] {
   return locais;
 }
 
-function alteredAnuncio(lines: readonly string[]): AlteredAnuncio | null {
+function alteredAnuncio(lines: readonly string[]): Result<AlteredAnuncio | null, InvalidDate> {
   const header = lines
     .map((line) =>
       /^Alteração do Anúncio de procedimento n\.º (\S+), de (\d{4}-\d{2}-\d{2}), com o ID (\d+)/.exec(
@@ -258,17 +323,20 @@ function alteredAnuncio(lines: readonly string[]): AlteredAnuncio | null {
     )
     .find((match) => match !== null);
 
-  if (!header) return null;
+  if (!header) return ok(null);
 
   const [year, month, day] = header[2]!.split("-").map(Number);
 
-  if (!isCalendarDate(year!, month!, day!)) throw new Unreadable("invalidDate");
+  if (!isCalendarDate(year!, month!, day!)) return err(new InvalidDate());
 
-  return { numero: header[1]!, publicationDate: header[2]!, identificacao: header[3]! };
+  return ok({ numero: header[1]!, publicationDate: header[2]!, identificacao: header[3]! });
 }
 
 /** The lotes of section 6, with their places (section 9) and prazos (section 10). */
-function lotesOf(sections: Map<number, string[]>, titulo: string): ParsedLote[] {
+function lotesOf(
+  sections: Map<number, string[]>,
+  titulo: string,
+): Result<ParsedLote[], InvalidPrice | InvalidPrazo | NoLotes | InvalidLoteNumero> {
   const processo = sections.get(5) ?? [];
   const objeto = sections.get(6) ?? [];
   const locaisBlocks = byLote(sections.get(9) ?? []);
@@ -276,16 +344,20 @@ function lotesOf(sections: Map<number, string[]>, titulo: string): ParsedLote[] 
   const procedureLocais = locaisOf(locaisBlocks[0]!.lines);
   const procedurePrazo = daysOf(valueOf(prazoBlocks[0]!.lines, "Prazo de execução do contrato"));
 
+  if (!procedurePrazo.isOk) return err(procedurePrazo.error);
+
   const locaisFor = (numero: number) => {
     const own = locaisBlocks.find((block) => block.lotes?.includes(numero));
 
     return own ? locaisOf(own.lines) : procedureLocais;
   };
 
-  const prazoFor = (numero: number) => {
+  const prazoFor = (numero: number): Result<number | null, InvalidPrazo> => {
     const own = prazoBlocks.find((block) => block.lotes?.includes(numero));
 
-    return own ? daysOf(valueOf(own.lines, "Prazo de execução do contrato")) : procedurePrazo;
+    return own
+      ? daysOf(valueOf(own.lines, "Prazo de execução do contrato"))
+      : ok(procedurePrazo.value);
   };
 
   // The question has no colon: «Procedimento com lotes? Sim».
@@ -295,60 +367,68 @@ function lotesOf(sections: Map<number, string[]>, titulo: string): ParsedLote[] 
   if (!withLotes || lotesStart < 0) {
     const procedure = lotesStart < 0 ? objeto : objeto.slice(0, lotesStart);
 
-    return [
+    const parsed = Result.combine({
+      valorCents: centsOf(valueOf(procedure, "Preço base s/IVA")),
+      prazoExecucaoDias: prazoFor(1),
+    });
+
+    if (!parsed.isOk) return err(parsed.error);
+
+    return ok([
       {
         numero: 1,
         obra: wrappedValueOf(procedure, "Descrição") ?? titulo,
-        valorCents: centsOf(valueOf(procedure, "Preço base s/IVA")),
+        valorCents: parsed.value.valorCents,
         cpv: cpvOf(valueOf(procedure, "Vocabulário Principal")),
         locais: locaisFor(1),
-        prazoExecucaoDias: prazoFor(1),
+        prazoExecucaoDias: parsed.value.prazoExecucaoDias,
       },
-    ];
+    ]);
   }
 
-  const lotes: ParsedLote[] = [];
-  let block: string[] | null = null;
-  let numero = 0;
-
-  const finish = () => {
-    if (block === null) return;
-
-    lotes.push({
-      numero,
-      obra: wrappedValueOf(block, "Descrição do Lote") ?? titulo,
-      valorCents: centsOf(valueOf(block, "Preço base s/IVA")),
-      cpv: cpvOf(valueOf(block, "Vocabulário Principal")),
-      locais: locaisFor(numero),
-      prazoExecucaoDias: prazoFor(numero),
-    });
-  };
+  const loteBlocks: { numero: number; lines: string[] }[] = [];
 
   for (const line of objeto.slice(lotesStart + 1)) {
     const start = /^Nº: LOT-(\d+)/.exec(line);
 
     if (start) {
-      finish();
-      numero = Number(start[1]);
-      block = [];
+      loteBlocks.push({ numero: Number(start[1]), lines: [] });
     } else {
-      block?.push(line);
+      loteBlocks.at(-1)?.lines.push(line);
     }
   }
 
-  finish();
+  const lotes: ParsedLote[] = [];
+
+  for (const { numero, lines: block } of loteBlocks) {
+    const parsed = Result.combine({
+      valorCents: centsOf(valueOf(block, "Preço base s/IVA")),
+      prazoExecucaoDias: prazoFor(numero),
+    });
+
+    if (!parsed.isOk) return err(parsed.error);
+
+    lotes.push({
+      numero,
+      obra: wrappedValueOf(block, "Descrição do Lote") ?? titulo,
+      valorCents: parsed.value.valorCents,
+      cpv: cpvOf(valueOf(block, "Vocabulário Principal")),
+      locais: locaisFor(numero),
+      prazoExecucaoDias: parsed.value.prazoExecucaoDias,
+    });
+  }
 
   const numeros = lotes.map((each) => each.numero);
 
-  if (lotes.length === 0) throw new Unreadable("noLotes");
+  if (lotes.length === 0) return err(new NoLotes());
 
   if (
     new Set(numeros).size !== numeros.length ||
     numeros.some((each) => each < 1 || each > maxLoteNumero)
   )
-    throw new Unreadable("invalidLoteNumero");
+    return err(new InvalidLoteNumero());
 
-  return lotes;
+  return ok(lotes);
 }
 
 /** The text without section 28, which names the anúncio's authors (design #182). */
@@ -366,17 +446,10 @@ function textoWithoutAuthors(lines: readonly string[]): string {
  * empreitada that prints a value the database could not store as printed, such as a NUL
  * character, an impossible date or a repeated lote, cannot be read either: it stays «por ler».
  */
-export function parseAnuncioText(text: string, item: FeedItem): AnuncioRead {
-  try {
-    return parse(text, item);
-  } catch (error) {
-    if (error instanceof Unreadable) return { kind: "unreadable", reason: error.reason };
-
-    throw error;
-  }
-}
-
-function parse(text: string, item: FeedItem): AnuncioRead {
+export function parseAnuncioText(
+  text: string,
+  item: FeedItem,
+): Result<ParsedAnuncioText, Unreadable> {
   const lines = withoutPageFurniture(
     text.split(/\r?\n/).map((line) => line.trimEnd()),
     item.identificacao,
@@ -386,11 +459,11 @@ function parse(text: string, item: FeedItem): AnuncioRead {
   const objeto = sections.get(6) ?? [];
   const contract = valueOf(objeto, "Tipo de Contrato Principal");
 
-  if (contract === null) return { kind: "unreadable", reason: "noContractType" };
+  if (contract === null) return err(new NoContractType());
 
-  if (contract !== empreitadaContract) return { kind: "outroContrato" };
+  if (contract !== empreitadaContract) return ok({ kind: "outroContrato" });
 
-  if (text.includes("\u0000")) throw new Unreadable("nulCharacter");
+  if (text.includes("\u0000")) return err(new NulCharacter());
 
   const numero = lines
     .map((line) => /^Anúncio de procedimento n\.º (\S+)$/.exec(line)?.[1])
@@ -401,24 +474,32 @@ function parse(text: string, item: FeedItem): AnuncioRead {
   const designacao = wrappedValueOf(entidade, "Designação da entidade adjudicante");
 
   if (numero === undefined || titulo === null || designacao === null)
-    return { kind: "unreadable", reason: "missingIdentity" };
+    return err(new MissingIdentity());
 
   const condicoes = sections.get(13) ?? [];
 
-  return {
+  const parsed = Result.combine({
+    alters: alteredAnuncio(lines.slice(0, 6)),
+    deadline: deadlineOf(valueOf(condicoes, "Prazo para apresentação das propostas")),
+    lotes: lotesOf(sections, titulo),
+  });
+
+  if (!parsed.isOk) return err(parsed.error);
+
+  return ok({
     kind: "empreitada",
     anuncio: {
       identificacao: item.identificacao,
       numero,
       publicationDate: item.publicationDate,
       link: item.link,
-      alters: alteredAnuncio(lines.slice(0, 6)),
+      alters: parsed.value.alters,
       entidade: { designacao, nipcRaw: valueOf(entidade, "NIPC") },
       titulo,
       plataforma: valueOf(condicoes, "Plataforma eletrónica utilizada pela entidade adjudicante"),
-      deadline: deadlineOf(valueOf(condicoes, "Prazo para apresentação das propostas")),
+      deadline: parsed.value.deadline,
       texto: textoWithoutAuthors(lines),
-      lotes: lotesOf(sections, titulo),
+      lotes: parsed.value.lotes,
     },
-  };
+  });
 }

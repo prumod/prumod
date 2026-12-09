@@ -112,11 +112,11 @@ Slice 05 ([#259](https://github.com/prumod/prumod/issues/259)) adds the discover
 - `apps/web/tests/acceptance/e2e/discovery.steps.ts` binds the browser scenarios of the same feature.
 - `apps/web/tests/acceptance/integration/company-of-the-installation.feature.test.ts` binds `features/discovery/company-of-the-installation.feature`: the seed against the disposable database, and readiness through the compiled Worker's `/healthz`.
 - `tests/system/lotes-within-the-radius.feature.test.ts` is the `@system` scenario. It runs the collector's `main.ts` against the controlled Diário da República, then `ListLotesUseCase` as `cairn_web`. It sits at the repository root, outside both apps, because `apps/collector` and `apps/web` never import each other; `scripts/check-boundaries.mjs` does not scan `tests/`. `vitest.config.ts` includes `tests/system/**` and `tsconfig.acceptance.json` includes `tests/system/**/*.feature.test.ts`.
-- Kept without a scenario: the `CompanyRepository` contract test (`apps/web/src/shared/modules/company/repos/company/company.repository.contract.test.ts`, run against both adapters, covering `get`, `exists`, and `save`) and the typical tests that the issue asks for: the 50.4 / 50.5 km boundary in `Distance.value.test.ts` and `RadiusFilter.test.ts`, the bounding-box property test, the presenter and estado tests, and a pass over 10 000 lotes (`listLotes.useCase.test.ts`).
+- Kept without a scenario: the `CompanyRepository` contract test (`apps/web/src/shared/modules/company/repos/company/company.repository.contract.test.ts`, run against both adapters, covering `get`, `exists`, and `save`) and the typical tests that the issue asks for: the 50.4 / 50.5 km boundary in `Distance.value.test.ts` and `RadiusFilter.test.ts`, the bounding-box property test, the view model and estado tests, and a pass over 10 000 lotes (`listLotes.useCase.test.ts`).
 
 Slice 11 ([#265](https://github.com/prumod/prumod/issues/265)) adds the company profile tests:
 
-- `apps/web/tests/acceptance/integration/update-the-company-profile.feature.test.ts` binds the `@backend` scenarios of `features/company/update-the-company-profile.feature` on both `CompanyRepository` adapters (`InMemoryCompanyRepository` and `DrizzleCompanyRepository` as `cairn_web`), including `ActionCatalogue` registration and company scoping.
+- `apps/web/tests/acceptance/integration/update-the-company-profile.feature.test.ts` binds the `@backend` scenarios of `features/company/update-the-company-profile.feature` on both `CompanyRepository` adapters (`InMemoryCompanyRepositorySpy` and `DrizzleCompanyRepository` as `cairn_web`), including `ActionCatalogue` registration and company scoping.
 - `apps/web/tests/acceptance/e2e/company.steps.ts` binds the browser scenarios of the same feature (form display without editable location, radius reduction/expansion updating discovery immediately, and 401/403/foreign-Origin refusals).
 
 Slice 06 ([#260](https://github.com/prumod/prumod/issues/260)) adds the filter and sort tests:
@@ -125,15 +125,20 @@ Slice 06 ([#260](https://github.com/prumod/prumod/issues/260)) adds the filter a
 - `apps/web/tests/acceptance/e2e/filter-and-sort-lotes.steps.ts` binds the other scenarios in the browser: the controls, the URL, Back and «Limpar filtros».
 - The estado scenario of `features/discovery/lotes-within-the-radius.feature` now asks for every estado, because the default estado filter («Aberto») would hide two of its examples.
 
+Slice 12 ([#266](https://github.com/prumod/prumod/issues/266)) adds the valor, entidade adjudicante and categoria filter tests:
+
+- `apps/web/tests/acceptance/integration/filter-by-valor-entidade-categoria.feature.test.ts` binds the `@backend` scenarios of `features/discovery/filter-by-valor-entidade-categoria.feature` on both `LoteRepository` adapters (in-memory, and Drizzle read as `cairn_web`), through `ListLotesUseCase`, `DiscoveryView`, `discoverySearchSchema` and the `searchLotes` action.
+- `apps/web/tests/acceptance/e2e/filter-by-valor-entidade-categoria.steps.ts` binds the browser scenarios (valor suggestions and inverted-range warning, dynamic entidade options with 0-lote retention, alvará categoria chips, and URL reload persistence).
+
 Slice 08 ([#262](https://github.com/prumod/prumod/issues/262)) adds the read-only assistant tests:
 
 - `apps/web/tests/acceptance/integration/ask-the-assistant.feature.test.ts` binds all `@backend` scenarios of `features/assistant/ask-the-assistant.feature` on both repository adapters (in-memory, and Drizzle on the disposable database as `cairn_web`), including `AiSdkAssistantRuntime` against a local controlled Anthropic Messages API server.
-- `apps/web/src/pages/discovery/modules/assistant/repos/conversation/conversation.repository.contract.test.ts` runs the shared contract test on both `ConversationRepository` adapters (`InMemoryConversationRepository` and `DrizzleConversationRepository` as `cairn_web`).
+- `apps/web/src/pages/discovery/modules/assistant/repos/conversation/conversation.repository.contract.test.ts` runs the shared contract test on both `ConversationRepository` adapters (`InMemoryConversationRepositorySpy` and `DrizzleConversationRepository` as `cairn_web`).
 - `apps/web/tests/acceptance/e2e/assistant.steps.ts` binds the browser scenarios for the assistant panel: empty state, working «a trabalhar…», reply with steps before text, persistence across reload, and 401/403/foreign-Origin refusals.
 
 Slice 07 ([#261](https://github.com/prumod/prumod/issues/261)) adds the recolha messages:
 
-- `apps/web/tests/acceptance/integration/recolha-messages.feature.test.ts` binds the `@backend` scenarios of `features/recolha/recolha-messages.feature` on both adapters: `InMemoryRecolhaRepository` and `DrizzleRecolhaRepository` (read as `cairn_web`), each with the lote repository of its pair.
+- `apps/web/tests/acceptance/integration/recolha-messages.feature.test.ts` binds the `@backend` scenarios of `features/recolha/recolha-messages.feature` on both adapters: `InMemoryRecolhaRepositorySpy` and `DrizzleRecolhaRepository` (read as `cairn_web`), each with the lote repository of its pair.
 - `apps/web/tests/acceptance/e2e/recolha-messages.steps.ts` binds the browser scenarios of the same feature.
 - `recolhaState` moved from the collector to `packages/shared/src/recolha/recolha.ts`; the collector's tests and the web listing both use it.
 
@@ -141,7 +146,7 @@ Slice 10 ([#264](https://github.com/prumod/prumod/issues/264)) adds the consulta
 
 - `apps/web/tests/acceptance/integration/consult-a-concurso.feature.test.ts` binds the `@backend` scenarios of `features/discovery/consult-a-concurso.feature` on both `LoteRepository` adapters (in-memory, and Drizzle read as `cairn_web`).
 - `apps/web/tests/acceptance/e2e/consult-a-concurso.steps.ts` binds the browser scenarios of the same feature. The step «a tabela não lista o concurso» is defined once, in `recolha-messages.steps.ts`, and both features use it.
-- Two typical tests stay by a risk decision, with no scenario: `apps/web/src/shared/modules/discovery/domain/concurso.presenter.test.ts` (only an `https` anúncio link opens; any other stored value, such as `javascript:`, shows as text) and `apps/web/src/composition.server.test.ts` (a hosted stage with no model provider answers as unavailable and never runs the scripted fake).
+- Two typical tests stay by a risk decision, with no scenario: `apps/web/src/pages/discovery/viewModels/concursoPanel.viewModel.test.ts` (only an `https` anúncio link opens; any other stored value, such as `javascript:`, shows as text) and `apps/web/src/compositionRoot.server.test.ts` (a hosted stage with no model provider answers as unavailable and never runs the scripted fake).
 
 The conversation compaction adds, on top of the assistant's tests:
 
@@ -174,6 +179,7 @@ Run commands from the repository root with Bun 1.3.14:
 - `bun run test` runs a fresh build, fast tests, and browser tests.
 - `bun run typecheck` first regenerates environment types, then checks workspace packages and root test/config types. Its last step checks the `*.feature.test.ts` bindings with `tsconfig.acceptance.json` and a pinned TypeScript 7.1 dev build (alias `typescript-mappers`) that maps `.feature` imports to types; a scenario title that differs from the contract fails to compile. While no binding exists, that step checks only `apps/web/tests/support/testSupport.ts`, because `tsc` rejects a configuration with no input. Other packages stay on the catalog TypeScript.
 - `bun run check` runs formatting, lint, boundary checks/proofs, typecheck, build, dependency audit, and the fast and browser test suites. The required `Agent checks` CI workflow runs the same full check; the local commit and push gates do not run tests.
+- `bun run test:learning` runs the learning tests in `apps/web/tests/learning/` against real systems: the AI SDK (with a local stand-in and the controlled Anthropic server), a throwaway PostgreSQL 18.6 container, and the OpenCode CLI. It runs on demand only, and a test skips when its tool or container is missing; `check`, `test` and the Git hooks never run it.
 
 ## Observability test boundary
 

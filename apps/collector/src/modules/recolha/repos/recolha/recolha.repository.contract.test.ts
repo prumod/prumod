@@ -2,10 +2,10 @@ import { createDb } from "@prumod/db";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createDisposableDatabase } from "../../../../../tests/support/disposableDatabase";
 import type { RecolhaItem, RecolhaRepository } from "./recolha.repository";
-import type { WriteBatch, WriteBatches } from "../../domain/writeBatch";
-import { InMemoryRecolhaRepository } from "./InMemoryRecolhaRepository";
+import type { WriteBatch, WriteBatches } from "../../domain/writeBatch.unitOfWork";
+import { InMemoryRecolhaRepositorySpy } from "./InMemoryRecolhaRepositorySpy";
 import { DrizzleRecolhaRepository } from "./DrizzleRecolhaRepository";
-import { InMemoryWriteBatches } from "../../infra/outgoing/writeBatch/InMemoryWriteBatches";
+import { InMemoryWriteBatchesSpy } from "../../infra/outgoing/writeBatch/InMemoryWriteBatchesSpy";
 import { NeonWriteBatches } from "../../infra/outgoing/writeBatch/NeonWriteBatches";
 
 // The shared contract of the RecolhaRepository pair, the Drizzle one as cairn_collector.
@@ -192,8 +192,8 @@ function contract(name: string, createHarness: () => Promise<Harness>) {
 }
 
 contract("In-memory", async () => ({
-  repository: new InMemoryRecolhaRepository(),
-  batches: new InMemoryWriteBatches(),
+  repository: new InMemoryRecolhaRepositorySpy(),
+  batches: new InMemoryWriteBatchesSpy(),
   close: async () => {},
 }));
 

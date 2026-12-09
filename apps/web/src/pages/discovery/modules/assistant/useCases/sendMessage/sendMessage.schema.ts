@@ -4,7 +4,7 @@ import { discoverySearchSchema } from "../../../../../../shared/modules/discover
 export const MAX_MESSAGE_LENGTH = 4_000;
 
 /**
- * Input of `SendMessageUseCase` and `sendMessage.functions.ts` (PRD story 33, design A29/A3):
+ * Input of `SendMessageUseCase` and `sendMessage.controller.ts` (PRD story 33, design A29/A3):
  * non-empty text (at most 4 000 chars), the page's current view, and the expected message position.
  */
 export const sendMessageInputSchema = z
@@ -19,4 +19,4 @@ export const sendMessageInputSchema = z
   })
   .strict();
 
-export type SendMessageInput = z.infer<typeof sendMessageInputSchema>;
+export type SendMessageInputDto = z.infer<typeof sendMessageInputSchema>;

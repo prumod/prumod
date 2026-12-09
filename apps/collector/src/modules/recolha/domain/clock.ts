@@ -1,3 +1,5 @@
+import { err, Exception, ok, type Result } from "@prumod/shared/model";
+
 export interface Clock {
   now(): Date;
 }
@@ -58,10 +60,23 @@ export function isCalendarDate(year: number, month: number, day: number) {
   );
 }
 
+export class InvalidLisbonWallTime extends Exception("InvalidLisbonWallTime")<{
+  message: string;
+  year: number;
+  month: number;
+  day: number;
+  hour: number;
+  minute: number;
+}> {
+  constructor(year: number, month: number, day: number, hour: number, minute: number) {
+    super({ year, month, day, hour, minute, message: "No Lisbon clock shows this wall time." });
+  }
+}
+
 /**
  * The instant at which Lisbon's clocks show this wall time. At the autumn change the earlier of
- * the two instants wins; a wall time skipped in spring moves one hour forward. Throws a
- * RangeError for a wall time no clock shows, such as 31 February or 24:00.
+ * the two instants wins; a wall time skipped in spring moves one hour forward. Returns
+ * `InvalidLisbonWallTime` for a wall time no clock shows, such as 31 February or 24:00.
  */
 export function lisbonWallTime(
   year: number,
@@ -69,9 +84,9 @@ export function lisbonWallTime(
   day: number,
   hour: number,
   minute: number,
-): Date {
+): Result<Date, InvalidLisbonWallTime> {
   if (!isCalendarDate(year, month, day) || hour < 0 || hour > 23 || minute < 0 || minute > 59)
-    throw new RangeError("No Lisbon clock shows this wall time.");
+    return err(new InvalidLisbonWallTime(year, month, day, hour, minute));
 
   const asUtc = Date.UTC(year, month - 1, day, hour, minute);
 
@@ -87,8 +102,8 @@ export function lisbonWallTime(
       shown.hour === hour &&
       shown.minute === minute
     )
-      return candidate;
+      return ok(candidate);
   }
 
-  return new Date(asUtc);
+  return ok(new Date(asUtc));
 }

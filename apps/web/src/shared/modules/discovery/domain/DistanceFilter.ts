@@ -1,4 +1,4 @@
-import type { CandidateLote } from "./candidateLote.js";
+import type { CandidateLoteReadModel } from "./candidateLote.readModel.js";
 import type { LoteFilter } from "./lote.filter.js";
 import type { RadiusFilter } from "./RadiusFilter.js";
 
@@ -12,7 +12,7 @@ export class DistanceFilter implements LoteFilter {
     private readonly km: number,
   ) {}
 
-  admits(lote: CandidateLote) {
+  admits(lote: CandidateLoteReadModel) {
     const distance = this.radius.distanceKmOf(lote);
 
     return distance === null || distance <= this.km;

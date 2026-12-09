@@ -146,7 +146,7 @@ try {
   );
 
   const page = "apps/web/src/pages/one/entry.ts";
-  const rpc = `${shared}/useCases/action/action.functions.ts`;
+  const rpc = `${shared}/useCases/action/action.controller.ts`;
   const useCase = `${shared}/useCases/action/action.ts`;
   const otherUseCase = `${shared}/useCases/other/other.ts`;
   const adapter = `${shared}/infra/outgoing/data/data.server.ts`;
@@ -191,12 +191,23 @@ try {
     "PASS: use-case helper role, same-module type-only use-case import, and cross-module root import.",
   );
   const domainRule = `${shared}/domain/rule.ts`;
+  const domainException = `${shared}/domain/exceptions/refused.exception.ts`;
+  write(domainException, "export const value = 1;\n");
+  write(domainRule, importing(domainRule, domainException));
+  write(useCase, importing(useCase, domainException));
+  cruise();
   write(domainRule, "export const value = 1;\n");
   write(useCase, importing(useCase, domainRule));
   cruise();
   write(useCase, "export const value = 1;\n");
   prove(domainRule, useCase, "module-domain-is-independent");
   prove(domainRule, adapter, "module-domain-is-independent");
+  prove(domainException, useCase, "module-domain-is-independent");
+  // Only <name>.exception.ts files in domain/exceptions/ count as the domain's own.
+  const exceptionFolderHelper = `${shared}/domain/exceptions/lookup.ts`;
+  write(exceptionFolderHelper, "export const value = 1;\n");
+  prove(domainRule, exceptionFolderHelper, "module-domain-is-independent");
+  prove(domainException, adapter, "module-domain-is-independent");
 
   for (const target of ["packages/db/src/index.ts", `${shared}/entry.ts`, page]) {
     prove(useCase, target, "feature-usecase-is-independent");
@@ -214,10 +225,10 @@ try {
     "packages/infra/alchemy.run.ts",
     "cross-application-shared-is-independent",
   );
-  write("apps/collector/src/composition.ts", "export const value = 1;\n");
+  write("apps/collector/src/compositionRoot.ts", "export const value = 1;\n");
   prove(
     "packages/shared/src/one/pure.ts",
-    "apps/collector/src/composition.ts",
+    "apps/collector/src/compositionRoot.ts",
     "cross-application-shared-is-independent",
   );
   prove("apps/web/src/routes/index.tsx", adapter, "client-cannot-import-server");
@@ -246,7 +257,7 @@ try {
   }
 
   // The composition file (src/*.server.ts) wires module roots, shared or page-owned; never page UI.
-  const composition = "apps/web/src/composition.server.ts";
+  const composition = "apps/web/src/compositionRoot.server.ts";
   write(`${shared}/one.ts`, "export const value = 1;\n");
   write(`${pageModule}/one.ts`, "export const value = 1;\n");
   write(composition, importing(composition, `${shared}/one.ts`));
@@ -271,6 +282,28 @@ try {
     `${pageModule}/one.ts`,
     "entrypoint-boundary-apps-web-src-pages",
   );
+  // A page's view models are public to app code and tests, not to other pages.
+  const viewModel = "apps/web/src/pages/one/viewModels/loteTable.viewModel.ts";
+  const viewModelTest = "apps/web/tests/acceptance/integration/viewModel.spec.ts";
+  write(viewModel, "export const value = 1;\n");
+  write(viewModelTest, importing(viewModelTest, viewModel));
+  cruise();
+  write(viewModelTest, "export const value = 1;\n");
+  console.log("PASS: app code and tests import a page's view model.");
+  prove("apps/web/src/pages/two/probe.ts", viewModel, "entrypoint-boundary-apps-web-src-pages");
+  prove(`${shared}/entry.ts`, viewModel, "shared-cannot-import-view-models");
+  // Decision 9: *.viewModel.ts files live only under apps/web/src/pages/ (orphan and imported).
+  const misplacedViewModel = `${shared}/domain/bad.viewModel.ts`;
+  write(misplacedViewModel, "export const value = 1;\n");
+  cruise("view-models-only-under-pages-orphan");
+  write(`${shared}/entry.ts`, importing(`${shared}/entry.ts`, misplacedViewModel));
+  cruise("view-models-only-under-pages");
+  write(`${shared}/entry.ts`, "export const value = 1;\n");
+  rmSync(join(sandbox, misplacedViewModel));
+  cruise();
+  console.log(
+    "PASS: view-models-only-under-pages rejects a *.viewModel.ts outside apps/web/src/pages/.",
+  );
   prove(`${pageModule}/entry.ts`, page, "page-module-cannot-import-pages");
   prove(`${shared}/entry.ts`, page, "shared-cannot-import-pages");
 
@@ -279,7 +312,7 @@ try {
   write("apps/web/src/shared/actions/actions.ts", "export const value = 1;\n");
   write(`${shared}/domain/entity.ts`, "export const value = 1;\n");
   const webRepo = `${shared}/repos/one/one.repository.ts`;
-  const webFake = `${shared}/repos/one/InMemoryOneRepository.ts`;
+  const webFake = `${shared}/repos/one/InMemoryOneRepositorySpy.ts`;
   const webDrizzle = `${shared}/repos/one/DrizzleOneRepository.server.ts`;
   write(webRepo, importing(webRepo, `${shared}/domain/entity.ts`));
   write(webFake, importing(webFake, webRepo));

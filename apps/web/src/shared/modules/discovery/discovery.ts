@@ -1,8 +1,13 @@
-// The discovery feature's public entry, framework-free: the listing, the radius rule and the text
-// of its table. The Drizzle repository is in discovery.server.ts.
+// The discovery feature's public entry, framework-free: the listing, the radius rule and the words
+// of its lotes. The Drizzle repository is in discovery.server.ts.
+import { POR_CLASSIFICAR, type CategoriaOfCpv } from "@prumod/shared/categorias";
 import type { PlaceCatalogue } from "@prumod/shared/places";
+import { Alvara } from "../company/company.js";
 import type { ActionContext, ActionEntry, Step } from "../../actions/actions.js";
-import type { SearchArea } from "./domain/searchArea.js";
+import type { ListingCompany, SearchArea } from "./domain/searchArea.js";
+import { resolveCategoria } from "./domain/categoriaName.js";
+import { resolveEntidade } from "./domain/entidadeName.js";
+import type { EntidadeOption } from "./domain/loteList.js";
 import { PlaceNameIndex } from "./domain/placeName.js";
 import { placeTreeOf } from "./domain/placeTree.js";
 import { RadiusFilter } from "./domain/RadiusFilter.js";
@@ -10,27 +15,35 @@ import type { ListLotesUseCase } from "./useCases/listLotes/listLotes.useCase.js
 import {
   presentListingSummary,
   presentSearchLotesStep,
-} from "./useCases/searchLotes/listingSummary.presenter.js";
+} from "./useCases/searchLotes/listingSummary.mapper.js";
 import {
   searchLotesInputSchema,
   toDiscoverySearch,
-  type SearchLotesInput,
+  type SearchLotesInputDto,
 } from "./useCases/searchLotes/searchLotes.schema.js";
 
 export type { BoundingBox } from "./domain/boundingBox.js";
 
-export type { CandidateLote, LotePlaceKind } from "./domain/candidateLote.js";
+export type { CandidateLoteReadModel, LotePlaceKind } from "./domain/candidateLote.readModel.js";
 
-export { Distance } from "./domain/Distance.value.js";
+export type { EntidadeReadModel } from "./domain/entidade.readModel.js";
+
+export { Distance, InvalidDistance } from "./domain/Distance.value.js";
 
 export {
   defaultSearch,
+  filterCategorias,
   filterEstados,
+  maxEntidadeIds,
   maxPlaceIds,
+  normaliseCategorias,
+  normaliseEntidadeIds,
   normaliseEstados,
   normalisePlaceIds,
   sorts,
 } from "./domain/discoverySearch.js";
+
+export { isValorInverted } from "./domain/ValorFilter.js";
 
 export {
   containsPlace,
@@ -42,9 +55,16 @@ export {
 
 export { leafCountOf, placeLabelOf } from "./domain/placeTree.js";
 
-export { discoverySearchSchema } from "./useCases/listLotes/discoverySearch.schema.functions.js";
+export { discoverySearchSchema } from "./useCases/listLotes/discoverySearch.schema.controller.js";
 
-export type { DateRange, DiscoverySearch, FilterEstado, Sort } from "./domain/discoverySearch.js";
+export type {
+  DateRange,
+  DiscoverySearch,
+  FilterCategoria,
+  FilterEstado,
+  Sort,
+  ValorRange,
+} from "./domain/discoverySearch.js";
 
 export { DiscoveryView } from "./domain/DiscoveryView.value.js";
 
@@ -56,6 +76,7 @@ export { lisbonDate, lisbonDateTime } from "./domain/lisbon.js";
 
 export type {
   ConcursoGroup,
+  EntidadeOption,
   ListedLote,
   LoteList,
   LoteWarning,
@@ -63,49 +84,55 @@ export type {
   PlaceNode,
 } from "./domain/loteList.js";
 
-export type { LoteTable, RecolhaNotice } from "./domain/loteList.presenter.js";
-
-export { formatCount, formatEuros, presentLoteList } from "./domain/loteList.presenter.js";
+export {
+  EMPTY,
+  categoriaFilterLabel,
+  categoriaName,
+  distanceText,
+  estadoLabels,
+  formatCount,
+  formatEuros,
+  portugueseDate,
+  prazoText,
+  warningLabels,
+} from "./domain/loteFormat.js";
 
 export { RadiusFilter } from "./domain/RadiusFilter.js";
 
-export type { SearchArea } from "./domain/searchArea.js";
+export type { ListingCompany, SearchArea } from "./domain/searchArea.js";
 
-export { InMemoryLoteRepository } from "./repos/lote/InMemoryLoteRepository.js";
+export { InMemoryLoteRepositorySpy } from "./repos/lote/InMemoryLoteRepositorySpy.js";
 
-export { InMemoryRecolhaRepository } from "./repos/recolha/InMemoryRecolhaRepository.js";
+export { InMemoryRecolhaRepositorySpy } from "./repos/recolha/InMemoryRecolhaRepositorySpy.js";
 
-export type { RecolhaRepository, RecolhaRow } from "./repos/recolha/recolha.repository.js";
+export type { RecolhaReadModel } from "./domain/recolha.readModel.js";
+
+export type { RecolhaRepository } from "./repos/recolha/recolha.repository.js";
 
 export type { ListLotesContext } from "./useCases/listLotes/listLotes.useCase.js";
 
 export { ListLotesUseCase } from "./useCases/listLotes/listLotes.useCase.js";
 
-export type { ConcursoFind, LoteRepository, Narrowing } from "./repos/lote/lote.repository.js";
+export type { LoteRepository, Narrowing } from "./repos/lote/lote.repository.js";
 
 export type {
   AnuncioRecord,
   ConcursoDetail,
   ConcursoLote,
   ConcursoOutcome,
-  ConcursoRecord,
 } from "./domain/concurso.js";
 
-export { presentConcurso, presentConcursoRefusal } from "./domain/concurso.presenter.js";
-
-export type { ConcursoPanel } from "./domain/concurso.presenter.js";
+export type { ConcursoReadModel, ConcursoWithLotesReadModel } from "./domain/concurso.readModel.js";
 
 export { GetConcursoUseCase } from "./useCases/getConcurso/getConcurso.useCase.js";
 
-export type { SearchProfile, SearchProfileView } from "./domain/searchProfile.js";
-
-export { presentSearchProfile } from "./domain/searchProfile.js";
+export type { SearchProfile } from "./domain/searchProfile.js";
 
 export { presentListingSummary, presentSearchLotesStep, searchLotesInputSchema };
 
-export type { SearchLotesInput };
+export type { SearchLotesInputDto };
 
-type PlaceRefusal = { reason: "invalidInput" | "outsideRadius" | "ambiguous"; effect: string };
+type FilterRefusal = { reason: "invalidInput" | "outsideRadius" | "ambiguous"; effect: string };
 
 /**
  * The place ids that the assistant's place names or codes stand for, inside the radius, or the
@@ -115,7 +142,7 @@ function resolvePlaces(
   names: readonly string[],
   places: PlaceCatalogue,
   company: SearchArea,
-): { placeIds: string[] } | { refusal: PlaceRefusal } {
+): { placeIds: string[] } | { refusal: FilterRefusal } {
   if (names.length === 0) return { placeIds: [] };
 
   const index = new PlaceNameIndex(
@@ -155,16 +182,107 @@ function resolvePlaces(
   return { placeIds };
 }
 
+function resolveCategorias(
+  names: readonly string[],
+  company: ListingCompany,
+): { categorias: CategoriaOfCpv[] } | { refusal: FilterRefusal } {
+  if (names.length === 0) return { categorias: [] };
+
+  const offered: readonly CategoriaOfCpv[] = [
+    ...(company.alvara === undefined ? [] : Alvara.categorias(company.alvara)),
+    POR_CLASSIFICAR,
+  ];
+
+  const resolved: CategoriaOfCpv[] = [];
+
+  for (const name of names) {
+    const match = resolveCategoria(name, offered);
+
+    if (match.kind === "found") {
+      resolved.push(match.id);
+    } else {
+      return {
+        refusal: {
+          reason: "invalidInput",
+          effect: `Categoria fora das opções oferecidas: ${name}. Opções oferecidas: ${match.offered.join("; ")}.`,
+        },
+      };
+    }
+  }
+
+  return { categorias: resolved };
+}
+
+function resolveEntidades(
+  names: readonly string[],
+  offered: readonly EntidadeOption[],
+): { entidadeIds: string[] } | { refusal: FilterRefusal } {
+  if (names.length === 0) return { entidadeIds: [] };
+
+  const entidadeIds: string[] = [];
+
+  for (const name of names) {
+    const match = resolveEntidade(name, offered);
+
+    switch (match.kind) {
+      case "found":
+        entidadeIds.push(match.id);
+        break;
+      case "ambiguous": {
+        const candidates = match.candidates.map((candidate) => candidate.designacao).join("; ");
+
+        return {
+          refusal: {
+            reason: "ambiguous",
+            effect: `A entidade adjudicante «${name}» é ambígua; pode ser: ${candidates}.`,
+          },
+        };
+      }
+
+      case "unknown": {
+        const available =
+          match.offered.length === 0
+            ? "Não há entidades oferecidas com os filtros atuais."
+            : `Entidades oferecidas: ${match.offered.map((option) => option.designacao).join("; ")}.`;
+
+        return {
+          refusal: {
+            reason: "invalidInput",
+            effect: `Entidade adjudicante fora das opções oferecidas: ${name}. ${available}`,
+          },
+        };
+      }
+    }
+  }
+
+  return { entidadeIds };
+}
+
+function refusalCallResult(input: SearchLotesInputDto, refusal: FilterRefusal) {
+  const step: Step = {
+    action: "searchLotes",
+    input,
+    outcome: "refused",
+    reason: refusal.reason,
+    effect: refusal.effect,
+  };
+
+  return {
+    step,
+    result: { outcome: "refused", reason: refusal.reason, effect: refusal.effect },
+  };
+}
+
 /** Registers the discovery module's read actions for the shared ActionCatalogue. */
-export function discoveryActions<TCompany extends SearchArea = SearchArea>(
+export function discoveryActions<TCompany extends ListingCompany = ListingCompany>(
   listLotes: ListLotesUseCase,
   places: PlaceCatalogue,
 ): readonly ActionEntry<ActionContext<TCompany>, unknown>[] {
-  const entry: ActionEntry<ActionContext<TCompany>, SearchLotesInput> = {
+  const entry: ActionEntry<ActionContext<TCompany>, SearchLotesInputDto> = {
     name: "searchLotes",
     kind: "read",
     description:
-      "Pesquisa concursos e lotes dentro do raio da empresa com filtros de distância, data de publicação, prazo de entrega, estado, locais e ordenação, sem alterar a página.",
+      "Pesquisa concursos e lotes dentro do raio da empresa com filtros de distância, data de publicação, prazo de entrega, estado, valor anunciado, entidade adjudicante, categoria, locais e ordenação, sem alterar a página.",
     inputSchema: searchLotesInputSchema,
     async execute(context, input) {
       const { step } = await this.call!(context, input);
@@ -172,29 +290,42 @@ export function discoveryActions<TCompany extends SearchArea = SearchArea>(
       return step;
     },
     async call(context, input) {
-      const resolved = resolvePlaces(input.places ?? [], places, context.company);
+      const resolvedPlaces = resolvePlaces(input.places ?? [], places, context.company);
 
-      if ("refusal" in resolved) {
-        const { refusal } = resolved;
+      if ("refusal" in resolvedPlaces) return refusalCallResult(input, resolvedPlaces.refusal);
 
-        const step: Step = {
-          action: "searchLotes",
-          input,
-          outcome: "refused",
-          reason: refusal.reason,
-          effect: refusal.effect,
-        };
+      const resolvedCategorias = resolveCategorias(input.categorias ?? [], context.company);
 
-        return {
-          step,
-          result: { outcome: "refused", reason: refusal.reason, effect: refusal.effect },
-        };
-      }
+      if ("refusal" in resolvedCategorias)
+        return refusalCallResult(input, resolvedCategorias.refusal);
 
-      const list = await listLotes.execute(
-        { company: context.company, now: context.now },
-        toDiscoverySearch(input, resolved.placeIds),
+      const listingContext = { company: context.company, now: context.now };
+
+      const baseList = await listLotes.execute(
+        listingContext,
+        toDiscoverySearch(input, {
+          placeIds: resolvedPlaces.placeIds,
+          categorias: resolvedCategorias.categorias,
+        }),
       );
+
+      let list = baseList;
+
+      if (input.entidades !== undefined && input.entidades.length > 0) {
+        const resolvedEntidades = resolveEntidades(input.entidades, baseList.entidadeOptions);
+
+        if ("refusal" in resolvedEntidades)
+          return refusalCallResult(input, resolvedEntidades.refusal);
+
+        list = await listLotes.execute(
+          listingContext,
+          toDiscoverySearch(input, {
+            placeIds: resolvedPlaces.placeIds,
+            entidadeIds: resolvedEntidades.entidadeIds,
+            categorias: resolvedCategorias.categorias,
+          }),
+        );
+      }
 
       const presented = presentSearchLotesStep(input, list, context.company.radius);
 

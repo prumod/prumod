@@ -1,10 +1,10 @@
 import type { Place, PlaceCatalogue } from "@prumod/shared/places";
 import { POR_CLASSIFICAR } from "@prumod/shared/categorias";
-import type { CandidateLote } from "./candidateLote.js";
+import type { CandidateLoteReadModel } from "./candidateLote.readModel.js";
 import type { ListedLote, LoteWarning } from "./loteList.js";
 import type { RadiusFilter } from "./RadiusFilter.js";
 
-function warningsOf(lote: CandidateLote): LoteWarning[] {
+function warningsOf(lote: CandidateLoteReadModel): LoteWarning[] {
   const warnings: LoteWarning[] = [];
 
   if (lote.placeKind === "variosLocais" || lote.placeKind === "localizacaoDesconhecida")
@@ -35,7 +35,7 @@ function placeNames(leaf: Place | undefined, places: PlaceCatalogue) {
  * distance rule lives once, in RadiusFilter.
  */
 export function listedLoteOf(
-  lote: CandidateLote,
+  lote: CandidateLoteReadModel,
   radius: RadiusFilter,
   places: PlaceCatalogue,
 ): ListedLote {

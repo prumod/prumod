@@ -31,10 +31,13 @@ async function discoveryIsShown(page: Page) {
 Given(/^que o Prumod tem os concursos:$/, async ({}, table: DataTable) => {
   for (const row of table.hashes()) {
     await insertLote(row["concurso"]!, { ...row, lote: "1" });
-    await database().query("UPDATE concurso SET publication_date = $2 WHERE id = $1", [
-      await concursoId(row["concurso"]!),
-      isoDate(row["data de publicação"]!),
-    ]);
+
+    if (row["data de publicação"] !== undefined) {
+      await database().query("UPDATE concurso SET publication_date = $2 WHERE id = $1", [
+        await concursoId(row["concurso"]!, row["entidade adjudicante"]),
+        isoDate(row["data de publicação"]),
+      ]);
+    }
   }
 });
 
@@ -65,6 +68,30 @@ async function filterBy(page: Page, table: DataTable) {
 
       for (const estado of estados)
         await page.getByRole("checkbox", { name: estado }).setChecked(wanted.includes(estado));
+    } else if (filter === "valor mínimo") {
+      await page
+        .getByRole("combobox", { name: "Valor mínimo em euros" })
+        .fill(value === "sem limite" ? "" : value);
+    } else if (filter === "valor máximo") {
+      await page
+        .getByRole("combobox", { name: "Valor máximo em euros" })
+        .fill(value === "sem limite" ? "" : value);
+    } else if (filter === "entidade adjudicante") {
+      const wanted = value === "nenhuma" ? [] : value.split(", ");
+      const group = page.getByRole("group", { name: "Entidade adjudicante" });
+
+      for (const name of wanted) {
+        await group.getByRole("checkbox", { name, exact: true }).setChecked(true);
+      }
+    } else if (filter === "categoria") {
+      const wanted = value === "nenhuma" ? [] : value.split(", ");
+      const group = page.getByRole("group", { name: "Categoria" });
+
+      for (const name of wanted) {
+        const button = group.getByRole("button", { name, exact: true });
+
+        if ((await button.getAttribute("aria-pressed")) !== "true") await button.click();
+      }
     } else {
       const label = dateFields.get(filter);
 

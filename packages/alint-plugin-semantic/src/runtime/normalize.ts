@@ -1,10 +1,10 @@
-import type { SemanticResult, SemanticStatus } from "../types";
+import type { SemanticVerdict, SemanticStatus } from "../types";
 
 /**
  * Turns a provider answer into the status a rule acts on. A `pass` or `violation` below the
  * threshold is `uncertain`, so a weak answer never counts as a clear result.
  */
-export const effectiveStatus = (result: SemanticResult, threshold: number): SemanticStatus => {
+export const effectiveStatus = (result: SemanticVerdict, threshold: number): SemanticStatus => {
   if (result.confidence === undefined) return result.status;
 
   if (!Number.isFinite(result.confidence) || result.confidence < 0 || result.confidence > 1) {

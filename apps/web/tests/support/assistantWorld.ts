@@ -6,25 +6,25 @@ import { PlaceCatalogue } from "@prumod/shared/places";
 import { expect } from "vitest";
 import { z } from "zod";
 import {
-  InMemoryConversationRepository,
+  InMemoryConversationRepositorySpy,
   ModelInput,
   ScriptedAssistantRuntime,
   SendMessageUseCase,
   type AssistantRuntime,
   type ConversationRepository,
   type ConversationView,
-  type SendMessageResult,
+  type SendMessageOutcome,
 } from "../../src/pages/discovery/modules/assistant/assistant.js";
 import {
   assistantUsageTable,
   DrizzleConversationRepository,
 } from "../../src/pages/discovery/modules/assistant/assistant.server.js";
 import {
-  InMemoryLoteRepository,
-  InMemoryRecolhaRepository,
+  InMemoryLoteRepositorySpy,
+  InMemoryRecolhaRepositorySpy,
   ListLotesUseCase,
   defaultSearch,
-  type CandidateLote,
+  type CandidateLoteReadModel,
   type LoteRepository,
   type RecolhaRepository,
 } from "../../src/shared/modules/discovery/discovery.js";
@@ -32,7 +32,7 @@ import {
   DrizzleLoteRepository,
   DrizzleRecolhaRepository,
 } from "../../src/shared/modules/discovery/discovery.server.js";
-import { createActionCatalogue, createAssistantRuntime } from "../../src/composition.server.js";
+import { createActionCatalogue, createAssistantRuntime } from "../../src/compositionRoot.server.js";
 import {
   Alvara,
   Company,
@@ -40,7 +40,7 @@ import {
   SearchRadius,
   type CompanyRepository,
 } from "../../src/shared/modules/company/company.js";
-import { InMemoryCompanyRepository } from "../../src/shared/modules/company/company.js";
+import { InMemoryCompanyRepositorySpy } from "../../src/shared/modules/company/company.js";
 import {
   companyAlvaraTable,
   companyTable,
@@ -124,7 +124,9 @@ export function resolvePlace(row: { distrito: string; concelho: string; freguesi
   };
 }
 
-export function toCandidateLotes(concursos: readonly ConcursoInput[]): CandidateLote[] {
+export function toCandidateLotes(concursos: readonly ConcursoInput[]): CandidateLoteReadModel[] {
+  const entidadeId = randomUUID();
+
   return concursos.map((item) => {
     const concursoId = randomUUID();
     const resolved = resolvePlace(item);
@@ -140,6 +142,8 @@ export function toCandidateLotes(concursos: readonly ConcursoInput[]): Candidate
       concurso: {
         id: concursoId,
         titulo: item.titulo,
+        entidadeId,
+        entidadeDesignacao: "Município de teste",
         publicationDate: item.publicationDate,
         deadline: winterInstant(14, 12, 17, 0),
         intencaoCancelamento: false,
@@ -149,15 +153,15 @@ export function toCandidateLotes(concursos: readonly ConcursoInput[]): Candidate
   });
 }
 
-export class InMemoryAssistantStore implements AssistantStore {
-  private loteRepo = new InMemoryLoteRepository([]);
-  private companyRepo = new InMemoryCompanyRepository();
-  private conversationRepo = new InMemoryConversationRepository();
+export class MemoryAssistantStore implements AssistantStore {
+  private loteRepo = new InMemoryLoteRepositorySpy([]);
+  private companyRepo = new InMemoryCompanyRepositorySpy();
+  private conversationRepo = new InMemoryConversationRepositorySpy();
 
   async reset(company: Company, concursos: readonly ConcursoInput[]) {
-    this.loteRepo = new InMemoryLoteRepository(toCandidateLotes(concursos));
-    this.companyRepo = new InMemoryCompanyRepository([company]);
-    this.conversationRepo = new InMemoryConversationRepository();
+    this.loteRepo = new InMemoryLoteRepositorySpy(toCandidateLotes(concursos));
+    this.companyRepo = new InMemoryCompanyRepositorySpy([company]);
+    this.conversationRepo = new InMemoryConversationRepositorySpy();
   }
 
   async setDailyUsage(companyId: string, userId: string, day: string, requests: number) {
@@ -169,7 +173,7 @@ export class InMemoryAssistantStore implements AssistantStore {
   }
 
   recolhas() {
-    return new InMemoryRecolhaRepository([]);
+    return new InMemoryRecolhaRepositorySpy([]);
   }
 
   companies() {
@@ -332,14 +336,39 @@ export function readRequestBody(request: IncomingMessage): Promise<string> {
   });
 }
 
-export async function startControlledAnthropicServer(overloadedAt?: number) {
+export type RecordedAnthropicRequest = {
+  path: string;
+  body: { model?: string; output_config?: unknown };
+};
+
+export type ScriptedResponder = (request: RecordedAnthropicRequest, count: number) => Response;
+
+async function sendScriptedResponse(res: ServerResponse, response: Response) {
+  res.statusCode = response.status;
+  response.headers.forEach((value, name) => res.setHeader(name, value));
+  res.end(await response.text());
+}
+
+export async function startControlledAnthropicServer(
+  overloadedAt?: number,
+  respond?: ScriptedResponder,
+) {
   const seenToolNames: string[][] = [];
   const seenMaxTokens: (number | undefined)[] = [];
+  const requests: RecordedAnthropicRequest[] = [];
   let requestCount = 0;
 
   const server: Server = createServer(async (req: IncomingMessage, res: ServerResponse) => {
     const raw = await readRequestBody(req);
-    const parsed = anthropicRequestSchema.parse(JSON.parse(raw));
+    const recorded: RecordedAnthropicRequest = { path: req.url ?? "", body: JSON.parse(raw) };
+    requests.push(recorded);
+
+    // A caller that scripts its own answers (the AI SDK learning tests) receives every request first.
+    if (respond) {
+      return sendScriptedResponse(res, respond(recorded, requests.length));
+    }
+
+    const parsed = anthropicRequestSchema.parse(recorded.body);
 
     requestCount += 1;
     seenToolNames.push((parsed.tools ?? []).map((each) => each.name));
@@ -442,6 +471,7 @@ export async function startControlledAnthropicServer(overloadedAt?: number) {
     baseURL: `http://127.0.0.1:${address.data.port}/v1`,
     seenToolNames,
     seenMaxTokens,
+    requests,
     requestCount: () => requestCount,
     close: () =>
       new Promise<void>((resolve, reject) =>
@@ -460,13 +490,13 @@ export type World = {
   customRuntime?: AssistantRuntime;
   dailyLimit: number;
   dailyUsageSeed?: number;
-  lastResult?: SendMessageResult;
+  lastResult?: SendMessageOutcome;
   readActionKind?: string;
   readActionStep?: Step;
   brunoConversation?: ConversationView;
   modelInputA?: { instructions: string; definitionsJson: string; turnBlock: string };
   modelInputB?: { instructions: string; definitionsJson: string; turnBlock: string };
-  concurrentResults?: SendMessageResult[];
+  concurrentResults?: SendMessageOutcome[];
   injectionToolResults: ActionInputPayload[];
   maxTokensSeen?: (number | undefined)[];
   modelInput?: ModelInput;
@@ -523,14 +553,14 @@ export function makeListLotes(world: World) {
   };
 
   return new ListLotesUseCase({
-    lotes: new CountingLotes(world.store.lotes(), count),
-    recolhas: new CountingRecolhas(world.store.recolhas(), count),
+    lotes: new CountingLoteRepository(world.store.lotes(), count),
+    recolhas: new CountingRecolhaRepository(world.store.recolhas(), count),
     places,
   });
 }
 
 /** Counts each call to the database as one request, as the Drizzle adapters make them (one each). */
-class CountingConversations implements ConversationRepository {
+class CountingConversationRepository implements ConversationRepository {
   constructor(
     private readonly inner: ConversationRepository,
     private readonly count: () => void,
@@ -573,7 +603,7 @@ class CountingConversations implements ConversationRepository {
   }
 }
 
-class CountingLotes implements LoteRepository {
+class CountingLoteRepository implements LoteRepository {
   constructor(
     private readonly inner: LoteRepository,
     private readonly count: () => void,
@@ -585,6 +615,12 @@ class CountingLotes implements LoteRepository {
     return this.inner.findCandidates(...args);
   }
 
+  findEntidades(...args: Parameters<LoteRepository["findEntidades"]>) {
+    this.count();
+
+    return this.inner.findEntidades(...args);
+  }
+
   findConcurso(...args: Parameters<LoteRepository["findConcurso"]>) {
     this.count();
 
@@ -592,7 +628,7 @@ class CountingLotes implements LoteRepository {
   }
 }
 
-class CountingRecolhas implements RecolhaRepository {
+class CountingRecolhaRepository implements RecolhaRepository {
   constructor(
     private readonly inner: RecolhaRepository,
     private readonly count: () => void,
@@ -613,7 +649,7 @@ export function makeSendUseCase(
   const catalogue = createActionCatalogue(world.store.companies(), listLotes);
 
   return new SendMessageUseCase({
-    conversations: new CountingConversations(world.store.conversations(), () => {
+    conversations: new CountingConversationRepository(world.store.conversations(), () => {
       world.externalRequests += 1;
     }),
     listLotes,

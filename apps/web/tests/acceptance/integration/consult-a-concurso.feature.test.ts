@@ -2,15 +2,14 @@ import { categorias } from "@prumod/shared/categorias";
 import { afterAll, beforeAll, describe, expect } from "vitest";
 import { feature } from "../../../../../features/discovery/consult-a-concurso.feature";
 import {
-  presentConcurso,
-  presentConcursoRefusal,
-} from "../../../src/shared/modules/discovery/discovery.js";
+  ConcursoPanelViewModel,
+  concursoRefusalText,
+} from "../../../src/pages/discovery/viewModels/concursoPanel.viewModel.js";
 import type { ConcursoOutcome } from "../../../src/shared/modules/discovery/discovery.js";
-import type { ConcursoPanel } from "../../../src/shared/modules/discovery/discovery.js";
 import {
   DatabaseLoteStore,
   DiscoveryWorld,
-  InMemoryLoteStore,
+  MemoryLoteStore,
   companyInLeiria,
   winterInstant,
 } from "../../support/discoveryWorld.js";
@@ -18,7 +17,7 @@ import type { AnuncioSeed, LoteStore, PlaceSeed } from "../../support/discoveryW
 import { deadlineOf } from "../../support/filters.js";
 import { centsOf, fields, isoDate, kilometres } from "../../support/tables.js";
 
-// High-value tests: GetConcursoUseCase and the presenters through their entry points, with a real
+// High-value tests: GetConcursoUseCase and the view models through their entry points, with a real
 // RadiusFilter and PlaceCatalogue. Every scenario runs on both adapters of LoteRepository: the
 // in-memory one, and the Drizzle one on the disposable database, read as cairn_web. The browser
 // suite binds the scenarios that have no @backend tag.
@@ -43,7 +42,7 @@ function concursoOf({ outcome }: Opened) {
   if (outcome.outcome !== "shown")
     throw new Error(`The consulta did not open the concurso: ${outcome.reason}`);
 
-  return presentConcurso(outcome.concurso);
+  return ConcursoPanelViewModel.fromDomain(outcome.concurso);
 }
 
 /** The [label, value] pairs of a two-column table: its first row arrives as the header. */
@@ -59,25 +58,25 @@ function pairsOf(rows: Rows): [string, string][] {
   return [[label, value], ...rows.map((row): [string, string] => [row[label]!, row[value]!])];
 }
 
-function factsOf(panel: ConcursoPanel) {
+function factsOf(panel: ConcursoPanelViewModel) {
   return new Map(panel.facts.map((fact) => [fact.label.toLowerCase(), fact.value]));
 }
 
 /** The table's «campo» names in the consulta's Portuguese labels of a lote row. */
 const loteFieldOf = {
-  obra: (row: ConcursoPanel["lotes"][number]) => row.obra,
-  categoria: (row: ConcursoPanel["lotes"][number]) => row.categoria,
-  "valor anunciado": (row: ConcursoPanel["lotes"][number]) => row.valor,
-  "prazo de execução": (row: ConcursoPanel["lotes"][number]) => row.prazoExecucao,
-  distrito: (row: ConcursoPanel["lotes"][number]) => row.distrito,
-  concelho: (row: ConcursoPanel["lotes"][number]) => row.concelho,
-  freguesia: (row: ConcursoPanel["lotes"][number]) => row.freguesia,
-  distância: (row: ConcursoPanel["lotes"][number]) => row.distancia,
+  obra: (row: ConcursoPanelViewModel["lotes"][number]) => row.obra,
+  categoria: (row: ConcursoPanelViewModel["lotes"][number]) => row.categoria,
+  "valor anunciado": (row: ConcursoPanelViewModel["lotes"][number]) => row.valor,
+  "prazo de execução": (row: ConcursoPanelViewModel["lotes"][number]) => row.prazoExecucao,
+  distrito: (row: ConcursoPanelViewModel["lotes"][number]) => row.distrito,
+  concelho: (row: ConcursoPanelViewModel["lotes"][number]) => row.concelho,
+  freguesia: (row: ConcursoPanelViewModel["lotes"][number]) => row.freguesia,
+  distância: (row: ConcursoPanelViewModel["lotes"][number]) => row.distancia,
 } as const;
 
 type LoteField = keyof typeof loteFieldOf;
 
-function loteOf(panel: ConcursoPanel, numero: number) {
+function loteOf(panel: ConcursoPanelViewModel, numero: number) {
   const lote = panel.lotes.find((each) => each.numero === numero);
 
   if (lote === undefined) throw new Error(`The consulta does not list the lote ${numero}.`);
@@ -278,7 +277,7 @@ function bind(createStore: () => Promise<LoteStore>) {
       if (opened.outcome.outcome !== "refused")
         throw new Error("The consulta opened the concurso.");
 
-      expect(presentConcursoRefusal(opened.outcome)).toBe(
+      expect(concursoRefusalText(opened.outcome)).toBe(
         "O concurso está fora do raio de pesquisa de 50 km",
       );
     })
@@ -291,7 +290,7 @@ function bind(createStore: () => Promise<LoteStore>) {
 
 // Each adapter has its own store, so the scenarios run on both.
 describe("Consult a concurso: in-memory LoteRepository", () => {
-  bind(async () => new InMemoryLoteStore());
+  bind(async () => new MemoryLoteStore());
 });
 
 describe("Consult a concurso: Drizzle LoteRepository on the disposable database", () => {

@@ -1,12 +1,12 @@
 import { categorias } from "@prumod/shared/categorias";
 import { afterAll, beforeAll, describe, expect } from "vitest";
 import { feature } from "../../../../../features/discovery/lotes-within-the-radius.feature";
-import { presentLoteList } from "../../../src/shared/modules/discovery/discovery.js";
+import { LoteTableViewModel } from "../../../src/pages/discovery/viewModels/loteTable.viewModel.js";
 import type { LoteList } from "../../../src/shared/modules/discovery/discovery.js";
 import {
   DatabaseLoteStore,
   DiscoveryWorld,
-  InMemoryLoteStore,
+  MemoryLoteStore,
   companyInLeiria,
   winterInstant,
 } from "../../support/discoveryWorld.js";
@@ -53,7 +53,7 @@ async function open({ world }: World) {
 }
 
 function listedRows(list: LoteList) {
-  return presentLoteList(list).groups.flatMap((group) =>
+  return LoteTableViewModel.fromDomain(list).groups.flatMap((group) =>
     group.lotes.map((lote) => ({ group, lote })),
   );
 }
@@ -355,7 +355,7 @@ function bind(createStore: () => Promise<LoteStore>) {
     .then("o concurso «Requalificação do Moinho» aparece com os lotes 1 e 2, por esta ordem")(
       ({ list }: Opened) => {
         // result verification
-        const group = presentLoteList(list).groups.find(
+        const group = LoteTableViewModel.fromDomain(list).groups.find(
           (each) => each.titulo === "Requalificação do Moinho",
         );
 
@@ -363,7 +363,7 @@ function bind(createStore: () => Promise<LoteStore>) {
       },
     )
     .and("o concurso «Mercado Municipal de Pombal» aparece com o lote 1")(({ list }: Opened) => {
-      const group = presentLoteList(list).groups.find(
+      const group = LoteTableViewModel.fromDomain(list).groups.find(
         (each) => each.titulo === "Mercado Municipal de Pombal",
       );
 
@@ -381,7 +381,7 @@ function bind(createStore: () => Promise<LoteStore>) {
     .when("a Ana abre a descoberta")(open)
     .then("a tabela lista os concursos por esta ordem:")(({ list }: Opened, { table }) => {
       // result verification
-      expect(presentLoteList(list).groups.map((group) => group.titulo)).toEqual(
+      expect(LoteTableViewModel.fromDomain(list).groups.map((group) => group.titulo)).toEqual(
         table.map((row) => row["concurso"]),
       );
     })
@@ -408,7 +408,9 @@ function bind(createStore: () => Promise<LoteStore>) {
       ({ list }: Opened, { rawExample }) => {
         // result verification
         expect(
-          presentLoteList(list).groups.find((group) => group.titulo === "Obra de teste")?.estado,
+          LoteTableViewModel.fromDomain(list).groups.find(
+            (group) => group.titulo === "Obra de teste",
+          )?.estado,
         ).toBe(rawExample["estado"]);
       },
     )
@@ -428,7 +430,9 @@ function bind(createStore: () => Promise<LoteStore>) {
       ({ list }: Opened, { rawExample }) => {
         // result verification
         expect(
-          presentLoteList(list).groups.find((group) => group.titulo === "Obra de teste")?.prazo,
+          LoteTableViewModel.fromDomain(list).groups.find(
+            (group) => group.titulo === "Obra de teste",
+          )?.prazo,
         ).toBe(rawExample["prazo mostrado"]);
       },
     )
@@ -439,7 +443,7 @@ function bind(createStore: () => Promise<LoteStore>) {
     .when("a Ana abre a descoberta")(open)
     .then("a descoberta mostra a contagem «3 lotes»")(({ list }: Opened) => {
       // result verification
-      expect(presentLoteList(list).count).toBe("3 lotes");
+      expect(LoteTableViewModel.fromDomain(list).count).toBe("3 lotes");
     })
     // The controlled Diário da República and the collector need a real database: tests/system/.
     .scenario("Os anúncios recolhidos do Diário da República aparecem na tabela dentro do raio")
@@ -448,7 +452,7 @@ function bind(createStore: () => Promise<LoteStore>) {
 }
 
 describe("The in-memory LoteRepository", () => {
-  bind(async () => new InMemoryLoteStore());
+  bind(async () => new MemoryLoteStore());
 });
 
 describe("The Drizzle LoteRepository", () => {

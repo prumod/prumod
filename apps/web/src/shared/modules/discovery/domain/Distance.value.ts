@@ -1,5 +1,14 @@
 import type { Point } from "@prumod/shared/places";
-import { ValueObject } from "@prumod/shared/model";
+import { err, Exception, ok, Value } from "@prumod/shared/model";
+
+export class InvalidDistance extends Exception("InvalidDistance")<{
+  message: string;
+  km: number;
+}> {
+  constructor(km: number) {
+    super({ km, message: `A distance is a finite number of km, 0 or more: ${km}.` });
+  }
+}
 
 // The mean Earth radius, in km: the sphere that the radius and the distance filter both measure on.
 const EARTH_RADIUS_KM = 6371.0088;
@@ -7,11 +16,18 @@ const EARTH_RADIUS_KM = 6371.0088;
 const radians = (degrees: number) => (degrees * Math.PI) / 180;
 
 /**
- * The great-circle distance between two points, by the haversine formula. The list shows it, and
- * the radius compares it, in whole kilometres, rounded half up (30.4 km is 30, 50.5 km is 51).
+ * The great-circle distance between two points, in kilometres, by the haversine formula. The list
+ * shows it, and the radius compares it, in whole kilometres, rounded half up (30.4 km is 30, 50.5 km
+ * is 51).
  */
-export class Distance extends ValueObject<{ km: number }> {
-  static between(from: Point, to: Point) {
+export type Distance = Value<"Distance", number>;
+
+export const Distance = {
+  make: Value.make<Distance>()((km: number) =>
+    Number.isFinite(km) && km >= 0 ? ok(km) : err(new InvalidDistance(km)),
+  ),
+
+  between(from: Point, to: Point): Distance {
     const latitudes = radians(to.latitude - from.latitude);
     const longitudes = radians(to.longitude - from.longitude);
 
@@ -21,18 +37,14 @@ export class Distance extends ValueObject<{ km: number }> {
         Math.cos(radians(to.latitude)) *
         Math.sin(longitudes / 2) ** 2;
 
-    return new Distance({ km: 2 * EARTH_RADIUS_KM * Math.asin(Math.min(1, Math.sqrt(haversine))) });
-  }
-
-  get km() {
-    return this.props.km;
-  }
+    return Distance.make(2 * EARTH_RADIUS_KM * Math.asin(Math.min(1, Math.sqrt(haversine))));
+  },
 
   /**
    * Whole kilometres, half up. A distance of exactly 50.5 km can come out of the formula as
    * 50.49999999999999, so the rounding first drops the noise below a millimetre.
    */
-  rounded() {
-    return Math.floor(Math.round(this.props.km * 1e6) / 1e6 + 0.5);
-  }
-}
+  rounded(distance: Distance) {
+    return Math.floor(Math.round(distance * 1e6) / 1e6 + 0.5);
+  },
+};

@@ -3,7 +3,8 @@ import { user } from "@prumod/db/schema/auth";
 import type { Database } from "@prumod/db";
 import { companyTable } from "../../../company/company.server.js";
 import { Access, type AccessStatus } from "../../domain/Access.entity.js";
-import type { AccessRepository, PersonAccess } from "./access.repository.js";
+import type { PersonAccessReadModel } from "../../domain/personAccess.readModel.js";
+import type { AccessRepository } from "./access.repository.js";
 import { accessTable } from "../../infra/outgoing/drizzle/accessTable.server.js";
 
 function toAccess(row: typeof accessTable.$inferSelect) {
@@ -58,7 +59,7 @@ export class DrizzleAccessRepository implements AccessRepository {
       .where(eq(accessTable.userId, access.userId));
   }
 
-  async listPeople(): Promise<PersonAccess[]> {
+  async listPeople(): Promise<PersonAccessReadModel[]> {
     const rows = await this.db
       .select({ userId: user.id, name: user.name, email: user.email, row: accessTable })
       .from(accessTable)

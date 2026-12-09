@@ -3,12 +3,13 @@ import { feature } from "../../../../../features/discovery/filter-by-places.feat
 import { PlaceCatalogue } from "@prumod/shared/places";
 import { z } from "zod";
 import {
+  DiscoveryView,
   discoveryActions,
-  InMemoryRecolhaRepository,
+  InMemoryRecolhaRepositorySpy,
   ListLotesUseCase,
   pathTo,
-  presentLoteList,
 } from "../../../src/shared/modules/discovery/discovery.js";
+import { LoteTableViewModel } from "../../../src/pages/discovery/viewModels/loteTable.viewModel.js";
 import type { LoteList, PlaceNode } from "../../../src/shared/modules/discovery/discovery.js";
 import { ActionCatalogue } from "../../../src/shared/actions/actions.js";
 import type {
@@ -20,7 +21,7 @@ import type { Company } from "../../../src/shared/modules/company/company.js";
 import {
   DatabaseLoteStore,
   DiscoveryWorld,
-  InMemoryLoteStore,
+  MemoryLoteStore,
   companyInLeiria,
 } from "../../support/discoveryWorld.js";
 import type { LoteStore, PlaceSeed } from "../../support/discoveryWorld.js";
@@ -61,7 +62,10 @@ function applyFilterRows(world: DiscoveryWorld, rows: Rows) {
   const locais = rows.find((row) => row["filtro"] === "locais");
 
   if (locais !== undefined) {
-    world.view = world.view.filterByPlaces(locais["valor"]!.split(", ").map(placeIdOf));
+    world.view = DiscoveryView.filterByPlaces(
+      world.view,
+      locais["valor"]!.split(", ").map(placeIdOf),
+    );
   }
 
   const others = rows.filter((row) => row["filtro"] !== "locais");
@@ -78,7 +82,7 @@ const filter = async ({ world }: World, { table }: { table: Rows }) => {
 const open = async ({ world }: World) => ({ list: await world.list() });
 
 function titles(list: LoteList) {
-  return presentLoteList(list).groups.map((group) => group.titulo);
+  return LoteTableViewModel.fromDomain(list).groups.map((group) => group.titulo);
 }
 
 function nodeOf(list: LoteList, id: string): PlaceNode | undefined {
@@ -156,7 +160,7 @@ function bind(createStore: () => Promise<LoteStore>) {
 
     const listLotes = new ListLotesUseCase({
       lotes: requireStore().repository(),
-      recolhas: new InMemoryRecolhaRepository([]),
+      recolhas: new InMemoryRecolhaRepositorySpy([]),
       places,
     });
 
@@ -222,7 +226,7 @@ function bind(createStore: () => Promise<LoteStore>) {
       applyFilterRows(world, table);
     })
     .when("a Ana limpa os filtros")(async ({ world }: World) => {
-      world.view = world.view.clearFilters();
+      world.view = DiscoveryView.clearFilters(world.view);
 
       return { list: await world.list() };
     })
@@ -330,7 +334,7 @@ function bind(createStore: () => Promise<LoteStore>) {
 }
 
 describe("The in-memory LoteRepository, filtering by places", () => {
-  bind(async () => new InMemoryLoteStore());
+  bind(async () => new MemoryLoteStore());
 });
 
 describe("The Drizzle LoteRepository, filtering by places", () => {

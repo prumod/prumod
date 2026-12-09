@@ -2,10 +2,10 @@
 // seams and in-memory adapters. Server-only Drizzle and AI SDK adapters live in assistant.server.ts.
 export type {
   AssistantRunRequest,
-  AssistantRunResult,
+  AssistantRunOutput,
   AssistantRuntime,
   AssistantSummarizeRequest,
-  AssistantSummarizeResult,
+  AssistantSummarizeOutput,
   AssistantUnavailableReason,
   ToolDefinition,
   ToolExecutor,
@@ -16,22 +16,26 @@ export type {
   SaveTurnRecord,
 } from "./repos/conversation/conversation.repository.js";
 
-export {
-  ConversationPositionConflictError,
-  type AssistantModelMessage,
-  type AssistantRunOutcome,
-  type AssistantToolCall,
-  type ConversationMessageView,
-  type ConversationStepView,
-  type ConversationUsage,
-  type ConversationView,
-  type LoadedConversation,
-  type RecordedStep,
-  type StoredAssistantRun,
-  type StoredAssistantStep,
-  type StoredConversationMessage,
-  type StoredConversationSummary,
-} from "./domain/conversation.types.js";
+export type {
+  AssistantModelMessage,
+  AssistantRunOutcome,
+  AssistantToolCall,
+  ConversationMessageView,
+  ConversationStepView,
+  ConversationUsage,
+  ConversationView,
+  RecordedStep,
+  StoredAssistantRun,
+  StoredAssistantStep,
+  StoredConversationMessage,
+  StoredConversationSummary,
+} from "./domain/conversation.js";
+
+export type { ConversationHistoryReadModel } from "./domain/conversationHistory.readModel.js";
+
+export type { LoadedConversationReadModel } from "./domain/loadedConversation.readModel.js";
+
+export { ConversationPositionConflict } from "./domain/exceptions/conversationPositionConflict.exception.js";
 
 export { GuardedTools, type GuardedToolsOptions } from "./useCases/guardedTools.js";
 
@@ -48,16 +52,23 @@ export { GetConversationUseCase } from "./useCases/getConversation/getConversati
 export {
   MAX_MESSAGE_LENGTH,
   sendMessageInputSchema,
-  type SendMessageInput,
+  type SendMessageInputDto,
 } from "./useCases/sendMessage/sendMessage.schema.js";
 
 export {
+  AssistantUnavailable,
+  ConversationTooLarge,
+  DailyRequestLimitReached,
+  InvalidMessageInput,
+  RequestAborted,
   SendMessageUseCase,
   type SendMessageDependencies,
-  type SendMessageResult,
+  type SendMessageException,
+  type SendMessageReply,
+  type SendMessageOutcome,
 } from "./useCases/sendMessage/sendMessage.useCase.js";
 
-export { InMemoryConversationRepository } from "./repos/conversation/InMemoryConversationRepository.js";
+export { InMemoryConversationRepositorySpy } from "./repos/conversation/InMemoryConversationRepositorySpy.js";
 
 export {
   SCRIPTED_SUMMARY_TEXT,

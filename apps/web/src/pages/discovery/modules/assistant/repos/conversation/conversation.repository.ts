@@ -1,11 +1,13 @@
+import type { Result } from "@prumod/shared/model";
 import type { DiscoverySearch } from "../../../../../../shared/modules/discovery/discovery.js";
 import type {
   AssistantModelMessage,
   AssistantRunOutcome,
-  ConversationHistory,
-  LoadedConversation,
   StoredAssistantStep,
-} from "../../domain/conversation.types.js";
+} from "../../domain/conversation.js";
+import type { ConversationPositionConflict } from "../../domain/exceptions/conversationPositionConflict.exception.js";
+import type { ConversationHistoryReadModel } from "../../domain/conversationHistory.readModel.js";
+import type { LoadedConversationReadModel } from "../../domain/loadedConversation.readModel.js";
 
 /** Complete turn payload committed atomically by ConversationRepository.saveTurn. */
 export type SaveTurnRecord = {
@@ -62,12 +64,16 @@ export interface ConversationRepository {
    * runs: nothing reads their model messages, so they are not fetched or parsed). One request to
    * the database, because subrequests are limited.
    */
-  load(companyId: string, ownerUserId: string, todayLisbon: string): Promise<LoadedConversation>;
+  load(
+    companyId: string,
+    ownerUserId: string,
+    todayLisbon: string,
+  ): Promise<LoadedConversationReadModel>;
   /**
    * What the panel draws, without the model messages, turn input, view at send and step inputs
    * that only `sendMessage` reads. One request to the database.
    */
-  history(companyId: string, ownerUserId: string): Promise<ConversationHistory>;
+  history(companyId: string, ownerUserId: string): Promise<ConversationHistoryReadModel>;
   /**
    * Claims the person's conversation for one request before any model call. Returns false while
    * another unexpired claim holds it. saveTurn and releaseRequest end the claim.
@@ -79,7 +85,7 @@ export interface ConversationRepository {
    */
   releaseRequest(companyId: string, ownerUserId: string, until: Date): Promise<void>;
   /** Commits the turn in one write, counts the request and ends the request's claim. */
-  saveTurn(turn: SaveTurnRecord): Promise<void>;
+  saveTurn(turn: SaveTurnRecord): Promise<Result<void, ConversationPositionConflict>>;
   /**
    * Deletes the person's messages from `fromPosition` on, with their runs, steps and the summary
    * stored with any of them. It is the persistence step of Reverter (the message and the ones

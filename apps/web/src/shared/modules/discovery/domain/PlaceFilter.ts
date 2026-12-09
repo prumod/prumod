@@ -1,5 +1,5 @@
 import type { PlaceCatalogue } from "@prumod/shared/places";
-import type { CandidateLote } from "./candidateLote.js";
+import type { CandidateLoteReadModel } from "./candidateLote.readModel.js";
 import type { LoteFilter } from "./lote.filter.js";
 
 /**
@@ -17,7 +17,7 @@ export class PlaceFilter implements LoteFilter {
     this.chosen = new Set(placeIds);
   }
 
-  admits(lote: CandidateLote) {
+  admits(lote: CandidateLoteReadModel) {
     if (this.chosen.size === 0 || lote.placeId === null) return true;
 
     if (this.chosen.has(lote.placeId)) return true;

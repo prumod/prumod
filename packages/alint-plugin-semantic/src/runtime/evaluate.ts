@@ -1,12 +1,12 @@
 import type { SemanticRuleOptions } from "../config";
 import type { ProviderResolver } from "../registry";
-import type { SemanticResult, SemanticStatus } from "../types";
+import type { SemanticVerdict, SemanticStatus } from "../types";
 import { effectiveStatus, shouldReport } from "./normalize";
 
 export interface SemanticDecision {
   readonly report: boolean;
   readonly status: SemanticStatus;
-  readonly result: SemanticResult;
+  readonly result: SemanticVerdict;
 }
 
 export const evaluateSemantic = async (input: {

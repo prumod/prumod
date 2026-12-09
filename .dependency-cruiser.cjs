@@ -24,7 +24,11 @@ const webModuleIsomorphicRoot = `^${webModules}/(?<mod>[a-z][A-Za-z0-9]*)/\\k<mo
 // Only compiled RPC entries may bridge client code to server-only implementations. They are public
 // entry points of their module, like its root files.
 const serverRoutes = "^apps/web/src/routes/(?:api/|healthz\\.ts$)";
-const featureFunctions = `^${webModules}/[^/]+/useCases/[^/]+/[^/]+\\.functions\\.[jt]s$`;
+const featureController = `^${webModules}/[^/]+/useCases/[^/]+/[^/]+\\.controller\\.[jt]s$`;
+
+// A page's view models are the page's public contract for app code and tests: they hold the text
+// the page draws, so tests of that text import them. Other pages and modules still cannot.
+const pageViewModel = "^apps/web/src/pages/[^/]+/viewModels/[^/]+\\.viewModel\\.ts$";
 
 // Server-only code is marked by its file name, not its folder: *.server.ts, plus the Worker entry.
 const serverSource =
@@ -38,18 +42,19 @@ const clientUi = "^apps/web/src/(?:pages/[^/]+/(?!modules/)|.*\\.tsx$)";
 
 const pureUseCase = `^(${webModules}/[^/]+)/useCases/([^/]+)/[^/]+\\.ts$`;
 const pureUseCaseHelper = `^(${webModules}/[^/]+)/useCases/[^/]+\\.ts$`;
-const pureDomain = `^(${webModules}/[^/]+)/domain/[^/]+\\.ts$`;
+const pureDomain = `^(${webModules}/[^/]+)/domain/(?:exceptions/)?[^/]+\\.ts$`;
 const pureRepo = `^(${webModules}/[^/]+)/repos/[^/]+/[^/]+\\.ts$`;
 const sharedActionsRoot = "^apps/web/src/shared/actions/actions\\.ts$";
 const zod = "^(?:zod(?:/|$)|.*node_modules/zod/)";
-const notAdapter = "(?!.*\\.(?:server|functions)\\.ts$)";
+const notAdapter = "(?!.*\\.(?:server|controller)\\.ts$)";
 
 // An abstraction sits next to its adapters, in repos/<name>/ or infra/outgoing/<name>/. Its file
 // name starts in lower case and names its pattern: lote.repository.ts, assistant.runtime.ts.
 const ownAbstraction =
   "^$1/(?:repos|infra/outgoing)/[^/]+/[a-z][A-Za-z0-9]*\\.(?:repository|runtime|source)\\.ts$";
 
-const ownDomain = `^$1/domain/${notAdapter}[^/]+\\.ts$`;
+// domain/exceptions/ holds only exceptions that several domain files share: <name>.exception.ts.
+const ownDomain = `^$1/domain/(?:exceptions/${notAdapter}[^/]+\\.exception|${notAdapter}[^/]+)\\.ts$`;
 const ownRepos = `^$1/repos/[^/]+/${notAdapter}[^/]+\\.ts$`;
 
 // What a use case or its helpers may use besides its own folder.
@@ -82,14 +87,14 @@ module.exports = {
       name: "entrypoint-boundary-from-app",
       severity: "error",
       from: { pathNot: modulePath },
-      to: { path: internals, pathNot: [featureFunctions, webModuleRoot] },
+      to: { path: internals, pathNot: [featureController, webModuleRoot, pageViewModel] },
     },
     ...roots.flatMap((root) => [
       {
         name: `entrypoint-boundary-${root.name}`,
         severity: "error",
         from: { path: `^${root.path}/([^/]+)/` },
-        to: { path: internals, pathNot: [`^${root.path}/$1/`, featureFunctions] },
+        to: { path: internals, pathNot: [`^${root.path}/$1/`, featureController] },
       },
       {
         name: `tests-private-${root.name}`,
@@ -105,7 +110,7 @@ module.exports = {
       from: { path: "^apps/web/src/pages/([^/]+)/(?!modules/)", pathNot: tests },
       to: {
         path: "^apps/web/src/pages/$1/modules/[^/]+/[^/]+/",
-        pathNot: featureFunctions,
+        pathNot: featureController,
       },
     },
     {
@@ -127,7 +132,7 @@ module.exports = {
         path: "^(?:apps/web/src/|packages/ui/)",
         pathNot: [
           serverSource,
-          featureFunctions,
+          featureController,
           serverRoutes,
           "^apps/web/src/routeTree\\.gen\\.ts$",
           tests,
@@ -144,7 +149,7 @@ module.exports = {
     {
       name: "feature-usecase-is-independent",
       severity: "error",
-      from: { path: pureUseCase, pathNot: ["\\.(?:server|functions)\\.ts$", tests] },
+      from: { path: pureUseCase, pathNot: ["\\.(?:server|controller)\\.ts$", tests] },
       to: {
         pathNot: ["^$1/useCases/$2/[^/]+\\.ts$", ...useCaseAllowed],
         dependencyTypesNot: ["type-only"],
@@ -153,19 +158,19 @@ module.exports = {
     {
       name: "feature-usecase-type-only-boundary",
       severity: "error",
-      from: { path: pureUseCase, pathNot: ["\\.(?:server|functions)\\.ts$", tests] },
+      from: { path: pureUseCase, pathNot: ["\\.(?:server|controller)\\.ts$", tests] },
       to: { pathNot: ["^$1/useCases/[^/]+/[^/]+\\.ts$", ...useCaseAllowed] },
     },
     {
       name: "feature-usecase-helper-is-independent",
       severity: "error",
-      from: { path: pureUseCaseHelper, pathNot: ["\\.(?:server|functions)\\.ts$", tests] },
+      from: { path: pureUseCaseHelper, pathNot: ["\\.(?:server|controller)\\.ts$", tests] },
       to: { pathNot: useCaseAllowed, dependencyTypesNot: ["type-only"] },
     },
     {
       name: "feature-usecase-helper-type-only-boundary",
       severity: "error",
-      from: { path: pureUseCaseHelper, pathNot: ["\\.(?:server|functions)\\.ts$", tests] },
+      from: { path: pureUseCaseHelper, pathNot: ["\\.(?:server|controller)\\.ts$", tests] },
       to: { pathNot: ["^$1/useCases/[^/]+/[^/]+\\.ts$", ...useCaseAllowed] },
     },
     {
@@ -173,14 +178,14 @@ module.exports = {
       severity: "error",
       from: {
         path: [pureUseCase, pureUseCaseHelper],
-        pathNot: ["\\.(?:server|functions)\\.ts$", tests],
+        pathNot: ["\\.(?:server|controller)\\.ts$", tests],
       },
-      to: { path: "\\.(?:server|functions)\\.ts$" },
+      to: { path: "\\.(?:server|controller)\\.ts$" },
     },
     {
       name: "module-domain-is-independent",
       severity: "error",
-      from: { path: pureDomain, pathNot: ["\\.(?:server|functions)\\.ts$", tests] },
+      from: { path: pureDomain, pathNot: ["\\.(?:server|controller)\\.ts$", tests] },
       to: {
         pathNot: [
           ownDomain,
@@ -195,7 +200,7 @@ module.exports = {
       // The repository interface and its in-memory adapter; the Drizzle ones end in .server.ts.
       name: "module-repo-is-independent",
       severity: "error",
-      from: { path: pureRepo, pathNot: ["\\.(?:server|functions)\\.ts$", tests] },
+      from: { path: pureRepo, pathNot: ["\\.(?:server|controller)\\.ts$", tests] },
       to: {
         pathNot: [ownDomain, ownRepos, webModuleIsomorphicRoot, "^packages/shared/src/", zod],
       },
@@ -248,7 +253,7 @@ module.exports = {
     {
       name: "rpc-cannot-import-client",
       severity: "error",
-      from: { path: featureFunctions },
+      from: { path: featureController },
       to: { path: clientUi },
     },
     {
@@ -277,6 +282,36 @@ module.exports = {
       severity: "error",
       from: { path: "^apps/web/src/shared/" },
       to: { path: "^apps/web/src/pages/" },
+    },
+    {
+      name: "view-models-only-under-pages",
+      comment:
+        "Decision 9: *.viewModel.ts files live only under apps/web/src/pages/ (in pages/<page>/viewModels/).",
+      severity: "error",
+      from: {},
+      to: {
+        path: "\\.viewModel\\.[cm]?[jt]sx?$",
+        pathNot: ["^apps/web/src/pages/", tests],
+      },
+    },
+    {
+      name: "view-models-only-under-pages-orphan",
+      comment:
+        "Decision 9: *.viewModel.ts files live only under apps/web/src/pages/ (even when unimported).",
+      severity: "error",
+      from: {
+        orphan: true,
+        path: "\\.viewModel\\.[cm]?[jt]sx?$",
+        pathNot: ["^apps/web/src/pages/", tests],
+      },
+      to: {},
+    },
+    {
+      name: "shared-cannot-import-view-models",
+      comment: "Decision 9: Nothing under apps/web/src/shared/ may import a *.viewModel.ts file.",
+      severity: "error",
+      from: { path: "^apps/web/src/shared/" },
+      to: { path: "\\.viewModel\\.[cm]?[jt]sx?$" },
     },
     {
       // Shared support code (actions, observability, theme) sits below the modules.

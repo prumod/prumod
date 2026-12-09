@@ -1,16 +1,18 @@
-import type { Access } from "../../access.js";
-import type { AccessRepository } from "../../access.js";
+import { err, Exception, type Result } from "@prumod/shared/model";
+import type { Access, AccessChangeRefusal, AccessRepository } from "../../access.js";
 
 export type AccessAction = "approve" | "revoke";
 
-export class PersonNotFound extends Error {
+export class PersonNotFound extends Exception("PersonNotFound")<{ message: string }> {
   constructor() {
-    super("No person has that id.");
+    super({ message: "Pessoa não encontrada." });
   }
 }
 
+export type ChangeAccessRefusal = PersonNotFound | AccessChangeRefusal;
+
 // Approves or revokes another person's access. The domain refuses self-changes and changes by a
-// non-administrator (AccessRefusal); this use case only loads and saves.
+// non-administrator; this use case only loads and saves.
 export class ChangeAccessUseCase {
   constructor(
     private readonly dependencies: {
@@ -19,17 +21,22 @@ export class ChangeAccessUseCase {
     },
   ) {}
 
-  async execute(input: { userId: string; action: AccessAction }) {
+  async execute(input: {
+    userId: string;
+    action: AccessAction;
+  }): Promise<Result<Access, ChangeAccessRefusal>> {
     const target = await this.dependencies.repository.findAccess(input.userId);
 
-    if (!target) throw new PersonNotFound();
+    if (!target) return err(new PersonNotFound());
 
     const changed =
       input.action === "approve"
         ? target.approve(this.dependencies.actor)
         : target.revoke(this.dependencies.actor);
 
-    await this.dependencies.repository.save(changed);
+    if (!changed.isOk) return changed;
+
+    await this.dependencies.repository.save(changed.value);
 
     return changed;
   }

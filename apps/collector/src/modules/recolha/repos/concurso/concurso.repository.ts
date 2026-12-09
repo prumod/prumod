@@ -1,6 +1,6 @@
 import type { Concurso } from "../../domain/Concurso.entity";
 import type { EntidadeAdjudicante, EntidadeKey } from "../../domain/entidadeAdjudicante";
-import type { WriteBatch } from "../../domain/writeBatch";
+import type { WriteBatch } from "../../domain/writeBatch.unitOfWork";
 
 /** Reads and saves concursos with their anúncios, lotes and entidade adjudicante. No delete. */
 export interface ConcursoRepository {

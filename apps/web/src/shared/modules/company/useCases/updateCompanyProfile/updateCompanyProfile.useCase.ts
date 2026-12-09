@@ -5,13 +5,13 @@ import type { Company } from "../../domain/Company.entity.js";
 import type { CompanyRepository } from "../../repos/company/company.repository.js";
 import { DataChange } from "../../../../actions/actions.js";
 import type { ActionContext, Step } from "../../../../actions/actions.js";
-import { presentUpdateCompanyProfileStep } from "./updateCompanyProfile.presenter.js";
+import { presentUpdateCompanyProfileStep } from "./updateCompanyProfile.mapper.js";
 import {
   updateCompanyProfileInputSchema,
-  type UpdateCompanyProfileInput,
+  type UpdateCompanyProfileInputDto,
 } from "./updateCompanyProfile.schema.js";
 
-export type UpdateCompanyProfileResult = {
+export type UpdateCompanyProfileOutput = {
   readonly company: Company;
   readonly step: Step;
 };
@@ -25,8 +25,8 @@ export class UpdateCompanyProfileUseCase {
 
   async execute(
     context: ActionContext<Company>,
-    input: UpdateCompanyProfileInput,
-  ): Promise<UpdateCompanyProfileResult> {
+    input: UpdateCompanyProfileInputDto,
+  ): Promise<UpdateCompanyProfileOutput> {
     const parsed = updateCompanyProfileInputSchema.safeParse(input);
 
     if (!parsed.success) {
@@ -105,7 +105,7 @@ export class UpdateCompanyProfileUseCase {
     await this.companies.save(update.value);
 
     const dataChanges = changes.map((change) =>
-      DataChange.of({
+      DataChange.make({
         entity: "company",
         entityId: company.id,
         field: change.field,

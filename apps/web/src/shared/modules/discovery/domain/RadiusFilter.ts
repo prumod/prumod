@@ -1,5 +1,5 @@
 import type { PlaceCatalogue } from "@prumod/shared/places";
-import type { CandidateLote } from "./candidateLote.js";
+import type { CandidateLoteReadModel } from "./candidateLote.readModel.js";
 import { Distance } from "./Distance.value.js";
 import type { LoteFilter } from "./lote.filter.js";
 import type { SearchArea } from "./searchArea.js";
@@ -18,7 +18,7 @@ export class RadiusFilter implements LoteFilter {
     private readonly places: PlaceCatalogue,
   ) {}
 
-  admits(lote: CandidateLote) {
+  admits(lote: CandidateLoteReadModel) {
     switch (lote.placeKind) {
       case "todoPais":
       case "variosLocais":
@@ -69,17 +69,19 @@ export class RadiusFilter implements LoteFilter {
   }
 
   /** The distance from the company, in whole km, of a lote with a point. */
-  distanceKmOf(lote: CandidateLote) {
+  distanceKmOf(lote: CandidateLoteReadModel) {
     if (lote.latitude === null || lote.longitude === null) return null;
 
-    return Distance.between(this.area.location, {
-      latitude: lote.latitude,
-      longitude: lote.longitude,
-    }).rounded();
+    return Distance.rounded(
+      Distance.between(this.area.location, {
+        latitude: lote.latitude,
+        longitude: lote.longitude,
+      }),
+    );
   }
 
   private isInside(point: { latitude: number; longitude: number }) {
-    return Distance.between(this.area.location, point).rounded() <= this.area.radius;
+    return Distance.rounded(Distance.between(this.area.location, point)) <= this.area.radius;
   }
 
   private distritoIsInside(distritoCode: string) {

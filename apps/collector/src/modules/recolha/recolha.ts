@@ -11,9 +11,17 @@ export { FeedUnavailable } from "./infra/outgoing/anuncioSource/anuncio.source";
 
 export type { Clock } from "./domain/clock";
 
-export { FixedClock, lisbonDate, lisbonWallTime, SystemClock } from "./domain/clock";
+export {
+  FixedClock,
+  InvalidLisbonWallTime,
+  lisbonDate,
+  lisbonWallTime,
+  SystemClock,
+} from "./domain/clock";
 
 export type { Anuncio, Concurso, Lote } from "./domain/Concurso.entity";
+
+export type { EntidadeAdjudicante } from "./domain/entidadeAdjudicante";
 
 export type { ConcursoRepository } from "./repos/concurso/concurso.repository";
 
@@ -23,7 +31,7 @@ export type { RecolhaState } from "@prumod/shared/recolha";
 
 export { recolhaState } from "@prumod/shared/recolha";
 
-export type { WriteBatches } from "./domain/writeBatch";
+export type { WriteBatches } from "./domain/writeBatch.unitOfWork";
 
 export { FixtureAnuncioSource } from "./infra/outgoing/anuncioSource/FixtureAnuncioSource";
 
@@ -39,18 +47,18 @@ export { DrizzleRecolhaRepository } from "./repos/recolha/DrizzleRecolhaReposito
 
 export { NeonWriteBatches } from "./infra/outgoing/writeBatch/NeonWriteBatches";
 
-export { InMemoryConcursoRepository } from "./repos/concurso/InMemoryConcursoRepository";
+export { InMemoryConcursoRepositorySpy } from "./repos/concurso/InMemoryConcursoRepositorySpy";
 
-export { InMemoryRecolhaRepository } from "./repos/recolha/InMemoryRecolhaRepository";
+export { InMemoryRecolhaRepositorySpy } from "./repos/recolha/InMemoryRecolhaRepositorySpy";
 
-export { InMemoryWriteBatches } from "./infra/outgoing/writeBatch/InMemoryWriteBatches";
+export { InMemoryWriteBatchesSpy } from "./infra/outgoing/writeBatch/InMemoryWriteBatchesSpy";
 
-export type { CollectionResult } from "./domain/collectionRun";
+export type { CollectionOutcome } from "./domain/collectionRun";
 
 export { CollectAnunciosUseCase } from "./useCases/collectAnuncios/collectAnuncios.useCase";
 
 export { runRecolha } from "./useCases/collectAnuncios/runRecolha";
 
-export type { CollectionFailureReason } from "./domain/collectionFailed.event";
+export type { CollectionFailureReason } from "./domain/collectionFailed";
 
-export { collectionFailedEvent, collectionFailureReasons } from "./domain/collectionFailed.event";
+export { collectionFailedEvent, collectionFailureReasons } from "./domain/collectionFailed";

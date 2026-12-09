@@ -1,13 +1,17 @@
 import { afterAll, beforeAll, describe, expect } from "vitest";
 import { feature } from "../../../../../features/assistant/ask-the-assistant.feature";
 import {
+  AssistantUnavailable,
+  ConversationPositionConflict,
+  DailyRequestLimitReached,
   GetConversationUseCase,
   GuardedTools,
+  InvalidMessageInput,
   ModelInput,
   ScriptedAssistantRuntime,
 } from "../../../src/pages/discovery/modules/assistant/assistant.js";
 import { DiscoveryView, defaultSearch } from "../../../src/shared/modules/discovery/discovery.js";
-import { createActionCatalogue } from "../../../src/composition.server.js";
+import { createActionCatalogue } from "../../../src/compositionRoot.server.js";
 import { winterInstant } from "../../support/discoveryWorld.js";
 import { isoDate } from "../../support/tables.js";
 import {
@@ -18,7 +22,7 @@ import {
   DatabaseAssistantStore,
   INJECTED_TEXT,
   INJECTED_TITLE,
-  InMemoryAssistantStore,
+  MemoryAssistantStore,
   SIGN_IN_REQUESTS,
   type Rows,
   type World,
@@ -87,49 +91,51 @@ function bind(createStore: () => Promise<AssistantStore>) {
     .then("o assistente executa o passo «searchLotes» com o resultado «applied»")(
       (world: World) => {
         // result verification
-        expect(world.lastResult?.kind).toBe("replied");
+        expect(world.lastResult?.isOk).toBe(true);
 
-        if (world.lastResult?.kind !== "replied") return;
+        if (!world.lastResult?.isOk) return;
 
-        expect(world.lastResult.message.steps).toHaveLength(1);
-        expect(world.lastResult.message.steps[0]?.action).toBe("searchLotes");
-        expect(world.lastResult.message.steps[0]?.kind).toBe("read");
-        expect(world.lastResult.message.steps[0]?.outcome).toBe("applied");
+        expect(world.lastResult.value.message.steps).toHaveLength(1);
+        expect(world.lastResult.value.message.steps[0]?.action).toBe("searchLotes");
+        expect(world.lastResult.value.message.steps[0]?.kind).toBe("read");
+        expect(world.lastResult.value.message.steps[0]?.outcome).toBe("applied");
       },
     )
     .and("o efeito do passo indica 2 concursos")((world: World) => {
       // result verification
-      if (world.lastResult?.kind !== "replied") throw new Error("Expected replied result.");
+      if (!world.lastResult?.isOk) throw new Error("Expected replied result.");
 
-      expect(world.lastResult.message.steps[0]?.effect).toContain("2 concursos");
+      expect(world.lastResult.value.message.steps[0]?.effect).toContain("2 concursos");
     })
     .and(
       "a resposta do assistente refere «Escola Básica de Marrazes» e «Mercado Municipal de Pombal»",
     )((world: World) => {
       // result verification
-      if (world.lastResult?.kind !== "replied") throw new Error("Expected replied result.");
+      if (!world.lastResult?.isOk) throw new Error("Expected replied result.");
 
-      expect(world.lastResult.message.reply).toContain("Escola Básica de Marrazes");
-      expect(world.lastResult.message.reply).toContain("Mercado Municipal de Pombal");
+      expect(world.lastResult.value.message.reply).toContain("Escola Básica de Marrazes");
+      expect(world.lastResult.value.message.reply).toContain("Mercado Municipal de Pombal");
     })
     .but("a resposta do assistente não refere «Centro de Saúde de Soure»")((world: World) => {
       // result verification
-      if (world.lastResult?.kind !== "replied") throw new Error("Expected replied result.");
+      if (!world.lastResult?.isOk) throw new Error("Expected replied result.");
 
-      expect(world.lastResult.message.reply).not.toContain("Centro de Saúde de Soure");
+      expect(world.lastResult.value.message.reply).not.toContain("Centro de Saúde de Soure");
     })
     .and("a resposta do assistente não refere «Pavilhão Desportivo»")((world: World) => {
       // result verification
-      if (world.lastResult?.kind !== "replied") throw new Error("Expected replied result.");
+      if (!world.lastResult?.isOk) throw new Error("Expected replied result.");
 
-      expect(world.lastResult.message.reply).not.toContain("Pavilhão Desportivo");
+      expect(world.lastResult.value.message.reply).not.toContain("Pavilhão Desportivo");
     })
     .and("a resposta do assistente não refere «Biblioteca Municipal de Coimbra»")(
       (world: World) => {
         // result verification
-        if (world.lastResult?.kind !== "replied") throw new Error("Expected replied result.");
+        if (!world.lastResult?.isOk) throw new Error("Expected replied result.");
 
-        expect(world.lastResult.message.reply).not.toContain("Biblioteca Municipal de Coimbra");
+        expect(world.lastResult.value.message.reply).not.toContain(
+          "Biblioteca Municipal de Coimbra",
+        );
       },
     )
     .scenario("A pesquisa de lotes está registada no catálogo como ação de leitura")
@@ -164,26 +170,30 @@ function bind(createStore: () => Promise<AssistantStore>) {
     .then("o assistente executa o passo «searchLotes» com o resultado «limited»")(
       (world: World) => {
         // result verification
-        expect(world.lastResult?.kind).toBe("replied");
+        expect(world.lastResult?.isOk).toBe(true);
 
-        if (world.lastResult?.kind !== "replied") return;
+        if (!world.lastResult?.isOk) return;
 
-        expect(world.lastResult.message.steps[0]?.action).toBe("searchLotes");
-        expect(world.lastResult.message.steps[0]?.outcome).toBe("limited");
+        expect(world.lastResult.value.message.steps[0]?.action).toBe("searchLotes");
+        expect(world.lastResult.value.message.steps[0]?.outcome).toBe("limited");
       },
     )
     .and("o efeito do passo refere o limite do raio de 50 km")((world: World) => {
       // result verification
-      if (world.lastResult?.kind !== "replied") throw new Error("Expected replied result.");
+      if (!world.lastResult?.isOk) throw new Error("Expected replied result.");
 
-      expect(world.lastResult.message.steps[0]?.effect).toContain("limitado ao raio de 50 km");
+      expect(world.lastResult.value.message.steps[0]?.effect).toContain(
+        "limitado ao raio de 50 km",
+      );
     })
     .but("a resposta do assistente não refere «Biblioteca Municipal de Coimbra»")(
       (world: World) => {
         // result verification
-        if (world.lastResult?.kind !== "replied") throw new Error("Expected replied result.");
+        if (!world.lastResult?.isOk) throw new Error("Expected replied result.");
 
-        expect(world.lastResult.message.reply).not.toContain("Biblioteca Municipal de Coimbra");
+        expect(world.lastResult.value.message.reply).not.toContain(
+          "Biblioteca Municipal de Coimbra",
+        );
       },
     )
     .scenario("Um pedido vazio é recusado sem chamar o modelo nem guardar nada")
@@ -192,11 +202,12 @@ function bind(createStore: () => Promise<AssistantStore>) {
     })
     .then("o pedido ao assistente é recusado com o motivo «invalidInput»")((world: World) => {
       // result verification
-      expect(world.lastResult).toEqual({
-        kind: "refused",
-        reason: "invalidInput",
-        message: "Escreva um pedido antes de enviar.",
-      });
+      expect(world.lastResult?.isOk).toBe(false);
+
+      if (world.lastResult && !world.lastResult.isOk) {
+        expect(world.lastResult.error).toBeInstanceOf(InvalidMessageInput);
+        expect(world.lastResult.error.message).toBe("Escreva um pedido antes de enviar.");
+      }
     })
     .and("o modelo do assistente não é chamado")((world: World) => {
       // communication verification
@@ -231,11 +242,11 @@ function bind(createStore: () => Promise<AssistantStore>) {
       "o assistente regista 11 passos, com os primeiros 10 aplicados e o 11.º recusado com «actionLimit»",
     )((world: World) => {
       // result verification
-      expect(world.lastResult?.kind).toBe("replied");
+      expect(world.lastResult?.isOk).toBe(true);
 
-      if (world.lastResult?.kind !== "replied") return;
+      if (!world.lastResult?.isOk) return;
 
-      const { steps } = world.lastResult.message;
+      const { steps } = world.lastResult.value.message;
 
       expect(steps).toHaveLength(11);
       expect(steps.slice(0, 10).every((step) => step.outcome === "applied")).toBe(true);
@@ -264,18 +275,20 @@ function bind(createStore: () => Promise<AssistantStore>) {
     })
     .then("o catálogo executa apenas 10 pesquisas")((world: World) => {
       // result verification
-      if (world.lastResult?.kind !== "replied") throw new Error("Expected replied result.");
+      if (!world.lastResult?.isOk) throw new Error("Expected replied result.");
 
-      const executed = world.lastResult.message.steps.filter((step) => step.outcome !== "refused");
+      const executed = world.lastResult.value.message.steps.filter(
+        (step) => step.outcome !== "refused",
+      );
 
       expect(executed).toHaveLength(10);
     })
     .and("o assistente regista 11 passos, com 10 aplicados e 1 recusado com «actionLimit»")(
       (world: World) => {
         // result verification
-        if (world.lastResult?.kind !== "replied") throw new Error("Expected replied result.");
+        if (!world.lastResult?.isOk) throw new Error("Expected replied result.");
 
-        const { steps } = world.lastResult.message;
+        const { steps } = world.lastResult.value.message;
         const refused = steps.filter((step) => step.outcome === "refused");
 
         expect(steps).toHaveLength(11);
@@ -322,11 +335,11 @@ function bind(createStore: () => Promise<AssistantStore>) {
     .then("o assistente regista o passo «updateCompanyProfile» como recusado com «dataChangesOff»")(
       (world: World) => {
         // result verification
-        expect(world.lastResult?.kind).toBe("replied");
+        expect(world.lastResult?.isOk).toBe(true);
 
-        if (world.lastResult?.kind !== "replied") return;
+        if (!world.lastResult?.isOk) return;
 
-        const refused = world.lastResult.message.steps.find(
+        const refused = world.lastResult.value.message.steps.find(
           (step) => step.action === "updateCompanyProfile",
         );
 
@@ -370,7 +383,7 @@ function bind(createStore: () => Promise<AssistantStore>) {
     .given("que são 10:00 de 02/12/2026, hora de Lisboa")(at10)
     .and("que a Ana perguntou ao assistente «o que há hoje até 30 km?»")(async (world: World) => {
       await askAna(world, "o que há hoje até 30 km?");
-      expect(world.lastResult?.kind).toBe("replied");
+      expect(world.lastResult?.isOk).toBe(true);
     })
     .when("o Bruno consulta a sua conversa com o assistente")(async (world: World) => {
       world.brunoConversation = await new GetConversationUseCase(
@@ -393,7 +406,7 @@ function bind(createStore: () => Promise<AssistantStore>) {
     .given("que são 10:00 de 02/12/2026, hora de Lisboa")(at10)
     .and("que a Ana perguntou ao assistente «o que há hoje até 30 km?»")(async (world: World) => {
       await askAna(world, "o que há hoje até 30 km?", 1);
-      expect(world.lastResult?.kind).toBe("replied");
+      expect(world.lastResult?.isOk).toBe(true);
     })
     .when("a Ana envia outro pedido ao assistente com a posição repetida 1")(
       async (world: World) => {
@@ -402,7 +415,11 @@ function bind(createStore: () => Promise<AssistantStore>) {
     )
     .then("o pedido repetido é recusado por conflito de posição")((world: World) => {
       // result verification
-      expect(world.lastResult?.kind).toBe("conflict");
+      expect(world.lastResult?.isOk).toBe(false);
+
+      if (world.lastResult && !world.lastResult.isOk) {
+        expect(world.lastResult.error).toBeInstanceOf(ConversationPositionConflict);
+      }
     })
     .and("a conversa da Ana mantém 1 mensagem")(async (world: World) => {
       const ana = await new GetConversationUseCase(world.store.conversations()).execute(
@@ -435,9 +452,11 @@ function bind(createStore: () => Promise<AssistantStore>) {
     })
     .and("um dos pedidos simultâneos é recusado por conflito de posição")((world: World) => {
       // result verification
-      const kinds = (world.concurrentResults ?? []).map((result) => result.kind).sort();
+      const outcomes = (world.concurrentResults ?? [])
+        .map((result) => (result.isOk ? "replied" : result.error._tag))
+        .sort();
 
-      expect(kinds).toEqual(["conflict", "replied"]);
+      expect(outcomes).toEqual(["ConversationPositionConflict", "replied"]);
     })
     .and("a conversa da Ana mantém 1 mensagem")(async (world: World) => {
       const ana = await new GetConversationUseCase(world.store.conversations()).execute(
@@ -470,7 +489,7 @@ function bind(createStore: () => Promise<AssistantStore>) {
     })
     .then("o resultado da pesquisa guardado para o modelo está truncado a 12 000 caracteres")(
       async (world: World) => {
-        expect(world.lastResult?.kind).toBe("replied");
+        expect(world.lastResult?.isOk).toBe(true);
 
         const loaded = await world.store
           .conversations()
@@ -504,10 +523,12 @@ function bind(createStore: () => Promise<AssistantStore>) {
     })
     .then("o assistente responde que não está disponível agora")((world: World) => {
       // result verification
-      expect(world.lastResult).toEqual({
-        kind: "unavailable",
-        message: "O assistente não está disponível agora.",
-      });
+      expect(world.lastResult?.isOk).toBe(false);
+
+      if (world.lastResult && !world.lastResult.isOk) {
+        expect(world.lastResult.error).toBeInstanceOf(AssistantUnavailable);
+        expect(world.lastResult.error.message).toBe("O assistente não está disponível agora.");
+      }
     })
     .and("a conversa da Ana continua vazia")(async (world: World) => {
       const ana = await new GetConversationUseCase(world.store.conversations()).execute(
@@ -533,9 +554,14 @@ function bind(createStore: () => Promise<AssistantStore>) {
 
         const viewA = DiscoveryView.initial().search;
 
-        const viewB = DiscoveryView.initial()
-          .withFilters({ distanceKm: 20 }, world.company.radius)
-          .withSort("deadline").search;
+        const viewB = DiscoveryView.withSort(
+          DiscoveryView.withFilters(
+            DiscoveryView.initial(),
+            { distanceKm: 20 },
+            world.company.radius,
+          ),
+          "deadline",
+        ).search;
 
         const listA = await listLotes.execute({ company: world.company, now: world.now }, viewA);
         const listB = await listLotes.execute({ company: world.company, now: world.now }, viewB);
@@ -617,11 +643,14 @@ function bind(createStore: () => Promise<AssistantStore>) {
       "o pedido ao assistente é recusado com a mensagem «Atingiu o limite de pedidos ao assistente por hoje.»",
     )((world: World) => {
       // result verification
-      expect(world.lastResult).toEqual({
-        kind: "refused",
-        reason: "dailyLimit",
-        message: "Atingiu o limite de pedidos ao assistente por hoje.",
-      });
+      expect(world.lastResult?.isOk).toBe(false);
+
+      if (world.lastResult && !world.lastResult.isOk) {
+        expect(world.lastResult.error).toBeInstanceOf(DailyRequestLimitReached);
+        expect(world.lastResult.error.message).toBe(
+          "Atingiu o limite de pedidos ao assistente por hoje.",
+        );
+      }
     })
     .and("o modelo do assistente não é chamado")((world: World) => {
       // communication verification
@@ -667,9 +696,9 @@ function bind(createStore: () => Promise<AssistantStore>) {
     })
     .then("o assistente regista 10 passos aplicados")((world: World) => {
       // result verification
-      if (world.lastResult?.kind !== "replied") throw new Error("Expected replied result.");
+      if (!world.lastResult?.isOk) throw new Error("Expected replied result.");
 
-      const { steps } = world.lastResult.message;
+      const { steps } = world.lastResult.value.message;
 
       expect(steps).toHaveLength(10);
       expect(steps.every((step) => step.outcome === "applied")).toBe(true);
@@ -704,9 +733,9 @@ function bind(createStore: () => Promise<AssistantStore>) {
       "o assistente regista 2 passos aplicados e 8 recusados com «actionLimit» por falta de pedidos externos",
     )((world: World) => {
       // result verification
-      if (world.lastResult?.kind !== "replied") throw new Error("Expected replied result.");
+      if (!world.lastResult?.isOk) throw new Error("Expected replied result.");
 
-      const { steps } = world.lastResult.message;
+      const { steps } = world.lastResult.value.message;
       const refused = steps.filter((step) => step.outcome === "refused");
 
       expect(steps).toHaveLength(10);
@@ -714,7 +743,7 @@ function bind(createStore: () => Promise<AssistantStore>) {
       expect(refused).toHaveLength(8);
       expect(refused.every((step) => step.reason === "actionLimit")).toBe(true);
       expect(refused.every((step) => step.effect.includes("pedidos externos"))).toBe(true);
-      expect(world.lastResult.message.reply).toBe("Pesquisei o que foi possível.");
+      expect(world.lastResult.value.message.reply).toBe("Pesquisei o que foi possível.");
     })
     .and("a conversa da Ana mantém 1 mensagem")(async (world: World) => {
       const ana = await new GetConversationUseCase(world.store.conversations()).execute(
@@ -741,9 +770,9 @@ function bind(createStore: () => Promise<AssistantStore>) {
     })
     .and("o assistente regista 1 passo aplicado")((world: World) => {
       // result verification
-      if (world.lastResult?.kind !== "replied") throw new Error("Expected replied result.");
+      if (!world.lastResult?.isOk) throw new Error("Expected replied result.");
 
-      expect(world.lastResult.message.steps.map((step) => step.outcome)).toEqual(["applied"]);
+      expect(world.lastResult.value.message.steps.map((step) => step.outcome)).toEqual(["applied"]);
     })
     .scenario("Uma falha transitória a meio da execução não repete as ações já executadas")
     .given("que são 10:00 de 02/12/2026, hora de Lisboa")(at10)
@@ -762,16 +791,16 @@ function bind(createStore: () => Promise<AssistantStore>) {
     })
     .and("o assistente regista 1 passo aplicado")((world: World) => {
       // result verification
-      if (world.lastResult?.kind !== "replied") throw new Error("Expected replied result.");
+      if (!world.lastResult?.isOk) throw new Error("Expected replied result.");
 
-      expect(world.lastResult.message.steps.map((step) => step.outcome)).toEqual(["applied"]);
+      expect(world.lastResult.value.message.steps.map((step) => step.outcome)).toEqual(["applied"]);
     })
     .and("a resposta do assistente é «O assistente não está disponível agora.»")((world: World) => {
       // result verification
-      if (world.lastResult?.kind !== "replied") throw new Error("Expected replied result.");
+      if (!world.lastResult?.isOk) throw new Error("Expected replied result.");
 
-      expect(world.lastResult.message.reply).toBe("O assistente não está disponível agora.");
-      expect(world.lastResult.message.outcome).toBe("unavailable");
+      expect(world.lastResult.value.message.reply).toBe("O assistente não está disponível agora.");
+      expect(world.lastResult.value.message.outcome).toBe("unavailable");
     })
     .scenario("O adaptador AI SDK executa um pedido através de um servidor de modelo controlado")
     .given("que são 10:00 de 02/12/2026, hora de Lisboa")(at10)
@@ -788,24 +817,24 @@ function bind(createStore: () => Promise<AssistantStore>) {
     .then("o assistente executa o passo «searchLotes» com o resultado «applied»")(
       (world: World) => {
         // result verification
-        expect(world.lastResult?.kind).toBe("replied");
+        expect(world.lastResult?.isOk).toBe(true);
 
-        if (world.lastResult?.kind !== "replied") return;
+        if (!world.lastResult?.isOk) return;
 
-        expect(world.lastResult.message.steps).toHaveLength(1);
-        expect(world.lastResult.message.steps[0]?.action).toBe("searchLotes");
-        expect(world.lastResult.message.steps[0]?.outcome).toBe("applied");
-        expect(world.lastResult.message.steps[0]?.effect).toContain("2 concursos");
+        expect(world.lastResult.value.message.steps).toHaveLength(1);
+        expect(world.lastResult.value.message.steps[0]?.action).toBe("searchLotes");
+        expect(world.lastResult.value.message.steps[0]?.outcome).toBe("applied");
+        expect(world.lastResult.value.message.steps[0]?.effect).toContain("2 concursos");
       },
     )
     .and(
       "a resposta do assistente refere «Escola Básica de Marrazes» e «Mercado Municipal de Pombal»",
     )((world: World) => {
       // result verification
-      if (world.lastResult?.kind !== "replied") throw new Error("Expected replied result.");
+      if (!world.lastResult?.isOk) throw new Error("Expected replied result.");
 
-      expect(world.lastResult.message.reply).toContain("Escola Básica de Marrazes");
-      expect(world.lastResult.message.reply).toContain("Mercado Municipal de Pombal");
+      expect(world.lastResult.value.message.reply).toContain("Escola Básica de Marrazes");
+      expect(world.lastResult.value.message.reply).toContain("Mercado Municipal de Pombal");
     })
     .and("a conversa da Ana mantém 1 mensagem")(async (world: World) => {
       const ana = await new GetConversationUseCase(world.store.conversations()).execute(
@@ -823,7 +852,7 @@ function bind(createStore: () => Promise<AssistantStore>) {
 }
 
 describe("In-memory assistant repositories", () => {
-  bind(async () => new InMemoryAssistantStore());
+  bind(async () => new MemoryAssistantStore());
 });
 
 describe("Drizzle assistant repositories (cairn_web)", () => {

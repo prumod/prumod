@@ -1,4 +1,4 @@
-import { collectionFailedEvent } from "../../domain/collectionFailed.event";
+import { collectionFailedEvent } from "../../domain/collectionFailed";
 import type { CollectAnunciosUseCase } from "./collectAnuncios.useCase";
 
 /**

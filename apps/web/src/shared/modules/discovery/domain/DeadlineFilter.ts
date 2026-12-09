@@ -1,4 +1,4 @@
-import type { CandidateLote } from "./candidateLote.js";
+import type { CandidateLoteReadModel } from "./candidateLote.readModel.js";
 import type { DateRange } from "./discoverySearch.js";
 import { lisbonDate } from "./lisbon.js";
 import type { LoteFilter } from "./lote.filter.js";
@@ -10,7 +10,7 @@ import type { LoteFilter } from "./lote.filter.js";
 export class DeadlineFilter implements LoteFilter {
   constructor(private readonly range: DateRange) {}
 
-  admits(lote: CandidateLote) {
+  admits(lote: CandidateLoteReadModel) {
     const { deadline } = lote.concurso;
 
     if (deadline === null) return true;

@@ -1,3 +1,4 @@
+import { err, ok, type Result } from "@prumod/shared/model";
 import { and, asc, eq, gte, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import type { Database } from "@prumod/db";
@@ -14,19 +15,19 @@ import type {
   RequestClaim,
   SaveTurnRecord,
 } from "./conversation.repository.js";
-import {
-  ConversationPositionConflictError,
-  type AssistantModelMessage,
-  type ConversationHistory,
-  type HistoryMessage,
-  type HistoryRun,
-  type LoadedConversation,
-  type StoredAssistantRun,
-  type StoredAssistantStep,
-  type StoredConversationMessage,
-  type StoredConversationSummary,
-  type StoredStepSummary,
-} from "../../domain/conversation.types.js";
+import type {
+  AssistantModelMessage,
+  HistoryMessage,
+  HistoryRun,
+  StoredAssistantRun,
+  StoredAssistantStep,
+  StoredConversationMessage,
+  StoredConversationSummary,
+  StoredStepSummary,
+} from "../../domain/conversation.js";
+import { ConversationPositionConflict } from "../../domain/exceptions/conversationPositionConflict.exception.js";
+import type { ConversationHistoryReadModel } from "../../domain/conversationHistory.readModel.js";
+import type { LoadedConversationReadModel } from "../../domain/loadedConversation.readModel.js";
 import {
   assistantRunTable,
   assistantStepTable,
@@ -173,7 +174,7 @@ export class DrizzleConversationRepository implements ConversationRepository {
     companyId: string,
     ownerUserId: string,
     todayLisbon: string,
-  ): Promise<LoadedConversation> {
+  ): Promise<LoadedConversationReadModel> {
     const { conversations, summary, uncoveredMessages, uncoveredRuns } = this.ownedBy(
       companyId,
       ownerUserId,
@@ -283,7 +284,7 @@ export class DrizzleConversationRepository implements ConversationRepository {
    * What the panel shows, in one request and without the columns it never reads: the model
    * messages, the turn input, the view at send and each step's input.
    */
-  async history(companyId: string, ownerUserId: string): Promise<ConversationHistory> {
+  async history(companyId: string, ownerUserId: string): Promise<ConversationHistoryReadModel> {
     const { conversations, summary, messages, runs } = this.ownedBy(companyId, ownerUserId);
 
     const [messageRows, summaryRows, runRows, stepRows] = await this.db.batch([
@@ -475,7 +476,7 @@ export class DrizzleConversationRepository implements ConversationRepository {
       );
   }
 
-  async saveTurn(turn: SaveTurnRecord): Promise<void> {
+  async saveTurn(turn: SaveTurnRecord): Promise<Result<void, ConversationPositionConflict>> {
     const firstStatement = turn.createConversation
       ? this.db.insert(conversationTable).values({
           id: turn.conversationId,
@@ -585,9 +586,11 @@ export class DrizzleConversationRepository implements ConversationRepository {
 
     try {
       await this.db.batch(statements);
+
+      return ok(undefined);
     } catch (error) {
       if (error instanceof Error && isPositionConflictError(error)) {
-        throw new ConversationPositionConflictError();
+        return err(new ConversationPositionConflict());
       }
 
       throw error;

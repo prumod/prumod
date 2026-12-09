@@ -14,7 +14,7 @@ import { Concurso as ConcursoEntity } from "../../domain/Concurso.entity";
 import type { ConcursoRepository } from "./concurso.repository";
 import type { EntidadeAdjudicante, EntidadeKey } from "../../domain/entidadeAdjudicante";
 import { lotePlaceKinds } from "../../domain/lotePlace";
-import type { WriteBatch } from "../../domain/writeBatch";
+import type { WriteBatch } from "../../domain/writeBatch.unitOfWork";
 import { neonBatch } from "../../infra/outgoing/writeBatch/NeonWriteBatches";
 
 const localAnuncioSchema = z.array(
