@@ -5,10 +5,13 @@
 //     the run passes. --record needs the whole set of requests: a report of part of it would not pass the gate.
 //   eval:assistant:capture
 //     Captures what Codex adds to a request, with no model call and an empty CODEX_HOME (no login, no
-//     user configuration), into harness/codex-capture.json.
+//     user configuration), into harness/codex-capture.json. It needs no acknowledgement: it runs only
+//     `codex --version` and `codex debug prompt-input` in a home with no login, so it cannot spend quota.
 // The run needs CODEX_HOME to name the folder with the Codex login, and PRUMOD_EVAL_FREE_ACCOUNT=confirmed:
 // the Codex CLI does not show the account's plan, so the operator confirms that it is a free ChatGPT
-// account, and the run spends that account's quota. CI never runs it; the gate reads the report.
+// account, and the run spends that account's quota; CODEX_HOME must hold no AGENTS.md, AGENTS.override.md
+// or configuration file. Every function that starts Codex with the login checks the acknowledgement itself
+// (harness/codexHarness.ts, `runCodex`). CI never runs it; the gate reads the report.
 import { writeFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";

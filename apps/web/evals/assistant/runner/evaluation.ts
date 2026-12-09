@@ -12,20 +12,23 @@ import {
   type RecordedStep,
 } from "../../../src/pages/discovery/modules/assistant/assistant.js";
 import {
+  accountProblem,
   CODEX_VERSION,
-  codexEnvironment,
+  CodexHomeNotSet,
   DEFAULT_EVAL_MODEL,
   execArguments,
+  FreeAccountNotConfirmed,
   HARNESS_SETTINGS,
   installedCodexVersion,
   LOGIN_STATUS_ARGUMENTS,
   mcpListArguments,
   MODELS_ARGUMENTS,
   newRunDirectory,
-  runChild,
+  runCodex,
   runProbe,
   TOOL_SERVER_NAME,
   type ToolServerInput,
+  userInputEntries,
 } from "../harness/codexHarness.js";
 import { readCapture } from "../harness/codexCapture.js";
 import { listToolServerTools } from "../harness/toolServerProbe.js";
@@ -74,15 +77,6 @@ export class CodexVersionMismatch extends Exception("CodexVersionMismatch")<{
   }
 }
 
-/** `CODEX_HOME` is not set: the evaluation needs the folder that holds the Codex login, and it has no default. */
-export class CodexHomeNotSet extends Exception("CodexHomeNotSet")<{ message: string }> {
-  constructor() {
-    super({
-      message: "A variável CODEX_HOME não está definida: aponta para a pasta com o login do Codex.",
-    });
-  }
-}
-
 /** Codex is not logged in with a ChatGPT account, which is the login the evaluation runs on. */
 export class CodexNotLoggedIn extends Exception("CodexNotLoggedIn")<{ message: string }> {
   constructor() {
@@ -90,20 +84,13 @@ export class CodexNotLoggedIn extends Exception("CodexNotLoggedIn")<{ message: s
   }
 }
 
-/**
- * The environment variable the operator sets to `confirmed` to say the Codex login is a free ChatGPT account.
- * The Codex CLI does not show the account's plan (`codex login status`, `codex debug models` and
- * `codex doctor` print none), so the evaluation does not check it: this acknowledgement is the guard.
- */
-export const FREE_ACCOUNT_VARIABLE = "PRUMOD_EVAL_FREE_ACCOUNT";
-
-/** The operator has not confirmed that the account is a free one: the run would spend an account's quota the evaluation cannot identify. */
-export class FreeAccountNotConfirmed extends Exception("FreeAccountNotConfirmed")<{
+/** `CODEX_HOME` holds a global instruction or configuration file: a live run and the probes would read what the fingerprint does not cover. */
+export class CodexHomeHasUserInput extends Exception("CodexHomeHasUserInput")<{
   message: string;
 }> {
-  constructor() {
+  constructor(names: readonly string[]) {
     super({
-      message: `A avaliação não confirma o plano da conta (o Codex não o mostra): define ${FREE_ACCOUNT_VARIABLE}=confirmed para dizer que o login é de uma conta ChatGPT gratuita.`,
+      message: `A pasta CODEX_HOME tem ${names.join(", ")}: uma instrução global ou um ficheiro de configuração muda o que o modelo recebe e o que as sondas leem, e a impressão digital não o cobre. Usa uma pasta só com o login.`,
     });
   }
 }
@@ -229,10 +216,10 @@ async function attemptOnce(
   const tracePath = join(run.directory, "trace.json");
 
   try {
-    const child = await runChild(
-      "codex",
+    const child = await runCodex(
       execArguments(DEFAULT_EVAL_MODEL, run, { requestId: request.id, tracePath }, turnInput),
-      { cwd: run.workDirectory, env: codexEnvironment(run), timeoutMs: TRIAL_TIMEOUT_MS },
+      run,
+      TRIAL_TIMEOUT_MS,
     );
 
     const events = eventsOf(child.stdout);
@@ -418,10 +405,10 @@ const catalogueSchema = z.object({ models: z.array(z.object({ slug: z.string() }
  * of a trial; none when it prints no catalogue.
  */
 export async function listedModels() {
+  const child = await runProbe(MODELS_ARGUMENTS, "inherited");
+
   try {
-    const parsed = catalogueSchema.safeParse(
-      JSON.parse((await runProbe(MODELS_ARGUMENTS, "inherited")).stdout),
-    );
+    const parsed = catalogueSchema.safeParse(JSON.parse(child.stdout));
 
     return parsed.success ? parsed.data.models.map((model) => model.slug) : [];
   } catch {
@@ -441,13 +428,14 @@ const PROBED_TOOL_SERVER: ToolServerInput = {
 
 /**
  * The names of the MCP servers a run's configuration enables, from `codex mcp list` with the run's
- * overrides and an empty CODEX_HOME (a run ignores the user's configuration; system and managed
- * configuration still load, and no override can replace them). Null when the command prints no list.
+ * overrides and features, read from the run's own CODEX_HOME (the home has no configuration file, so
+ * what loads there is what a run loads: system and managed configuration, and a managed login's
+ * connector). Null when the command prints no list.
  */
 export async function enabledToolServers(withToolServer: boolean): Promise<string[] | null> {
   const child = await runProbe(
     mcpListArguments(withToolServer ? PROBED_TOOL_SERVER : null),
-    "empty",
+    "inherited",
   );
 
   try {
@@ -471,7 +459,8 @@ export function exposesOnlyAllowedServers(
 
 /**
  * Checks, in order, that the operator confirmed the account is free (the plan itself cannot be read),
- * that `CODEX_HOME` is set, that the installed Codex binary is the pinned version, that it is logged in
+ * that `CODEX_HOME` is set and holds no instruction or configuration file, that the installed Codex binary
+ * is the pinned version, that it is logged in
  * with ChatGPT and offers the model (both read the way a trial reads them), and that a trial's and the
  * judge's configuration expose no MCP server besides the tool server.
  */
@@ -482,15 +471,20 @@ export async function checkEnvironment(
     { readonly version: string },
     | FreeAccountNotConfirmed
     | CodexHomeNotSet
+    | CodexHomeHasUserInput
     | CodexVersionMismatch
     | CodexNotLoggedIn
     | ModelNotListed
     | ForeignToolServer
   >
 > {
-  if (process.env[FREE_ACCOUNT_VARIABLE] !== "confirmed") return err(new FreeAccountNotConfirmed());
+  const problem = accountProblem();
 
-  if ((process.env.CODEX_HOME ?? "") === "") return err(new CodexHomeNotSet());
+  if (problem !== null) return err(problem);
+
+  const userInput = userInputEntries(process.env.CODEX_HOME ?? "");
+
+  if (userInput.length > 0) return err(new CodexHomeHasUserInput(userInput));
 
   const found = (await installedCodexVersion()) ?? "desconhecida";
 
@@ -498,7 +492,10 @@ export async function checkEnvironment(
 
   const login = await runProbe(LOGIN_STATUS_ARGUMENTS, "inherited");
 
-  if (!login.stdout.includes("Logged in using ChatGPT")) return err(new CodexNotLoggedIn());
+  // `codex login status` prints "Logged in using ChatGPT" on stderr (stdout in some versions): read both.
+  if (!`${login.stdout}${login.stderr}`.includes("Logged in using ChatGPT")) {
+    return err(new CodexNotLoggedIn());
+  }
 
   if (!(await listedModels()).includes(model)) return err(new ModelNotListed(model));
 
@@ -526,6 +523,10 @@ export async function runRequests(
     readonly onRequest: (outcome: RequestOutcome) => void;
   },
 ): Promise<RunSummary> {
+  const problem = accountProblem();
+
+  if (problem !== null) throw new Error(problem.message);
+
   const world = createEvaluationWorld();
   const outcomes: RequestOutcome[] = [];
 

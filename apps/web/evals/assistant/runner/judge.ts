@@ -8,13 +8,12 @@ import { readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 import {
-  codexEnvironment,
   DEFAULT_EVAL_MODEL,
   execArguments,
   newRunDirectory,
-  runChild,
+  runCodex,
 } from "../harness/codexHarness.js";
-import { eventsOf } from "../harness/codexEvents.js";
+import { eventsOf, type ProviderError } from "../harness/codexEvents.js";
 import type { TrialRecord, WorldFacts } from "../verifier/verify.js";
 
 const JUDGE_TIMEOUT_MS = 120_000;
@@ -27,7 +26,12 @@ export type JudgeVerdict =
       readonly model: string;
       readonly sentences: readonly { readonly text: string; readonly supported: boolean | null }[];
     }
-  | { readonly status: "unavailable"; readonly reason: string };
+  | {
+      readonly status: "unavailable";
+      readonly reason: string;
+      /** The provider kind of the failed run, `model` for a reroute; absent when the run gave none. */
+      readonly providerError?: ProviderError | undefined;
+    };
 
 export const JUDGE_INSTRUCTIONS = [
   "You check whether each numbered sentence of a reply is supported by the evidence given to you.",
@@ -111,19 +115,24 @@ export async function judgeReply(
   try {
     const evidence = [...record.toolResults, facts.evidence.text].join("\n");
 
-    const child = await runChild(
-      "codex",
+    const child = await runCodex(
       execArguments(model, run, null, judgeMessageOf(sentences, evidence)),
-      { cwd: run.workDirectory, env: codexEnvironment(run), timeoutMs: JUDGE_TIMEOUT_MS },
+      run,
+      JUDGE_TIMEOUT_MS,
     );
 
     const events = eventsOf(child.stdout);
 
     if (child.timedOut || child.exitCode !== 0 || events.failed) {
-      return { status: "unavailable", reason: "o juiz não respondeu" };
+      return {
+        status: "unavailable",
+        reason: "o juiz não respondeu",
+        providerError: events.providerError,
+      };
     }
 
-    // The judge has no tool server and needs no tool: any tool event means a server outside the harness answered.
+    // The judge has no tool server and needs no tool: any tool event, started or completed, means a
+    // built-in or a server outside the harness answered.
     if (events.tools.length > 0) {
       return { status: "unavailable", reason: "o juiz chamou uma ferramenta" };
     }

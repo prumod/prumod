@@ -18,6 +18,7 @@ const eventSchema = z
     error: z.object({ message: z.string().optional() }).passthrough().optional(),
     item: z
       .object({
+        id: z.string().optional(),
         type: z.string(),
         text: z.string().optional(),
         message: z.string().optional(),
@@ -49,7 +50,7 @@ function providerErrorKindOf(message: string): ProviderError {
 /** The items a model's turn is made of that are not tool calls: its reply, its reasoning and Codex's own notices. */
 const NOT_TOOL_ITEMS = ["agent_message", "reasoning", "error"];
 
-/** A completed item as the tool it called: `mcp__<server>__<tool>` for an MCP tool, the item's type for any other. */
+/** A started or completed item as the tool it called: `mcp__<server>__<tool>` for an MCP tool, the item's type for any other. */
 function toolNameOf(item: NonNullable<Event["item"]>) {
   return item.type === "mcp_tool_call"
     ? `mcp__${item.server ?? ""}__${item.tool ?? ""}`
@@ -75,13 +76,18 @@ function eventsOfLines(stdout: string): Event[] {
     });
 }
 
-/** The provider kind of a run's failure: the failed turn's, else `model` for a reroute, else none. */
+/**
+ * The provider kind of a run's failure: `model` for a reroute, whatever else the turn says (a reroute is
+ * why the turn failed, and a "network unreachable" that follows must not hide it), else the failed turn's, else none.
+ */
 function failureKindOf(failure: Event | undefined, rerouted: boolean): ProviderError | undefined {
+  if (rerouted) return "model";
+
   if (failure !== undefined) {
     return providerErrorKindOf(failure.error?.message ?? failure.message ?? "");
   }
 
-  return rerouted ? "model" : undefined;
+  return undefined;
 }
 
 /** Codex reports a model reroute as a completed `error` item whose message starts with this. */
@@ -101,6 +107,20 @@ export function eventsOf(stdout: string) {
     event.type === "item.completed" && event.item ? [event.item] : [],
   );
 
+  // A tool item is reported when it starts and again when it completes, with the same id: it counts once.
+  // A start with no completion (a run that ended or was killed in the call) still counts.
+  const toolItems = events
+    .flatMap((event) =>
+      (event.type === "item.started" || event.type === "item.completed") && event.item
+        ? [event.item]
+        : [],
+    )
+    .filter((item) => !NOT_TOOL_ITEMS.includes(item.type))
+    .filter(
+      (item, index, all) =>
+        item.id === undefined || all.findIndex((other) => other.id === item.id) === index,
+    );
+
   const failure = events.find((event) => event.type === "turn.failed");
 
   const rerouted = items.some(
@@ -111,7 +131,7 @@ export function eventsOf(stdout: string) {
 
   return {
     text: (replies[replies.length - 1]?.text ?? "").trim(),
-    tools: items.filter((item) => !NOT_TOOL_ITEMS.includes(item.type)).map(toolNameOf),
+    tools: toolItems.map(toolNameOf),
     failed: failure !== undefined || rerouted,
     rerouted,
     providerError: failureKindOf(failure, rerouted),

@@ -3,10 +3,69 @@
 // fingerprint covers: change one and the committed report no longer matches (design «Assistant
 // evaluation», Reports and gate).
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { Exception } from "@prumod/shared/model";
+
+/**
+ * The environment variable the operator sets to `confirmed` to say the Codex login is a free ChatGPT account.
+ * The Codex CLI does not show the account's plan (`codex login status`, `codex debug models` and
+ * `codex doctor` print none), so the evaluation does not check it: this acknowledgement is the guard.
+ */
+export const FREE_ACCOUNT_VARIABLE = "PRUMOD_EVAL_FREE_ACCOUNT";
+
+/** The operator has not confirmed that the account is a free one: the run would spend an account's quota the evaluation cannot identify. */
+export class FreeAccountNotConfirmed extends Exception("FreeAccountNotConfirmed")<{
+  message: string;
+}> {
+  constructor() {
+    super({
+      message: `A avaliação não confirma o plano da conta (o Codex não o mostra): define ${FREE_ACCOUNT_VARIABLE}=confirmed para dizer que o login é de uma conta ChatGPT gratuita.`,
+    });
+  }
+}
+
+/** `CODEX_HOME` is not set: the evaluation needs the folder that holds the Codex login, and it has no default. */
+export class CodexHomeNotSet extends Exception("CodexHomeNotSet")<{ message: string }> {
+  constructor() {
+    super({
+      message: "A variável CODEX_HOME não está definida: aponta para a pasta com o login do Codex.",
+    });
+  }
+}
+
+/**
+ * What stands between a Codex process and the account's quota: the operator's acknowledgement that the
+ * account is free, and the folder with the login. Null when both are there. Every function that starts
+ * Codex with the account's login (`runCodex`, `runProbe` with the inherited home) checks it first.
+ */
+export function accountProblem(
+  environment: NodeJS.ProcessEnv = process.env,
+): FreeAccountNotConfirmed | CodexHomeNotSet | null {
+  if (environment[FREE_ACCOUNT_VARIABLE] !== "confirmed") return new FreeAccountNotConfirmed();
+
+  return (environment.CODEX_HOME ?? "") === "" ? new CodexHomeNotSet() : null;
+}
+
+/**
+ * The entries of `CODEX_HOME` that carry what the user told Codex: a global instruction file, which the live
+ * run loads through its app server, and the configuration files, which the version, login, catalogue and
+ * MCP probes load (only `exec` takes `--ignore-user-config`). A home that has one makes the live input and
+ * the probes differ from what the fingerprint covers, so a run refuses it. Names only, never contents.
+ */
+export function userInputEntries(home: string): string[] {
+  try {
+    return readdirSync(home).filter(
+      (name) =>
+        ["AGENTS.md", "AGENTS.override.md", "config.toml", "hooks.json"].includes(name) ||
+        name.endsWith(".config.toml"),
+    );
+  } catch {
+    return [];
+  }
+}
 
 /** The Codex version the harness was built and captured against; any other version stops the run. */
 export const CODEX_VERSION = "0.174.0";
@@ -65,6 +124,9 @@ const FIXED_CONFIGURATION = [
   "skills.bundled.enabled=false",
   // The login is read from the file store in a run (user configuration is ignored), so the probes read it there too.
   'cli_auth_credentials_store="file"',
+  // The pinned Codex documents that `[agents] enabled = false` beats the model's own choice of the
+  // collaboration tools (`spawn_agent`, `list_agents`), and a run mentions none of the account's models.
+  "agents.enabled=false",
 ];
 
 const CONFIGURATION_ARGUMENTS = FIXED_CONFIGURATION.flatMap((setting) => ["-c", setting]);
@@ -83,6 +145,15 @@ export const FIXED_ARGUMENTS: readonly string[] = [
 ];
 
 /**
+ * What only the judge turns off besides: the other collaboration version and Code Mode, the built-ins a
+ * model can use without an event the CLI reports (`list_agents` and a standalone Code Mode cell have no
+ * JSONL item). The judge needs no tool, so nothing is lost; a trial keeps Code Mode, which may carry its MCP calls.
+ */
+export const JUDGE_DISABLED_FEATURES = ["multi_agent_v2", "code_mode", "code_mode_only"] as const;
+
+const JUDGE_ARGUMENTS = JUDGE_DISABLED_FEATURES.flatMap((feature) => ["--disable", feature]);
+
+/**
  * The tool server's approval: Codex asks for approval before an MCP tool call unless the server
  * is set to approve, and with `approval_policy="never"` an unapproved call fails. The server serves
  * only the assistant's tools, each through the guard.
@@ -95,7 +166,8 @@ export const TOOL_SERVER_APPROVAL = `mcp_servers.${TOOL_SERVER_NAME}.default_too
  */
 export const FINGERPRINT_COVERAGE = [
   "Covered: the assistant's instructions; the tool list the Prumod MCP server returns on tools/list (name, description, input schema), read by starting the server and doing the handshake; the system text and tool list that `codex debug prompt-input` prints for an empty CODEX_HOME with the run's configuration, normalised; the harness settings.",
-  "Not covered: `codex debug prompt-input` is not the `codex exec` path, and prints MCP tools only as a deferred namespace, so the way the CLI shows the Prumod tools to the model is not captured; the current date, time zone, shell and directory that a live run reads from the host (the capture replaces them with placeholders); what the logged-in account adds (the empty-home capture lists the CLI's default model catalogue in the `spawn_agent` description, and a live run lists the account's); the model's own behaviour.",
+  "Guarded, so a live run reads what the capture reads: a run refuses a CODEX_HOME that holds a global instruction file (AGENTS.md, AGENTS.override.md) or a configuration file, and sub-agents are off (`agents.enabled=false`), so the account's model catalogue is not listed to the model.",
+  "Not covered: `codex debug prompt-input` is not the `codex exec` path, and prints MCP tools only as a deferred namespace, so the way the CLI shows the Prumod tools to the model is not captured; the current date, time zone, shell and directory that a live run reads from the host (the capture replaces them with placeholders, and the model sees the host's date next to the fictional one); what else the logged-in account adds; the model's own behaviour.",
 ].join(" ");
 
 /** The settings that decide what the model receives besides the instructions; they are fingerprinted. */
@@ -107,6 +179,7 @@ export const HARNESS_SETTINGS = {
   toolServerApproval: TOOL_SERVER_APPROVAL,
   toolServerCommand: "/usr/bin/env -i EVAL_REQUEST_ID EVAL_TRACE_PATH <bun> toolServer.ts",
   fixedArguments: FIXED_ARGUMENTS.join(" "),
+  judgeArguments: JUDGE_ARGUMENTS.join(" "),
   home: "empty directory per run",
   captureHome: "empty CODEX_HOME, no login and no user configuration",
   coverage: FINGERPRINT_COVERAGE,
@@ -180,6 +253,8 @@ export function execArguments(
   return [
     "exec",
     ...FIXED_ARGUMENTS,
+    // No tool server means the judge: it gets no built-in agent or Code Mode tool either.
+    ...(toolServer === null ? JUDGE_ARGUMENTS : []),
     "-m",
     model,
     "-C",
@@ -214,7 +289,11 @@ export function promptInputArguments(
   ];
 }
 
-/** `codex login status` with the run's configuration, so it reads the login the run reads. */
+/**
+ * `codex login status` with the run's configuration, so it reads the login the run reads. Only `exec` takes
+ * `--ignore-user-config` (checked with `codex <command> --help`), so the probes get the same isolation
+ * from the home: a run refuses a CODEX_HOME that holds a configuration file (`userInputEntries`).
+ */
 export const LOGIN_STATUS_ARGUMENTS: readonly string[] = [
   "login",
   "status",
@@ -229,12 +308,17 @@ export const MODELS_ARGUMENTS: readonly string[] = [
   ...CONFIGURATION_ARGUMENTS,
 ];
 
-/** `codex mcp list` with the run's configuration and the tool server's overrides (none for the judge). */
+/**
+ * `codex mcp list` with the run's configuration, features and the tool server's overrides (none for the
+ * judge), read from the run's own CODEX_HOME, so it lists what a run loads there (a managed login's
+ * connector included).
+ */
 export function mcpListArguments(toolServer: ToolServerInput | null) {
   return [
     "mcp",
     "list",
     "--json",
+    ...FEATURE_ARGUMENTS,
     ...CONFIGURATION_ARGUMENTS,
     ...(toolServer === null ? [] : toolServerOverrides(toolServer).flatMap((o) => ["-c", o])),
   ];
@@ -272,11 +356,15 @@ export function codexEnvironment(run: Pick<RunDirectory, "homeDirectory">): Node
   return { ...inheritedEnvironment(process.env), HOME: run.homeDirectory };
 }
 
-/** What one child process did: its exit code (null when a signal ended it), whether the timeout ended it, and its stdout. */
+/**
+ * What one child process did: its exit code (null when a signal ended it), whether the timeout ended it, and
+ * its stdout and stderr. `codex login status` prints its answer on stderr, so the caller may need both.
+ */
 export type ChildRun = {
   readonly exitCode: number | null;
   readonly timedOut: boolean;
   readonly stdout: string;
+  readonly stderr: string;
 };
 
 /** Ends a child's whole process group, so a background process it started does not outlive the run. */
@@ -290,33 +378,37 @@ function killGroup(pid: number | undefined) {
   }
 }
 
+type ChildOptions = {
+  readonly cwd: string;
+  readonly env: NodeJS.ProcessEnv;
+  readonly timeoutMs: number;
+};
+
 /**
- * Runs a command as the leader of its own process group, with its stdout collected. When the timeout
- * passes, or when the command has exited, the group is killed, so no child it started outlives the run.
+ * Runs a command as the leader of its own process group, with its stdout and stderr collected. When the
+ * timeout passes, or when the command has exited, the group is killed, so no child it started outlives the run.
  */
-export function runChild(
+function spawnProcess(
   command: string,
   args: readonly string[],
-  options: {
-    readonly cwd: string;
-    readonly env: NodeJS.ProcessEnv;
-    readonly timeoutMs: number;
-  },
+  options: ChildOptions,
 ): Promise<ChildRun> {
   return new Promise((resolve) => {
     const child = spawn(command, [...args], {
       cwd: options.cwd,
       env: options.env,
       detached: true,
-      stdio: ["ignore", "pipe", "ignore"],
+      stdio: ["ignore", "pipe", "pipe"],
     });
 
     // Collected as Buffers and decoded once: a character split across two chunks stays whole.
-    const chunks: Buffer[] = [];
-    const stdout = () => Buffer.concat(chunks).toString("utf8");
+    const out: Buffer[] = [];
+    const errors: Buffer[] = [];
+    const text = (chunks: Buffer[]) => Buffer.concat(chunks).toString("utf8");
     let timedOut = false;
 
-    child.stdout.on("data", (chunk: Buffer) => chunks.push(chunk));
+    child.stdout.on("data", (chunk: Buffer) => out.push(chunk));
+    child.stderr.on("data", (chunk: Buffer) => errors.push(chunk));
 
     const timer = setTimeout(() => {
       timedOut = true;
@@ -327,31 +419,76 @@ export function runChild(
 
     child.on("error", () => {
       clearTimeout(timer);
-      resolve({ exitCode: null, timedOut, stdout: stdout() });
+      resolve({ exitCode: null, timedOut, stdout: text(out), stderr: text(errors) });
     });
 
     child.on("close", (exitCode) => {
       clearTimeout(timer);
-      resolve({ exitCode, timedOut, stdout: stdout() });
+      resolve({ exitCode, timedOut, stdout: text(out), stderr: text(errors) });
     });
+  });
+}
+
+/** Runs any command but Codex, which starts only through `runCodex` and `runProbe`, where the account is checked. */
+export function runChild(command: string, args: readonly string[], options: ChildOptions) {
+  if (basename(command) === "codex") {
+    throw new Error("Codex starts through runCodex or runProbe, which check the account first.");
+  }
+
+  return spawnProcess(command, args, options);
+}
+
+/**
+ * Runs Codex with the account's login, in a run's directory and environment (the inherited `CODEX_HOME`).
+ * It refuses before any process starts when the operator has not confirmed the free account or `CODEX_HOME`
+ * is unset: a trial, the judge and the learning test all start here, so none can reach a model unguarded.
+ */
+export function runCodex(args: readonly string[], run: RunDirectory, timeoutMs: number) {
+  const problem = accountProblem();
+
+  if (problem !== null) throw new Error(problem.message);
+
+  return spawnProcess("codex", args, {
+    cwd: run.workDirectory,
+    env: codexEnvironment(run),
+    timeoutMs,
   });
 }
 
 const PROBE_TIMEOUT_MS = 120_000;
 
 /**
+ * The Codex commands that run in an empty `CODEX_HOME`: they print the binary's version, or the input a
+ * run would send, and call no model. With no login in that home they cannot spend an account's quota,
+ * so the capture (`eval:assistant:capture`) runs them without the acknowledgement; any other command needs it.
+ */
+const LOCAL_COMMANDS = [["--version"], ["debug", "prompt-input"]];
+
+const isLocalCommand = (args: readonly string[]) =>
+  LOCAL_COMMANDS.some((command) => command.every((word, index) => args[index] === word));
+
+/**
  * Runs one Codex command that is not a trial (a probe) in a new run directory, with the run's environment.
  * `codexHome` replaces the inherited `CODEX_HOME`: `empty` is a new empty folder (no login, no user
- * configuration, nothing private), `inherited` is the operator's own, whose login the command needs.
+ * configuration, nothing private) and takes only a local command; `inherited` is the operator's own, whose
+ * login the command needs, and it needs the acknowledgement like a trial.
  */
 export async function runProbe(args: readonly string[], codexHome: "empty" | "inherited") {
+  if (codexHome === "empty" && !isLocalCommand(args)) {
+    throw new Error("An empty CODEX_HOME takes only `--version` and `debug prompt-input`.");
+  }
+
+  const problem = codexHome === "inherited" ? accountProblem() : null;
+
+  if (problem !== null) throw new Error(problem.message);
+
   const run = newRunDirectory("prumod-probe-", "");
   const empty = join(run.directory, "codex-home");
 
   mkdirSync(empty);
 
   try {
-    return await runChild("codex", args, {
+    return await spawnProcess("codex", args, {
       cwd: run.workDirectory,
       env:
         codexHome === "empty"

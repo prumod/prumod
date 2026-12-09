@@ -25,17 +25,23 @@ import {
   execArguments,
   FINGERPRINT_COVERAGE,
   FIXED_ARGUMENTS,
+  FREE_ACCOUNT_VARIABLE,
+  FreeAccountNotConfirmed,
   HARNESS_SETTINGS,
   inheritedEnvironment,
   installedCodexVersion,
+  JUDGE_DISABLED_FEATURES,
   LOGIN_STATUS_ARGUMENTS,
   mcpListArguments,
   MODELS_ARGUMENTS,
   newRunDirectory,
   promptInputArguments,
   runChild,
+  runCodex,
+  runProbe,
   TOOL_SERVER_APPROVAL,
   toolServerOverrides,
+  userInputEntries,
 } from "../../../evals/assistant/harness/codexHarness.js";
 import {
   CAPTURE_MESSAGE,
@@ -58,21 +64,29 @@ import {
 import {
   checkEnvironment,
   classifyAttempt,
+  CodexHomeHasUserInput,
   CodexNotLoggedIn,
   CodexVersionMismatch,
+  enabledToolServers,
   exposesOnlyAllowedServers,
   factsOf,
   ForeignToolServer,
-  FREE_ACCOUNT_VARIABLE,
-  FreeAccountNotConfirmed,
   harnessOf,
+  listedModels,
   ModelNotListed,
   requestPassed,
+  runRequests,
   summarise,
   type RequestOutcome,
   type TrialOutcome,
 } from "../../../evals/assistant/runner/evaluation.js";
 import { judgeConfigOf, judgeReply } from "../../../evals/assistant/runner/judge.js";
+import {
+  EXPECTED_TOOL,
+  identifiersOf,
+  trialProblems,
+  TRIAL_MESSAGE,
+} from "../../learning/codex/prumodTrial.js";
 import {
   verify,
   type TrialRecord,
@@ -850,6 +864,10 @@ describe("the committed report gate", () => {
 
     expect(gateProblems(reportText, await currentExpectation())).toEqual([]);
   });
+
+  test("the default model is the one the free ChatGPT login is checked against, which the gate and the judge rely on", () => {
+    expect(DEFAULT_EVAL_MODEL).toBe("gpt-6-luna");
+  });
 });
 
 describe("the runner and the harness", () => {
@@ -1114,12 +1132,15 @@ describe("the harness in the fingerprint", () => {
     ).toThrow(/last message/);
   });
 
-  test("the committed capture is for the pinned Codex version and the evaluation's model, and holds no private text", () => {
+  test("the committed capture is for the pinned Codex version and the evaluation's model", () => {
     expect(readCapture().codexVersion).toBe(CODEX_VERSION);
     expect(readCapture().model).toBe(DEFAULT_EVAL_MODEL);
     expect(
       promptInputArguments(DEFAULT_EVAL_MODEL, { instructionsPath: "/tmp/i.md" }, null, "m"),
     ).toContain('sandbox_mode="read-only"');
+  });
+
+  test("the committed capture holds no home directory and no user instruction file", () => {
     expect(readCapture().systemText).not.toContain("/home/");
     expect(readCapture().systemText).not.toContain("AGENTS.md instructions");
   });
@@ -1141,9 +1162,13 @@ describe("the harness in the fingerprint", () => {
 type FakeCodex = {
   readonly version?: string;
   readonly login?: string;
+  /** Where `codex login status` prints its answer: Codex 0.174.0 prints it on stderr. */
+  readonly loginStream?: "stderr" | "stdout";
   readonly models?: readonly string[];
   /** MCP servers the configuration enables whatever the run's overrides say, as a system config would. */
   readonly systemServers?: readonly string[];
+  /** MCP servers only the account's own CODEX_HOME shows, as a managed login's connector would be. */
+  readonly accountServers?: readonly string[];
   readonly promptInput?: string;
   readonly exec?: readonly string[];
 };
@@ -1169,7 +1194,10 @@ async function withFakeCodex<T>(
     version: fake.version ?? CODEX_VERSION,
     login: fake.login ?? "Logged in using ChatGPT",
     models: fake.models ?? [DEFAULT_EVAL_MODEL],
+    loginStream: fake.loginStream ?? "stderr",
     systemServers: fake.systemServers ?? [],
+    accountServers: fake.accountServers ?? [],
+    accountHome: environment.CODEX_HOME ?? "",
     promptInput: fake.promptInput ?? "[]",
     exec: fake.exec ?? [],
   };
@@ -1185,7 +1213,7 @@ const entries = (() => { try { return fs.readdirSync(home).length; } catch { ret
 fs.appendFileSync(CONFIG.log, JSON.stringify({ args: a, home, entries }) + "\\n");
 const out = (text) => process.stdout.write(text);
 if (a[0] === "--version") out("codex-cli " + CONFIG.version + "\\n");
-else if (a[0] === "login") out(CONFIG.login + "\\n");
+else if (a[0] === "login") (CONFIG.loginStream === "stderr" ? process.stderr : process.stdout).write(CONFIG.login + "\\n");
 else if (a[0] === "debug" && a[1] === "models") out(JSON.stringify({ models: CONFIG.models.map((slug) => ({ slug })) }));
 else if (a[0] === "debug" && a[1] === "prompt-input") {
   const items = JSON.parse(CONFIG.promptInput);
@@ -1195,7 +1223,8 @@ else if (a[0] === "debug" && a[1] === "prompt-input") {
   out(JSON.stringify(items));
 } else if (a[0] === "mcp") {
   const withPrumod = a.some((argument) => argument.includes("mcp_servers.prumod.command"));
-  out(JSON.stringify([...CONFIG.systemServers, ...(withPrumod ? ["prumod"] : [])].map((name) => ({ name, enabled: true }))));
+  const account = home === CONFIG.accountHome ? CONFIG.accountServers : [];
+  out(JSON.stringify([...CONFIG.systemServers, ...account, ...(withPrumod ? ["prumod"] : [])].map((name) => ({ name, enabled: true }))));
 } else if (a[0] === "exec") out(CONFIG.exec.join("\\n") + "\\n");
 `,
   );
@@ -1305,9 +1334,12 @@ describe("the environment check: the account, the login, the model and the tool 
 
       expect(listing?.args).toContain("--json");
       expect(listing?.args.join(" ")).toContain("mcp_servers.prumod.command");
-      // The listing runs in an empty folder, as a run ignores the user's configuration.
-      expect(listing?.home).not.toBe(confirmed.CODEX_HOME);
-      expect(listing?.entries).toBe(0);
+      // The listing reads the run's own CODEX_HOME, with the run's overrides and features.
+      expect(listing?.home).toBe(confirmed.CODEX_HOME);
+      expect(cValues(listing?.args ?? [])).toEqual(
+        expect.arrayContaining(cValues(FIXED_ARGUMENTS)),
+      );
+      expect(featuresOf(listing?.args ?? [])).toEqual(featuresOf(FIXED_ARGUMENTS));
     });
 
     expect(exposesOnlyAllowedServers(["prumod"], true)).toBe(true);
@@ -1378,6 +1410,30 @@ describe("the capture: an empty CODEX_HOME, the binary's version, no private tex
       ).rejects.toThrow(/9\.9\.9/);
       expect(calls().some((call) => call.args[1] === "prompt-input")).toBe(false);
     });
+  });
+
+  test("it needs no acknowledgement, since it runs only the version and the prompt input in an empty home", async () => {
+    await withFakeCodex(
+      { promptInput: printed },
+      { CODEX_HOME: "/tmp/codex-do-operador", [FREE_ACCOUNT_VARIABLE]: undefined },
+      async (calls) => {
+        await captureCodexSurface(instructions, DEFAULT_EVAL_MODEL, "contagem-concursos-abertos");
+
+        expect(calls().map((call) => call.args.slice(0, 2).join(" "))).toEqual([
+          "--version",
+          "debug prompt-input",
+        ]);
+        expect(calls().every((call) => call.home !== "/tmp/codex-do-operador")).toBe(true);
+        expect(calls().every((call) => call.entries === 0)).toBe(true);
+
+        // Any other command in an empty home is refused: the exemption is for these two alone.
+        await expect(runProbe(LOGIN_STATUS_ARGUMENTS, "empty")).rejects.toThrow(/empty CODEX_HOME/);
+        await expect(runProbe(["exec", "--json", "--", "m"], "empty")).rejects.toThrow(
+          /empty CODEX_HOME/,
+        );
+        expect(calls()).toHaveLength(2);
+      },
+    );
   });
 });
 
@@ -1541,8 +1597,10 @@ describe("the judge's run", () => {
   });
 
   const judged = (exec: readonly string[]) =>
-    withFakeCodex({ exec }, { CODEX_HOME: "/tmp/codex-do-operador" }, () =>
-      judgeReply(DEFAULT_EVAL_MODEL, reply, FACTS),
+    withFakeCodex(
+      { exec },
+      { CODEX_HOME: "/tmp/codex-do-operador", [FREE_ACCOUNT_VARIABLE]: "confirmed" },
+      () => judgeReply(DEFAULT_EVAL_MODEL, reply, FACTS),
     );
 
   test("a plain answer is judged", async () => {
@@ -1573,6 +1631,561 @@ describe("the judge's run", () => {
     expect(await judged([rerouted, answer])).toEqual({
       status: "unavailable",
       reason: "o juiz não respondeu",
+      providerError: "model",
     });
+  });
+});
+
+describe("no Codex call that can reach the account happens before the acknowledgement", () => {
+  const operatorHome = "/tmp/codex-do-operador";
+
+  const environments = [
+    ["no acknowledgement", { CODEX_HOME: operatorHome, [FREE_ACCOUNT_VARIABLE]: undefined }],
+    ["a wrong acknowledgement", { CODEX_HOME: operatorHome, [FREE_ACCOUNT_VARIABLE]: "yes" }],
+    ["no CODEX_HOME", { CODEX_HOME: undefined, [FREE_ACCOUNT_VARIABLE]: "confirmed" }],
+  ] as const;
+
+  /** An entry point that starts, or can start, Codex with the login; each must be refused. */
+  const entryPoints: readonly (readonly [string, () => Promise<void>])[] = [
+    [
+      "checkEnvironment",
+      async () => {
+        const error = errorOf(await checkEnvironment(DEFAULT_EVAL_MODEL));
+
+        if (error !== null) throw error;
+      },
+    ],
+    [
+      "the CLI run",
+      async () => {
+        if ((await main(["run"])) === 2) throw new Error("refused");
+      },
+    ],
+    [
+      "runProbe with the inherited home",
+      async () => {
+        await runProbe(LOGIN_STATUS_ARGUMENTS, "inherited");
+      },
+    ],
+    [
+      "the model catalogue probe",
+      async () => {
+        await listedModels();
+      },
+    ],
+    [
+      "the MCP listing",
+      async () => {
+        await enabledToolServers(true);
+      },
+    ],
+    [
+      "runRequests",
+      async () => {
+        await runRequests([requestOf("contagem-concursos-abertos")], {
+          judgeModel: null,
+          onRequest: () => undefined,
+        });
+      },
+    ],
+    [
+      "judgeReply",
+      async () => {
+        await judgeReply(DEFAULT_EVAL_MODEL, recordOf("Há 3 concursos."), FACTS);
+      },
+    ],
+    [
+      "runCodex",
+      async () => {
+        const run = newRunDirectory("prumod-guard-test-", "");
+
+        try {
+          await runCodex(["exec", "--json", "--", "m"], run, 1000);
+        } finally {
+          rmSync(run.directory, { recursive: true, force: true });
+        }
+      },
+    ],
+    [
+      "runChild with the codex command",
+      async () => {
+        await runChild("codex", ["--version"], {
+          cwd: tmpdir(),
+          env: { PATH: process.env.PATH ?? "" },
+          timeoutMs: 1000,
+        });
+      },
+    ],
+  ];
+
+  const cases = environments.flatMap(([condition, variables]) =>
+    entryPoints.map(
+      ([entry, action]) => [`${entry}, with ${condition}`, variables, action] as const,
+    ),
+  );
+
+  test.each(cases)(
+    "%s: it is refused and Codex is not started",
+    async (_name, variables, action) => {
+      await withFakeCodex({}, variables, async (calls) => {
+        await expect(action()).rejects.toBeTruthy();
+        expect(calls()).toEqual([]);
+      });
+    },
+  );
+});
+
+describe("the live run and the probes read what the fingerprint covers", () => {
+  const confirmed = { [FREE_ACCOUNT_VARIABLE]: "confirmed" };
+
+  const homeWith = (entries: readonly string[]) => {
+    const home = mkdtempSync(join(tmpdir(), "prumod-home-test-"));
+
+    entries.forEach((name) =>
+      writeFileSync(join(home, name), "# conteúdo privado: segredo-de-teste-272"),
+    );
+
+    return home;
+  };
+
+  test.each(["AGENTS.md", "AGENTS.override.md", "config.toml", "perfil.config.toml", "hooks.json"])(
+    "a CODEX_HOME that holds %s stops the run before any call, and the error names the file and not its text",
+    async (name) => {
+      const home = homeWith([name, "auth.json"]);
+
+      try {
+        await withFakeCodex({}, { ...confirmed, CODEX_HOME: home }, async (calls) => {
+          const error = errorOf(await checkEnvironment(DEFAULT_EVAL_MODEL));
+
+          const message = error instanceof CodexHomeHasUserInput ? error.message : "";
+
+          expect(error).toBeInstanceOf(CodexHomeHasUserInput);
+          expect(message).toContain(name);
+          expect(message).not.toContain("segredo-de-teste-272");
+          expect(calls()).toEqual([]);
+        });
+      } finally {
+        rmSync(home, { recursive: true, force: true });
+      }
+    },
+  );
+
+  test("a CODEX_HOME with the login alone passes, and the user's files are the only entries refused", async () => {
+    const home = homeWith(["auth.json", "version.json"]);
+
+    try {
+      expect(userInputEntries(home)).toEqual([]);
+      expect(userInputEntries(join(home, "nao-existe"))).toEqual([]);
+
+      await withFakeCodex({}, { ...confirmed, CODEX_HOME: home }, async () => {
+        expect(errorOf(await checkEnvironment(DEFAULT_EVAL_MODEL))).toBeNull();
+      });
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+
+  test("sub-agents are off in the trial, the judge and the capture alike, so the account's model catalogue is not in the input", () => {
+    const run = { instructionsPath: "/tmp/i.md", workDirectory: "/tmp/w" };
+    const server = { requestId: "x", tracePath: "/tmp/t.json" };
+
+    expect(cValues(execArguments(DEFAULT_EVAL_MODEL, run, server, "m"))).toContain(
+      "agents.enabled=false",
+    );
+    expect(cValues(execArguments(DEFAULT_EVAL_MODEL, run, null, "m"))).toContain(
+      "agents.enabled=false",
+    );
+    expect(cValues(promptInputArguments(DEFAULT_EVAL_MODEL, run, server, "m"))).toContain(
+      "agents.enabled=false",
+    );
+    expect(FINGERPRINT_COVERAGE).toContain("AGENTS.md");
+    expect(FINGERPRINT_COVERAGE).toContain("agents.enabled=false");
+  });
+
+  test("a connector the account's own home enables stops the run, and the listing is read there", async () => {
+    await withFakeCodex(
+      { accountServers: ["conector-gerido"] },
+      { ...confirmed, CODEX_HOME: "/tmp/codex-do-operador" },
+      async (calls) => {
+        expect(errorOf(await checkEnvironment(DEFAULT_EVAL_MODEL))).toBeInstanceOf(
+          ForeignToolServer,
+        );
+        expect(calls().filter((call) => call.args[0] === "mcp").length).toBeGreaterThan(0);
+      },
+    );
+  });
+});
+
+describe("the login probe reads what Codex prints, on stderr or on stdout", () => {
+  const confirmed = { [FREE_ACCOUNT_VARIABLE]: "confirmed", CODEX_HOME: "/tmp/codex-do-operador" };
+
+  test.each(["stderr", "stdout"] as const)(
+    "a login status printed on %s, with exit 0, passes",
+    async (loginStream) => {
+      await withFakeCodex({ loginStream }, confirmed, async () => {
+        expect(errorOf(await checkEnvironment(DEFAULT_EVAL_MODEL))).toBeNull();
+      });
+    },
+  );
+
+  test("a login status that says nothing about ChatGPT, on either stream, stops the run", async () => {
+    await withFakeCodex({ login: "Not logged in", loginStream: "stderr" }, confirmed, async () => {
+      expect(errorOf(await checkEnvironment(DEFAULT_EVAL_MODEL))).toBeInstanceOf(CodexNotLoggedIn);
+    });
+  });
+
+  test("a child's stderr is kept next to its stdout", async () => {
+    const run = await runChild("/bin/sh", ["-c", "echo fora; echo dentro >&2"], {
+      cwd: tmpdir(),
+      env: { PATH: process.env.PATH ?? "" },
+      timeoutMs: 10_000,
+    });
+
+    expect(run.stdout).toBe("fora\n");
+    expect(run.stderr).toBe("dentro\n");
+  });
+});
+
+describe("tools and reroutes in a run's events: started or completed, trial or judge", () => {
+  const event = (value: ActionInputPayload) => JSON.stringify(value);
+
+  const started = (item: ActionInputPayload) => event({ type: "item.started", item });
+  const completed = (item: ActionInputPayload) => event({ type: "item.completed", item });
+
+  const mcpCall = (id: string, server: string, tool: string) => ({
+    id,
+    type: "mcp_tool_call",
+    server,
+    tool,
+  });
+
+  const spawnAgent = { id: "item_9", type: "collab_tool_call", tool: "spawn_agent" };
+
+  const reply = (text: string) => completed({ type: "agent_message", text });
+
+  const reroute = completed({
+    type: "error",
+    message: "model rerouted: gpt-6-luna -> gpt-5.6-terra (HighRiskCyberActivity)",
+  });
+
+  const unreachable = event({
+    type: "turn.failed",
+    error: { message: "network unreachable" },
+  });
+
+  test("a tool that only started is a tool: a collaboration tool, a command and a foreign MCP call", () => {
+    expect(eventsOf(started(spawnAgent)).tools).toEqual(["collab_tool_call"]);
+    expect(eventsOf(started({ id: "item_2", type: "command_execution" })).tools).toEqual([
+      "command_execution",
+    ]);
+    expect(eventsOf(started(mcpCall("item_3", "conector", "ler"))).tools).toEqual([
+      "mcp__conector__ler",
+    ]);
+    expect(
+      classifyAttempt({
+        failed: false,
+        timedOut: false,
+        exitCode: 0,
+        tools: eventsOf(started(spawnAgent)).tools,
+        reply: "Há 3 concursos abertos.",
+        trace: { steps: [], finalSearch: {}, toolResults: [], written: [] },
+      }),
+    ).toEqual({ kind: "invalid", reason: "nonAssistantTool" });
+  });
+
+  test("a tool reported as started and as completed counts once, and the assistant's tools stay valid", () => {
+    const events = eventsOf(
+      [
+        started(mcpCall("item_1", "prumod", "searchLotes")),
+        completed(mcpCall("item_1", "prumod", "searchLotes")),
+        reply("Olá."),
+      ].join("\n"),
+    );
+
+    expect(events.tools).toEqual(["mcp__prumod__searchLotes"]);
+    expect(events.tools.every(isAssistantTool)).toBe(true);
+  });
+
+  test("a reroute is of the model kind, also when a failed turn follows it", () => {
+    const events = eventsOf([reroute, unreachable].join("\n"));
+
+    expect(events.failed).toBe(true);
+    expect(events.rerouted).toBe(true);
+    expect(events.providerError).toBe("model");
+    expect(providerErrorOf([reroute, unreachable].join("\n"))).toBe("model");
+    expect(providerErrorOf(unreachable)).toBe("network");
+    expect(
+      classifyAttempt({
+        failed: events.failed,
+        providerError: events.providerError,
+        timedOut: false,
+        exitCode: 1,
+        tools: events.tools,
+        reply: events.text,
+        trace: null,
+      }),
+    ).toEqual({ kind: "invalid", reason: "providerError", providerError: "model" });
+  });
+
+  describe("the judge", () => {
+    const answer = reply("1: SIM");
+
+    const judged = (exec: readonly string[]) =>
+      withFakeCodex(
+        { exec },
+        { CODEX_HOME: "/tmp/codex-do-operador", [FREE_ACCOUNT_VARIABLE]: "confirmed" },
+        async (calls) => ({
+          verdict: await judgeReply(DEFAULT_EVAL_MODEL, recordOf("Há 3 concursos abertos."), FACTS),
+          calls: calls(),
+        }),
+      );
+
+    test("a reroute followed by a failed turn is unavailable, of the model kind", async () => {
+      expect((await judged([reroute, unreachable, answer])).verdict).toEqual({
+        status: "unavailable",
+        reason: "o juiz não respondeu",
+        providerError: "model",
+      });
+    });
+
+    test.each([
+      ["a collaboration tool that only started", started(spawnAgent)],
+      ["a foreign MCP call that only started", started(mcpCall("item_4", "conector", "ler"))],
+      ["a command that only started", started({ id: "item_5", type: "command_execution" })],
+    ])("%s makes the judge unavailable", async (_name, tool) => {
+      expect((await judged([tool, answer])).verdict).toEqual({
+        status: "unavailable",
+        reason: "o juiz chamou uma ferramenta",
+      });
+    });
+
+    test("the judge runs without the built-in collaboration and Code Mode tools, and a trial does not lose Code Mode", async () => {
+      const { calls } = await judged([answer]);
+      const judgeCall = calls.find((call) => call.args[0] === "exec");
+
+      expect(featuresOf(judgeCall?.args ?? [])).toEqual(
+        expect.arrayContaining([...JUDGE_DISABLED_FEATURES]),
+      );
+      expect(cValues(judgeCall?.args ?? [])).toContain("agents.enabled=false");
+      expect(JUDGE_DISABLED_FEATURES).toEqual(
+        expect.arrayContaining(["multi_agent_v2", "code_mode", "code_mode_only"]),
+      );
+      expect(
+        featuresOf(
+          execArguments(
+            DEFAULT_EVAL_MODEL,
+            { instructionsPath: "/tmp/i.md", workDirectory: "/tmp/w" },
+            { requestId: "x", tracePath: "/tmp/t.json" },
+            "m",
+          ),
+        ),
+      ).not.toContain("code_mode");
+    });
+  });
+});
+
+describe("the Codex learning test: what it checks and when it runs", () => {
+  const id = "0b7e4e1a-3c1d-4f6e-9a52-7d2f6c1e8b90";
+  const otherId = "9c1d2e3f-4a5b-4c6d-8e7f-0a1b2c3d4e5f";
+  const result = JSON.stringify({ lotes: [{ id }] });
+
+  const call = (itemId: string, tool: string, status = "completed") => ({
+    id: itemId,
+    type: "mcp_tool_call",
+    server: "prumod",
+    tool,
+    status,
+    result: { content: [{ type: "text", text: result }] },
+  });
+
+  const line = (type: string, item: ActionInputPayload) => JSON.stringify({ type, item });
+
+  const good = [
+    line("item.started", call("item_1", EXPECTED_TOOL, "in_progress")),
+    line("item.completed", call("item_1", EXPECTED_TOOL)),
+    line("item.completed", { type: "agent_message", text: id }),
+    JSON.stringify({ type: "turn.completed" }),
+  ];
+
+  const problemsOf = (
+    lines: readonly string[],
+    changes: Partial<Parameters<typeof trialProblems>[0]> = {},
+  ) =>
+    trialProblems({
+      stdout: lines.join("\n"),
+      exitCode: 0,
+      timedOut: false,
+      message: TRIAL_MESSAGE,
+      traceToolResults: [result],
+      ...changes,
+    });
+
+  test("one completed call to the expected Prumod tool, whose result is in the trace and in the reply, is accepted", () => {
+    expect(problemsOf(good)).toEqual([]);
+    expect(identifiersOf(TRIAL_MESSAGE)).toEqual([]);
+  });
+
+  test("an extra call, an extra Prumod tool, a foreign tool and a call that never completed are each rejected", () => {
+    const extra = [
+      [
+        "a second call to the tool",
+        [...good, line("item.completed", call("item_2", EXPECTED_TOOL))],
+      ],
+      ["another Prumod tool", [...good, line("item.completed", call("item_2", "getLote"))]],
+      [
+        "a foreign tool that only started",
+        [...good, line("item.started", { id: "item_3", type: "collab_tool_call" })],
+      ],
+      [
+        "a call that did not complete",
+        [line("item.completed", call("item_1", EXPECTED_TOOL, "failed")), good[2] ?? ""],
+      ],
+    ] as const;
+
+    extra.forEach(([, lines]) => expect(problemsOf(lines)).not.toEqual([]));
+  });
+
+  test("a nonzero exit with no failure event, and a timeout, are rejected", () => {
+    expect(problemsOf(good, { exitCode: 1 })).toContainEqual(
+      expect.stringContaining("exited with 1"),
+    );
+    expect(problemsOf(good, { timedOut: true })).toContainEqual(
+      expect.stringContaining("timed out"),
+    );
+    expect(
+      problemsOf([...good, JSON.stringify({ type: "turn.failed", error: { message: "x" } })]),
+    ).not.toEqual([]);
+  });
+
+  test("a reply that holds no identifier of the tool's result is rejected, so a token in the prompt cannot pass it", () => {
+    const echo = [
+      good[0] ?? "",
+      good[1] ?? "",
+      line("item.completed", { type: "agent_message", text: "LEARNING-abc123" }),
+    ];
+
+    expect(problemsOf(echo)).toContainEqual(expect.stringContaining("did not reach the model"));
+    expect(
+      problemsOf([
+        good[0] ?? "",
+        good[1] ?? "",
+        line("item.completed", { type: "agent_message", text: otherId }),
+      ]),
+    ).toContainEqual(expect.stringContaining("did not reach the model"));
+    expect(problemsOf(good, { message: `Responde com ${id}.` })).toContainEqual(
+      expect.stringContaining("prompt already holds"),
+    );
+  });
+
+  describe("the wrapper and the test body", () => {
+    const root = join(import.meta.dirname, "../../../../..");
+    const runner = join(root, "apps/web/tests/learning/run.sh");
+
+    /** Runs run.sh with stub `docker`, `codex` and `node`, which record what they were called with. */
+    const wrapperRun = (variables: Readonly<Record<string, string>>) => {
+      const stubs = mkdtempSync(join(tmpdir(), "prumod-wrapper-test-"));
+      const record = (name: string) => join(stubs, `${name}.log`);
+
+      const stub = (name: string, body: string) => {
+        writeFileSync(join(stubs, name), `#!/bin/sh\n${body}\n`);
+        chmodSync(join(stubs, name), 0o755);
+      };
+
+      stub("docker", "exit 1");
+      stub("codex", `echo "$@" >> "${record("codex")}"; echo "codex-cli ${CODEX_VERSION}"`);
+      stub("node", `echo "LEARNING_CODEX=\${LEARNING_CODEX-unset}" >> "${record("node")}"`);
+
+      try {
+        const run = spawnSync("bash", [runner], {
+          encoding: "utf8",
+          env: { PATH: `${stubs}:/usr/bin:/bin`, HOME: stubs, ...variables },
+        });
+
+        const read = (name: string) =>
+          existsSync(record(name)) ? readFileSync(record(name), "utf8").trim() : "";
+
+        return { status: run.status, output: run.stdout, codex: read("codex"), node: read("node") };
+      } finally {
+        rmSync(stubs, { recursive: true, force: true });
+      }
+    };
+
+    test("an inherited LEARNING_CODEX=1 does not survive a skip, and Codex is not called before the acknowledgement", () => {
+      const home = mkdtempSync(join(tmpdir(), "prumod-wrapper-home-"));
+
+      try {
+        const missing = wrapperRun({ LEARNING_CODEX: "1" });
+
+        expect(missing.node).toBe("LEARNING_CODEX=unset");
+        expect(missing.codex).toBe("");
+        expect(missing.output).toContain("SKIP codex learning test");
+
+        const unconfirmed = wrapperRun({ LEARNING_CODEX: "1", CODEX_HOME: home });
+
+        expect(unconfirmed.node).toBe("LEARNING_CODEX=unset");
+        expect(unconfirmed.codex).toBe("");
+
+        writeFileSync(join(home, "AGENTS.md"), "x");
+
+        const instructed = wrapperRun({
+          LEARNING_CODEX: "1",
+          CODEX_HOME: home,
+          [FREE_ACCOUNT_VARIABLE]: "confirmed",
+        });
+
+        expect(instructed.node).toBe("LEARNING_CODEX=unset");
+        expect(instructed.codex).toBe("");
+        expect(instructed.output).toContain("AGENTS.md");
+      } finally {
+        rmSync(home, { recursive: true, force: true });
+      }
+    });
+
+    test("with the acknowledgement, a clean home and the pinned version, the wrapper sets LEARNING_CODEX=1 after one version call", () => {
+      const home = mkdtempSync(join(tmpdir(), "prumod-wrapper-home-"));
+
+      try {
+        const ready = wrapperRun({ CODEX_HOME: home, [FREE_ACCOUNT_VARIABLE]: "confirmed" });
+
+        expect(ready.node).toBe("LEARNING_CODEX=1");
+        expect(ready.codex).toBe("--version");
+      } finally {
+        rmSync(home, { recursive: true, force: true });
+      }
+    });
+
+    test("the test itself fails before any Codex call when the acknowledgement is missing, whatever LEARNING_CODEX says", async () => {
+      await withFakeCodex(
+        {},
+        { CODEX_HOME: "/tmp/codex-do-operador", [FREE_ACCOUNT_VARIABLE]: undefined },
+        async (calls) => {
+          const run = spawnSync(
+            process.execPath,
+            [
+              join(root, "node_modules/vitest/vitest.mjs"),
+              "run",
+              "--config",
+              join(root, "apps/web/tests/learning/vitest.learning.config.ts"),
+              "prumodTool.learning",
+            ],
+            {
+              cwd: root,
+              encoding: "utf8",
+              env: {
+                PATH: process.env.PATH ?? "",
+                HOME: process.env.HOME ?? "",
+                LEARNING_CODEX: "1",
+                CODEX_HOME: "/tmp/codex-do-operador",
+              },
+              timeout: 120_000,
+            },
+          );
+
+          expect(run.status).not.toBe(0);
+          expect(`${run.stdout}${run.stderr}`).toContain("PRUMOD_EVAL_FREE_ACCOUNT");
+          expect(calls()).toEqual([]);
+        },
+      );
+    }, 150_000);
   });
 });
