@@ -346,6 +346,18 @@ export const DiscoveryView = {
   },
 
   /**
+   * The view to show when Back or Forward reaches the entry `reached` while the person shows
+   * `current`: only the consulta and the comparison come from the entry, and the filters and the
+   * sort stay as the person has them now (PRD story 23: Back does not undo them).
+   */
+  afterBack(reached: DiscoveryView, current: DiscoveryView): DiscoveryView {
+    const { consultaId, comparisonLoteIds } = reached.search;
+    const listing = DiscoveryView.listing(current);
+
+    return DiscoveryView.make({ ...listing, consultaId, comparisonLoteIds });
+  },
+
+  /**
    * The address changes that show `view` after `previous`, so the browser's Back works as for the
    * person's own changes: a change of the filters or the sort replaces the entry, and opening or
    * closing the consulta or the comparison pushes one. A view that changes both makes two steps,

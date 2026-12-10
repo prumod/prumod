@@ -49,6 +49,12 @@ export type CitationItemView = ContextItemBase & {
 
 export type ContextItemView = CommentItemView | CitationItemView;
 
+/** The items that went with one message, in the order they were sent, as the conversation shows them. */
+export type SentContextView = {
+  readonly messageId: string;
+  readonly items: readonly ContextItemView[];
+};
+
 /** The person's unsent context and the marks it puts on lotes and places. */
 export type ContextView = {
   readonly items: readonly ContextItemView[];

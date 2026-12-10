@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { editContextItemInputSchema } from "../editContextItem/editContextItem.schema.js";
-import { commentInputSchema } from "./comment.schema.js";
+import { commentInputSchema } from "../commentInput.js";
 
 const OVER_LIMIT_MESSAGE = "O comentário pode ter no máximo 2 000 caracteres.";
 

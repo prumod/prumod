@@ -110,11 +110,13 @@ Given(/^(?:a|o) (\p{L}+) filtrou os lotes por:$/u, async ({ browser }, name, tab
 });
 
 Given(
-  /^(?:a|o) (\p{L}+) ordenou a descoberta por prazo de entrega$/u,
-  async ({ browser }, name) => {
+  /^(?:a|o) (\p{L}+) (?:ordena|ordenou) a descoberta por (prazo de entrega|data de publicação)$/u,
+  async ({ browser }, name, sort) => {
     const { page } = await actorFor(browser, name);
 
-    await page.getByLabel("Ordenar por").selectOption({ label: "Prazo de entrega" });
+    await page.getByLabel("Ordenar por").selectOption({
+      label: sort === "prazo de entrega" ? "Prazo de entrega" : "Data de publicação",
+    });
   },
 );
 

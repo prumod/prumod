@@ -5,12 +5,15 @@ import {
   type ContextItemView,
   type ContextView,
 } from "../modules/assistant/assistant.js";
+import { plural } from "../../../shared/modules/discovery/discovery.js";
 
 export type ContextTargetViewModel = { readonly id: string; readonly label: string };
 
 type ContextItemBaseViewModel = {
   readonly id: string;
   readonly heading: string;
+  /** «Assistente» for an item the assistant wrote and the person has not edited; null otherwise. */
+  readonly authorLabel: string | null;
   /** The comment's text, or the citation's note. */
   readonly text: string;
   readonly hasText: boolean;
@@ -48,10 +51,6 @@ export type ContextViewModel = {
   readonly clearMessage: string;
 };
 
-function plural(count: number, one: string, many: string) {
-  return `${count} ${count === 1 ? one : many}`;
-}
-
 /** The names of the lotes or places, each once: «Escola Básica de Marrazes, Pavilhão Desportivo». */
 export function namesOf(targets: CommentItemView["targets"]) {
   return [...new Set(targets.map((target) => target.name))].join(", ");
@@ -69,6 +68,11 @@ function countOf(item: CommentItemView) {
   return outside === 0 ? total : `${total} (${outside} fora do raio)`;
 }
 
+/** Who wrote the item, when the list must say so: the assistant, until the person edits it. */
+export function authorLabelOf(item: ContextItemView): string | null {
+  return item.author === "assistant" ? "Assistente" : null;
+}
+
 function commentOf(item: CommentItemView): CommentRowViewModel {
   const hasText = item.text.trim() !== "";
 
@@ -76,6 +80,7 @@ function commentOf(item: CommentItemView): CommentRowViewModel {
     kind: "comment",
     id: item.id,
     heading: `Comentário · ${item.targetKind === "lotes" ? "lotes" : "locais"}`,
+    authorLabel: authorLabelOf(item),
     count: countOf(item),
     targets: item.targets.map(({ id, label }) => ({ id, label })),
     text: item.text,
@@ -90,6 +95,7 @@ function citationOf(item: CitationItemView): CitationRowViewModel {
     kind: "citation",
     id: item.id,
     heading: `Citação · ${citableFieldLabels[item.field]}`,
+    authorLabel: authorLabelOf(item),
     origin: item.origin,
     excerpt: item.excerpt,
     outsideRadius: item.outsideRadius,

@@ -1,5 +1,6 @@
 import { APICallError } from "ai";
 import { z } from "zod";
+import { ASSISTANT_UNAVAILABLE_NOW } from "../../../domain/assistantUnavailable.js";
 import type { AssistantUnavailableReason } from "./assistant.runtime.js";
 
 const MONTHS_PT = [
@@ -105,6 +106,6 @@ export function unavailableReply(reason: AssistantUnavailableReason, now: Date):
       return `O assistente não está disponível até 1 de ${MONTHS_PT[(now.getUTCMonth() + 1) % 12]}. O resto da página continua a funcionar.`;
 
     case "error":
-      return "O assistente não está disponível agora.";
+      return ASSISTANT_UNAVAILABLE_NOW;
   }
 }

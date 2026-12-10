@@ -62,6 +62,14 @@ Funcionalidade: Citar um excerto de um concurso para preparar o contexto do assi
     E nenhuma citação fica guardada
 
   @backend
+  Cenário: Citar a obra de um lote fora do raio é recusado, mesmo com outro lote do concurso dentro do raio
+    Dado que o Prumod tem o concurso «Escola Básica de Marrazes» com o lote 1 em Leiria, Leiria, Marrazes e Barosa e o lote 2 «Biblioteca de Coimbra» em Coimbra, Coimbra, a 62 km
+    Quando o catálogo de ações executa «cite» sobre o concurso «Escola Básica de Marrazes», com o lote 2, no campo «obra», com o excerto «Biblioteca de Coimbra»
+    Então o passo é recusado com o motivo «outsideRadius»
+    E o passo diz que o lote está fora do raio de pesquisa da empresa
+    E nenhuma citação fica guardada
+
+  @backend
   Cenário: Citar um lote que não pertence ao concurso é recusado com «notFound»
     Dado que o Prumod tem o concurso «Escola Básica de Marrazes» com o lote 1 em Leiria, Leiria, Marrazes e Barosa
     E que o Prumod tem o concurso «Pavilhão Desportivo» com o lote 1 em Leiria, Leiria, Marrazes e Barosa

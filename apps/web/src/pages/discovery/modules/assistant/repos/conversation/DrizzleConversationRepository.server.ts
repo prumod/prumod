@@ -1,5 +1,20 @@
 import { err, ok, type Result } from "@prumod/shared/model";
-import { and, asc, eq, gte, inArray, isNull, lte, or, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  eq,
+  exists,
+  gt,
+  gte,
+  inArray,
+  isNotNull,
+  isNull,
+  lte,
+  notInArray,
+  or,
+  sql,
+  type SQL,
+} from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import type { Database } from "@prumod/db";
 import { z } from "zod";
@@ -13,6 +28,8 @@ import { discoverySearchSchema } from "../../../../../../shared/modules/discover
 import type {
   ConversationRepository,
   RequestClaim,
+  RecordAnswerRecord,
+  RecordOutcomeRecord,
   SaveConfirmationRecord,
   SaveTurnRecord,
 } from "./conversation.repository.js";
@@ -31,6 +48,8 @@ import type {
 import { ConversationPositionConflict } from "../../domain/exceptions/conversationPositionConflict.exception.js";
 import type { ConversationHistoryReadModel } from "../../domain/conversationHistory.readModel.js";
 import type { LoadedConversationReadModel } from "../../domain/loadedConversation.readModel.js";
+import { contextItemTable } from "../../infra/outgoing/drizzle/contextItemTable.server.js";
+import { contextItemInserts } from "../contextItem/DrizzleContextItemRepository.server.js";
 import {
   assistantRunTable,
   assistantStepTable,
@@ -110,6 +129,8 @@ const refusalReasonSchema = z.enum([
   "nothingToChange",
   "invalidInput",
   "actionLimit",
+  "writeFailed",
+  "changedMeanwhile",
 ]);
 
 const pgErrorSchema = z.object({
@@ -121,11 +142,15 @@ const pgErrorSchema = z.object({
 });
 
 /**
- * The run of a confirmation takes its message from a subquery that finds only the person's own
- * message, so another's message gives it no `message_id`: Postgres refuses the insert (SQLSTATE
- * 23502, `not_null_violation`) and the batch, one transaction, writes nothing.
+ * A gate that yields NULL when its check fails breaks the NOT NULL `gate.column` of `gate.table`:
+ * Postgres refuses the insert (SQLSTATE 23502, `not_null_violation`), and the batch, one transaction,
+ * writes nothing. A run of another's message takes its `message_id` from such a gate; a send whose
+ * claim was lost takes its `conversation_id` from one.
  */
-function isNotOwnedError(error: Error): boolean {
+function isRefusedByGate(
+  error: Error,
+  gate: { readonly column: string; readonly table: string },
+): boolean {
   return [error, error.cause].some((candidate) => {
     const parsed = pgErrorSchema.safeParse(candidate);
 
@@ -133,7 +158,7 @@ function isNotOwnedError(error: Error): boolean {
 
     const text = `${parsed.data.column ?? ""} ${parsed.data.table ?? ""} ${parsed.data.message ?? ""}`;
 
-    return text.includes("message_id") && text.includes("assistant_run");
+    return text.includes(gate.column) && text.includes(gate.table);
   });
 }
 
@@ -161,6 +186,16 @@ function isPositionConflictError(error: Error): boolean {
   return false;
 }
 
+/**
+ * How a step's confirmation is stored: `applying` is a `confirmed` row with `applying` set (see
+ * `assistantStepTable.applying`).
+ */
+function confirmationColumns(confirmation: StepConfirmation | undefined) {
+  return confirmation === "applying"
+    ? { confirmation: "confirmed", applying: true }
+    : { confirmation: confirmation ?? null, applying: false };
+}
+
 function stepSummaryOf(row: {
   id: string;
   position: number;
@@ -170,6 +205,7 @@ function stepSummaryOf(row: {
   reason: string | null;
   effect: string;
   confirmation: string | null;
+  applying: boolean;
   dataChanges: unknown;
 }): StoredStepSummary {
   const kind: ActionKind = actionKindSchema.parse(row.kind);
@@ -178,8 +214,11 @@ function stepSummaryOf(row: {
   const reason: RefusalReason | undefined =
     row.reason === null ? undefined : refusalReasonSchema.parse(row.reason);
 
-  const confirmation: StepConfirmation | undefined =
-    row.confirmation === null ? undefined : confirmationSchema.parse(row.confirmation);
+  const confirmation: StepConfirmation | undefined = row.applying
+    ? "applying"
+    : row.confirmation === null
+      ? undefined
+      : confirmationSchema.parse(row.confirmation);
 
   return {
     id: row.id,
@@ -216,7 +255,8 @@ export class DrizzleConversationRepository implements ConversationRepository {
    * The person's conversation, with the usage row and the summary, in one request: the statements
    * go in one `db.batch`, because every network round trip counts against the Worker's subrequest
    * limit. The runs and steps are read only for the messages after the summary: a covered message
-   * comes back with no runs, and its model messages are never fetched or parsed.
+   * comes back with no runs, and its model messages are never fetched or parsed, unless one of its
+   * changes is still `applying` (the next send settles it).
    */
   async load(
     companyId: string,
@@ -285,7 +325,11 @@ export class DrizzleConversationRepository implements ConversationRepository {
     for (const row of stepRows) {
       const list = stepsByRun.get(row.runId) ?? [];
 
-      list.push({ ...stepSummaryOf(row), input: jsonPayloadSchema.parse(row.input) });
+      list.push({
+        ...stepSummaryOf(row),
+        input: jsonPayloadSchema.parse(row.input),
+        refusedByGuard: row.refusedByGuard || undefined,
+      });
       stepsByRun.set(row.runId, list);
     }
 
@@ -371,6 +415,7 @@ export class DrizzleConversationRepository implements ConversationRepository {
           reason: assistantStepTable.reason,
           effect: assistantStepTable.effect,
           confirmation: assistantStepTable.confirmation,
+          applying: assistantStepTable.applying,
           dataChanges: assistantStepTable.dataChanges,
         })
         .from(assistantStepTable)
@@ -425,7 +470,7 @@ export class DrizzleConversationRepository implements ConversationRepository {
    * The person's rows as subqueries, so each batched statement reads its table alone and still
    * stays inside the (company, owner) scope. `summary` is a statement of its own: the summary and
    * the position of the last message it covers. The `uncovered` subqueries leave out the messages
-   * the summary covers, and their runs.
+   * the summary covers, and their runs, except a message that holds an `applying` step.
    */
   private ownedBy(companyId: string, ownerUserId: string) {
     const conversations = this.db
@@ -472,13 +517,26 @@ export class DrizzleConversationRepository implements ConversationRepository {
       .where(inArray(conversationSummaryTable.conversationId, conversations))
       .limit(1);
 
+    // A covered message whose change an earlier request left `applying` keeps its runs, so the next
+    // send can settle that change (review E2, finding 3); nothing else of a covered message loads.
+    // It reads this conversation's steps once more per statement: about 6 ms at 100 messages and
+    // 44 ms at 2,100 (Sol's measurement), beside a model call of seconds, so no index is added.
+    const unsettledMessages = this.db
+      .select({ id: assistantRunTable.messageId })
+      .from(assistantStepTable)
+      .innerJoin(assistantRunTable, eq(assistantRunTable.id, assistantStepTable.runId))
+      .where(and(inArray(assistantStepTable.runId, runs), eq(assistantStepTable.applying, true)));
+
     const uncoveredMessages = this.db
       .select({ id: conversationMessageTable.id })
       .from(conversationMessageTable)
       .where(
         and(
           inArray(conversationMessageTable.conversationId, conversations),
-          sql`${conversationMessageTable.position} > coalesce((${coveredThrough}), 0)`,
+          or(
+            sql`${conversationMessageTable.position} > coalesce((${coveredThrough}), 0)`,
+            inArray(conversationMessageTable.id, unsettledMessages),
+          ),
         ),
       );
 
@@ -503,14 +561,35 @@ export class DrizzleConversationRepository implements ConversationRepository {
       .onConflictDoUpdate({
         target: assistantUsageTable.userId,
         set: { inFlightUntil: claim.until },
-        setWhere: or(
-          isNull(assistantUsageTable.inFlightUntil),
-          lte(assistantUsageTable.inFlightUntil, claim.now),
+        setWhere: and(
+          eq(assistantUsageTable.companyId, claim.companyId),
+          or(
+            isNull(assistantUsageTable.inFlightUntil),
+            lte(assistantUsageTable.inFlightUntil, claim.now),
+          ),
         ),
       })
       .returning({ userId: assistantUsageTable.userId });
 
     return claimed.length === 1;
+  }
+
+  async holdsClaim(companyId: string, ownerUserId: string, until: Date): Promise<boolean> {
+    const held = await this.db
+      .select({ userId: assistantUsageTable.userId })
+      .from(assistantUsageTable)
+      .where(this.claimHeld(companyId, ownerUserId, until));
+
+    return held.length === 1;
+  }
+
+  /** The person's usage row still holds the claim that ends at `until`. */
+  private claimHeld(companyId: string, ownerUserId: string, until: Date) {
+    return and(
+      eq(assistantUsageTable.companyId, companyId),
+      eq(assistantUsageTable.userId, ownerUserId),
+      eq(assistantUsageTable.inFlightUntil, until),
+    );
   }
 
   async releaseRequest(companyId: string, ownerUserId: string, until: Date): Promise<void> {
@@ -546,9 +625,20 @@ export class DrizzleConversationRepository implements ConversationRepository {
             ),
           );
 
+    // Only while the request's claim is its own: a request that lost the conversation to another one
+    // stores no message, and so no run. The batch locks the claim first, so no claim can replace it
+    // before the batch commits; the NULL of a lost claim breaks the NOT NULL `conversation_id`
+    // (review E, finding 2).
+    const claimHeld = exists(
+      this.db
+        .select({ one: sql`1` })
+        .from(assistantUsageTable)
+        .where(this.claimHeld(turn.companyId, turn.ownerUserId, turn.claimUntil)),
+    );
+
     const insertMessage = this.db.insert(conversationMessageTable).values({
       id: turn.message.id,
-      conversationId: turn.conversationId,
+      conversationId: sql`(select ${turn.conversationId}::uuid where ${claimHeld})`,
       position: turn.message.position,
       kind: turn.message.kind,
       text: turn.message.text,
@@ -586,7 +676,10 @@ export class DrizzleConversationRepository implements ConversationRepository {
         },
       });
 
-    const statements: [BatchItem<"pg">, ...BatchItem<"pg">[]] = [firstStatement];
+    const statements: [BatchItem<"pg">, ...BatchItem<"pg">[]] = [
+      this.lockClaim(turn.companyId, turn.ownerUserId, turn.claimUntil),
+      firstStatement,
+    ];
 
     // The new request leaves the earlier data changes without an answer «Não confirmada». This
     // runs before the turn's own steps are inserted, so none of them is touched.
@@ -608,6 +701,28 @@ export class DrizzleConversationRepository implements ConversationRepository {
 
     statements.push(insertMessage, insertRun);
 
+    // After the message: the items reference it. The sent items are the person's unsent ones, so
+    // a race that sent one first leaves it with its earlier message.
+    const contextItems = turn.contextItems ?? { added: [], sentIds: [] };
+
+    statements.push(...contextItems.added.flatMap((item) => contextItemInserts(this.db, item)));
+
+    if (contextItems.sentIds.length > 0) {
+      statements.push(
+        this.db
+          .update(contextItemTable)
+          .set({ sentWithMessageId: turn.message.id })
+          .where(
+            and(
+              eq(contextItemTable.companyId, turn.companyId),
+              eq(contextItemTable.ownerUserId, turn.ownerUserId),
+              isNull(contextItemTable.sentWithMessageId),
+              inArray(contextItemTable.id, [...contextItems.sentIds]),
+            ),
+          ),
+      );
+    }
+
     if (turn.steps.length > 0) {
       statements.push(
         this.db.insert(assistantStepTable).values(
@@ -621,7 +736,8 @@ export class DrizzleConversationRepository implements ConversationRepository {
             outcome: step.outcome,
             reason: step.reason ?? null,
             effect: step.effect,
-            confirmation: step.confirmation ?? null,
+            ...confirmationColumns(step.confirmation),
+            refusedByGuard: step.refusedByGuard === true,
             dataChanges: step.dataChanges ?? null,
             createdAt: turn.run.createdAt,
           })),
@@ -658,12 +774,98 @@ export class DrizzleConversationRepository implements ConversationRepository {
 
       return ok(undefined);
     } catch (error) {
-      if (error instanceof Error && isPositionConflictError(error)) {
+      if (
+        error instanceof Error &&
+        (isPositionConflictError(error) ||
+          isRefusedByGate(error, { column: "conversation_id", table: "conversation_message" }))
+      ) {
         return err(new ConversationPositionConflict());
       }
 
       throw error;
     }
+  }
+
+  async recordAnswer(record: RecordAnswerRecord): Promise<boolean> {
+    const { companyId, ownerUserId, claimUntil } = record;
+
+    // Only while the request's claim is its own: a request that lost the conversation to another
+    // one stores no answer, and so writes no change after it (design «Confirmar?»). The claim's row
+    // is locked first, in the same transaction: the update then reads the claim as it is, and a
+    // successor's claim waits until this answer has committed.
+    const claimHeld = exists(
+      this.db
+        .select({ one: sql`1` })
+        .from(assistantUsageTable)
+        .where(this.claimHeld(companyId, ownerUserId, claimUntil)),
+    );
+
+    const [, stored] = await this.db.batch([
+      this.lockClaim(companyId, ownerUserId, claimUntil),
+      this.answerStep(
+        record,
+        and(
+          or(eq(assistantStepTable.confirmation, "pending"), eq(assistantStepTable.applying, true)),
+          claimHeld,
+        ),
+      ),
+    ]);
+
+    return stored.length === 1;
+  }
+
+  /**
+   * Locks the person's usage row while the claim is `until`, for the rest of the batch: a claim
+   * that replaces it waits for the batch to commit. Statements of a batch read the rows committed
+   * before them, so a check that follows this lock sees the claim as the lock leaves it.
+   */
+  private lockClaim(companyId: string, ownerUserId: string, until: Date) {
+    return this.db
+      .select({ userId: assistantUsageTable.userId })
+      .from(assistantUsageTable)
+      .where(this.claimHeld(companyId, ownerUserId, until))
+      .for("share");
+  }
+
+  async recordOutcome(record: RecordOutcomeRecord): Promise<void> {
+    await this.answerStep(record, eq(assistantStepTable.applying, true));
+  }
+
+  /** Stores the answer on the named step of the person's message, when `where` admits the step. */
+  private answerStep(
+    { companyId, ownerUserId, messageId, answer }: RecordOutcomeRecord | RecordAnswerRecord,
+    where: SQL | undefined,
+  ) {
+    const { messages } = this.ownedBy(companyId, ownerUserId);
+
+    // The steps an answer can reach are those of the runs of the person's own message.
+    const messageRuns = this.db
+      .select({ id: assistantRunTable.id })
+      .from(assistantRunTable)
+      .where(
+        and(
+          eq(assistantRunTable.messageId, messageId),
+          inArray(assistantRunTable.messageId, messages),
+        ),
+      );
+
+    return this.db
+      .update(assistantStepTable)
+      .set({
+        ...confirmationColumns(answer.confirmation),
+        outcome: answer.outcome,
+        reason: answer.reason ?? null,
+        effect: answer.effect,
+        dataChanges: answer.dataChanges,
+      })
+      .where(
+        and(
+          eq(assistantStepTable.id, answer.stepId),
+          inArray(assistantStepTable.runId, messageRuns),
+          where,
+        ),
+      )
+      .returning({ id: assistantStepTable.id });
   }
 
   async saveConfirmation(
@@ -682,33 +884,22 @@ export class DrizzleConversationRepository implements ConversationRepository {
         and(
           eq(conversationMessageTable.id, confirmation.messageId),
           inArray(conversationMessageTable.id, messages),
-        ),
-      )})`;
-
-    // The steps this confirmation can answer are those of the runs of its own message.
-    const messageRuns = this.db
-      .select({ id: assistantRunTable.id })
-      .from(assistantRunTable)
-      .where(eq(assistantRunTable.messageId, confirmation.messageId));
-
-    const answers = confirmation.answered.map((answer) =>
-      this.db
-        .update(assistantStepTable)
-        .set({
-          confirmation: answer.confirmation,
-          outcome: answer.outcome,
-          reason: answer.reason ?? null,
-          effect: answer.effect,
-          dataChanges: answer.dataChanges,
-        })
-        .where(
-          and(
-            eq(assistantStepTable.id, answer.stepId),
-            eq(assistantStepTable.confirmation, "pending"),
-            inArray(assistantStepTable.runId, messageRuns),
+          // Only the request that still holds the claim stores its run: another request took the
+          // conversation once the lease ran out, and the claim it holds stays.
+          exists(
+            this.db
+              .select({ one: sql`1` })
+              .from(assistantUsageTable)
+              .where(
+                this.claimHeld(
+                  confirmation.companyId,
+                  confirmation.ownerUserId,
+                  confirmation.claimUntil,
+                ),
+              ),
           ),
         ),
-    );
+      )})`;
 
     const statements: [BatchItem<"pg">, ...BatchItem<"pg">[]] = [
       this.db.insert(assistantRunTable).values({
@@ -720,7 +911,9 @@ export class DrizzleConversationRepository implements ConversationRepository {
         reply: run.reply,
         createdAt: run.createdAt,
       }),
-      ...answers,
+      ...(confirmation.contextItems?.added ?? []).flatMap((item) =>
+        contextItemInserts(this.db, item),
+      ),
     ];
 
     if (confirmation.steps.length > 0) {
@@ -736,7 +929,8 @@ export class DrizzleConversationRepository implements ConversationRepository {
             outcome: step.outcome,
             reason: step.reason ?? null,
             effect: step.effect,
-            confirmation: step.confirmation ?? null,
+            ...confirmationColumns(step.confirmation),
+            refusedByGuard: step.refusedByGuard === true,
             dataChanges: step.dataChanges ?? null,
             createdAt: run.createdAt,
           })),
@@ -752,6 +946,7 @@ export class DrizzleConversationRepository implements ConversationRepository {
           and(
             eq(assistantUsageTable.companyId, confirmation.companyId),
             eq(assistantUsageTable.userId, confirmation.ownerUserId),
+            eq(assistantUsageTable.inFlightUntil, confirmation.claimUntil),
           ),
         ),
     );
@@ -761,7 +956,11 @@ export class DrizzleConversationRepository implements ConversationRepository {
 
       return ok(undefined);
     } catch (error) {
-      if (error instanceof Error && (isPositionConflictError(error) || isNotOwnedError(error))) {
+      if (
+        error instanceof Error &&
+        (isPositionConflictError(error) ||
+          isRefusedByGate(error, { column: "message_id", table: "assistant_run" }))
+      ) {
         return err(new ConversationPositionConflict());
       }
 
@@ -769,24 +968,151 @@ export class DrizzleConversationRepository implements ConversationRepository {
     }
   }
 
+  /** The person's conversations: their messages are reached only through them. */
+  private ownConversationIds(companyId: string, ownerUserId: string) {
+    return this.db
+      .select({ id: conversationTable.id })
+      .from(conversationTable)
+      .where(
+        and(
+          eq(conversationTable.companyId, companyId),
+          eq(conversationTable.ownerUserId, ownerUserId),
+        ),
+      );
+  }
+
+  /** The ids of the person's messages that match `where`. */
+  private ownMessageIds(companyId: string, ownerUserId: string, where: SQL | undefined) {
+    return this.db
+      .select({ id: conversationMessageTable.id })
+      .from(conversationMessageTable)
+      .where(
+        and(
+          inArray(
+            conversationMessageTable.conversationId,
+            this.ownConversationIds(companyId, ownerUserId),
+          ),
+          where,
+        ),
+      );
+  }
+
+  // Reverter's batch (design «Comments and citations (context)»; the FK rule is in «Decisions made without the user», #281). The returning
+  // items leave their message before the messages are deleted: the FK is SET NULL, so a forgotten
+  // statement would return the rest to unsent instead of deleting them. The runs, steps and summary
+  // of the deleted messages go with them (ON DELETE CASCADE).
   async discardFrom(companyId: string, ownerUserId: string, fromPosition: number): Promise<void> {
-    // The runs, the steps and the summary of these messages go with them (ON DELETE CASCADE).
-    await this.db.delete(conversationMessageTable).where(
-      and(
-        gte(conversationMessageTable.position, fromPosition),
-        inArray(
-          conversationMessageTable.conversationId,
-          this.db
-            .select({ id: conversationTable.id })
-            .from(conversationTable)
-            .where(
-              and(
-                eq(conversationTable.companyId, companyId),
-                eq(conversationTable.ownerUserId, ownerUserId),
+    const owned = and(
+      eq(contextItemTable.companyId, companyId),
+      eq(contextItemTable.ownerUserId, ownerUserId),
+    );
+
+    const statements: [BatchItem<"pg">, ...BatchItem<"pg">[]] = [
+      this.db
+        .update(contextItemTable)
+        .set({ sentWithMessageId: null })
+        .where(
+          and(
+            owned,
+            inArray(
+              contextItemTable.sentWithMessageId,
+              this.ownMessageIds(
+                companyId,
+                ownerUserId,
+                eq(conversationMessageTable.position, fromPosition),
               ),
             ),
+            or(
+              isNull(contextItemTable.writtenInMessageId),
+              notInArray(
+                contextItemTable.writtenInMessageId,
+                this.ownMessageIds(
+                  companyId,
+                  ownerUserId,
+                  gte(conversationMessageTable.position, fromPosition),
+                ),
+              ),
+            ),
+          ),
         ),
-      ),
+      this.db
+        .delete(contextItemTable)
+        .where(
+          and(
+            owned,
+            inArray(
+              contextItemTable.sentWithMessageId,
+              this.ownMessageIds(
+                companyId,
+                ownerUserId,
+                gt(conversationMessageTable.position, fromPosition),
+              ),
+            ),
+          ),
+        ),
+      this.db
+        .delete(contextItemTable)
+        .where(
+          and(
+            owned,
+            inArray(
+              contextItemTable.writtenInMessageId,
+              this.ownMessageIds(
+                companyId,
+                ownerUserId,
+                gte(conversationMessageTable.position, fromPosition),
+              ),
+            ),
+          ),
+        ),
+      this.db
+        .delete(conversationMessageTable)
+        .where(
+          and(
+            gte(conversationMessageTable.position, fromPosition),
+            inArray(
+              conversationMessageTable.conversationId,
+              this.ownConversationIds(companyId, ownerUserId),
+            ),
+          ),
+        ),
+    ];
+
+    await this.db.batch(statements);
+  }
+
+  // «Nova conversa»'s batch (A33). The assistant's unsent items stay, as the person's, and the sent
+  // items go with the conversation: deleted here, not by the cascade, for the same reason as above.
+  async discardConversation(companyId: string, ownerUserId: string): Promise<void> {
+    const owned = and(
+      eq(contextItemTable.companyId, companyId),
+      eq(contextItemTable.ownerUserId, ownerUserId),
     );
+
+    const statements: [BatchItem<"pg">, ...BatchItem<"pg">[]] = [
+      this.db
+        .update(contextItemTable)
+        .set({ writtenInMessageId: null })
+        .where(
+          and(
+            owned,
+            isNull(contextItemTable.sentWithMessageId),
+            isNotNull(contextItemTable.writtenInMessageId),
+          ),
+        ),
+      this.db
+        .delete(contextItemTable)
+        .where(and(owned, isNotNull(contextItemTable.sentWithMessageId))),
+      this.db
+        .delete(conversationTable)
+        .where(
+          and(
+            eq(conversationTable.companyId, companyId),
+            eq(conversationTable.ownerUserId, ownerUserId),
+          ),
+        ),
+    ];
+
+    await this.db.batch(statements);
   }
 }

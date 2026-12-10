@@ -2,6 +2,7 @@ import {
   EMPTY,
   categoriaFilterLabel,
   distanceText,
+  estadoLabels,
   formatEuros,
   lisbonDateTime,
   warningLabels,
@@ -15,11 +16,19 @@ export type ComparisonColumnViewModel = {
   readonly numero: number;
 };
 
+export type ComparisonCellViewModel = {
+  readonly text: string;
+  /** The reason to look twice at the cell (⚠), such as a valor the anúncio does not state; null for none (PRD rule 14). */
+  readonly warning: string | null;
+};
+
 export type ComparisonRowViewModel = {
   readonly label: string;
   /** One cell per column, in the same order. */
-  readonly cells: readonly string[];
+  readonly cells: readonly ComparisonCellViewModel[];
 };
+
+const plain = (text: string): ComparisonCellViewModel => ({ text, warning: null });
 
 /** The text of the comparison: one column per lote, one row per field the comparison shows (PRD story 23). */
 export type ComparisonViewModel = {
@@ -78,31 +87,42 @@ export const ComparisonViewModel = {
         numero: lote.numero,
       })),
       rows: [
-        { label: "Local e distância", cells: lotes.map(localEDistanciaOf) },
-        { label: "Categoria", cells: lotes.map((lote) => categoriaFilterLabel(lote.categoria)) },
+        { label: "Local e distância", cells: lotes.map((lote) => plain(localEDistanciaOf(lote))) },
+        {
+          label: "Categoria",
+          cells: lotes.map((lote) => plain(categoriaFilterLabel(lote.categoria))),
+        },
         {
           label: "Valor",
           cells: lotes.map((lote) =>
-            lote.valorCents === null ? EMPTY : formatEuros(lote.valorCents),
+            lote.valorCents === null
+              ? { text: EMPTY, warning: warningLabels.valorNaoIndicado }
+              : plain(formatEuros(lote.valorCents)),
           ),
         },
         {
           label: "Execução",
           cells: lotes.map((lote) =>
-            lote.prazoExecucaoDias === null ? EMPTY : `${lote.prazoExecucaoDias} dias`,
+            plain(lote.prazoExecucaoDias === null ? EMPTY : `${lote.prazoExecucaoDias} dias`),
           ),
         },
         {
           label: "Entrega",
           cells: lotes.map((lote) =>
-            lote.concurso.deadline === null
-              ? "consta da plataforma"
-              : lisbonDateTime(new Date(lote.concurso.deadline)),
+            plain(
+              lote.concurso.deadline === null
+                ? "consta da plataforma"
+                : lisbonDateTime(new Date(lote.concurso.deadline)),
+            ),
           ),
         },
         {
+          label: "Estado",
+          cells: lotes.map((lote) => plain(estadoLabels[lote.concurso.estado])),
+        },
+        {
           label: "Plataforma",
-          cells: lotes.map((lote) => lote.concurso.plataforma ?? EMPTY),
+          cells: lotes.map((lote) => plain(lote.concurso.plataforma ?? EMPTY)),
         },
       ],
     };

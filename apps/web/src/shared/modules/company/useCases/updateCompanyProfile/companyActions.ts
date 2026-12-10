@@ -28,6 +28,7 @@ export function companyActions(
       });
     },
     preview: (context, input) => updateCompanyProfile.preview(context, input),
+    prepare: (context, input) => updateCompanyProfile.prepare(context, input),
   };
 
   // SAFETY: ActionCatalogue validates raw input with entry.inputSchema before invoking execute.

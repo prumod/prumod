@@ -1,10 +1,12 @@
 import { err, Exception, ok, type Result } from "@prumod/shared/model";
-import type { Company } from "../../../../../../shared/modules/company/company.js";
+import type {
+  Company,
+  CompanyRepository,
+} from "../../../../../../shared/modules/company/company.js";
 import type { ActionCatalogue, ActionContext } from "../../../../../../shared/actions/actions.js";
 import {
   DiscoveryView,
   lisbonDate,
-  openScreenInputSchema,
   viewDtoOf,
   type DiscoveryActionContext,
   type DiscoveryViewDto,
@@ -16,51 +18,40 @@ import type {
   AssistantUnavailableReason,
 } from "../../infra/outgoing/assistantRuntime/assistant.runtime.js";
 import type { AlertClient, AssistantAlert } from "../../domain/assistantAlert.js";
+import type { ContextItem } from "../../domain/ContextItem.entity.js";
 import { AssistantLoop } from "../assistantLoop.js";
 import type { ConversationRepository } from "../../repos/conversation/conversation.repository.js";
 import type { AssistantPreferenceRepository } from "../../repos/assistantPreference/assistantPreference.repository.js";
+import type { ContextItemRepository } from "../../repos/contextItem/contextItem.repository.js";
 import type { ConversationMessageView, StoredAssistantStep } from "../../domain/conversation.js";
 import { stepViewOf } from "../conversationView.js";
 import { storedDataChangesOf } from "../storedDataChanges.js";
 import { ConversationPositionConflict } from "../../domain/exceptions/conversationPositionConflict.exception.js";
+import { settledConversation, unsettledChanges, useCurrentCompany } from "../confirmedChanges.js";
 import { GuardedTools, SUBREQUEST_LIMIT } from "../guardedTools.js";
 import { ModelInput } from "../modelInput.js";
-import { sendMessageInputSchema, type SendMessageInputDto } from "./sendMessage.schema.js";
+import { withRequestClaim } from "../requestClaim.js";
+import { RequestContextItems } from "../requestContextItems.js";
+import { requestViewOf, screenOpenedBy, subrequestsBeforeLoop } from "../requestView.js";
+import { COMMENT_REQUEST_LINE, renderSentContext } from "../sentContext.js";
+import type { CommentUseCase, CommentException } from "../comment/comment.useCase.js";
+import type { GetContextUseCase } from "../getContext/getContext.useCase.js";
+import {
+  parseSendMessageInput,
+  type SendMessageInputDto,
+  type SendMessageParsedDto,
+} from "./sendMessage.schema.js";
+import { ASSISTANT_UNAVAILABLE_NOW } from "../../domain/assistantUnavailable.js";
 
-const DEFAULT_DAILY_LIMIT = 20;
+/** The requests a person may make to the assistant in a Lisbon day, unless the stage sets another number. */
+export const DEFAULT_DAILY_REQUESTS = 20;
+
 const DEFAULT_MAX_ACTIONS = 10;
 
 /**
  * How long a request holds its person's conversation if it never saves or releases it (a crash):
  * longer than a full 10-action run, short enough that the person is not blocked for long.
  */
-const REQUEST_CLAIM_MS = 3 * 60_000;
-
-/**
- * Subrequests made before the loop starts, counted for GuardedTools' budget: the sign-in before
- * the use case (session, session refresh, access, company: 4 at most), the claim, `load` (one
- * batch), the person's mode, the turn block's listing (2 queries: the lotes and the recolha dates; a third looks up
- * chosen entidades the lotes do not hold), and the first model call with its one retry.
- */
-function subrequestsBeforeLoop(view: DiscoveryView): number {
-  const entidadeLookup = view.search.entidadeIds.length > 0 ? 1 : 0;
-
-  return 4 + 1 + 1 + 1 + 2 + entidadeLookup + 2;
-}
-
-/** The screen the last applied `openScreen` step opened, or null when the request opened none. */
-function screenOpenedBy(steps: readonly StoredAssistantStep[]): Screen | null {
-  return (
-    steps
-      .filter((step) => step.action === "openScreen" && step.outcome === "applied")
-      .flatMap((step) => {
-        const parsed = openScreenInputSchema.safeParse(step.input);
-
-        return parsed.success ? [parsed.data.screen] : [];
-      })
-      .at(-1) ?? null
-  );
-}
 
 export class InvalidMessageInput extends Exception("InvalidMessageInput")<{ message: string }> {
   constructor(message = "Escreva um pedido antes de enviar.") {
@@ -83,7 +74,7 @@ export class ConversationTooLarge extends Exception("ConversationTooLarge")<{ me
 }
 
 export class AssistantUnavailable extends Exception("AssistantUnavailable")<{ message: string }> {
-  constructor(message = "O assistente não está disponível agora.") {
+  constructor(message = ASSISTANT_UNAVAILABLE_NOW) {
     super({ message });
   }
 }
@@ -100,7 +91,8 @@ export type SendMessageException =
   | ConversationTooLarge
   | ConversationPositionConflict
   | AssistantUnavailable
-  | RequestAborted;
+  | RequestAborted
+  | CommentException;
 
 /** The alert each reason raises (design «Production monitoring»); the daily allocation raises none. */
 const ALERT_FOR: Readonly<Record<AssistantUnavailableReason, AssistantAlert | null>> = {
@@ -111,7 +103,12 @@ const ALERT_FOR: Readonly<Record<AssistantUnavailableReason, AssistantAlert | nu
 
 export type SendMessageDependencies = {
   readonly conversations: ConversationRepository;
+  /** Where a request reads the company before it settles a change an earlier confirmation left unfinished. */
+  readonly companies: CompanyRepository;
   readonly preferences: AssistantPreferenceRepository;
+  readonly contexts: ContextItemRepository;
+  readonly comment: CommentUseCase;
+  readonly contextViews: GetContextUseCase;
   readonly alerts: AlertClient;
   readonly listLotes: ListLotesUseCase;
   readonly catalogue: ActionCatalogue<DiscoveryActionContext<Company>, DiscoveryView>;
@@ -134,7 +131,27 @@ export type SendMessageReply = {
   readonly summarizedThrough: number | null;
 };
 
-export type SendMessageOutcome = Result<SendMessageReply, SendMessageException>;
+/** A send's reply: whether it settled an earlier change, so the data the page shows may have changed. */
+export type SendMessageSent = SendMessageReply & { readonly changedData: boolean };
+
+export type SendMessageOutcome = Result<SendMessageSent, SendMessageException>;
+
+/**
+ * What one message carries into its turn: its kind and text, the sent context the model reads, the
+ * person's unsent items it takes with it, and the items it creates (a comment message's own).
+ */
+type TurnPlan = {
+  readonly kind: "request" | "comment";
+  /** The message's text, as the page shows it (a comment message's text is its comment). */
+  readonly text: string;
+  /** The request line the model reads: the person's question, or the comment message's fixed line. */
+  readonly requestLine: string;
+  readonly sentContext: string;
+  readonly sentIds: readonly string[];
+  readonly added: readonly ContextItem[];
+  /** The queries that read and render the items, counted for GuardedTools' budget. */
+  readonly subrequests: number;
+};
 
 /**
  * Handles one natural-language request from an approved person (PRD stories 33, 36; design «Assistant loop»):
@@ -144,6 +161,10 @@ export type SendMessageOutcome = Result<SendMessageReply, SendMessageException>;
  * that also ends the claim. Every other
  * outcome releases the claim; a claim left by a crash expires after REQUEST_CLAIM_MS. A model
  * that did not answer raises its alert.
+ *
+ * A request attaches the unsent items the person sees (design «Comments and citations (context)»).
+ * A comment message («Enviar ao assistente») carries only its own comment. The items the assistant
+ * writes wait in the request's sink until the batch stores them with the reply.
  */
 export class SendMessageUseCase {
   private readonly loop: AssistantLoop;
@@ -155,7 +176,7 @@ export class SendMessageUseCase {
       dependencies.runtime,
       dependencies.modelInput ?? new ModelInput(),
     );
-    this.dailyLimit = dependencies.dailyLimit ?? DEFAULT_DAILY_LIMIT;
+    this.dailyLimit = dependencies.dailyLimit ?? DEFAULT_DAILY_REQUESTS;
     this.maxActions = dependencies.maxActions ?? DEFAULT_MAX_ACTIONS;
   }
 
@@ -164,7 +185,7 @@ export class SendMessageUseCase {
     input: SendMessageInputDto,
     signal?: AbortSignal,
   ): Promise<SendMessageOutcome> {
-    const parsed = sendMessageInputSchema.safeParse(input);
+    const parsed = parseSendMessageInput(input);
 
     if (!parsed.success) {
       return err(
@@ -175,42 +196,23 @@ export class SendMessageUseCase {
     }
 
     const today = lisbonDate(context.now);
-    const { conversations } = this.dependencies;
 
-    const until = new Date(context.now.getTime() + REQUEST_CLAIM_MS);
-
-    const claimed = await conversations.claimRequest({
-      companyId: context.company.id,
-      ownerUserId: context.actor.userId,
-      usageDay: today,
-      now: context.now,
-      until,
-    });
-
-    if (!claimed) return err(new ConversationPositionConflict());
-
-    let result: SendMessageOutcome | undefined;
-
-    try {
-      result = await this.answer(context, parsed.data, today, until, signal);
-
-      return result;
-    } finally {
-      if (!result?.isOk) {
-        await conversations.releaseRequest(context.company.id, context.actor.userId, until);
-      }
-    }
+    return withRequestClaim(
+      this.dependencies.conversations,
+      context,
+      (until) => this.answer(context, parsed.data, today, until, signal),
+      { successEndsClaim: true },
+    );
   }
 
   private async answer(
     context: ActionContext<Company>,
-    input: SendMessageInputDto,
+    input: SendMessageParsedDto,
     today: string,
     claimUntil: Date,
     signal: AbortSignal | undefined,
   ): Promise<SendMessageOutcome> {
-    const { text, position } = input;
-    const sent = DiscoveryView.of(input.view.search, input.view.selection);
+    const { position } = input;
 
     const loaded = await this.dependencies.conversations.load(
       context.company.id,
@@ -231,45 +233,75 @@ export class SendMessageUseCase {
       context.actor.userId,
     );
 
-    const currentList = (
-      await this.dependencies.listLotes.execute(
-        { company: context.company, now: context.now },
-        DiscoveryView.listing(sent),
-      )
-    ).match({ ok: (value) => value, err: (error: never) => error });
+    // A confirmed change an earlier confirmation left unfinished is settled first, so the listing and
+    // the turn block read the company as the settled change left it (design «Confirmar?»; review E,
+    // finding 3). The reads that settling makes count toward the loop's budget.
+    const recovering = unsettledChanges(loaded).length > 0;
 
-    // The wire is the browser's word: a lote the table does not list, or a place outside the
-    // radius, is no selection (PRD rule 2), so no view action ever works on one.
-    const view = DiscoveryView.prunePlaceSelection(
-      DiscoveryView.pruneSelection(
-        sent,
-        currentList.groups.flatMap((group) => group.lotes.map((lote) => lote.id)),
-      ),
-      currentList.placeTree,
+    const settling = new GuardedTools({
+      catalogue: this.dependencies.catalogue,
+      context,
+      mode,
+      maxActions: this.maxActions,
+      subrequestLimit: this.dependencies.subrequestLimit ?? SUBREQUEST_LIMIT,
+    });
+
+    const settled = await settledConversation(this.dependencies, settling, loaded, {
+      companyId: context.company.id,
+      ownerUserId: context.actor.userId,
+      claimUntil,
+      mode,
+    });
+
+    if (!settled.isOk) return err(settled.error);
+
+    // The company as the settled changes left it: a change written just now is not in the company the
+    // settle read before it wrote.
+    if (recovering) await useCurrentCompany(this.dependencies.companies, settling);
+
+    const current: ActionContext<Company> = { ...context, company: settling.company() };
+
+    const { view, currentList } = await requestViewOf(
+      this.dependencies.listLotes,
+      current,
+      input.view,
     );
+
+    const messageId = crypto.randomUUID();
+
+    const planned = await this.planTurn(current, input, messageId);
+
+    if (!planned.isOk) return err(planned.error);
+
+    const plan = planned.value;
+
+    // The assistant's own comments and citations are written with this message, or not at all.
+    const written = new RequestContextItems(messageId);
 
     const tools = new GuardedTools({
       catalogue: this.dependencies.catalogue,
-      context,
+      context: current,
       view,
-      allowedKinds: ["read", "view", "data"],
+      allowedKinds: ["read", "view", "context", "data"],
       mode,
       maxActions: this.maxActions,
-      subrequestsSpent: subrequestsBeforeLoop(view),
+      subrequestsSpent: subrequestsBeforeLoop(view) + plan.subrequests + settling.subrequests(),
       subrequestLimit: this.dependencies.subrequestLimit ?? SUBREQUEST_LIMIT,
+      unsent: written,
     });
 
     let loopResult;
 
     try {
       loopResult = await this.loop.run({
-        conversation: loaded,
+        conversation: settled.value,
         turn: {
-          company: context.company,
+          company: current.company,
           now: context.now,
           view: view.search,
           currentList,
-          text,
+          text: plan.requestLine,
+          sentContext: plan.sentContext,
         },
         tools,
         maxActions: this.maxActions,
@@ -306,7 +338,6 @@ export class SendMessageUseCase {
     }
 
     const conversationId = loaded.conversationId ?? crypto.randomUUID();
-    const messageId = crypto.randomUUID();
     const runId = crypto.randomUUID();
     const createdAt = context.now;
 
@@ -321,6 +352,7 @@ export class SendMessageUseCase {
       effect: step.effect,
       confirmation: step.confirmation,
       dataChanges: storedDataChangesOf(step.dataChanges),
+      refusedByGuard: step.refusedByGuard,
     }));
 
     const saved = await this.dependencies.conversations.saveTurn({
@@ -331,8 +363,8 @@ export class SendMessageUseCase {
       message: {
         id: messageId,
         position,
-        kind: "request",
-        text,
+        kind: plan.kind,
+        text: plan.text,
         viewAtSend: view.search,
         turnInput: loopResult.turnInput,
         createdAt,
@@ -353,6 +385,7 @@ export class SendMessageUseCase {
               messageId: loopResult.compaction.coversMessageId,
               text: loopResult.compaction.text,
             },
+      contextItems: { added: [...plan.added, ...written.items()], sentIds: plan.sentIds },
       usageDay: today,
       claimUntil,
     });
@@ -367,17 +400,85 @@ export class SendMessageUseCase {
       nextPosition: position + 1,
       summarizedThrough:
         loopResult.compaction?.coversPosition ?? loaded.summary?.throughPosition ?? null,
+      changedData: recovering,
       message: {
         id: messageId,
         position,
-        kind: "request",
-        text,
+        kind: plan.kind,
+        text: plan.text,
         createdAt: createdAt.toISOString(),
         reply: loopResult.reply,
         outcome: loopResult.outcome,
         steps: storedSteps.map(stepViewOf),
         nextRunPosition: 2,
       },
+    });
+  }
+
+  /**
+   * What the message carries: a request takes the unsent items the person sees (only those still
+   * unsent and the person's), and a comment message takes its own comment and nothing else. The
+   * sent context is rendered from the page's own views of the items, so a lote outside the radius
+   * shows only what those views give.
+   */
+  private async planTurn(
+    context: ActionContext<Company>,
+    input: SendMessageParsedDto,
+    messageId: string,
+  ): Promise<Result<TurnPlan, CommentException>> {
+    if ("comment" in input) {
+      const prepared = await this.dependencies.comment.prepare(context, input.comment);
+
+      if (!prepared.isOk) return err(prepared.error);
+
+      const item = prepared.value.sendWith(messageId);
+      const views = await this.dependencies.contextViews.viewsOf(context, [item]);
+
+      return ok({
+        kind: "comment",
+        text: input.comment.text,
+        requestLine: COMMENT_REQUEST_LINE,
+        sentContext: renderSentContext(views),
+        sentIds: [],
+        added: [item],
+        // The lote lookup of the check, and the one that renders the comment.
+        subrequests: 2,
+      });
+    }
+
+    // A request that attaches nothing makes no read for its items.
+    if (input.itemIds.length === 0) {
+      return ok({
+        kind: "request",
+        text: input.text,
+        requestLine: input.text,
+        sentContext: "",
+        sentIds: [],
+        added: [],
+        subrequests: 0,
+      });
+    }
+
+    const unsent = await this.dependencies.contexts.unsentOf(
+      context.company.id,
+      context.actor.userId,
+    );
+
+    const wanted = new Set(input.itemIds);
+    const attached = unsent.filter((item) => wanted.has(item.id));
+
+    const views =
+      attached.length === 0 ? [] : await this.dependencies.contextViews.viewsOf(context, attached);
+
+    return ok({
+      kind: "request",
+      text: input.text,
+      requestLine: input.text,
+      sentContext: renderSentContext(views),
+      sentIds: attached.map((item) => item.id),
+      added: [],
+      // The unsent read, then the lote and concurso reads that render what is attached.
+      subrequests: attached.length === 0 ? 1 : 3,
     });
   }
 }

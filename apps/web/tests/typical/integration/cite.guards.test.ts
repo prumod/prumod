@@ -32,6 +32,7 @@ import {
   defaultCompany,
   ensureSeeded,
   places,
+  EVERY_CONCURSO,
 } from "../../support/assistantWorld.js";
 
 // Typical test (risk decision; design «Comments and citations (context)», «Limits»): a citation
@@ -183,7 +184,7 @@ function summariesOf(world: World, company: Company, concursoIds: readonly strin
 async function loteOf(world: World, word: string, obra: string) {
   await ensureSeeded(world);
 
-  const lote = (await world.store.lotes().findByTitleWords([word])).find(
+  const lote = (await world.store.lotes().findByTitleWords([word], EVERY_CONCURSO)).lotes.find(
     (each) => each.obra === obra,
   );
 
@@ -195,7 +196,9 @@ async function loteOf(world: World, word: string, obra: string) {
 async function concursoIdOf(world: World, word: string) {
   await ensureSeeded(world);
 
-  const [lote] = await world.store.lotes().findByTitleWords([word]);
+  const {
+    lotes: [lote],
+  } = await world.store.lotes().findByTitleWords([word], EVERY_CONCURSO);
 
   if (lote === undefined) throw new Error(`No concurso has «${word}» in its title.`);
 

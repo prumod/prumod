@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { placeIdSchema } from "../../../../../../shared/modules/discovery/discovery.js";
-import { CONTEXT_TEXT_TOO_LONG, MAX_CONTEXT_TEXT_LENGTH } from "../../domain/ContextItem.entity.js";
+import { placeIdSchema } from "../../../../../shared/modules/discovery/discovery.js";
+import { CONTEXT_TEXT_TOO_LONG, MAX_CONTEXT_TEXT_LENGTH } from "../domain/ContextItem.entity.js";
 
 export const MAX_COMMENT_TARGETS = 100;
 

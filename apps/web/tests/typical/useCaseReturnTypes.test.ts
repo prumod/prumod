@@ -26,6 +26,8 @@ import {
   EditContextItemUseCase,
   GetContextUseCase,
   GetConversationUseCase,
+  NewConversationUseCase,
+  RevertUseCase,
   SendMessageUseCase,
   SetAssistantModeUseCase,
 } from "../../src/pages/discovery/modules/assistant/assistant.js";
@@ -92,6 +94,10 @@ const _editContextItem: AssertUseCaseReturn<EditContextItemUseCase> = true;
 const _getContext: AssertUseCaseReturn<GetContextUseCase> = true;
 
 const _getConversation: AssertUseCaseReturn<GetConversationUseCase> = true;
+
+const _revert: AssertUseCaseReturn<RevertUseCase> = true;
+
+const _newConversation: AssertUseCaseReturn<NewConversationUseCase> = true;
 
 const _sendMessage: AssertUseCaseReturn<SendMessageUseCase> = true;
 
@@ -174,6 +180,8 @@ describe("Decision 8: web use case return types", () => {
       _editContextItem,
       _getContext,
       _getConversation,
+      _revert,
+      _newConversation,
       _sendMessage,
       _setAssistantMode,
       _badPlainValue,

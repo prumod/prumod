@@ -74,6 +74,14 @@ export class RadiusFilter implements LoteFilter {
     }
   }
 
+  /** The codes of the distritos that a «Todo o distrito» lote makes inside the radius. */
+  insideDistritos(): string[] {
+    return this.places
+      .roots()
+      .filter((place) => place.kind === "distrito" && this.distritoIsInside(place.id))
+      .map((place) => place.id);
+  }
+
   /** The distance from the company, in whole km, of a lote with a point. */
   distanceKmOf(lote: RadiusLote) {
     if (lote.latitude === null || lote.longitude === null) return null;
@@ -84,6 +92,13 @@ export class RadiusFilter implements LoteFilter {
         longitude: lote.longitude,
       }),
     );
+  }
+
+  /** The distance in whole km of the nearest of these lotes with a point; null when none has one. */
+  nearestDistanceKmOf(lotes: readonly RadiusLote[]): number | null {
+    const distances = lotes.flatMap((lote) => this.distanceKmOf(lote) ?? []);
+
+    return distances.length === 0 ? null : Math.min(...distances);
   }
 
   /** Whether a point is inside the radius, by the rule that judges a lote with a point. */

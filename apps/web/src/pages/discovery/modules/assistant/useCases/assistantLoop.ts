@@ -2,6 +2,7 @@ import type {
   AssistantRuntime,
   AssistantUnavailableReason,
 } from "../infra/outgoing/assistantRuntime/assistant.runtime.js";
+import { ASSISTANT_UNAVAILABLE_NOW } from "../domain/assistantUnavailable.js";
 import type { AssistantModelMessage, RecordedStep } from "../domain/conversation.js";
 import type { LoadedConversationReadModel } from "../domain/loadedConversation.readModel.js";
 import type { ActionsExhaustedBy, GuardedTools } from "./guardedTools.js";
@@ -11,6 +12,7 @@ import {
   type CompactionSummary,
   type ModelTurnInput,
 } from "./modelInput.js";
+import { storedModelMessages, storedSteps } from "./storedHistory.js";
 
 export type AssistantLoopInput = {
   readonly conversation: LoadedConversationReadModel;
@@ -43,8 +45,6 @@ export type AssistantLoopOutput =
 /** The summarising call and its one retry, counted for GuardedTools' subrequest budget. */
 const SUMMARIZE_SUBREQUESTS = 2;
 
-const SUMMARY_UNAVAILABLE_REPLY = "O assistente não está disponível agora.";
-
 /** What the panel says while a data change waits for the person (PRD story 45). */
 export const CONFIRM_QUESTION = "Confirmar?";
 
@@ -58,20 +58,47 @@ export type AssistantResumeInput = {
   readonly signal?: AbortSignal;
 };
 
-/** The reply when the final step wrote no text, by the limit that ended the tool calls. */
-const LIMIT_REPLY: Readonly<Record<ActionsExhaustedBy, string>> = {
-  actionLimit: "Atingi o limite de 10 ações neste pedido. Veja os passos executados acima.",
-  subrequestLimit:
-    "Atingi o limite de pedidos externos neste pedido. Veja os passos executados acima.",
+/** The limit that ended the tool calls, as the reply names it. */
+const LIMIT_NAME: Readonly<Record<ActionsExhaustedBy, string>> = {
+  actionLimit: "o limite de 10 ações",
+  subrequestLimit: "o limite de pedidos externos",
 };
+
+/**
+ * The reply when the final step wrote no text: what ran, the limit that ended the tool calls, and
+ * what that limit left undone (the calls it refused, and the rest of the request).
+ */
+function limitReply(
+  exhaustedBy: ActionsExhaustedBy,
+  ran: number,
+  steps: readonly RecordedStep[],
+): string {
+  const left = steps.filter((step) => step.reason === "actionLimit").length;
+
+  const done =
+    ran === 0
+      ? "Não fiz nenhuma ação."
+      : `Fiz ${ran === 1 ? "1 ação" : `${ran} ações`}, que os passos acima mostram.`;
+
+  return `${done} Atingi ${LIMIT_NAME[exhaustedBy]} neste pedido, por isso ${undoneText(left)}.`;
+}
+
+/** What the limit left undone, given the number of calls it refused. */
+function undoneText(refused: number): string {
+  if (refused === 0) return "não fiz mais nenhuma ação, e o que faltava do pedido ficou por fazer";
+
+  if (refused === 1) return "1 ação pedida ficou por fazer, e com ela o resto do pedido";
+
+  return `${refused} ações pedidas ficaram por fazer, e com elas o resto do pedido`;
+}
 
 /**
  * Private coordinator of one assistant request (design «Assistant loop», A18):
  * builds the model input, enforces the per-turn token limit, compacts the older conversation
  * with one tool-less `summarize` call when the input passes the threshold, invokes
  * AssistantRuntime with GuardedTools (which writes the final reply with tool calls off once no action
- * is left), and says which limit ended the run when that reply is empty. The summarising call is
- * not an action: it does not count in the 10.
+ * is left), and says what ran and what the limit left undone when that reply is empty. The
+ * summarising call is not an action: it does not count in the 10.
  */
 export class AssistantLoop {
   constructor(
@@ -126,8 +153,25 @@ export class AssistantLoop {
     return this.answer(this.modelInput.resume(input.conversation, input.answers), input);
   }
 
-  /** The model's run over a built input, then the final tool-less reply if the actions ran out. */
+  /**
+   * The model's run over a built input, as it is stored: no call and no step keeps the content of
+   * a context action (see `storedHistory`), so an unsent item's text never reaches a later turn.
+   */
   private async answer(
+    built: Pick<BuiltModelInput, "instructions" | "messages">,
+    input: Pick<AssistantLoopInput, "tools" | "maxActions" | "signal">,
+  ) {
+    const finished = await this.runModel(built, input);
+
+    return {
+      ...finished,
+      steps: storedSteps(finished.steps),
+      modelMessages: storedModelMessages(finished.modelMessages),
+    };
+  }
+
+  /** The model's run over a built input, then the final tool-less reply if the actions ran out. */
+  private async runModel(
     built: Pick<BuiltModelInput, "instructions" | "messages">,
     input: Pick<AssistantLoopInput, "tools" | "maxActions" | "signal">,
   ) {
@@ -161,11 +205,15 @@ export class AssistantLoop {
 
     const reply = result.reply.trim();
     const exhaustedBy = input.tools.exhaustedBy();
+    const steps = input.tools.steps();
 
     return {
       outcome: "completed" as const,
-      reply: reply.length === 0 && exhaustedBy !== null ? LIMIT_REPLY[exhaustedBy] : reply,
-      steps: input.tools.steps(),
+      reply:
+        reply.length === 0 && exhaustedBy !== null
+          ? limitReply(exhaustedBy, input.tools.actionsRun(), steps)
+          : reply,
+      steps,
       modelMessages: result.modelMessages,
     };
   }
@@ -201,7 +249,7 @@ export class AssistantLoop {
     const text = summarized.text.trim();
 
     if (text.length === 0) {
-      return { kind: "unavailable", reply: SUMMARY_UNAVAILABLE_REPLY, reason: "error" };
+      return { kind: "unavailable", reply: ASSISTANT_UNAVAILABLE_NOW, reason: "error" };
     }
 
     return {

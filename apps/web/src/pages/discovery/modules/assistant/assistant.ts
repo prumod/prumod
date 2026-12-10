@@ -13,7 +13,9 @@ export type {
 
 export type {
   ConversationRepository,
+  RecordAnswerRecord,
   SaveConfirmationRecord,
+  StepAnswer,
   SaveTurnRecord,
 } from "./repos/conversation/conversation.repository.js";
 
@@ -43,6 +45,7 @@ export type {
   StoredAssistantStep,
   StoredConversationMessage,
   StoredConversationSummary,
+  StoredDataChange,
 } from "./domain/conversation.js";
 
 export type { ConversationHistoryReadModel } from "./domain/conversationHistory.readModel.js";
@@ -51,9 +54,10 @@ export type { LoadedConversationReadModel } from "./domain/loadedConversation.re
 
 export { ConversationPositionConflict } from "./domain/exceptions/conversationPositionConflict.exception.js";
 
+export { InvalidContextText } from "./domain/exceptions/invalidContextText.exception.js";
+
 export {
   ContextItem,
-  InvalidContextText,
   MAX_CONTEXT_TEXT_LENGTH,
   type ContextAuthor,
   type ContextContent,
@@ -77,6 +81,8 @@ export {
 } from "./domain/Citation.value.js";
 
 export { ContextItemNotFound } from "./domain/exceptions/contextItemNotFound.exception.js";
+
+export { ContextItemSent } from "./domain/exceptions/contextItemSent.exception.js";
 
 export { ExcerptNotInField } from "./domain/exceptions/excerptNotInField.exception.js";
 
@@ -107,7 +113,7 @@ export {
   commentInputSchema,
   MAX_COMMENT_TARGETS,
   type CommentInputDto,
-} from "./useCases/comment/comment.schema.js";
+} from "./useCases/commentInput.js";
 
 export {
   CommentTargetNotFound,
@@ -175,14 +181,19 @@ export { DATA_CHANGES_OFF_EFFECT } from "./useCases/guardedTools.js";
 export { GetConversationUseCase } from "./useCases/getConversation/getConversation.useCase.js";
 
 export {
+  MAX_ATTACHED_ITEMS,
   MAX_MESSAGE_LENGTH,
-  sendMessageInputSchema,
+  parseSendMessageInput,
+  TOO_MANY_ATTACHED_ITEMS,
   type SendMessageInputDto,
 } from "./useCases/sendMessage/sendMessage.schema.js";
+
+export { ASSISTANT_UNAVAILABLE_NOW } from "./domain/assistantUnavailable.js";
 
 export {
   AssistantUnavailable,
   ConversationTooLarge,
+  DEFAULT_DAILY_REQUESTS,
   DailyRequestLimitReached,
   InvalidMessageInput,
   RequestAborted,
@@ -205,3 +216,9 @@ export {
   type ScriptedRunHandler,
   type ScriptedSummarizeHandler,
 } from "./infra/outgoing/assistantRuntime/ScriptedAssistantRuntime.js";
+
+export { RevertUseCase, type RevertException } from "./useCases/revert/revert.useCase.js";
+
+export { NewConversationUseCase } from "./useCases/newConversation/newConversation.useCase.js";
+
+export { revertStatusOf } from "./infra/incoming/http/refusalStatus.js";

@@ -6,14 +6,19 @@ export function foldTitle(text: string): string {
   return text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/\s+/g, " ").trim();
 }
 
+/** A word shorter than this is a particle («de», «da», «em», «e») that every title holds. */
+export const minNameWordLength = 3;
+
 /**
  * The words a concurso is searched by: the name, folded and split at everything that is not a
- * letter or a digit. A title matches the name when it holds every word, in any order.
+ * letter or a digit, without the particles shorter than three letters, which match nearly every
+ * title. A number stays, however short: it tells one concurso from another. A title matches the
+ * name when it holds every word, in any order.
  */
 export function nameWords(name: string): string[] {
   return foldTitle(name)
     .split(/[^\p{L}\p{N}]+/u)
-    .filter((word) => word.length > 0)
+    .filter((word) => word.length >= minNameWordLength || /^\p{N}+$/u.test(word))
     .slice(0, maxNameWords);
 }
 

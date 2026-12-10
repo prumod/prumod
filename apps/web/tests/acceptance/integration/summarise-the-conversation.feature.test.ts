@@ -3,8 +3,8 @@ import { afterAll, beforeAll, describe, expect } from "vitest";
 import { feature } from "../../../../../features/assistant/summarise-the-conversation.feature";
 import {
   AssistantUnavailable,
-  GetConversationUseCase,
   ModelInput,
+  NewConversationUseCase,
   SCRIPTED_SUMMARY_TEXT,
   ScriptedAssistantRuntime,
   type AssistantModelMessage,
@@ -28,7 +28,9 @@ import {
   contextFor,
   defaultCompany,
   ensureSeeded,
+  getConversationOf,
 } from "../../support/assistantWorld.js";
+import { saveTurnUnderClaim } from "../../support/saveTurnUnderClaim.js";
 
 // High-value acceptance tests binding all @backend scenarios of features/assistant/summarise-the-conversation.feature
 // on both repository adapter pairs: in-memory, and Drizzle on disposable Postgres accessed as cairn_web.
@@ -73,7 +75,7 @@ async function seedConversation(
     const sentContext =
       override?.sentContext === undefined ? "" : `\n\n${sentContextBlock(override.sentContext)}`;
 
-    await world.store.conversations().saveTurn({
+    await saveTurnUnderClaim(world.store.conversations(), {
       companyId: world.company.id,
       ownerUserId: ANA_ID,
       conversationId,
@@ -425,7 +427,9 @@ function bind(createStore: () => Promise<AssistantStore>) {
       // state verification
       expect(loaded.summary?.throughPosition).toBe(5);
     })
-    .scenario("O resumo nunca perde um comentário ou uma citação enviados na parte resumida")
+    .scenario(
+      "O resumo é o único portador dos comentários e das citações enviados na parte resumida",
+    )
     .given("que são 10:00 de 02/12/2026, hora de Lisboa")(at10)
     .and(
       "que a conversa da Ana com o assistente já tem 20 pedidos de ontem, com o pedido 3 enviado com o comentário «O lote 2 não tem preço base» e o pedido 5 enviado com a citação «Prazo de execução: 90 dias»",
@@ -438,34 +442,62 @@ function bind(createStore: () => Promise<AssistantStore>) {
         },
       });
     })
-    .and("que a Ana perguntou ao assistente «e agora?» e a conversa ficou resumida")(
-      async (world: World) => {
-        await askNext(world, "e agora?");
-        expect(world.runtime.summaryCalls).toHaveLength(1);
-      },
-    )
-    .when("a Ana pergunta ao assistente «e depois?»")(async (world: World) => {
-      await askNext(world, "e depois?");
+    .when("a Ana pergunta ao assistente «e agora?»")(async (world: World) => {
+      await askNext(world, "e agora?");
     })
     .then(
-      "o comentário «O lote 2 não tem preço base» e a citação «Prazo de execução: 90 dias» seguem na íntegra, depois do resumo e antes do histórico, nos dois pedidos",
+      "o comentário «O lote 2 não tem preço base» e a citação «Prazo de execução: 90 dias» seguem na íntegra na chamada que resume a conversa",
     )((world: World) => {
-      expect(world.runtime.calls).toHaveLength(2);
+      const [summarising] = world.runtime.summaryCalls;
 
-      for (const request of world.runtime.calls) {
-        const summary = userContent(request.messages[0]);
-        const comment = sentContextBlock(SENT_COMMENT);
-        const citation = sentContextBlock(SENT_CITATION);
+      if (summarising === undefined) throw new Error("Expected a summarising call.");
 
-        // communication verification: the summary, then both items in full, in the order they were
-        // sent, and the history only after them (the same user message, joined by blank lines).
-        expect(summary).toContain(SCRIPTED_SUMMARY_TEXT);
-        expect(summary.indexOf(SCRIPTED_SUMMARY_TEXT)).toBeLessThan(summary.indexOf(comment));
-        expect(summary.indexOf(comment)).toBeLessThan(summary.indexOf(citation));
-        expect(summary.indexOf(citation)).toBeLessThan(summary.indexOf("[pedido 17]"));
-        expect(askedLabels(request.messages.slice(0, 1))[0]).toBe("[pedido 17]");
-        expect(JSON.stringify(request.messages.slice(1))).not.toContain(SENT_COMMENT);
-      }
+      const data = userContent(summarising.messages[0]);
+
+      // communication verification: both items, in the order they were sent, between the data markers
+      expect(data).toContain(SENT_COMMENT);
+      expect(data).toContain(SENT_CITATION);
+      expect(data.indexOf(SENT_COMMENT)).toBeLessThan(data.indexOf(SENT_CITATION));
+    })
+    .and(
+      "a entrada enviada ao modelo para responder não inclui o comentário nem a citação, só o resumo",
+    )((world: World) => {
+      const [request] = world.runtime.calls;
+
+      if (request === undefined) throw new Error("Expected a model request.");
+
+      const sent = JSON.stringify(request.messages);
+
+      // communication verification
+      expect(userContent(request.messages[0])).toContain(SCRIPTED_SUMMARY_TEXT);
+      expect(sent).not.toContain(SENT_COMMENT);
+      expect(sent).not.toContain(SENT_CITATION);
+      expect(sent).not.toContain(ModelInput.SENT_CONTEXT_START);
+    })
+    .scenario(
+      "Os comentários e as citações de um pedido que ficou na parte não resumida seguem como foram enviados",
+    )
+    .given("que são 10:00 de 02/12/2026, hora de Lisboa")(at10)
+    .and(
+      "que a conversa da Ana com o assistente já tem 20 pedidos de ontem, com o pedido 18 enviado com o comentário «O lote 2 não tem preço base»",
+    )(async (world: World) => {
+      await seedConversation(world, 20, {
+        padChars: LONG_TURN_CHARS,
+        overrides: { 18: { sentContext: SENT_COMMENT } },
+      });
+    })
+    .when("a Ana pergunta ao assistente «e agora?»")(async (world: World) => {
+      await askNext(world, "e agora?");
+    })
+    .then(
+      "a entrada enviada ao modelo para responder inclui o comentário «O lote 2 não tem preço base» dentro do pedido 18",
+    )((world: World) => {
+      const [request] = world.runtime.calls;
+
+      if (request === undefined) throw new Error("Expected a model request.");
+
+      // communication verification
+      expect(JSON.stringify(request.messages)).toContain(SENT_COMMENT);
     })
     .scenario("Um resumo que imita o fim do seu bloco não consegue sair dele")
     .given("que são 10:00 de 02/12/2026, hora de Lisboa")(at10)
@@ -591,10 +623,7 @@ function bind(createStore: () => Promise<AssistantStore>) {
     })
     .then("a conversa da Ana tem 9 mensagens e não tem resumo")(async (world: World) => {
       const conversation = (
-        await new GetConversationUseCase(
-          world.store.conversations(),
-          world.store.preferences(),
-        ).execute(contextFor(world, ANA_ID))
+        await getConversationOf(world).execute(contextFor(world, ANA_ID))
       ).getOrThrow();
 
       // state verification
@@ -658,10 +687,7 @@ function bind(createStore: () => Promise<AssistantStore>) {
     .then("a conversa da Ana tem 18 mensagens e o resumo fica guardado com o pedido 16")(
       async (world: World) => {
         const conversation = (
-          await new GetConversationUseCase(
-            world.store.conversations(),
-            world.store.preferences(),
-          ).execute(contextFor(world, ANA_ID))
+          await getConversationOf(world).execute(contextFor(world, ANA_ID))
         ).getOrThrow();
 
         // state verification
@@ -683,14 +709,15 @@ function bind(createStore: () => Promise<AssistantStore>) {
       },
     )
     .when("a Ana inicia uma nova conversa")(async (world: World) => {
-      await world.store.conversations().discardFrom(world.company.id, ANA_ID, 1);
+      (
+        await new NewConversationUseCase(world.store.conversations()).execute(
+          contextFor(world, ANA_ID),
+        )
+      ).getOrThrow();
     })
     .then("a conversa da Ana tem 0 mensagens e não tem resumo")(async (world: World) => {
       const conversation = (
-        await new GetConversationUseCase(
-          world.store.conversations(),
-          world.store.preferences(),
-        ).execute(contextFor(world, ANA_ID))
+        await getConversationOf(world).execute(contextFor(world, ANA_ID))
       ).getOrThrow();
 
       // state verification
@@ -730,10 +757,7 @@ function bind(createStore: () => Promise<AssistantStore>) {
     })
     .and("a conversa da Ana tem 20 mensagens e não tem resumo")(async (world: World) => {
       const conversation = (
-        await new GetConversationUseCase(
-          world.store.conversations(),
-          world.store.preferences(),
-        ).execute(contextFor(world, ANA_ID))
+        await getConversationOf(world).execute(contextFor(world, ANA_ID))
       ).getOrThrow();
 
       // state verification

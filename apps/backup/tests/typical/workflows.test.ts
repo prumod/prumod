@@ -1,4 +1,5 @@
 import { execFileSync, spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -115,6 +116,355 @@ describe("#270 the backup workflow's permissions and sources", () => {
 
   test("the Healthchecks.io period and grace give an alert 26 h after the last ping", () => {
     expect(readText(backupFile)).toMatch(/period 24 h, grace 2 h/);
+  });
+});
+
+/** What `gh release view --json assets` returns for one asset. */
+type ReleaseAsset = {
+  readonly name: string;
+  readonly state: string;
+  readonly size: number;
+  readonly digest: string | undefined;
+};
+
+/** The part of `gh release view --json isDraft,assets` that the steps read. */
+type Release = { readonly isDraft: boolean; readonly assets: readonly ReleaseAsset[] };
+
+const sha256 = (text: string) => createHash("sha256").update(text).digest("hex");
+
+const goodDump = "the whole dump";
+const goodManifest = JSON.stringify({ checksum: sha256(goodDump) });
+
+const uploaded = (name: string, content: string, withDigest = true): ReleaseAsset => ({
+  name,
+  state: "uploaded",
+  size: Buffer.byteLength(content),
+  digest: withDigest ? `sha256:${sha256(content)}` : undefined,
+});
+
+/** A fake `gh` for `release view` (the JSON of `release`) and `release download` (files of `remote`). */
+function writeFakeGh(bin: string, remote: string, release: Release | null) {
+  writeFileSync(join(remote, "release.json"), JSON.stringify(release));
+  writeFileSync(
+    join(bin, "gh"),
+    `#!/usr/bin/env bash
+case "$2" in
+  view)
+    ${release === null ? "exit 1" : `cat "${remote}/release.json"`}
+    ;;
+  download)
+    while [[ $# -gt 0 ]]; do
+      case "$1" in --pattern) pattern=$2 ;; --dir) dir=$2 ;; esac
+      shift
+    done
+    mkdir -p "$dir"
+    cp "${remote}/$pattern" "$dir/$pattern"
+    ;;
+esac
+`,
+  );
+  chmodSync(join(bin, "gh"), 0o755);
+}
+
+describe("#270 today's release stops the run only when it is published, complete and intact", () => {
+  const todayStep = stepWith(backupJob?.steps ?? [], "today");
+
+  // Runs the step's own shell with a fake `gh`, and returns what the step wrote to GITHUB_OUTPUT.
+  const runToday = (
+    release: Release | null,
+    remote: { readonly dump?: string; readonly manifest?: string } = {},
+  ) => {
+    const scratch = mkdtempSync(join(tmpdir(), "backup-today-"));
+    const bin = join(scratch, "bin");
+    const remoteFolder = join(scratch, "remote");
+    const output = join(scratch, "output");
+    const script = join(scratch, "today.sh");
+    mkdirSync(bin);
+    mkdirSync(remoteFolder);
+    writeFileSync(output, "");
+    writeFileSync(join(remoteFolder, "collection.dump"), remote.dump ?? goodDump);
+    writeFileSync(join(remoteFolder, "manifest.json"), remote.manifest ?? goodManifest);
+    writeFakeGh(bin, remoteFolder, release);
+    writeFileSync(script, todayStep.run ?? "exit 99");
+
+    try {
+      const result = spawnSync("bash", ["-eo", "pipefail", script], {
+        encoding: "utf8",
+        env: {
+          ...process.env,
+          PATH: `${bin}:${process.env.PATH ?? ""}`,
+          GITHUB_OUTPUT: output,
+          GITHUB_REPOSITORY: "prumod/backups",
+          RUNNER_TEMP: scratch,
+        },
+      });
+
+      expect(result.status, result.stderr).toBe(0);
+
+      return readText(output);
+    } finally {
+      rmSync(scratch, { recursive: true, force: true });
+    }
+  };
+
+  const complete = (): Release => ({
+    isDraft: false,
+    assets: [uploaded("collection.dump", goodDump), uploaded("manifest.json", goodManifest)],
+  });
+
+  test("a published release with both files, uploaded and matching the manifest, stops the run", () => {
+    expect(runToday(complete())).toContain("exists=true");
+  });
+
+  test("the same release stops the run when the API gives no digest and the downloaded dump matches", () => {
+    const release: Release = {
+      isDraft: false,
+      assets: [
+        uploaded("collection.dump", goodDump, false),
+        uploaded("manifest.json", goodManifest, false),
+      ],
+    };
+
+    expect(runToday(release)).toContain("exists=true");
+  });
+
+  test.each([
+    ["collection.dump.old", "manifest.json"],
+    ["collection.dump", "manifest.json.partial"],
+    ["old-collection.dump", "manifest.json"],
+  ])("a release whose files are named %s and %s does not stop the run", (dump, manifest) => {
+    const release: Release = {
+      isDraft: false,
+      assets: [uploaded(dump, goodDump), uploaded(manifest, goodManifest)],
+    };
+
+    expect(runToday(release)).toContain("exists=false");
+  });
+
+  test("a release whose collection.dump has zero bytes does not stop the run", () => {
+    const release: Release = {
+      isDraft: false,
+      assets: [uploaded("collection.dump", ""), uploaded("manifest.json", goodManifest)],
+    };
+
+    expect(runToday(release, { dump: "" })).toContain("exists=false");
+  });
+
+  test("a release whose collection.dump is not finished uploading does not stop the run", () => {
+    const release: Release = {
+      isDraft: false,
+      assets: [
+        { ...uploaded("collection.dump", goodDump), state: "starter" },
+        uploaded("manifest.json", goodManifest),
+      ],
+    };
+
+    expect(runToday(release)).toContain("exists=false");
+  });
+
+  test("a release whose collection.dump is truncated, by its digest, does not stop the run", () => {
+    const truncated = goodDump.slice(0, 5);
+
+    const release: Release = {
+      isDraft: false,
+      assets: [uploaded("collection.dump", truncated), uploaded("manifest.json", goodManifest)],
+    };
+
+    expect(runToday(release, { dump: truncated })).toContain("exists=false");
+  });
+
+  test("a release whose collection.dump is truncated, with no digest from the API, does not stop the run", () => {
+    const truncated = goodDump.slice(0, 5);
+
+    const release: Release = {
+      isDraft: false,
+      assets: [
+        uploaded("collection.dump", truncated, false),
+        uploaded("manifest.json", goodManifest, false),
+      ],
+    };
+
+    expect(runToday(release, { dump: truncated })).toContain("exists=false");
+  });
+
+  test("a release whose manifest.json is empty does not stop the run", () => {
+    const release: Release = {
+      isDraft: false,
+      assets: [uploaded("collection.dump", goodDump), uploaded("manifest.json", "")],
+    };
+
+    expect(runToday(release, { manifest: "" })).toContain("exists=false");
+  });
+
+  test("a draft with both files does not stop the run", () => {
+    expect(runToday({ ...complete(), isDraft: true })).toContain("exists=false");
+  });
+
+  test("a day without a release does not stop the run", () => {
+    expect(runToday(null)).toContain("exists=false");
+  });
+});
+
+describe("#270 the draft is published only when its files are the staged ones", () => {
+  const checkStep = (publishJob?.steps ?? []).find((step) =>
+    /Check that both files are on the draft/.test(step.name ?? ""),
+  );
+
+  // Runs the step's shell over a staged folder (the local files) and a fake `gh` (the draft).
+  // `released` holds the bytes the draft really has, for the files whose digest the API leaves out.
+  const runCheck = (
+    draft: Release,
+    staged: { dump: string; manifest: string },
+    released: { dump?: string; manifest?: string } = {},
+  ) => {
+    const scratch = mkdtempSync(join(tmpdir(), "backup-draft-"));
+    const bin = join(scratch, "bin");
+    const remote = join(scratch, "remote");
+    const script = join(scratch, "check.sh");
+    mkdirSync(bin);
+    mkdirSync(remote);
+    writeFileSync(join(remote, "collection.dump"), released.dump ?? staged.dump);
+    writeFileSync(join(remote, "manifest.json"), released.manifest ?? staged.manifest);
+    mkdirSync(join(scratch, "backup"));
+    writeFileSync(join(scratch, "backup", "collection.dump"), staged.dump);
+    writeFileSync(join(scratch, "backup", "manifest.json"), staged.manifest);
+    writeFakeGh(bin, remote, draft);
+    writeFileSync(script, checkStep?.run ?? "exit 99");
+
+    try {
+      return spawnSync("bash", ["-eo", "pipefail", script], {
+        encoding: "utf8",
+        env: {
+          ...process.env,
+          PATH: `${bin}:${process.env.PATH ?? ""}`,
+          GITHUB_REPOSITORY: "prumod/backups",
+          DAY: "2026-12-08",
+          RUNNER_TEMP: scratch,
+        },
+      });
+    } finally {
+      rmSync(scratch, { recursive: true, force: true });
+    }
+  };
+
+  const staged = { dump: goodDump, manifest: goodManifest };
+
+  test("the check step exists", () => {
+    expect(checkStep).toBeDefined();
+  });
+
+  test("passes when both files are uploaded with the staged size and digest", () => {
+    const draft: Release = {
+      isDraft: true,
+      assets: [uploaded("collection.dump", goodDump), uploaded("manifest.json", goodManifest)],
+    };
+
+    expect(runCheck(draft, staged).status).toBe(0);
+  });
+
+  test("passes when the API gives no digest and the sizes match", () => {
+    const draft: Release = {
+      isDraft: true,
+      assets: [
+        uploaded("collection.dump", goodDump, false),
+        uploaded("manifest.json", goodManifest, false),
+      ],
+    };
+
+    expect(runCheck(draft, staged).status).toBe(0);
+  });
+
+  test("fails when a file has the wrong name", () => {
+    const draft: Release = {
+      isDraft: true,
+      assets: [uploaded("collection.dump.old", goodDump), uploaded("manifest.json", goodManifest)],
+    };
+
+    const result = runCheck(draft, staged);
+
+    expect(result.status).not.toBe(0);
+    expect(result.stdout + result.stderr).toMatch(/collection\.dump is not on backup-2026-12-08/);
+  });
+
+  test("fails when a file has zero bytes", () => {
+    const draft: Release = {
+      isDraft: true,
+      assets: [uploaded("collection.dump", ""), uploaded("manifest.json", goodManifest)],
+    };
+
+    expect(runCheck(draft, staged).status).not.toBe(0);
+  });
+
+  test("fails when a file is not finished uploading", () => {
+    const draft: Release = {
+      isDraft: true,
+      assets: [
+        { ...uploaded("collection.dump", goodDump), state: "starter" },
+        uploaded("manifest.json", goodManifest),
+      ],
+    };
+
+    expect(runCheck(draft, staged).status).not.toBe(0);
+  });
+
+  test("fails when a file is truncated: its size differs from the staged file", () => {
+    const draft: Release = {
+      isDraft: true,
+      assets: [
+        uploaded("collection.dump", goodDump.slice(0, 5), false),
+        uploaded("manifest.json", goodManifest),
+      ],
+    };
+
+    const result = runCheck(draft, staged);
+
+    expect(result.status).not.toBe(0);
+    expect(result.stdout + result.stderr).toMatch(/collection\.dump/);
+  });
+
+  test("fails when the digest differs from the staged file at the same size", () => {
+    const sameSizeOther = "x".repeat(goodDump.length);
+
+    const draft: Release = {
+      isDraft: true,
+      assets: [uploaded("collection.dump", sameSizeOther), uploaded("manifest.json", goodManifest)],
+    };
+
+    expect(runCheck(draft, staged).status).not.toBe(0);
+  });
+
+  test("fails when the API gives no digest and the released bytes differ at the same size", () => {
+    const sameSizeOther = "x".repeat(goodDump.length);
+
+    const draft: Release = {
+      isDraft: true,
+      assets: [
+        { ...uploaded("collection.dump", goodDump, false) },
+        uploaded("manifest.json", goodManifest, false),
+      ],
+    };
+
+    const result = runCheck(draft, staged, { dump: sameSizeOther });
+
+    expect(result.status).not.toBe(0);
+    expect(result.stdout + result.stderr).toMatch(/collection\.dump/);
+  });
+
+  test("fails when the manifest has no digest and other bytes at the same size", () => {
+    const sameSizeOther = "y".repeat(goodManifest.length);
+
+    const draft: Release = {
+      isDraft: true,
+      assets: [
+        uploaded("collection.dump", goodDump, false),
+        uploaded("manifest.json", goodManifest, false),
+      ],
+    };
+
+    const result = runCheck(draft, staged, { manifest: sameSizeOther });
+
+    expect(result.status).not.toBe(0);
+    expect(result.stdout + result.stderr).toMatch(/manifest\.json/);
   });
 });
 

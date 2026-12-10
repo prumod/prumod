@@ -53,6 +53,36 @@ async function dragMap(page: Page) {
   await page.mouse.up();
 }
 
+// The view that a drag left when the button was released outside the map.
+const viewAfterRelease = new WeakMap<Page, string>();
+
+/** Presses the map's centre, moves, and releases the button to the right of the map, outside it. */
+async function dragMapAndReleaseOutside(page: Page) {
+  const map = mapOf(page);
+
+  await expect(map).toBeVisible(SHOW);
+  await map.scrollIntoViewIfNeeded();
+
+  const box = await map.boundingBox();
+  const viewport = page.viewportSize();
+
+  if (box === null || viewport === null) throw new Error("The map has no box to drag.");
+
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+  const outside = Math.min(box.x + box.width + 40, viewport.width - 2);
+
+  if (outside <= box.x + box.width) throw new Error("There is no room outside the map to release.");
+
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 40, y, { steps: 5 });
+  await page.mouse.move(outside, y, { steps: 10 });
+  await page.mouse.up();
+
+  viewAfterRelease.set(page, (await map.getAttribute("data-view-box")) ?? "");
+}
+
 /** The Dado that seeds a lote with no place: «Vários locais» gives it no point and no marker. */
 async function insertUnplacedLote(titulo: string) {
   const existing = await database().query<{ id: string }>(
@@ -133,6 +163,47 @@ Given(/^(?:a|o) (\p{L}+) ampliou e deslocou o mapa$/u, async ({ browser }, name)
   await zoomIn(page);
   await dragMap(page);
 });
+
+Given(
+  /^(?:a|o) (\p{L}+) arrastou o mapa e largou o botão do rato fora dele$/u,
+  async ({ browser }, name) => {
+    const { page } = await actorFor(browser, name);
+
+    await dragMapAndReleaseOutside(page);
+  },
+);
+
+When(
+  /^(?:a|o) (\p{L}+) move o rato sobre o mapa sem premir nenhum botão$/u,
+  async ({ browser }, name) => {
+    const { page } = await actorFor(browser, name);
+    const box = await mapOf(page).boundingBox();
+
+    if (box === null) throw new Error("The map has no box.");
+
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 5 });
+    await page.mouse.move(box.x + box.width / 2 - 60, box.y + box.height / 2 + 30, { steps: 5 });
+  },
+);
+
+When(
+  /^(?:a|o) (\p{L}+) arrasta o mapa a partir do marcador do concelho de (.+) e termina sobre o mesmo marcador$/u,
+  async ({ browser }, name, concelho) => {
+    const { page } = await actorFor(browser, name);
+    const box = await markerOf(page, concelho).locator("circle").boundingBox();
+
+    if (box === null) throw new Error("The marker has no box to drag from.");
+
+    const x = box.x + box.width / 2;
+    const y = box.y + box.height / 2;
+
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x - 40, y - 20, { steps: 5 });
+    await page.mouse.move(x, y, { steps: 5 });
+    await page.mouse.up();
+  },
+);
 
 When(/^(?:a|o) (\p{L}+) repõe a vista do mapa com «Repor»$/u, async ({ browser }, name) => {
   const { page } = await actorFor(browser, name);
@@ -290,6 +361,15 @@ Then(
       viewBeforeDrag.get(page) ?? "",
       SHOW,
     );
+  },
+);
+
+Then(
+  /^(?:a|o) (\p{L}+) vê a vista do mapa na posição em que largou o botão$/u,
+  async ({ browser }, name) => {
+    const { page } = await actorFor(browser, name);
+
+    expect(await mapOf(page).getAttribute("data-view-box")).toBe(viewAfterRelease.get(page));
   },
 );
 

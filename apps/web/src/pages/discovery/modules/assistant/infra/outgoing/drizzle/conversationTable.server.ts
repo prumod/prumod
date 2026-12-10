@@ -1,5 +1,6 @@
 import { isNotNull, sql } from "drizzle-orm";
 import {
+  boolean,
   check,
   date,
   index,
@@ -125,6 +126,18 @@ export const assistantStepTable = pgTable(
     effect: text("effect").notNull(),
     /** Only a data change has one: pending, confirmed, cancelled or naoConfirmada. */
     confirmation: text("confirmation"),
+    /**
+     * A confirmed change whose write may not have finished (`applying` in the code): the person's
+     * answer and the planned outcome are stored, and the write's outcome replaces them. It is a
+     * column of its own because adding a value to `assistant_step_confirmation_check` would drop
+     * and recreate that check in this release.
+     */
+    applying: boolean("applying").notNull().default(false),
+    /**
+     * A call a guard refused before it reached its action (a limit, an unknown action or input it
+     * could not read): it took one of the message's 10 slots, and ran nothing.
+     */
+    refusedByGuard: boolean("refused_by_guard").notNull().default(false),
     /** The `DataChange`s of a data step, in Prumod's format; null for the other kinds. */
     dataChanges: jsonb("data_changes"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -136,6 +149,15 @@ export const assistantStepTable = pgTable(
     check(
       "assistant_step_confirmation_check",
       sql`${table.confirmation} IS NULL OR ${table.confirmation} IN ('pending', 'confirmed', 'cancelled', 'naoConfirmada')`,
+    ),
+    // NULL is not confirmed: an applying step with no confirmation fails the check, not passes it.
+    check(
+      "assistant_step_applying_check",
+      sql`NOT ${table.applying} OR ${table.confirmation} IS NOT DISTINCT FROM 'confirmed'`,
+    ),
+    check(
+      "assistant_step_refused_by_guard_check",
+      sql`NOT ${table.refusedByGuard} OR ${table.outcome} = 'refused'`,
     ),
     check("assistant_step_kind_check", sql`${table.kind} IN ('read', 'view', 'context', 'data')`),
     check(

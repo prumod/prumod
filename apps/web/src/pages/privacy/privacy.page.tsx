@@ -1,4 +1,50 @@
-export function PrivacyPage() {
+import type { AssistantProvider } from "./modules/assistantProvider/assistantProvider.js";
+
+/** What the assistant sends to its provider, in a sentence that names who receives it. */
+const SENT_TO_PROVIDER =
+  "o pedido escrito, os comentários e as notas e os excertos das citações que a pessoa envia com o pedido, o histórico da conversa (nas conversas longas, as partes mais antigas, com os comentários e as citações que a pessoa enviou nelas, vão também ao mesmo serviço para escrever um resumo, e as respostas seguintes usam esse resumo em vez delas), o perfil da empresa (nome, localização, raio de pesquisa e alvará) e os dados dos concursos que o assistente consulta";
+
+function AssistantProviderParagraph({ provider }: { readonly provider: AssistantProvider }) {
+  switch (provider) {
+    case "workers-ai":
+      return (
+        <p>
+          Para produzir cada resposta do assistente, o Prumod envia ao Cloudflare Workers AI, o
+          serviço da Cloudflare que executa o modelo de linguagem, {SENT_TO_PROVIDER}.
+        </p>
+      );
+    case "anthropic":
+      return (
+        <p>
+          Para produzir cada resposta do assistente, o Prumod envia à Anthropic, a empresa que
+          executa o modelo de linguagem Claude, {SENT_TO_PROVIDER}.
+        </p>
+      );
+    case "anthropic-compatible":
+      return (
+        <p>
+          Para produzir cada resposta do assistente, o Prumod envia a um serviço compatível com a
+          API da Anthropic, configurado para este ambiente, {SENT_TO_PROVIDER}.
+        </p>
+      );
+    case "scripted":
+      return (
+        <p>
+          Neste ambiente de teste, o assistente responde com um modelo local do Prumod e não envia{" "}
+          {SENT_TO_PROVIDER} a nenhum fornecedor externo.
+        </p>
+      );
+    case "unconfigured":
+      return (
+        <p>
+          Neste ambiente, o assistente não tem um fornecedor de modelo configurado: o Prumod não
+          envia {SENT_TO_PROVIDER} a nenhum fornecedor.
+        </p>
+      );
+  }
+}
+
+export function PrivacyPage({ provider }: { readonly provider: AssistantProvider }) {
   return (
     <section>
       <h1>Política de privacidade</h1>
@@ -23,12 +69,7 @@ export function PrivacyPage() {
         o acesso.
       </p>
       <h2>Assistente</h2>
-      <p>
-        Para produzir cada resposta do assistente, o Prumod envia ao Cloudflare Workers AI, o
-        serviço da Cloudflare que executa o modelo de linguagem, o pedido escrito, o histórico da
-        conversa, o perfil da empresa (nome, localização, raio de pesquisa e alvará) e os dados dos
-        concursos que o assistente consulta.
-      </p>
+      <AssistantProviderParagraph provider={provider} />
       <p>
         As conversas com o assistente ficam guardadas na base de dados do Prumod, associadas à conta
         de quem as escreveu.

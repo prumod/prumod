@@ -9,7 +9,6 @@ import {
   companyInLeiria,
 } from "../../support/discoveryWorld.js";
 import type { LoteStore, PlaceSeed } from "../../support/discoveryWorld.js";
-import { estadosOf } from "../../support/filters.js";
 import {
   GuidanceWorld,
   lisbonDeadlineOf,
@@ -56,6 +55,22 @@ const candidatesSchema = z.object({
 
 function candidatesOf(world: GuidanceWorld) {
   return candidatesSchema.parse(world.result);
+}
+
+const searchedSchema = z.object({
+  concursos: z.array(z.object({ titulo: z.string(), prazoEntrega: z.string().nullable() })),
+});
+
+function searchedConcursosOf(world: GuidanceWorld) {
+  return searchedSchema.parse(world.result).concursos;
+}
+
+function deadlineOf(world: GuidanceWorld, titulo: string) {
+  const concurso = searchedConcursosOf(world).find((each) => each.titulo === titulo);
+
+  if (concurso === undefined) throw new Error(`The search did not list ${titulo}.`);
+
+  return concurso.prazoEntrega;
 }
 
 function resultText(world: GuidanceWorld) {
@@ -208,6 +223,14 @@ function bind(createStore: () => Promise<LoteStore>) {
       expect(stepOf(world).outcome).toBe("refused");
       expect(stepOf(world).reason).toBe("outsideRadius");
     })
+    .and("o resultado diz que o concurso está a 62 km, fora do raio de pesquisa de 50 km")(
+      ({ world }: Context) => {
+        // result verification
+        expect(resultText(world)).toContain(
+          "O concurso está a 62 km, fora do raio de pesquisa de 50 km.",
+        );
+      },
+    )
     .and("o resultado não inclui «Município de Coimbra» nem «950 000 €»")(({ world }: Context) => {
       // result verification
       expect(resultText(world)).not.toContain("Município de Coimbra");
@@ -396,7 +419,7 @@ function bind(createStore: () => Promise<LoteStore>) {
       },
     )
     .scenario(
-      "Os prazos mais urgentes filtram por «Aberto», ordenam por prazo de entrega e deixam de fora os prazos desconhecidos",
+      "A pesquisa dos prazos mais urgentes filtra por «Aberto», ordena por prazo de entrega e deixa os prazos desconhecidos por último",
     )
     .given("que são 10:00 de 22/10/2026, hora de Lisboa")(at10On22October)
     .and(
@@ -409,47 +432,43 @@ function bind(createStore: () => Promise<LoteStore>) {
         world.discovery.addLote({ concurso: row["concurso"]!, numero: 1, place: marrazes });
       }
     })
-    .when("a Ana pergunta ao assistente «os 2 prazos mais urgentes»")(
-      async ({ world }: Context) => {
-        await world.ask("os 2 prazos mais urgentes");
-      },
-    )
-    .then("o assistente pesquisa concursos com estado «Aberto» e ordem por prazo de entrega")(
-      ({ world }: Context) => {
-        // result verification
-        const [search] = recordedStepsOf(world);
-
-        expect(search?.action).toBe("searchLotes");
-        expect(search?.input).toMatchObject({ estado: estadosOf("Aberto"), sort: "deadline" });
-      },
-    )
-    .and(
-      "a resposta do assistente indica «Requalificação do Moinho» (24/10/2026 12:00) e «Requalificação da Escola Básica de Marrazes» (28/10/2026 17:00), por esta ordem",
+    .when(
+      "o assistente pesquisa os concursos abertos, por prazo de entrega, através de «searchLotes»",
+    )(async ({ world }: Context) => {
+      await world.callTool("searchLotes", { estado: ["aberto"], sort: "deadline" });
+    })
+    .then(
+      "o resultado lista os concursos «Requalificação do Moinho», «Requalificação da Escola Básica de Marrazes», «Pavilhão Desportivo» e «Mercado Municipal de Pombal», por esta ordem",
     )(({ world }: Context) => {
       // result verification
-      const reply = replyOf(world);
-      const first = reply.indexOf("Requalificação do Moinho (24/10/2026 12:00)");
+      expect(searchedConcursosOf(world).map((concurso) => concurso.titulo)).toEqual([
+        "Requalificação do Moinho",
+        "Requalificação da Escola Básica de Marrazes",
+        "Pavilhão Desportivo",
+        "Mercado Municipal de Pombal",
+      ]);
+    })
+    .and(
+      "o prazo de «Requalificação do Moinho» é 24/10/2026 12:00 e o de «Requalificação da Escola Básica de Marrazes» é 28/10/2026 17:00",
+    )(({ world }: Context) => {
+      // result verification
+      expect(deadlineOf(world, "Requalificação do Moinho")).toBe("24/10/2026 12:00");
 
-      const second = reply.indexOf(
-        "Requalificação da Escola Básica de Marrazes (28/10/2026 17:00)",
+      expect(deadlineOf(world, "Requalificação da Escola Básica de Marrazes")).toBe(
+        "28/10/2026 17:00",
       );
-
-      expect(first).toBeGreaterThanOrEqual(0);
-      expect(second).toBeGreaterThan(first);
     })
-    .but(
-      "a resposta do assistente não inclui «Mercado Municipal de Pombal» entre os mais urgentes",
-    )(({ world }: Context) => {
+    .and("o prazo de «Mercado Municipal de Pombal» não está indicado")(({ world }: Context) => {
       // result verification
-      expect(replyOf(world)).not.toContain("Mercado Municipal de Pombal");
+      expect(deadlineOf(world, "Mercado Municipal de Pombal")).toBeNull();
     })
-    .and("a resposta do assistente não inclui «Estrada Municipal Antiga»")(({ world }: Context) => {
+    .but("o resultado não inclui «Estrada Municipal Antiga»")(({ world }: Context) => {
       // result verification
-      expect(replyOf(world)).not.toContain("Estrada Municipal Antiga");
+      expect(searchedConcursosOf(world).map((concurso) => concurso.titulo)).not.toContain(
+        "Estrada Municipal Antiga",
+      );
     })
-    .scenario(
-      "Com menos concursos de prazo conhecido do que os pedidos, os prazos desconhecidos continuam de fora",
-    )
+    .scenario("Com um só prazo conhecido, o concurso de prazo desconhecido vem depois dele")
     .given("que são 10:00 de 22/10/2026, hora de Lisboa")(at10On22October)
     .and(
       "que o Prumod tem os concursos, cada um com o lote 1 em Leiria, Leiria, Marrazes e Barosa:",
@@ -461,23 +480,23 @@ function bind(createStore: () => Promise<LoteStore>) {
         world.discovery.addLote({ concurso: row["concurso"]!, numero: 1, place: marrazes });
       }
     })
-    .when("a Ana pergunta ao assistente «os 2 prazos mais urgentes»")(
-      async ({ world }: Context) => {
-        await world.ask("os 2 prazos mais urgentes");
-      },
-    )
-    .then("a resposta do assistente indica apenas «Requalificação do Moinho» (24/10/2026 12:00)")(
-      ({ world }: Context) => {
-        // result verification
-        expect(replyOf(world)).toContain("Requalificação do Moinho (24/10/2026 12:00)");
-        expect(replyOf(world).match(/•/g)).toHaveLength(1);
-      },
-    )
-    .but(
-      "a resposta do assistente não inclui «Mercado Municipal de Pombal» entre os mais urgentes",
+    .when(
+      "o assistente pesquisa os concursos abertos, por prazo de entrega, através de «searchLotes»",
+    )(async ({ world }: Context) => {
+      await world.callTool("searchLotes", { estado: ["aberto"], sort: "deadline" });
+    })
+    .then(
+      "o resultado lista os concursos «Requalificação do Moinho» e «Mercado Municipal de Pombal», por esta ordem",
     )(({ world }: Context) => {
       // result verification
-      expect(replyOf(world)).not.toContain("Mercado Municipal de Pombal");
+      expect(searchedConcursosOf(world).map((concurso) => concurso.titulo)).toEqual([
+        "Requalificação do Moinho",
+        "Mercado Municipal de Pombal",
+      ]);
+    })
+    .and("o prazo de «Mercado Municipal de Pombal» não está indicado")(({ world }: Context) => {
+      // result verification
+      expect(deadlineOf(world, "Mercado Municipal de Pombal")).toBeNull();
     })
     .scenario(
       "Quando o pedido pede uma opinião ou está fora do que sabe fazer, o assistente diz o que não sabe fazer e lista o que sabe fazer",
@@ -493,14 +512,12 @@ function bind(createStore: () => Promise<LoteStore>) {
       expect(replyOf(world)).toContain("Não sei fazer isso");
     })
     .and(
-      "a resposta do assistente lista apenas o que sabe fazer nesta fatia (pesquisar lotes, encontrar concursos pelo nome, consultar concursos dentro do raio de pesquisa, filtrar, ordenar, abrir e fechar concursos, comparar e selecionar lotes, abrir os ecrãs e alterar o perfil da empresa e a categoria de um lote)",
+      "a resposta do assistente lista o que sabe fazer (pesquisar lotes, encontrar concursos pelo nome, consultar concursos dentro do raio de pesquisa, filtrar, incluindo por locais e por datas, ordenar, abrir e fechar concursos, comparar e selecionar lotes, comentar lotes ou locais, citar excertos, abrir os ecrãs e alterar o perfil da empresa e a categoria de um lote)",
     )(({ world }: Context) => {
       // result verification
       expect(replyOf(world)).toContain(
-        "pesquisar lotes, encontrar concursos pelo nome, consultar concursos dentro do raio de pesquisa, filtrar, ordenar, abrir e fechar concursos, comparar e selecionar lotes, abrir os ecrãs e alterar o perfil da empresa e a categoria de um lote",
+        "pesquisar lotes, encontrar concursos pelo nome, consultar concursos dentro do raio de pesquisa, filtrar, incluindo por locais e por datas, ordenar, abrir e fechar concursos, comparar e selecionar lotes, comentar lotes ou locais, citar excertos, abrir os ecrãs e alterar o perfil da empresa e a categoria de um lote",
       );
-
-      for (const later of ["comentar", "citar"]) expect(replyOf(world)).not.toContain(later);
     })
     .scenario(
       "Quando só sabe fazer parte do pedido, o assistente executa essa parte e diz o que não fez",

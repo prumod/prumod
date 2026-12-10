@@ -4,9 +4,12 @@ import type { StepOutcome } from "../../../shared/actions/actions.js";
 import {
   DiscoveryView,
   viewDtoOf,
+  type DiscoveryViewDto,
   type Screen,
 } from "../../../shared/modules/discovery/discovery.js";
 import type {
+  CommentItemView,
+  ContextItemView,
   ConversationMessageView,
   ConversationStepView,
   ConversationView,
@@ -14,13 +17,27 @@ import type {
 } from "../modules/assistant/assistant.js";
 import { confirmChanges } from "../modules/assistant/useCases/confirmChanges/confirmChanges.controller.js";
 import { getConversation } from "../modules/assistant/useCases/getConversation/getConversation.controller.js";
+import { newConversation } from "../modules/assistant/useCases/newConversation/newConversation.controller.js";
+import { revert } from "../modules/assistant/useCases/revert/revert.controller.js";
 import {
   sendMessage,
   type SendMessageOutputDto,
 } from "../modules/assistant/useCases/sendMessage/sendMessage.controller.js";
-import { answersToSend, changesWhatIsShown, supersededPending } from "./assistantAnswers.js";
+import {
+  answersToSend,
+  attachedItemIds,
+  changesWhatIsShown,
+  staleAfterConfirm,
+  dataKeysOf,
+  staleAfterFailedRequest,
+  staleAfterSend,
+  supersededPending,
+  tooManyItemsRefusal,
+} from "./assistantAnswers.js";
+import { ConfirmDelete } from "./context/confirmDelete.js";
 import { contextOperations } from "./context/contextOperations.js";
-import { ContextList } from "./context/contextList.js";
+import { ContextList, contextQueryKey } from "./context/contextList.js";
+import { CommentMessage, SentItems } from "./sentItems.js";
 import { SuggestedRequests } from "./suggestedRequests.js";
 
 const stepOutcomeTone = {
@@ -37,8 +54,10 @@ const stepOutcomeLabel = {
   awaitingConfirmation: "",
 } as const satisfies Record<StepOutcome, string>;
 
-// What a data change that is no longer waiting says about itself.
+// What a data change that is no longer waiting says about itself. A change still `applying` was
+// confirmed, and the request that wrote it failed before it could tell: the next request settles it.
 const confirmationLabel = {
+  applying: " (por verificar)",
   confirmed: "",
   cancelled: " (Cancelada)",
   naoConfirmada: " (Não confirmada)",
@@ -130,7 +149,11 @@ function StepList({
         >
           <span className="font-mono text-muted">{index + 1}</span>
           <span className="min-w-0 flex-1 break-words">
-            <span className={`font-semibold ${stepOutcomeTone[step.outcome]}`}>{step.effect}</span>
+            <span
+              className={`font-semibold ${stepOutcomeTone[step.confirmation === "applying" ? "awaitingConfirmation" : step.outcome]}`}
+            >
+              {step.effect}
+            </span>
             {stepLabelOf(step) ? <span className="text-muted">{stepLabelOf(step)}</span> : null}
             <DataChangeList changes={step.dataChanges} />
           </span>
@@ -158,32 +181,98 @@ function SummaryNote() {
   );
 }
 
+/** The comment message opened on the page: its text and the lotes or places it refers to. */
+function CommentViewer({
+  comment,
+  onClose,
+}: {
+  readonly comment: CommentItemView;
+  readonly onClose: () => void;
+}) {
+  return (
+    <section
+      role="dialog"
+      aria-label="Comentário enviado"
+      className="flex flex-col gap-2 border-t border-line bg-panel2 p-3 text-xs text-fg"
+    >
+      <h3 className="m-0 text-xs font-semibold">Comentário enviado</h3>
+      <p className="m-0 whitespace-pre-wrap break-words">{comment.text}</p>
+      <ul className="m-0 flex list-none flex-col gap-0.5 p-0 text-muted">
+        {comment.targets.map((target) => (
+          <li key={target.id}>{target.label}</li>
+        ))}
+      </ul>
+      <button
+        type="button"
+        className="m-0 cursor-pointer self-end rounded-[7px] border border-line bg-panel px-3 py-1 text-xs text-fg hover:border-accent"
+        onClick={onClose}
+      >
+        Fechar
+      </button>
+    </section>
+  );
+}
+
 function MessageTurn({
   message,
+  sent,
   answers,
   disabled,
   onAnswer,
+  onOpenComment,
+  onRevert,
 }: {
   readonly message: ConversationMessageView;
+  /** The context items that went with this message. */
+  readonly sent: readonly ContextItemView[];
   readonly answers: ReadonlyMap<string, boolean>;
   readonly disabled: boolean;
   readonly onAnswer: (stepId: string, confirmed: boolean) => void;
+  readonly onOpenComment: (comment: CommentItemView) => void;
+  readonly onRevert: () => void;
 }) {
   // While changes wait for the person, the question is drawn with them, not as the reply.
   const waiting = message.outcome === "awaitingConfirmation";
 
+  const comment =
+    message.kind === "comment"
+      ? sent.find((item): item is CommentItemView => item.kind === "comment")
+      : undefined;
+
   return (
     <div className="flex flex-col gap-2" data-turn-position={message.position}>
-      <div className="max-w-[85%] self-end rounded-[10px] rounded-br-[3px] bg-accent px-2.5 py-2 text-xs whitespace-pre-wrap break-words text-onaccent">
-        {message.text}
-      </div>
+      {comment === undefined ? (
+        <div className="max-w-[85%] self-end rounded-[10px] rounded-br-[3px] bg-accent px-2.5 py-2 text-xs whitespace-pre-wrap break-words text-onaccent">
+          {message.text}
+        </div>
+      ) : (
+        <CommentMessage
+          comment={comment}
+          text={message.text}
+          onOpen={() => onOpenComment(comment)}
+        />
+      )}
+      {message.kind === "request" && sent.length > 0 ? <SentItems items={sent} /> : null}
       <div className="self-stretch rounded-[10px] rounded-bl-[3px] border border-line bg-panel2 px-2.5 py-2 text-xs text-fg">
         <StepList steps={message.steps} answers={answers} disabled={disabled} onAnswer={onAnswer} />
         {waiting ? null : <div className="whitespace-pre-wrap break-words">{message.reply}</div>}
       </div>
+      <button
+        type="button"
+        disabled={disabled}
+        onClick={onRevert}
+        className="m-0 h-7 cursor-pointer self-end rounded-[7px] border border-line bg-panel px-3 py-0 text-xs text-fg hover:border-accent disabled:cursor-not-allowed disabled:opacity-60"
+      >
+        Reverter
+      </button>
     </div>
   );
 }
+
+/** The question the person answers before the conversation is reverted to a message, or restarted. */
+type Asking =
+  | { readonly kind: "revert"; readonly message: ConversationMessageView }
+  | { readonly kind: "new" };
 
 /** What a reply asks the page to show: the view the assistant ended with, and the screen it opened. */
 export type AssistantViewChange = {
@@ -236,17 +325,48 @@ export function AssistantPanel({
   const [notice, setNotice] = useState<string | null>(null);
   const [pendingText, setPendingText] = useState<string | null>(null);
   const [answers, setAnswers] = useState<ReadonlyMap<string, boolean>>(new Map());
+  // The comment message the person opened on the page; it changes nothing else.
+  const [opened, setOpened] = useState<CommentItemView | null>(null);
+  // The question open now: a Reverter of a message, or a «Nova conversa». One at a time.
+  const [asking, setAsking] = useState<Asking | null>(null);
 
   const conversation = useQuery({
     queryKey: ["assistantConversation"],
     queryFn: () => getConversation(),
   });
 
+  // The unsent list a request sends with it: until it has loaded, the page does not send without it.
+  const context = useQuery({ queryKey: contextQueryKey, queryFn: () => contextOperations.load() });
+
+  // A reply's view goes to the page when the person's view is still the one the request carried;
+  // otherwise the person keeps theirs and the panel offers the result (PRD story 37).
+  function showReply(
+    reply: { readonly view: DiscoveryViewDto; readonly screen: Screen | null },
+    sent: DiscoveryView,
+  ) {
+    const result: AssistantViewChange = {
+      view: DiscoveryView.of(reply.view.search, reply.view.selection),
+      screen: reply.screen,
+    };
+
+    // A reply that changed neither the view nor the screen has nothing to show or to offer.
+    if (!changesWhatIsShown(result, sent) || !mounted.current) return;
+
+    if (DiscoveryView.same(shown.current, sent)) void onShow(result);
+    else setOfferedResult(result);
+  }
+
   const send = useMutation({
-    mutationFn: async (payload: { text: string; position: number; sent: DiscoveryView }) =>
+    mutationFn: async (payload: {
+      text: string;
+      position: number;
+      sent: DiscoveryView;
+      itemIds: readonly string[];
+    }) =>
       sendMessage({
         data: {
           text: payload.text,
+          itemIds: [...payload.itemIds],
           view: viewDtoOf(payload.sent),
           position: payload.position,
         },
@@ -255,19 +375,11 @@ export function AssistantPanel({
       setPendingText(null);
 
       if (response.kind === "replied") {
-        const result: AssistantViewChange = {
-          view: DiscoveryView.of(response.view.search, response.view.selection),
-          screen: response.screen,
-        };
+        showReply(response, variables.sent);
 
-        // A reply that changed neither the view nor the screen has nothing to show or to offer.
-        const changed = changesWhatIsShown(result, variables.sent);
-
-        // The person's view is theirs when it changed meanwhile: the reply never replaces it.
-        if (changed && mounted.current) {
-          if (DiscoveryView.same(shown.current, variables.sent)) void onShow(result);
-          else setOfferedResult(result);
-        }
+        // A request that settled an earlier change may have changed the data the page shows.
+        for (const queryKey of dataKeysOf(staleAfterSend(response)))
+          void queryClient.invalidateQueries({ queryKey });
 
         setDraft("");
         setNotice(null);
@@ -275,6 +387,7 @@ export function AssistantPanel({
         setAnswers(new Map());
         queryClient.setQueryData<ConversationView>(["assistantConversation"], (previous) => ({
           messages: [...supersededPending(previous?.messages ?? []), response.message],
+          sent: previous?.sent ?? [],
           nextPosition: response.nextPosition,
           summarizedThrough: response.summarizedThrough,
           mode: previous?.mode ?? "confirm",
@@ -283,16 +396,29 @@ export function AssistantPanel({
         return;
       }
 
+      // The request may have settled an earlier change before it refused the message.
+      for (const queryKey of dataKeysOf(staleAfterSend(response)))
+        void queryClient.invalidateQueries({ queryKey });
+
       setDraft(variables.text);
       setNotice(response.message);
+    },
+    // Whatever the reply, the unsent list and the conversation are read again: the reply's cache
+    // entry does not carry the items the request sent with it, so the server's copy is the one kept.
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: contextQueryKey });
+      void queryClient.invalidateQueries({ queryKey: ["assistantConversation"] });
     },
     onError: (error, variables) => {
       setPendingText(null);
       setDraft(variables.text);
 
+      // A refused send may have settled an earlier change first: the page shows what the server kept.
+      for (const queryKey of dataKeysOf(staleAfterFailedRequest()))
+        void queryClient.invalidateQueries({ queryKey });
+
       if (error instanceof Response && error.status === 409) {
         setNotice("A conversa foi atualizada por outro pedido. Tente novamente.");
-        void queryClient.invalidateQueries({ queryKey: ["assistantConversation"] });
 
         return;
       }
@@ -306,30 +432,32 @@ export function AssistantPanel({
     mutationFn: async (payload: {
       answers: ReadonlyMap<string, boolean>;
       message: ConversationMessageView;
+      sent: DiscoveryView;
     }) =>
       confirmChanges({
         data: {
           answers: answersToSend(payload.message, payload.answers),
+          view: viewDtoOf(payload.sent),
           position: payload.message.nextRunPosition,
         },
       }),
-    onSuccess: (response) => {
+    onSuccess: (response, variables) => {
       setAnswers(new Map());
       setNotice(null);
 
-      // A confirmed change alters what the page shows: the company's profile and radius (in the
-      // listing), a lote's categoria, and any consulta or comparison open.
-      if (
-        response.message.steps.some((step) => step.kind === "data" && step.outcome === "applied")
-      ) {
-        for (const key of ["listLotes", "getConcurso", "getComparison", "companyProfile"])
-          void queryClient.invalidateQueries({ queryKey: [key] });
-      }
+      // The resumed request may have changed the view or opened a screen, as a send's reply does.
+      showReply(response, variables.sent);
+
+      // A confirmed change alters what the page shows, and the resumed request may write comments and
+      // citations: the queries it makes stale are read again.
+      for (const queryKey of staleAfterConfirm(response.message))
+        void queryClient.invalidateQueries({ queryKey });
 
       queryClient.setQueryData<ConversationView>(["assistantConversation"], (previous) => ({
         messages: (previous?.messages ?? []).map((each) =>
           each.id === response.message.id ? response.message : each,
         ),
+        sent: previous?.sent ?? [],
         nextPosition: response.nextPosition,
         summarizedThrough: response.summarizedThrough,
         mode: previous?.mode ?? "confirm",
@@ -338,24 +466,92 @@ export function AssistantPanel({
     onError: (error) => {
       setAnswers(new Map());
 
-      if (error instanceof Response && error.status === 409) {
-        setNotice("A conversa foi atualizada por outro pedido. Tente novamente.");
-        void queryClient.invalidateQueries({ queryKey: ["assistantConversation"] });
+      // The page shows what the server kept, whatever the error.
+      for (const queryKey of staleAfterFailedRequest())
+        void queryClient.invalidateQueries({ queryKey });
 
-        return;
-      }
-
-      setNotice("Não foi possível enviar a resposta ao assistente.");
+      setNotice(
+        error instanceof Response && error.status === 409
+          ? "A conversa foi atualizada por outro pedido. Tente novamente."
+          : "Houve um erro ao enviar a resposta ao assistente. O painel mostra o que ficou guardado.",
+      );
     },
   });
 
-  const isWorking = send.isPending || confirm.isPending;
+  // Both reads of the conversation: the next position, and the context the page offers.
+  // Returned from onSuccess, the mutation stays pending until both are fresh.
+  function refreshConversation() {
+    return Promise.all([
+      queryClient.invalidateQueries({ queryKey: contextQueryKey }),
+      queryClient.invalidateQueries({ queryKey: ["assistantConversation"] }),
+    ]);
+  }
+
+  // A reverted message's text goes back to the request field, so the person can send it again.
+  const reverting = useMutation({
+    mutationFn: (payload: { position: number }) => revert({ data: { position: payload.position } }),
+    onSuccess: ({ text }) => {
+      setDraft(text);
+      setNotice(null);
+      setAnswers(new Map());
+      setOpened(null);
+      setOfferedResult(null);
+
+      return refreshConversation();
+    },
+    onError: (error) => {
+      setNotice(
+        error instanceof Response && error.status === 409
+          ? "A conversa foi atualizada por outro pedido. Tente novamente."
+          : "Não foi possível reverter a conversa.",
+      );
+
+      void refreshConversation();
+    },
+  });
+
+  const starting = useMutation({
+    mutationFn: () => newConversation(),
+    onSuccess: () => {
+      setNotice(null);
+      setAnswers(new Map());
+      setOpened(null);
+      setOfferedResult(null);
+      queryClient.setQueryData<ConversationView>(["assistantConversation"], (previous) => ({
+        messages: [],
+        sent: [],
+        nextPosition: 1,
+        summarizedThrough: null,
+        mode: previous?.mode ?? "confirm",
+      }));
+
+      return refreshConversation();
+    },
+    onError: (error) => {
+      setNotice(
+        error instanceof Response && error.status === 409
+          ? "A conversa foi atualizada por outro pedido. Tente novamente."
+          : "Não foi possível começar uma nova conversa.",
+      );
+
+      void refreshConversation();
+    },
+  });
+
+  const isWorking =
+    send.isPending || confirm.isPending || reverting.isPending || starting.isPending;
+
   // Until the conversation is read, its next position is unknown: sending now would claim
   // position 1 and be refused with a conflict.
-  const cannotSend = isWorking || conversation.isPending;
+  const cannotSend = isWorking || conversation.isPending || context.isPending;
   const messages = conversation.data?.messages ?? [];
   const nextPosition = conversation.data?.nextPosition ?? 1;
   const summarizedThrough = conversation.data?.summarizedThrough ?? null;
+
+  // The items each message carried, by message: a request's attached context, or a comment message's comment.
+  const sentByMessage = new Map(
+    (conversation.data?.sent ?? []).map((group) => [group.messageId, group.items] as const),
+  );
 
   function answer(message: ConversationMessageView, stepId: string, confirmed: boolean) {
     const next = new Map(answers).set(stepId, confirmed);
@@ -363,7 +559,8 @@ export function AssistantPanel({
 
     setAnswers(next);
 
-    if (pending.every((step) => next.has(step.id))) confirm.mutate({ answers: next, message });
+    if (pending.every((step) => next.has(step.id)))
+      confirm.mutate({ answers: next, message, sent: view });
   }
 
   function submit(text: string) {
@@ -377,11 +574,35 @@ export function AssistantPanel({
       return;
     }
 
+    // The request carries the unsent items the person sees in the list above the conversation.
+    const itemIds = attachedItemIds(context.data);
+
+    if (itemIds === undefined) {
+      setNotice("O contexto ainda não carregou. Tente de novo.");
+
+      return;
+    }
+
+    const refusal = tooManyItemsRefusal(itemIds.length);
+
+    // Refused before it is sent: the text stays in the field, for the person to shorten the list.
+    if (refusal !== null) {
+      setNotice(refusal);
+
+      return;
+    }
+
     setNotice(null);
     setOfferedResult(null);
     setPendingText(trimmed);
     setDraft("");
-    send.mutate({ text: trimmed, position: nextPosition, sent: view });
+
+    send.mutate({
+      text: trimmed,
+      position: nextPosition,
+      sent: view,
+      itemIds,
+    });
   }
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -404,6 +625,14 @@ export function AssistantPanel({
     >
       <div className="flex items-baseline justify-between gap-2 border-b border-line px-3 py-2.5">
         <h2 className="m-0 text-sm font-semibold text-fg">Assistente</h2>
+        <button
+          type="button"
+          disabled={cannotSend || messages.length === 0}
+          onClick={() => setAsking({ kind: "new" })}
+          className="m-0 h-7 shrink-0 cursor-pointer rounded-[7px] border border-line bg-panel px-3 py-0 text-xs text-fg hover:border-accent disabled:cursor-not-allowed disabled:opacity-60"
+        >
+          Nova conversa
+        </button>
       </div>
 
       {showSuggestions ? (
@@ -411,6 +640,26 @@ export function AssistantPanel({
       ) : null}
 
       <ContextList operations={contextOperations} />
+
+      {asking === null ? null : (
+        <ConfirmDelete
+          message={
+            asking.kind === "revert"
+              ? "Vai reverter a conversa para esta mensagem e apagar as respostas e mensagens seguintes. As alterações de dados não são desfeitas."
+              : "Vai apagar a conversa atual. O contexto por enviar mantém-se."
+          }
+          confirmLabel={asking.kind === "revert" ? "Reverter conversa" : "Nova conversa"}
+          onConfirm={() => {
+            if (asking.kind === "revert") reverting.mutate({ position: asking.message.position });
+            else starting.mutate();
+
+            setAsking(null);
+          }}
+          onCancel={() => setAsking(null)}
+        />
+      )}
+
+      {opened === null ? null : <CommentViewer comment={opened} onClose={() => setOpened(null)} />}
 
       <div
         role="log"
@@ -436,9 +685,12 @@ export function AssistantPanel({
           <Fragment key={message.id}>
             <MessageTurn
               message={message}
+              sent={sentByMessage.get(message.id) ?? []}
               answers={answers}
               disabled={isWorking}
               onAnswer={(stepId, confirmed) => answer(message, stepId, confirmed)}
+              onOpenComment={setOpened}
+              onRevert={() => setAsking({ kind: "revert", message })}
             />
             {message.position === summarizedThrough ? <SummaryNote /> : null}
           </Fragment>

@@ -28,6 +28,7 @@ import {
   ensureSeeded,
   places,
   resolvePlace,
+  EVERY_CONCURSO,
 } from "../../support/assistantWorld.js";
 import { ScriptedAssistantRuntime } from "../../../src/pages/discovery/modules/assistant/assistant.js";
 
@@ -104,7 +105,9 @@ function services(world: World) {
 async function loteIdOf(world: World, word: string) {
   await ensureSeeded(world);
 
-  const [lote] = await world.store.lotes().findByTitleWords([word]);
+  const {
+    lotes: [lote],
+  } = await world.store.lotes().findByTitleWords([word], EVERY_CONCURSO);
 
   if (lote === undefined) throw new Error(`No lote has «${word}» in its title.`);
 
@@ -243,8 +246,9 @@ function bind(createStore: () => Promise<AssistantStore>) {
       const { comment, contexts } = services(world);
       const input = { placeIds: [placeIdOf(LEIRIA)], text: "Vale a pena ver" };
 
+      // The assistant's items go to its request's batch; here the batch writes straight to the store.
       const byAssistant = await comment.execute(
-        { ...contextFor(world), actor: { kind: "assistant", userId: ANA_ID } },
+        { ...contextFor(world), actor: { kind: "assistant", userId: ANA_ID }, unsent: contexts },
         input,
       );
 
@@ -265,8 +269,9 @@ function bind(createStore: () => Promise<AssistantStore>) {
 
       const { comment, contexts } = services(world);
 
+      // The assistant's items go to its request's batch; here the batch writes straight to the store.
       const byAssistant = await comment.execute(
-        { ...contextFor(world), actor: { kind: "assistant", userId: ANA_ID } },
+        { ...contextFor(world), actor: { kind: "assistant", userId: ANA_ID }, unsent: contexts },
         { placeIds: [placeIdOf(LEIRIA)], text: "Vale a pena ver" },
       );
 

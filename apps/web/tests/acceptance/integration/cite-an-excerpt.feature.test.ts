@@ -32,6 +32,7 @@ import {
   type AssistantStore,
   type ConcursoInput,
   type World,
+  EVERY_CONCURSO,
 } from "../../support/assistantWorld.js";
 
 // High-value acceptance tests binding the @backend scenarios of
@@ -152,9 +153,9 @@ function services(world: CiteWorld) {
 async function concursoIdOf(world: CiteWorld, titulo: string) {
   await ensureSeeded(world);
 
-  const lote = (await world.store.lotes().findByTitleWords(nameWords(titulo))).find(
-    (each) => each.concurso.titulo === titulo,
-  );
+  const lote = (
+    await world.store.lotes().findByTitleWords(nameWords(titulo), EVERY_CONCURSO)
+  ).lotes.find((each) => each.concurso.titulo === titulo);
 
   if (lote === undefined) throw new Error(`The store has no concurso «${titulo}».`);
 
@@ -176,9 +177,9 @@ async function shownOf(world: CiteWorld, titulo: string): Promise<CitableConcurs
 async function loteIdOf(world: CiteWorld, titulo: string, numero = 1) {
   await ensureSeeded(world);
 
-  const lote = (await world.store.lotes().findByTitleWords(nameWords(titulo))).find(
-    (each) => each.concurso.titulo === titulo && each.numero === numero,
-  );
+  const lote = (
+    await world.store.lotes().findByTitleWords(nameWords(titulo), EVERY_CONCURSO)
+  ).lotes.find((each) => each.concurso.titulo === titulo && each.numero === numero);
 
   if (lote === undefined) throw new Error(`The store has no lote ${numero} of «${titulo}».`);
 
@@ -211,6 +212,8 @@ async function cite(
     excerpt: string;
     note?: string;
     loteTitulo?: string;
+    /** The lote of `loteTitulo`; lote 1 when the scenario names none. */
+    loteNumero?: number;
     anuncioNumero?: string;
   },
 ) {
@@ -227,7 +230,9 @@ async function cite(
 
   // The obra cites the lote it belongs to: the lote 1 of the concurso, unless the scenario names one.
   const loteTitulo = input.loteTitulo ?? (field === "obra" ? titulo : undefined);
-  const loteId = loteTitulo === undefined ? undefined : await loteIdOf(world, loteTitulo);
+
+  const loteId =
+    loteTitulo === undefined ? undefined : await loteIdOf(world, loteTitulo, input.loteNumero);
 
   // A key the scenario leaves out is left out of the input, not sent empty.
   const given = [
@@ -479,6 +484,43 @@ function bind(createStore: () => Promise<AssistantStore>) {
     .then("o passo é recusado com o motivo «outsideRadius»")((world: CiteWorld) => {
       // result verification
       expect(world.step).toMatchObject({ outcome: "refused", reason: "outsideRadius" });
+    })
+    .and("nenhuma citação fica guardada")(async (world: CiteWorld) => {
+      // state verification
+      expect(await citationsOf(world)).toEqual([]);
+    })
+    .scenario(
+      "Citar a obra de um lote fora do raio é recusado, mesmo com outro lote do concurso dentro do raio",
+    )
+    .given(
+      "que o Prumod tem o concurso «Escola Básica de Marrazes» com o lote 1 em Leiria, Leiria, Marrazes e Barosa e o lote 2 «Biblioteca de Coimbra» em Coimbra, Coimbra, a 62 km",
+    )((world: CiteWorld) => {
+      addConcurso(world, ESCOLA, MARRAZES, {
+        lotes: [{ obra: "Biblioteca de Coimbra", ...COIMBRA }],
+      });
+    })
+    .when(
+      "o catálogo de ações executa «cite» sobre o concurso «Escola Básica de Marrazes», com o lote 2, no campo «obra», com o excerto «Biblioteca de Coimbra»",
+    )(async (world: CiteWorld) => {
+      await ensureSeeded(world);
+
+      // fixture verification: the concurso is inside the radius through its lote 1
+      expect((await shownOf(world, ESCOLA)).lotes.map((lote) => lote.numero)).toEqual([1]);
+
+      await cite(world, ESCOLA, {
+        field: "obra",
+        excerpt: "Biblioteca de Coimbra",
+        loteTitulo: ESCOLA,
+        loteNumero: 2,
+      });
+    })
+    .then("o passo é recusado com o motivo «outsideRadius»")((world: CiteWorld) => {
+      // result verification
+      expect(world.step).toMatchObject({ outcome: "refused", reason: "outsideRadius" });
+    })
+    .and("o passo diz que o lote está fora do raio de pesquisa da empresa")((world: CiteWorld) => {
+      // result verification
+      expect(world.step?.effect).toBe("O lote está fora do raio de pesquisa da empresa.");
     })
     .and("nenhuma citação fica guardada")(async (world: CiteWorld) => {
       // state verification

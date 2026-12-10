@@ -10,8 +10,9 @@ import {
 } from "../../../useCases/sendMessage/sendMessage.useCase.js";
 import { InvalidCitationExcerpt } from "../../../domain/Citation.value.js";
 import { InvalidCitationTarget } from "../../../domain/CitationSource.value.js";
-import { InvalidContextText } from "../../../domain/ContextItem.entity.js";
+import { InvalidContextText } from "../../../domain/exceptions/invalidContextText.exception.js";
 import { ContextItemNotFound } from "../../../domain/exceptions/contextItemNotFound.exception.js";
+import { ContextItemSent } from "../../../domain/exceptions/contextItemSent.exception.js";
 import { ExcerptNotInField } from "../../../domain/exceptions/excerptNotInField.exception.js";
 import {
   CitationOutsideRadius,
@@ -22,7 +23,12 @@ import {
   CommentTargetOutsideRadius,
 } from "../../../useCases/comment/comment.useCase.js";
 import { contextItemStatusOf } from "./contextItemResponse.js";
-import { confirmChangesStatusOf, sendMessageStatusOf } from "./refusalStatus.js";
+import {
+  confirmChangesStatusOf,
+  newConversationStatusOf,
+  revertStatusOf,
+  sendMessageStatusOf,
+} from "./refusalStatus.js";
 
 describe("the HTTP status of an assistant refusal (#342)", () => {
   it("answers a request the assistant refuses with 429 for the daily limit and 413 for a conversation too large", () => {
@@ -40,15 +46,33 @@ describe("the HTTP status of an assistant refusal (#342)", () => {
     expect(sendMessageStatusOf(new ConversationPositionConflict())).toBe(409);
   });
 
+  it("answers a comment sent with a message as its comment would be: 400, 404 or 403", () => {
+    expect(sendMessageStatusOf(new InvalidContextText("x"))).toBe(400);
+    expect(sendMessageStatusOf(new CommentTargetNotFound("lotes", 1))).toBe(404);
+    expect(sendMessageStatusOf(new CommentTargetOutsideRadius(["x"]))).toBe(403);
+  });
+
   it("answers a confirmation that is no longer pending, or a conflicting position, with 409", () => {
     expect(confirmChangesStatusOf(new ChangeNotPending())).toBe(409);
     expect(confirmChangesStatusOf(new ConversationPositionConflict())).toBe(409);
+  });
+
+  it("answers a Reverter whose message is no longer in the conversation, or that a request holds, with 409", () => {
+    expect(revertStatusOf(new ConversationPositionConflict())).toBe(409);
+  });
+
+  it("answers a «Nova conversa» that a request holds with 409", () => {
+    expect(newConversationStatusOf(new ConversationPositionConflict())).toBe(409);
   });
 
   it("answers a comment, citation, edit or delete on something unknown with 404", () => {
     expect(contextItemStatusOf(new ContextItemNotFound())).toBe(404);
     expect(contextItemStatusOf(new CommentTargetNotFound("lotes", 1))).toBe(404);
     expect(contextItemStatusOf(new CitationTargetNotFound())).toBe(404);
+  });
+
+  it("answers an edit or delete of a comment that already went with a message with 409", () => {
+    expect(contextItemStatusOf(new ContextItemSent())).toBe(409);
   });
 
   it("answers a comment or citation on something outside the search radius with 403", () => {

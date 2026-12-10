@@ -5,7 +5,7 @@ import type { Result } from "@prumod/shared/model";
 import type { PlaceCatalogue } from "@prumod/shared/places";
 import type { CpvTable } from "./cpvTable";
 import type { AlteredAnuncio, ParsedAnuncio, ParsedLote } from "./anuncio";
-import type { EntidadeAdjudicante } from "./entidadeAdjudicante";
+import type { EntidadeAdjudicanteReadModel } from "./entidadeAdjudicante.readModel";
 import { Entity } from "./entity";
 import { placeLote } from "./lotePlace";
 import type { LotePlace } from "./lotePlace";
@@ -44,7 +44,7 @@ export type Lote = {
 };
 
 export type ConcursoProps = {
-  readonly entidade: EntidadeAdjudicante;
+  readonly entidade: EntidadeAdjudicanteReadModel;
   readonly titulo: string;
   readonly plataforma: string | null;
   readonly texto: string;
@@ -114,7 +114,9 @@ export type AnuncioContext = {
 };
 
 /** What a new concurso needs besides its first anúncio. */
-export type FirstAnuncioContext = AnuncioContext & { readonly entidade: EntidadeAdjudicante };
+export type FirstAnuncioContext = AnuncioContext & {
+  readonly entidade: EntidadeAdjudicanteReadModel;
+};
 
 function withoutAccents(text: string) {
   return text.normalize("NFD").replace(/\p{M}/gu, "");

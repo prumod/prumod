@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { PointerEvent as ReactPointerEvent } from "react";
+import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from "react";
 import { markersInDrawingOrder } from "../../viewModels/placesMap.viewModel.js";
 import type {
   PlaceMarkerViewModel,
@@ -14,6 +14,9 @@ const MIN_ZOOM = 1;
 const MAX_ZOOM = 8;
 const BUTTON_ZOOM_STEP = 1.5;
 const WHEEL_ZOOM_STEP = 1.2;
+
+/** A press that moves less than this, in screen pixels, is a click and not a drag. */
+const DRAG_THRESHOLD_PX = 4;
 
 const controlButton =
   "m-0 cursor-pointer rounded-[7px] border border-line bg-panel2 px-2 py-0.5 text-xs text-fg hover:border-accent";
@@ -33,6 +36,15 @@ function fitOf(map: PlacesMapViewModel) {
     size: Math.max(east - west, north - south, 1) * margin,
   };
 }
+
+/** A press on the map: where it started, and whether it has moved far enough to be a drag. */
+type MapDrag = {
+  readonly x: number;
+  readonly y: number;
+  readonly center: MapPoint;
+  readonly pointerId: number;
+  moving: boolean;
+};
 
 /** A marker's radius on the screen does not change with the zoom: it is a share of the view. */
 function radiusOf(marker: PlaceMarkerViewModel, width: number) {
@@ -127,7 +139,10 @@ export function PlacesMap({
   const [outline, setOutline] = useState<OutlinePaths | null>(null);
   const [outlineFailed, setOutlineFailed] = useState(false);
   const svgRef = useRef<SVGSVGElement>(null);
-  const drag = useRef<{ x: number; y: number; center: MapPoint } | null>(null);
+  const drag = useRef<MapDrag | null>(null);
+
+  // Whether the last press moved the view: the click that ends it then selects nothing.
+  const dragged = useRef(false);
 
   useEffect(() => {
     let current = true;
@@ -175,9 +190,15 @@ export function PlacesMap({
     setZoom((current) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, current * factor)));
   }
 
-  // No pointer capture: it would retarget the click that ends on a marker to the map.
   function startDrag(event: ReactPointerEvent<SVGSVGElement>) {
-    drag.current = { x: event.clientX, y: event.clientY, center };
+    dragged.current = false;
+    drag.current = {
+      x: event.clientX,
+      y: event.clientY,
+      center,
+      pointerId: event.pointerId,
+      moving: false,
+    };
   }
 
   function moveDrag(event: ReactPointerEvent<SVGSVGElement>) {
@@ -185,6 +206,25 @@ export function PlacesMap({
     const svg = svgRef.current;
 
     if (start === null || svg === null) return;
+
+    // A move with no button pressed means the release was missed: the drag is over.
+    if (event.buttons === 0) {
+      endDrag();
+
+      return;
+    }
+
+    if (!start.moving) {
+      const distance = Math.hypot(event.clientX - start.x, event.clientY - start.y);
+
+      if (distance < DRAG_THRESHOLD_PX) return;
+
+      // Only a real drag captures the pointer, so the release ends it even outside the map. A
+      // click does not capture: capture would retarget a click that ends on a marker to the map.
+      start.moving = true;
+      dragged.current = true;
+      svg.setPointerCapture(start.pointerId);
+    }
 
     // One screen pixel is this many map units: the view's width over the SVG's width in pixels.
     const unitsPerPixel = width / svg.getBoundingClientRect().width;
@@ -197,6 +237,14 @@ export function PlacesMap({
 
   function endDrag() {
     drag.current = null;
+  }
+
+  // The click that ends a drag reaches no marker, so a drag never toggles a concelho.
+  function stopClickAfterDrag(event: ReactMouseEvent<SVGSVGElement>) {
+    if (!dragged.current) return;
+
+    dragged.current = false;
+    event.stopPropagation();
   }
 
   return (
@@ -238,6 +286,8 @@ export function PlacesMap({
         onPointerMove={moveDrag}
         onPointerUp={endDrag}
         onPointerCancel={endDrag}
+        onLostPointerCapture={endDrag}
+        onClickCapture={stopClickAfterDrag}
       >
         {outline === null ? null : (
           <g data-map-outline>

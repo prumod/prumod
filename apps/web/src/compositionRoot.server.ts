@@ -4,8 +4,10 @@ import { PlaceCatalogue } from "@prumod/shared/places";
 import { createWorkersAI, type WorkersAISettings } from "workers-ai-provider";
 import { z } from "zod";
 import {
+  ASSISTANT_UNAVAILABLE_NOW,
   ConfirmChangesUseCase,
   ClearUnsentContextUseCase,
+  DEFAULT_DAILY_REQUESTS,
   CiteUseCase,
   CommentUseCase,
   contextActions,
@@ -14,6 +16,8 @@ import {
   GetContextUseCase,
   GetConversationUseCase,
   ModelInput,
+  NewConversationUseCase,
+  RevertUseCase,
   ScriptedAssistantRuntime,
   SendMessageUseCase,
   SetAssistantModeUseCase,
@@ -57,9 +61,10 @@ import { ActionCatalogue } from "./shared/actions/actions.js";
 import type { Company, CompanyRepository } from "./shared/modules/company/company.js";
 import { DrizzleCompanyRepository } from "./shared/modules/company/company.server.js";
 
+import type { AssistantProvider } from "./pages/privacy/modules/assistantProvider/assistantProvider.js";
+
 const DEFAULT_ANTHROPIC_MODEL = "claude-haiku-5-5";
 const DEFAULT_WORKERS_AI_MODEL = "@cf/openai/gpt-oss-120b";
-const DEFAULT_DAILY_REQUESTS = 20;
 
 /**
  * Claude's settings (design «Model input», Configuration): effort `low`, and the cache on the
@@ -117,7 +122,7 @@ class UnconfiguredAssistantRuntime implements AssistantRuntime {
   async run(): Promise<AssistantRunOutput> {
     return {
       outcome: "unavailable",
-      reply: "O assistente não está disponível agora.",
+      reply: ASSISTANT_UNAVAILABLE_NOW,
       modelMessages: [],
       unavailableReason: "error",
     };
@@ -126,7 +131,7 @@ class UnconfiguredAssistantRuntime implements AssistantRuntime {
   async summarize(): Promise<AssistantSummarizeOutput> {
     return {
       outcome: "unavailable",
-      reply: "O assistente não está disponível agora.",
+      reply: ASSISTANT_UNAVAILABLE_NOW,
       unavailableReason: "error",
     };
   }
@@ -163,6 +168,33 @@ function scriptedUnavailableReason(
   return reason.success ? reason.data : undefined;
 }
 
+type ParsedAssistantEnvironment = z.output<typeof assistantEnvSchema>;
+
+/** Claude through the Anthropic API: the key, the optional base URL, and the model, Haiku by default. */
+function anthropicChoice(
+  parsed: ParsedAssistantEnvironment,
+  apiKey: string,
+): AssistantRuntimeChoice {
+  return {
+    kind: "anthropic",
+    apiKey,
+    baseURL: parsed.ANTHROPIC_BASE_URL,
+    modelId: parsed.ANTHROPIC_MODEL ?? DEFAULT_ANTHROPIC_MODEL,
+  };
+}
+
+/** Workers AI through the stage's AI binding, with gpt-oss-120b by default. */
+function workersAiChoice(
+  parsed: ParsedAssistantEnvironment,
+  binding: WorkersAiBinding,
+): AssistantRuntimeChoice {
+  return {
+    kind: "workers-ai",
+    binding,
+    modelId: parsed.WORKERS_AI_MODEL ?? DEFAULT_WORKERS_AI_MODEL,
+  };
+}
+
 function resolveRuntimeChoice(env: AssistantEnvironment, request?: Request): ResolvedRuntimeChoice {
   const parsed = assistantEnvSchema.parse(env);
 
@@ -189,14 +221,7 @@ function resolveRuntimeChoice(env: AssistantEnvironment, request?: Request): Res
       );
     }
 
-    return {
-      ...limits,
-      choice: {
-        kind: "workers-ai",
-        binding: parsed.AI,
-        modelId: parsed.WORKERS_AI_MODEL ?? DEFAULT_WORKERS_AI_MODEL,
-      },
-    };
+    return { ...limits, choice: workersAiChoice(parsed, parsed.AI) };
   }
 
   if (parsed.ASSISTANT_PROVIDER === "anthropic") {
@@ -204,15 +229,7 @@ function resolveRuntimeChoice(env: AssistantEnvironment, request?: Request): Res
       throw new Error("ANTHROPIC_API_KEY is required when ASSISTANT_PROVIDER=anthropic.");
     }
 
-    return {
-      ...limits,
-      choice: {
-        kind: "anthropic",
-        apiKey: parsed.ANTHROPIC_API_KEY,
-        baseURL: parsed.ANTHROPIC_BASE_URL,
-        modelId: parsed.ANTHROPIC_MODEL ?? DEFAULT_ANTHROPIC_MODEL,
-      },
-    };
+    return { ...limits, choice: anthropicChoice(parsed, parsed.ANTHROPIC_API_KEY) };
   }
 
   if (parsed.ASSISTANT_PROVIDER === "scripted") {
@@ -224,26 +241,11 @@ function resolveRuntimeChoice(env: AssistantEnvironment, request?: Request): Res
   // An Anthropic key wins, so production moves from Workers AI to Anthropic by setting the key
   // alone (owner decision, 2026-12-03).
   if (parsed.ANTHROPIC_API_KEY) {
-    return {
-      ...limits,
-      choice: {
-        kind: "anthropic",
-        apiKey: parsed.ANTHROPIC_API_KEY,
-        baseURL: parsed.ANTHROPIC_BASE_URL,
-        modelId: parsed.ANTHROPIC_MODEL ?? DEFAULT_ANTHROPIC_MODEL,
-      },
-    };
+    return { ...limits, choice: anthropicChoice(parsed, parsed.ANTHROPIC_API_KEY) };
   }
 
   if (hosted && parsed.AI) {
-    return {
-      ...limits,
-      choice: {
-        kind: "workers-ai",
-        binding: parsed.AI,
-        modelId: parsed.WORKERS_AI_MODEL ?? DEFAULT_WORKERS_AI_MODEL,
-      },
-    };
+    return { ...limits, choice: workersAiChoice(parsed, parsed.AI) };
   }
 
   // The scripted fake is for local runs and tests. A hosted stage with no provider says the
@@ -251,6 +253,24 @@ function resolveRuntimeChoice(env: AssistantEnvironment, request?: Request): Res
   if (hosted) return { ...limits, choice: { kind: "unconfigured" } };
 
   return { ...limits, choice: scripted };
+}
+
+/**
+ * Who answers the assistant on this stage: the kind of the choice that `createAssistantRuntime`
+ * builds, so the privacy page names the provider that really receives the requests.
+ */
+export function assistantProviderOf(env: AssistantEnvironment): AssistantProvider {
+  try {
+    const { choice } = resolveRuntimeChoice(env);
+
+    return choice.kind === "anthropic" && choice.baseURL !== undefined
+      ? "anthropic-compatible"
+      : choice.kind;
+  } catch {
+    // A configuration that cannot build a runtime sends nothing to any provider, and the page that
+    // describes it must still render (the assistant itself fails on that configuration).
+    return "unconfigured";
+  }
 }
 
 /**
@@ -360,6 +380,24 @@ export function createActionCatalogue(
   ]);
 }
 
+/** The company repository on the request's database, for the routes that read the company alone. */
+export function createCompanyRepository(database: Database): CompanyRepository {
+  return new DrizzleCompanyRepository(database);
+}
+
+/** The access repository on the request's database, for the access module's use cases. */
+export function createAccessRepository(database: Database): AccessRepository {
+  return new DrizzleAccessRepository(database);
+}
+
+/** The repositories that the request context reads to check the session: access and company. */
+export function createAccessContextRepositories(database: Database) {
+  return {
+    access: new DrizzleAccessRepository(database),
+    company: new DrizzleCompanyRepository(database),
+  };
+}
+
 /**
  * Wires the web app's use cases for one request: the one place that picks their adapters
  * (CODING_STANDARDS.md «Constructor injection, wired by hand»). Server functions call it with the
@@ -368,21 +406,6 @@ export function createActionCatalogue(
  * is built only when a request reads `sendMessage`, so a misconfigured provider cannot break the
  * other server functions.
  */
-export function createCompanyRepository(database: Database): CompanyRepository {
-  return new DrizzleCompanyRepository(database);
-}
-
-export function createAccessRepository(database: Database): AccessRepository {
-  return new DrizzleAccessRepository(database);
-}
-
-export function createAccessContextRepositories(database: Database) {
-  return {
-    access: new DrizzleAccessRepository(database),
-    company: new DrizzleCompanyRepository(database),
-  };
-}
-
 export function createServices(database: Database, env: AssistantEnvironment, request?: Request) {
   const places = PlaceCatalogue.caop2025();
   const companies = new DrizzleCompanyRepository(database);
@@ -410,14 +433,32 @@ export function createServices(database: Database, env: AssistantEnvironment, re
     places,
   });
 
+  const comment = new CommentUseCase({
+    contexts,
+    findLotes,
+    places,
+    newId: () => crypto.randomUUID(),
+  });
+
+  const getContext = new GetContextUseCase({
+    contexts,
+    findLotes,
+    places,
+    concursos: getCitableConcurso,
+  });
+
   const assistantCatalogue = () =>
-    createActionCatalogue(companies, {
-      listLotes,
-      getComparison,
-      getConcurso,
-      findConcurso,
-      setLoteCategoria,
-    });
+    createActionCatalogue(
+      companies,
+      {
+        listLotes,
+        getComparison,
+        getConcurso,
+        findConcurso,
+        setLoteCategoria,
+      },
+      { comment, cite },
+    );
 
   return {
     updateCompanyProfile: new UpdateCompanyProfileUseCase(companies),
@@ -425,25 +466,31 @@ export function createServices(database: Database, env: AssistantEnvironment, re
     getConcurso,
     setLoteCategoria,
     getComparison,
-    getConversation: new GetConversationUseCase(conversations, preferences),
-    setAssistantMode: new SetAssistantModeUseCase(preferences),
-    comment: new CommentUseCase({ contexts, findLotes, places, newId: () => crypto.randomUUID() }),
-    cite,
-    getContext: new GetContextUseCase({
+    getConversation: new GetConversationUseCase({
+      conversations,
+      preferences,
       contexts,
-      findLotes,
-      places,
-      concursos: getCitableConcurso,
+      contextViews: getContext,
     }),
+    setAssistantMode: new SetAssistantModeUseCase(preferences),
+    comment,
+    cite,
+    getContext,
     editContextItem: new EditContextItemUseCase(contexts),
     deleteContextItem: new DeleteContextItemUseCase(contexts),
     clearUnsentContext: new ClearUnsentContextUseCase(contexts),
+    revert: new RevertUseCase(conversations),
+    newConversation: new NewConversationUseCase(conversations),
     get sendMessage() {
       const { runtime, dailyLimit, historyTokenLimit } = createAssistantRuntime(env, request);
 
       return new SendMessageUseCase({
         conversations,
+        companies,
         preferences,
+        contexts,
+        comment,
+        contextViews: getContext,
         alerts: createAlertClient(env),
         listLotes,
         catalogue: assistantCatalogue(),
@@ -459,6 +506,7 @@ export function createServices(database: Database, env: AssistantEnvironment, re
         conversations,
         preferences,
         companies,
+        listLotes,
         catalogue: assistantCatalogue(),
         runtime,
         modelInput: new ModelInput(historyTokenLimit),

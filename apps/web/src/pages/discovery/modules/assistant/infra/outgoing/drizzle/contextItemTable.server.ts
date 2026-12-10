@@ -3,6 +3,7 @@ import { check, index, pgTable, text, timestamp, unique, uuid } from "drizzle-or
 import { anuncioTable, concursoTable, loteTable } from "@prumod/db/schema/concursos";
 import { user } from "@prumod/db/schema/auth";
 import { companyTable } from "../../../../../../../shared/modules/company/company.server.js";
+import { conversationMessageTable } from "./conversationTable.server.js";
 
 /**
  * A comment or a citation that a person prepares for the assistant (design «Comments and citations
@@ -29,11 +30,27 @@ export const contextItemTable = pgTable(
     loteId: uuid("lote_id").references(() => loteTable.id, { onDelete: "restrict" }),
     field: text("field"),
     excerpt: text("excerpt"),
+    // The reply that the assistant wrote the item in; Reverter and «Nova conversa» delete it with
+    // that message, and an edit clears it. Null for the person's own items.
+    writtenInMessageId: uuid("written_in_message_id").references(
+      () => conversationMessageTable.id,
+      {
+        onDelete: "cascade",
+      },
+    ),
+    // The message the item went with; the item is unsent while it is null. Deleting that message
+    // makes the item unsent, never deleted: Reverter and «Nova conversa» delete sent items on purpose,
+    // in their batch, before they delete the messages (a forgotten delete then keeps the person's item).
+    sentWithMessageId: uuid("sent_with_message_id").references(() => conversationMessageTable.id, {
+      onDelete: "set null",
+    }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
     index("context_item_owner_idx").on(table.companyId, table.ownerUserId),
+    index("context_item_sent_with_idx").on(table.sentWithMessageId),
+    index("context_item_written_in_idx").on(table.writtenInMessageId),
     check("context_item_kind_check", sql`${table.kind} IN ('comment', 'citation')`),
     check("context_item_author_check", sql`${table.author} IN ('person', 'assistant')`),
     check("context_item_text_length_check", sql`char_length(${table.text}) <= 2000`),

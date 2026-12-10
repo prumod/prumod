@@ -107,7 +107,7 @@ describe("pattern-naming oxlint rules", () => {
       const failDir = join(pluginDir, "fixtures", fixtureDir, "fail");
 
       for (const file of fixtureFiles(failDir)) {
-        it(`fails on failing fixture ${relative(failDir, file)} with the decision number`, () => {
+        it(`fails on failing fixture ${relative(failDir, file)} with the decision number, for one violation`, () => {
           const result = runOxlint(file, rule);
 
           const [, ruleName] = rule.split("/");
@@ -115,6 +115,10 @@ describe("pattern-naming oxlint rules", () => {
           expect(result.status, result.output).not.toBe(0);
           expect(result.output).toContain(`pattern-naming(${ruleName})`);
           expect(result.output).toContain(decision);
+          // One violation per fixture, so a rule that stops catching it cannot hide behind another.
+          expect(result.output.split(`pattern-naming(${ruleName})`).length - 1, result.output).toBe(
+            1,
+          );
         });
       }
     });

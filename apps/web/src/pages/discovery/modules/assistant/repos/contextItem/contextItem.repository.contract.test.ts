@@ -18,7 +18,12 @@ import {
   type ContextAuthor,
   type ContextTargets,
 } from "../../domain/ContextItem.entity.js";
+import { defaultSearch } from "../../../../../../shared/modules/discovery/discovery.js";
+import { ContextItemSent } from "../../domain/exceptions/contextItemSent.exception.js";
 import { contextItemTable } from "../../infra/outgoing/drizzle/contextItemTable.server.js";
+import type { SaveTurnRecord } from "../conversation/conversation.repository.js";
+import { DrizzleConversationRepository } from "../conversation/DrizzleConversationRepository.server.js";
+import { saveTurnUnderClaim } from "../../../../../../../tests/support/saveTurnUnderClaim.js";
 import type { ContextItemRepository } from "./contextItem.repository.js";
 import { InMemoryContextItemRepositorySpy } from "./InMemoryContextItemRepositorySpy.js";
 import { DrizzleContextItemRepository } from "./DrizzleContextItemRepository.server.js";
@@ -26,6 +31,18 @@ import { DrizzleContextItemRepository } from "./DrizzleContextItemRepository.ser
 // Shared contract test for both ContextItemRepository adapters: runs against
 // InMemoryContextItemRepositorySpy and DrizzleContextItemRepository as cairn_web. A person's items
 // are reachable only by that person, in that company.
+
+/** The person whose request's turn sends items: their company and their account. */
+interface TurnOwner {
+  readonly companyId: string;
+  readonly userId: string;
+}
+
+/** The items that a turn writes with its reply, and the reply's message id. */
+interface TurnWrites {
+  readonly messageId: string;
+  readonly items: readonly ContextItem[];
+}
 
 interface ContextItemFixture {
   companyA: string;
@@ -44,6 +61,13 @@ interface ContextItemFixture {
   removeCompany(companyId: string): Promise<void>;
   /** The items stored for every person and company, loadable or not. */
   storedCount(): Promise<number>;
+  /** Marks the person's unsent item as sent with a message, as a request's turn does. */
+  sendItem(item: ContextItem): Promise<void>;
+  /**
+   * A request's turn of the owner that sends the given item ids, whoever wrote them; with `writes`,
+   * the turn's reply also writes those items.
+   */
+  sendTurn(owner: TurnOwner, sentIds: readonly string[], writes?: TurnWrites): Promise<void>;
   close(): Promise<void>;
 }
 
@@ -58,6 +82,16 @@ function targetsOf(item: ContextItem | undefined): ContextTargets | undefined {
 
 function createInMemoryFixture(): ContextItemFixture {
   let repo = new InMemoryContextItemRepositorySpy();
+
+  const sendTurn = async (owner: TurnOwner, sentIds: readonly string[], writes?: TurnWrites) => {
+    repo.attachTurn({
+      companyId: owner.companyId,
+      ownerUserId: owner.userId,
+      messageId: writes?.messageId ?? randomUUID(),
+      added: writes?.items ?? [],
+      sentIds,
+    });
+  };
 
   return {
     companyA: randomUUID(),
@@ -82,6 +116,10 @@ function createInMemoryFixture(): ContextItemFixture {
     async storedCount() {
       return repo.storedCount();
     },
+    sendTurn,
+    async sendItem(item) {
+      await sendTurn({ companyId: item.companyId, userId: item.ownerUserId }, [item.id]);
+    },
     async close() {},
   };
 }
@@ -105,8 +143,11 @@ async function createDrizzleFixture(): Promise<
   const loteIds = [randomUUID(), randomUUID(), randomUUID()];
   const concursoId = randomUUID();
   const anuncioId = randomUUID();
+  /** The conversation each person's turns go to: the first turn starts it, later ones continue it. */
+  const conversations = new Map<string, { readonly id: string; readonly messages: number }>();
 
   async function seed() {
+    conversations.clear();
     await database.admin.query(
       'TRUNCATE TABLE context_item_target, context_item, lote, concurso, entidade_adjudicante, company_alvara, company, session, account, verification, user_access, "user" RESTART IDENTITY CASCADE',
     );
@@ -177,6 +218,21 @@ async function createDrizzleFixture(): Promise<
 
   await seed();
 
+  const sendTurn = async (owner: TurnOwner, sentIds: readonly string[], writes?: TurnWrites) => {
+    const key = `${owner.companyId}:${owner.userId}`;
+    const open = conversations.get(key);
+    const conversation = { id: open?.id ?? randomUUID(), position: (open?.messages ?? 0) + 1 };
+
+    conversations.set(key, { id: conversation.id, messages: conversation.position });
+
+    const saved = await saveTurnUnderClaim(
+      new DrizzleConversationRepository(webDb),
+      turnSending(owner, sentIds, conversation, writes),
+    );
+
+    if (!saved.isOk) throw new Error(saved.error.message);
+  };
+
   return {
     companyA,
     companyB,
@@ -225,6 +281,10 @@ async function createDrizzleFixture(): Promise<
       );
 
       return rows[0].count;
+    },
+    sendTurn,
+    async sendItem(item) {
+      await sendTurn({ companyId: item.companyId, userId: item.ownerUserId }, [item.id]);
     },
     close: () => database.close(),
   };
@@ -297,6 +357,42 @@ function citationOf(
   if (!made.isOk) throw new Error(made.error.message);
 
   return made.value;
+}
+
+/** A request's turn of the owner that sends the ids with its message, as the request's batch writes it. */
+function turnSending(
+  owner: TurnOwner,
+  sentIds: readonly string[],
+  conversation: { readonly id: string; readonly position: number },
+  writes?: TurnWrites,
+): SaveTurnRecord {
+  return {
+    companyId: owner.companyId,
+    ownerUserId: owner.userId,
+    conversationId: conversation.id,
+    createConversation: conversation.position === 1,
+    message: {
+      id: writes?.messageId ?? randomUUID(),
+      position: conversation.position,
+      kind: "request",
+      text: "Pedido",
+      viewAtSend: defaultSearch,
+      turnInput: "Bloco + Pedido",
+      createdAt: T0,
+    },
+    run: {
+      id: randomUUID(),
+      position: 1,
+      modelMessages: [{ role: "assistant", content: "Resposta" }],
+      outcome: "completed",
+      reply: "Resposta",
+      createdAt: T0,
+    },
+    steps: [],
+    contextItems: { added: [...(writes?.items ?? [])], sentIds },
+    usageDay: "2026-12-02",
+    claimUntil: new Date("2026-12-02T10:03:00Z"),
+  };
 }
 
 function describeContract(name: string, createFixture: () => Promise<ContextItemFixture>) {
@@ -561,6 +657,144 @@ function describeContract(name: string, createFixture: () => Promise<ContextItem
 
       expect(await fixture.storedCount()).toBe(1);
       expect(await repo.unsentOf(fixture.companyA, fixture.userA)).toEqual([]);
+    });
+
+    describe("a sent item", () => {
+      it("is not saved: a save that the send overtook is refused, and the text stays", async () => {
+        const repo = fixture.repository();
+        const item = commentOf(fixture, ana());
+
+        await repo.add(item);
+
+        const edited = item.edit("Outro texto", T1);
+
+        if (!edited.isOk) throw new Error(edited.error.message);
+
+        await fixture.sendItem(item);
+
+        const saved = await repo.save(edited.value);
+
+        expect(saved.isOk ? undefined : saved.error).toBeInstanceOf(ContextItemSent);
+
+        const found = await repo.find(fixture.companyA, fixture.userA, item.id);
+
+        expect(found?.text).toBe("Vale a pena ver");
+        expect(found?.isUnsent).toBe(false);
+      });
+
+      it("is not removed: a remove that the send overtook is refused, and the item stays", async () => {
+        const repo = fixture.repository();
+        const item = commentOf(fixture, ana());
+
+        await repo.add(item);
+        await fixture.sendItem(item);
+
+        const removed = await repo.remove(fixture.companyA, fixture.userA, item.id);
+
+        expect(removed.isOk ? undefined : removed.error).toBeInstanceOf(ContextItemSent);
+        expect(await repo.find(fixture.companyA, fixture.userA, item.id)).toBeDefined();
+      });
+    });
+
+    describe("what a turn sends", () => {
+      it("sends only the owner's unsent items: another person's, another company's and a sent one stay as they are", async () => {
+        const repo = fixture.repository();
+        const mine = commentOf(fixture, ana());
+        const brunos = commentOf(fixture, bruno());
+        const inOther = commentOf(fixture, anaInB());
+
+        await repo.add(mine);
+        await repo.add(brunos);
+        await repo.add(inOther);
+        await fixture.sendTurn(ana(), [mine.id, brunos.id, inOther.id, mine.id]);
+
+        expect((await repo.find(fixture.companyA, fixture.userA, mine.id))?.isUnsent).toBe(false);
+        expect((await repo.find(fixture.companyA, fixture.userB, brunos.id))?.isUnsent).toBe(true);
+        expect((await repo.find(fixture.companyB, fixture.userA, inOther.id))?.isUnsent).toBe(true);
+      });
+
+      it("keeps the message an item was first sent with, when a later turn names it again", async () => {
+        const repo = fixture.repository();
+        const item = commentOf(fixture, ana());
+
+        await repo.add(item);
+        await fixture.sendTurn(ana(), [item.id]);
+
+        const first = await repo.find(fixture.companyA, fixture.userA, item.id);
+
+        await fixture.sendTurn(ana(), [item.id]);
+
+        const again = await repo.find(fixture.companyA, fixture.userA, item.id);
+
+        expect(first?.sentWithMessageId).toEqual(expect.any(String));
+        expect(again?.sentWithMessageId).toBe(first?.sentWithMessageId);
+      });
+
+      it("lists the person's sent items oldest first, with no unsent item and no one else's", async () => {
+        const repo = fixture.repository();
+
+        const first = commentOf(fixture, ana(), {
+          id: "00000000-0000-4000-8000-000000000002",
+          now: T0,
+        });
+
+        const second = commentOf(fixture, ana(), {
+          id: "00000000-0000-4000-8000-000000000001",
+          now: T0,
+        });
+
+        const unsent = commentOf(fixture, ana(), { now: T0 });
+        const brunos = commentOf(fixture, bruno(), { now: T0 });
+
+        await repo.add(first);
+        await repo.add(second);
+        await repo.add(unsent);
+        await repo.add(brunos);
+        await fixture.sendTurn(ana(), [first.id, second.id]);
+        await fixture.sendTurn(bruno(), [brunos.id]);
+
+        expect((await repo.sentOf(fixture.companyA, fixture.userA)).map((item) => item.id)).toEqual(
+          [second.id, first.id],
+        );
+      });
+
+      it("clears only the unsent items: a sent one stays sent and listed", async () => {
+        const repo = fixture.repository();
+        const sent = commentOf(fixture, ana());
+        const unsent = commentOf(fixture, ana());
+
+        await repo.add(sent);
+        await repo.add(unsent);
+        await fixture.sendTurn(ana(), [sent.id]);
+        await repo.clearUnsent(fixture.companyA, fixture.userA);
+
+        expect(await repo.unsentOf(fixture.companyA, fixture.userA)).toEqual([]);
+        expect((await repo.sentOf(fixture.companyA, fixture.userA)).map((item) => item.id)).toEqual(
+          [sent.id],
+        );
+      });
+    });
+
+    describe("an assistant's item", () => {
+      it("is no longer written by its reply once the person edits it, on both adapters", async () => {
+        const repo = fixture.repository();
+        const messageId = randomUUID();
+        const item = commentOf(fixture, ana(), { author: "assistant" });
+
+        await fixture.sendTurn(ana(), [], { messageId, items: [item.writtenIn(messageId)] });
+
+        const edited = item.edit("Corrigido pela Ana", T1);
+
+        if (!edited.isOk) throw new Error(edited.error.message);
+
+        await repo.save(edited.value);
+
+        const found = await repo.find(fixture.companyA, fixture.userA, item.id);
+
+        // result verification: the edit clears the reply that wrote the item, and the store keeps that
+        expect(found?.writtenInMessageId).toBeNull();
+        expect(found?.author).toBe("person");
+      });
     });
 
     describe("a citation", () => {

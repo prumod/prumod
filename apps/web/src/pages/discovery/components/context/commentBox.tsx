@@ -60,6 +60,7 @@ export function CommentBox({
   initialText,
   copy = commentCopy,
   blockedReason,
+  sendToAssistant,
   onSave,
   onCancel,
 }: {
@@ -71,11 +72,17 @@ export function CommentBox({
   initialText: string;
   copy?: BoxCopy;
   blockedReason?: string;
+  /**
+   * When given, the box offers «Enviar ao assistente», unticked: «Guardar» with it ticked sends the
+   * comment to the assistant on its own, instead of keeping it as unsent context (story 30a).
+   */
+  sendToAssistant?: (text: string) => Promise<void>;
   /** Resolves when the comment is saved and the box can close; rejects with the reason to show. */
   onSave: (text: string) => Promise<void>;
   onCancel: () => void;
 }) {
   const [text, setText] = useState(initialText);
+  const [sendNow, setSendNow] = useState(false);
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
 
@@ -84,7 +91,7 @@ export function CommentBox({
     setProblem(null);
 
     try {
-      await onSave(text);
+      await (sendNow && sendToAssistant !== undefined ? sendToAssistant(text) : onSave(text));
     } catch (error) {
       setProblem(error instanceof Error ? error.message : copy.saveFailure);
       setSaving(false);
@@ -129,6 +136,17 @@ export function CommentBox({
           <p role="alert" className="m-0 text-xs text-danger">
             {problem}
           </p>
+        )}
+        {sendToAssistant === undefined ? null : (
+          <label className="flex items-center gap-2 text-xs text-fg">
+            <input
+              type="checkbox"
+              className="size-3.5 accent-accent"
+              checked={sendNow}
+              onChange={(event) => setSendNow(event.target.checked)}
+            />
+            Enviar ao assistente
+          </label>
         )}
         <div className="flex justify-end gap-2">
           <DialogClose className={cancelClass}>Cancelar</DialogClose>

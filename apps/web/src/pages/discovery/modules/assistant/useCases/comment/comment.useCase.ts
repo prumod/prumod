@@ -1,4 +1,4 @@
-import { err, Exception, ok, type Result } from "@prumod/shared/model";
+import { err, Exception, type Result } from "@prumod/shared/model";
 import type { PlaceCatalogue } from "@prumod/shared/places";
 import type { ActionContext } from "../../../../../../shared/actions/actions.js";
 import type { Company } from "../../../../../../shared/modules/company/company.js";
@@ -6,13 +6,12 @@ import {
   RadiusFilter,
   type FindLotesUseCase,
 } from "../../../../../../shared/modules/discovery/discovery.js";
-import {
-  ContextItem,
-  type ContextTargets,
-  type InvalidContextText,
-} from "../../domain/ContextItem.entity.js";
+import { sinkOf } from "../contextSink.js";
+import { ContextItem, type ContextTargets } from "../../domain/ContextItem.entity.js";
+import type { InvalidContextText } from "../../domain/exceptions/invalidContextText.exception.js";
 import type { ContextItemRepository } from "../../repos/contextItem/contextItem.repository.js";
-import type { CommentInputDto } from "./comment.schema.js";
+import type { ContextActionContext } from "../requestContextItems.js";
+import type { CommentInputDto } from "../commentInput.js";
 
 /**
  * Returned when a lote or a place of the comment does not exist. Its message never repeats what
@@ -64,7 +63,22 @@ export class CommentUseCase {
     },
   ) {}
 
+  /** Stores the comment: in the request's sink when the assistant wrote it, else in the repository. */
   async execute(
+    context: ContextActionContext<Company>,
+    input: CommentInputDto,
+  ): Promise<Result<ContextItem, CommentException>> {
+    const comment = await this.prepare(context, input);
+
+    if (!comment.isOk) return comment;
+
+    await sinkOf(context, this.dependencies.contexts).add(comment.value);
+
+    return comment;
+  }
+
+  /** The comment as it would be stored, after the same checks, with nothing written. */
+  async prepare(
     context: ActionContext<Company>,
     input: CommentInputDto,
   ): Promise<Result<ContextItem, CommentException>> {
@@ -77,7 +91,7 @@ export class CommentUseCase {
 
     if (refusal !== undefined) return err(refusal);
 
-    const comment = ContextItem.comment({
+    return ContextItem.comment({
       id: this.dependencies.newId(),
       companyId: context.company.id,
       ownerUserId: context.actor.userId,
@@ -86,12 +100,6 @@ export class CommentUseCase {
       targets,
       now: context.now,
     });
-
-    if (!comment.isOk) return comment;
-
-    await this.dependencies.contexts.add(comment.value);
-
-    return ok(comment.value);
   }
 
   private async refusalOf(context: ActionContext<Company>, targets: ContextTargets) {
