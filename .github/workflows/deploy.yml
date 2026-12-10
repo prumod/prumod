@@ -57,6 +57,8 @@ jobs:
           COMPANY_LONGITUDE: ${{ vars.COMPANY_LONGITUDE }}
           # Optional: the assistant's requests per person per day (default 20).
           ASSISTANT_DAILY_REQUESTS: ${{ vars.ASSISTANT_DAILY_REQUESTS }}
+          # Optional: the password the deploy gives this stage's assistant login (assistant_<stage>).
+          CAIRN_ASSISTANT_PASSWORD: ${{ secrets.CAIRN_ASSISTANT_PASSWORD }}
           GIT_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
           CI: "true"
         run: bun run --cwd packages/infra deploy:testing --yes
