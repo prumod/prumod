@@ -99,7 +99,9 @@ describe("assistantLoginPassword", () => {
     ["129 characters", "a".repeat(129)],
     ["a plus sign", `${"a".repeat(31)}+`],
   ])("rejects %s", (_name, value) => {
-    expect(() => assistantLoginPassword(value)).toThrow(/CAIRN_ASSISTANT_PASSWORD must be 32 to 128/);
+    expect(() => assistantLoginPassword(value)).toThrow(
+      /CAIRN_ASSISTANT_PASSWORD must be 32 to 128/,
+    );
   });
 
   it("never quotes the rejected value", () => {

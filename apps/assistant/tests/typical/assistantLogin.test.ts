@@ -87,6 +87,7 @@ describe.each(stages)("the %s login", (role, password) => {
 
 describe("giveAssistantLogin", () => {
   it("refuses a role that is not an assistant stage login", async () => {
+    // SAFETY: the type refuses a name that is not an assistant login, and the test passes one on purpose to prove the runtime check.
     await expect(giveAssistantLogin(owner, "cairn_web" as never, stages[0][1])).rejects.toThrow(
       "Not an assistant login role.",
     );

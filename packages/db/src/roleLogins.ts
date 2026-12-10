@@ -47,11 +47,7 @@ export async function giveRoleLogin(db: Database, role: LoginRole, password: str
  * member of `cairn_assistant`. Running it again with the same password changes nothing. The password
  * is checked first, so a refused password leaves no half-made role.
  */
-export async function giveAssistantLogin(
-  db: Database,
-  role: AssistantLoginRole,
-  password: string,
-) {
+export async function giveAssistantLogin(db: Database, role: AssistantLoginRole, password: string) {
   if (!assistantLoginRoles.includes(role)) throw new RangeError("Not an assistant login role.");
 
   const checked = checkedPassword(role, password);

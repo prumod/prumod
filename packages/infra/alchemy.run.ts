@@ -43,9 +43,10 @@ const database = Effect.gen(function* () {
   // The assistant origin's login for this stage, optional: without its password the deploy leaves
   // the login alone. The owner chooses the password once and also gives it to the PC's listener.
   const stage = yield* Alchemy.Stage;
+
   const assistantPassword = yield* Config.Redacted("CAIRN_ASSISTANT_PASSWORD").pipe(
     Config.withDefault(Redacted.make("")),
-    Effect.map((secret) => assistantLoginPassword(Redacted.value(secret))),
+    Effect.map((secret) => Redacted.make(assistantLoginPassword(Redacted.value(secret)) ?? "")),
   );
 
   const company = companySeedEnvironment({
@@ -77,12 +78,9 @@ const database = Effect.gen(function* () {
       DATABASE_URL: Output.map(project.pooledConnectionUri, Redacted.make),
       CAIRN_WEB_PASSWORD: webPassword,
       CAIRN_COLLECTOR_PASSWORD: collectorPassword,
-      ...(assistantPassword === undefined
-        ? {}
-        : {
-            ASSISTANT_LOGIN_ROLE: `assistant_${stage}`,
-            CAIRN_ASSISTANT_PASSWORD: Redacted.make(assistantPassword),
-          }),
+      // An empty password leaves this stage's assistant login alone (giveRoleLogins.ts).
+      ASSISTANT_LOGIN_ROLE: `assistant_${stage}`,
+      CAIRN_ASSISTANT_PASSWORD: assistantPassword,
     },
     memo: false,
   });
