@@ -248,8 +248,8 @@ module.exports = {
       // Each app is a unit of deployment (project-structure.md): no app imports another.
       name: "apps-are-independent",
       severity: "error",
-      from: { path: "^apps/(backup|collector|web)/" },
-      to: { path: "^apps/(?:backup|collector|web)/", pathNot: "^apps/$1/" },
+      from: { path: "^apps/(assistant|backup|collector|web)/" },
+      to: { path: "^apps/(?:assistant|backup|collector|web)/", pathNot: "^apps/$1/" },
     },
     {
       name: "rpc-cannot-import-client",
@@ -275,7 +275,7 @@ module.exports = {
       severity: "error",
       from: { path: "^packages/shared/" },
       to: {
-        path: "^(?:apps/(?:backup|collector|web)/|packages/(?:db|infra|ui)/|@prumod/|@tanstack/|react(?:/|$)|drizzle-orm|cloudflare:|node:|zod(?:/|$)|.*node_modules/(?:@tanstack/|react(?:/|$)|react-dom/|drizzle-orm/|@neondatabase/|zod/))",
+        path: "^(?:apps/(?:assistant|backup|collector|web)/|packages/(?:db|infra|ui)/|@prumod/|@tanstack/|react(?:/|$)|drizzle-orm|cloudflare:|node:|zod(?:/|$)|.*node_modules/(?:@tanstack/|react(?:/|$)|react-dom/|drizzle-orm/|@neondatabase/|zod/))",
       },
     },
     {

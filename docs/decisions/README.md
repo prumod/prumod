@@ -10,3 +10,4 @@ One file per decision that is not an [ADR](../adr/): a choice about process, tes
 
 - [2026-11-10: No frontend E2E suite with a fake backend](2026-11-10-no-frontend-e2e-with-a-fake-backend.md)
 - [2026-11-10: Keep only tests bound to a scenario](2026-11-10-keep-only-scenario-tests.md)
+- [2026-12-10: Assistant reads its ownership check in one statement](2026-12-10-assistant-read-in-one-statement.md)

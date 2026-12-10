@@ -1,0 +1,21 @@
+{
+  "name": "@prumod/assistant",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "bun build src/server.ts --target bun --outdir dist",
+    "check-types": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@prumod/db": "workspace:*",
+    "@prumod/shared": "workspace:*",
+    "drizzle-orm": "catalog:",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@prumod/config": "workspace:*",
+    "@types/pg": "8.23.1",
+    "pg": "8.23.1",
+    "typescript": "catalog:"
+  }
+}

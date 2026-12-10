@@ -27,6 +27,21 @@
         "vitest-cucumber-context-mapper": "0.2.0",
       },
     },
+    "apps/assistant": {
+      "name": "@prumod/assistant",
+      "dependencies": {
+        "@prumod/db": "workspace:*",
+        "@prumod/shared": "workspace:*",
+        "drizzle-orm": "catalog:",
+        "zod": "catalog:",
+      },
+      "devDependencies": {
+        "@prumod/config": "workspace:*",
+        "@types/pg": "8.23.1",
+        "pg": "8.23.1",
+        "typescript": "catalog:",
+      },
+    },
     "apps/backup": {
       "name": "@prumod/backup",
       "dependencies": {
@@ -778,6 +793,8 @@
     "@prisma/query-plan-executor": ["@prisma/query-plan-executor@7.2.0", "", {}, "sha512-EOZmNzcV8uJ0mae3DhTsiHgoNCuu1J9mULQpGCh62zN3PxPTd+qI9tJvk5jOst8WHKQNwJWR3b39t0XvfBB0WQ=="],
 
     "@prumod/alint-plugin-semantic": ["@prumod/alint-plugin-semantic@workspace:packages/alint-plugin-semantic"],
+
+    "@prumod/assistant": ["@prumod/assistant@workspace:apps/assistant"],
 
     "@prumod/auth": ["@prumod/auth@workspace:packages/auth"],
 

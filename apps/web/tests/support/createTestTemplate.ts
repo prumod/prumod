@@ -40,7 +40,7 @@ try {
 
   // The migrations create the roles without a login, in the cluster. Only a test cluster lets them
   // sign in, and doing it once here keeps the fixtures from altering a shared role concurrently.
-  for (const role of ["cairn_collector", "cairn_web", "cairn_backup"]) {
+  for (const role of ["cairn_collector", "cairn_web", "cairn_backup", "cairn_assistant"]) {
     await root.query(
       `ALTER ROLE ${pg.escapeIdentifier(role)} LOGIN PASSWORD ${pg.escapeLiteral(rolePassword)}`,
     );

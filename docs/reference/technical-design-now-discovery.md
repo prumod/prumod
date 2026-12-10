@@ -514,6 +514,7 @@ Settled in [#233](https://github.com/prumod/prumod/issues/233#issuecomment-67269
   - `cairn_web`: SELECT on the public collection tables; SELECT, INSERT, UPDATE and DELETE on the company, person-private and auth tables, except `conversation_summary` (no DELETE: its row goes with its message).
   - `cairn_collector`: SELECT, INSERT and UPDATE on the public collection tables, `feed_cursor` and `cpv_table_state`; SELECT on `drizzle.__drizzle_migrations` (for `schemaBehind`); no DELETE, and nothing on the company, person-private or auth tables.
   - `cairn_backup`: SELECT on the seven public collection tables.
+  - `cairn_assistant`: SELECT on named columns only, for the assistant origin's first read-only path (`apps/assistant`): `session` (`id`, `expiresAt`, `userId`), `user` (`id`), `user_access` (`user_id`, `company_id`, `status`) and `conversation` (`id`, `company_id`, `owner_user_id`, `created_at`, `updated_at`). Created without a login, and no deploy gives it one. The operator must create its stage logins, `assistant_testing` and `assistant_production`, out of band and make each a member of `cairn_assistant`.
 
   The grants live in migrations, with no default privileges: all tables share one schema, so a default would give a new table to the wrong role. Each migration that adds a table grants it explicitly, and a typical test compares every table's grants with the list above. The deploy gives each login role its password (see below). Local and test databases create the same roles, so a missing grant fails in tests.
 

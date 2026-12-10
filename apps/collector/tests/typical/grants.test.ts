@@ -43,6 +43,15 @@ const web = [
 // Written by the web app, deleted only through the CASCADE of its message.
 const webWriteOnly = ["conversation_summary"];
 
+// The assistant's first read-only path: the browser session and its user, the person's approved
+// access to the company, and the ownership of the conversation. Only these columns, and no write.
+const assistantReads = {
+  conversation: ["company_id", "created_at", "id", "owner_user_id", "updated_at"],
+  session: ["expiresAt", "id", "userId"],
+  user: ["id"],
+  user_access: ["company_id", "status", "user_id"],
+};
+
 const read = ["SELECT"];
 const write = ["INSERT", "SELECT", "UPDATE"];
 const readWrite = ["DELETE", "INSERT", "SELECT", "UPDATE"];
@@ -50,6 +59,13 @@ const readWrite = ["DELETE", "INSERT", "SELECT", "UPDATE"];
 function grants(tables: readonly string[], privileges: readonly string[], schema = "public") {
   return tables.flatMap((table) =>
     privileges.map((privilege) => `${schema}.${table}: ${privilege}`),
+  );
+}
+
+// A column grant reads as `schema.table.column: PRIVILEGE`, so it cannot match a table grant.
+function columnGrants(columns: Record<string, readonly string[]>, schema = "public") {
+  return Object.entries(columns).flatMap(([table, names]) =>
+    names.map((column) => `${schema}.${table}.${column}: SELECT`),
   );
 }
 
@@ -65,10 +81,13 @@ const expected = {
     ...grants(["__drizzle_migrations"], read, "drizzle"),
   ].sort(),
   cairn_backup: grants(publicCollection, read).sort(),
+  cairn_assistant: columnGrants(assistantReads).sort(),
 } satisfies Record<string, string[]>;
 
 let database: DisposableDatabase;
 
+// The table grants and the column grants of one role, as `schema.table: PRIVILEGE` and
+// `schema.table.column: PRIVILEGE`.
 async function grantsOf(on: DisposableDatabase, role: string) {
   const { rows } = await on.admin.query<{ grant: string }>(
     `SELECT n.nspname || '.' || c.relname || ': ' || a.privilege_type AS grant
@@ -77,7 +96,14 @@ async function grantsOf(on: DisposableDatabase, role: string) {
        CROSS JOIN LATERAL aclexplode(c.relacl) a
        JOIN pg_roles r ON r.oid = a.grantee
       WHERE r.rolname = $1
-      ORDER BY 1`,
+     UNION ALL
+     SELECT n.nspname || '.' || c.relname || '.' || att.attname || ': ' || a.privilege_type
+       FROM pg_attribute att
+       JOIN pg_class c ON c.oid = att.attrelid
+       JOIN pg_namespace n ON n.oid = c.relnamespace
+       CROSS JOIN LATERAL aclexplode(att.attacl) a
+       JOIN pg_roles r ON r.oid = a.grantee
+      WHERE r.rolname = $1 AND att.attnum > 0 AND NOT att.attisdropped`,
     [role],
   );
 
@@ -111,20 +137,21 @@ describe("database roles", () => {
   );
 
   it("creates the program roles without a login of their own and without superuser rights", async () => {
-    // The test database gave them a login; the attributes the migration sets are the rest.
+    // The test database gave them a login; the attributes the migration sets are the rest. cairn_assistant
+    // is NOINHERIT: it takes no privilege from a role it is made a member of.
     const { rows } = await database.admin.query(
       `SELECT rolname, rolsuper, rolcreaterole, rolcreatedb, rolbypassrls, rolinherit
          FROM pg_roles WHERE rolname LIKE 'cairn\\_%' ORDER BY rolname`,
     );
 
     expect(rows).toEqual(
-      ["cairn_backup", "cairn_collector", "cairn_web"].map((rolname) => ({
+      ["cairn_assistant", "cairn_backup", "cairn_collector", "cairn_web"].map((rolname) => ({
         rolname,
         rolsuper: false,
         rolcreaterole: false,
         rolcreatedb: false,
         rolbypassrls: false,
-        rolinherit: true,
+        rolinherit: rolname !== "cairn_assistant",
       })),
     );
   });
@@ -237,5 +264,6 @@ describe("database roles on a database the deploy migrates", () => {
     );
     expect(await grantsOf(deployed, "cairn_web")).toEqual(expected.cairn_web);
     expect(await grantsOf(deployed, "cairn_backup")).toEqual(expected.cairn_backup);
+    expect(await grantsOf(deployed, "cairn_assistant")).toEqual(expected.cairn_assistant);
   });
 });

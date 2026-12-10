@@ -1,0 +1,9 @@
+{
+  "extends": "@prumod/config/tsconfig.base.json",
+  "include": ["src/**/*.ts", "tests/**/*.ts"],
+  "compilerOptions": {
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "types": ["node"]
+  }
+}
