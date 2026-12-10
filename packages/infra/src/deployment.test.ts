@@ -1,5 +1,7 @@
+import { generateKeyPairSync } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import {
+  assistantOriginSettings,
   assistantSettings,
   assistantLoginPassword,
   collectorPassword,
@@ -81,6 +83,56 @@ describe("assistantSettings", () => {
       ).toThrow("ASSISTANT_DAILY_REQUESTS must be a whole number from 1 to 1000.");
     },
   );
+});
+
+describe("assistantOriginSettings", () => {
+  // A throwaway key made for this test.
+  const pem = generateKeyPairSync("ed25519")
+    .privateKey.export({ type: "pkcs8", format: "pem" })
+    .toString();
+
+  const secrets = { clientId: "id.access", clientSecret: "secret-value", privateKey: pem };
+
+  it.each([
+    ["testing", "assistant-origin-testing.prumod.eu", "assistant-origin-testing"],
+    ["production", "assistant-origin.prumod.eu", "assistant-origin-production"],
+  ] as const)(
+    "takes the hostname and audience of the %s stage from the stage table",
+    (stage, hostname, audience) => {
+      // result verification
+      expect(assistantOriginSettings(stage, secrets)).toEqual({
+        ASSISTANT_ORIGIN_HOSTNAME: hostname,
+        ASSISTANT_ORIGIN_AUDIENCE: audience,
+        ASSISTANT_ORIGIN_CLIENT_ID: "id.access",
+        ASSISTANT_ORIGIN_CLIENT_SECRET: "secret-value",
+        ASSISTANT_ORIGIN_PRIVATE_KEY: pem.trim(),
+      });
+    },
+  );
+
+  it("leaves out each secret that is empty, as an unset GitHub secret arrives, and keeps the public values", () => {
+    // result verification
+    expect(
+      assistantOriginSettings("testing", { clientId: "", clientSecret: "  ", privateKey: "" }),
+    ).toEqual({
+      ASSISTANT_ORIGIN_HOSTNAME: "assistant-origin-testing.prumod.eu",
+      ASSISTANT_ORIGIN_AUDIENCE: "assistant-origin-testing",
+    });
+  });
+
+  it("stops the deploy for a private key that is not a PKCS8 PEM, without quoting it", () => {
+    // result verification
+    expect(() =>
+      assistantOriginSettings("testing", { ...secrets, privateKey: "secret-not-a-pem" }),
+    ).toThrow(new Error("ASSISTANT_ORIGIN_PRIVATE_KEY must be a PKCS8 PEM private key."));
+  });
+
+  it("stops the deploy for a stage that has no origin", () => {
+    // result verification
+    expect(() => assistantOriginSettings("dev", secrets)).toThrow(
+      "The assistant origin has no stage dev.",
+    );
+  });
 });
 
 describe("assistantLoginPassword", () => {

@@ -1,3 +1,5 @@
+import { assistantOriginStages } from "./assistantOrigin";
+
 export function deploymentConfig(stage: string, dev: boolean, revision?: string) {
   if (dev) {
     if (stage !== "dev") throw new Error("Local development stage must be dev");
@@ -92,6 +94,58 @@ export function assistantSettings(input: {
     anthropicModel: present(input.anthropicModel),
     dailyRequests,
   };
+}
+
+/** The Worker bindings that reach the assistant origin: two public values and, when set, three secrets. */
+type AssistantOriginEnv = {
+  ASSISTANT_ORIGIN_HOSTNAME: string;
+  ASSISTANT_ORIGIN_AUDIENCE: string;
+  ASSISTANT_ORIGIN_CLIENT_ID?: string;
+  ASSISTANT_ORIGIN_CLIENT_SECRET?: string;
+  ASSISTANT_ORIGIN_PRIVATE_KEY?: string;
+};
+
+/**
+ * What the Worker of a stage needs to call its assistant origin: the stage's public hostname and
+ * audience, from the same table the tunnel stack and the listener use, and each of the Access
+ * service token and the signing key that is set, since an unset GitHub secret arrives empty and is
+ * left out (the Worker then reads the origin as not configured). Throws before any resource changes
+ * when the key is not a PKCS8 PEM, which the Worker would otherwise refuse on every request. The
+ * messages never quote a value.
+ */
+export function assistantOriginSettings(
+  stage: string,
+  input: { clientId: string; clientSecret: string; privateKey: string },
+) {
+  if (!Object.hasOwn(assistantOriginStages, stage))
+    throw new Error(`The assistant origin has no stage ${stage}.`);
+
+  // SAFETY: Object.hasOwn above proves the stage is one of the table's keys.
+  const origin = assistantOriginStages[stage as keyof typeof assistantOriginStages];
+
+  const present = (value: string) => (value.trim() === "" ? undefined : value.trim());
+  const clientId = present(input.clientId);
+  const clientSecret = present(input.clientSecret);
+  const privateKey = present(input.privateKey);
+
+  if (
+    privateKey !== undefined &&
+    !/^-{5}BEGIN PRIVATE KEY-{5}[A-Za-z0-9+/=\s]+-{5}END PRIVATE KEY-{5}$/.test(privateKey)
+  )
+    throw new Error("ASSISTANT_ORIGIN_PRIVATE_KEY must be a PKCS8 PEM private key.");
+
+  const settings: AssistantOriginEnv = {
+    ASSISTANT_ORIGIN_HOSTNAME: origin.hostname,
+    ASSISTANT_ORIGIN_AUDIENCE: origin.audience,
+  };
+
+  if (clientId !== undefined) settings.ASSISTANT_ORIGIN_CLIENT_ID = clientId;
+
+  if (clientSecret !== undefined) settings.ASSISTANT_ORIGIN_CLIENT_SECRET = clientSecret;
+
+  if (privateKey !== undefined) settings.ASSISTANT_ORIGIN_PRIVATE_KEY = privateKey;
+
+  return settings;
 }
 
 /**

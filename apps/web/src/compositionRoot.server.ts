@@ -17,17 +17,22 @@ import {
   GetConversationUseCase,
   ModelInput,
   NewConversationUseCase,
+  ReadOriginConversationUseCase,
   RevertUseCase,
   ScriptedAssistantRuntime,
+  UnconfiguredAssistantOrigin,
   SendMessageUseCase,
   SetAssistantModeUseCase,
   type AssistantRunOutput,
+  type AssistantOrigin,
   type AssistantRuntime,
   type AssistantSummarizeOutput,
   type AssistantUnavailableReason,
 } from "./pages/discovery/modules/assistant/assistant.js";
 import {
   AiSdkAssistantRuntime,
+  AssistantOriginClient,
+  type AssistantOriginSettings,
   DrizzleAssistantPreferenceRepository,
   DrizzleContextItemRepository,
   type AiSdkModelSettings,
@@ -98,7 +103,38 @@ const assistantEnvSchema = z.object({
   AI: z.custom<WorkersAiBinding>((value) => value !== null && value !== undefined).optional(),
 });
 
-export type AssistantEnvironment = z.input<typeof assistantEnvSchema>;
+/** Blank text, as an unset GitHub secret arrives, reads as not set. */
+const optionalText = z
+  .string()
+  .optional()
+  .transform((value) => (value === undefined || value.trim() === "" ? undefined : value.trim()));
+
+const originHostnameMessage = "ASSISTANT_ORIGIN_HOSTNAME must be a hostname.";
+const originPrivateKeyMessage = "ASSISTANT_ORIGIN_PRIVATE_KEY must be a PKCS8 PEM private key.";
+
+/**
+ * The assistant origin's values: the stage's hostname and audience (public) and the Access service
+ * token and the stage's signing key (secrets). A value that is set must be well formed; the origin is
+ * configured only when all five are set. The messages never quote a value.
+ */
+const assistantOriginEnvSchema = z.object({
+  ASSISTANT_ORIGIN_HOSTNAME: optionalText.refine(
+    (value) => value === undefined || /^[a-z0-9.-]+$/i.test(value),
+    { error: originHostnameMessage },
+  ),
+  ASSISTANT_ORIGIN_AUDIENCE: optionalText,
+  ASSISTANT_ORIGIN_CLIENT_ID: optionalText,
+  ASSISTANT_ORIGIN_CLIENT_SECRET: optionalText,
+  ASSISTANT_ORIGIN_PRIVATE_KEY: optionalText.refine(
+    (value) =>
+      value === undefined ||
+      /^-{5}BEGIN PRIVATE KEY-{5}[A-Za-z0-9+/=\s]+-{5}END PRIVATE KEY-{5}$/.test(value),
+    { error: originPrivateKeyMessage },
+  ),
+});
+
+export type AssistantEnvironment = z.input<typeof assistantEnvSchema> &
+  z.input<typeof assistantOriginEnvSchema>;
 
 type AssistantRuntimeChoice =
   | { readonly kind: "scripted"; readonly unavailable?: AssistantUnavailableReason }
@@ -319,6 +355,55 @@ export function createAssistantRuntime(
   }
 }
 
+type AssistantOriginChoice =
+  | { readonly kind: "unconfigured" }
+  | { readonly kind: "client"; readonly settings: AssistantOriginSettings };
+
+function resolveOriginChoice(env: AssistantEnvironment): AssistantOriginChoice {
+  const parsed = assistantOriginEnvSchema.safeParse(env);
+
+  if (!parsed.success) throw new Error(parsed.error.issues[0]?.message);
+
+  const {
+    ASSISTANT_ORIGIN_HOSTNAME: hostname,
+    ASSISTANT_ORIGIN_AUDIENCE: audience,
+    ASSISTANT_ORIGIN_CLIENT_ID: accessClientId,
+    ASSISTANT_ORIGIN_CLIENT_SECRET: accessClientSecret,
+    ASSISTANT_ORIGIN_PRIVATE_KEY: privateKey,
+  } = parsed.data;
+
+  if (
+    hostname === undefined ||
+    audience === undefined ||
+    accessClientId === undefined ||
+    accessClientSecret === undefined ||
+    privateKey === undefined
+  )
+    return { kind: "unconfigured" };
+
+  return {
+    kind: "client",
+    settings: { hostname, audience, accessClientId, accessClientSecret, privateKey },
+  };
+}
+
+/**
+ * The assistant origin of this stage: the signing client when the stage has its hostname, audience,
+ * Access token and key, and otherwise an origin that refuses every read as not configured (local
+ * development and the test stage leave it unset). A value that is set and malformed throws.
+ */
+export function createAssistantOrigin(env: AssistantEnvironment): AssistantOrigin {
+  const choice = resolveOriginChoice(env);
+
+  switch (choice.kind) {
+    case "unconfigured":
+      return new UnconfiguredAssistantOrigin();
+
+    case "client":
+      return new AssistantOriginClient(choice.settings);
+  }
+}
+
 /** The discovery reads the catalogue's entries run; the name search of `findConcurso` is optional. */
 export type DiscoveryReads = {
   readonly listLotes: ListLotesUseCase;
@@ -481,6 +566,9 @@ export function createServices(database: Database, env: AssistantEnvironment, re
     clearUnsentContext: new ClearUnsentContextUseCase(contexts),
     revert: new RevertUseCase(conversations),
     newConversation: new NewConversationUseCase(conversations),
+    get readOriginConversation() {
+      return new ReadOriginConversationUseCase(createAssistantOrigin(env));
+    },
     get sendMessage() {
       const { runtime, dailyLimit, historyTokenLimit } = createAssistantRuntime(env, request);
 

@@ -5,6 +5,11 @@ export {
 } from "./infra/outgoing/assistantRuntime/AiSdkAssistantRuntime.server.js";
 
 export {
+  AssistantOriginClient,
+  type AssistantOriginSettings,
+} from "./infra/outgoing/assistantOrigin/AssistantOriginClient.server.js";
+
+export {
   alertEventBody,
   PostHogAlertClient,
 } from "./infra/outgoing/alerts/PostHogAlertClient.server.js";

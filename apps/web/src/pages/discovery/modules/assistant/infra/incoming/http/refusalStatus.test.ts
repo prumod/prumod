@@ -22,10 +22,15 @@ import {
   CommentTargetNotFound,
   CommentTargetOutsideRadius,
 } from "../../../useCases/comment/comment.useCase.js";
+import { OriginConversationNotFound } from "../../../domain/exceptions/originConversationNotFound.exception.js";
+import { OriginNotConfigured } from "../../../domain/exceptions/originNotConfigured.exception.js";
+import { OriginUnauthorized } from "../../../domain/exceptions/originUnauthorized.exception.js";
+import { OriginUnavailable } from "../../../domain/exceptions/originUnavailable.exception.js";
 import { contextItemStatusOf } from "./contextItemResponse.js";
 import {
   confirmChangesStatusOf,
   newConversationStatusOf,
+  readOriginConversationStatusOf,
   revertStatusOf,
   sendMessageStatusOf,
 } from "./refusalStatus.js";
@@ -63,6 +68,13 @@ describe("the HTTP status of an assistant refusal (#342)", () => {
 
   it("answers a «Nova conversa» that a request holds with 409", () => {
     expect(newConversationStatusOf(new ConversationPositionConflict())).toBe(409);
+  });
+
+  it("answers a conversation read through the origin as the origin answered: 401, 404, and 503 for an origin that is not configured or cannot be reached", () => {
+    expect(readOriginConversationStatusOf(new OriginUnauthorized())).toBe(401);
+    expect(readOriginConversationStatusOf(new OriginConversationNotFound())).toBe(404);
+    expect(readOriginConversationStatusOf(new OriginNotConfigured())).toBe(503);
+    expect(readOriginConversationStatusOf(new OriginUnavailable())).toBe(503);
   });
 
   it("answers a comment, citation, edit or delete on something unknown with 404", () => {

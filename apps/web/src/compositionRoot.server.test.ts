@@ -1,10 +1,20 @@
+import { generateKeyPairSync } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ScriptedAssistantRuntime } from "./pages/discovery/modules/assistant/assistant.js";
-import { AiSdkAssistantRuntime } from "./pages/discovery/modules/assistant/assistant.server.js";
+import {
+  OriginNotConfigured,
+  ScriptedAssistantRuntime,
+  UnconfiguredAssistantOrigin,
+} from "./pages/discovery/modules/assistant/assistant.js";
+import {
+  AiSdkAssistantRuntime,
+  AssistantOriginClient,
+} from "./pages/discovery/modules/assistant/assistant.server.js";
 import {
   assistantProviderOf,
   createAlertClient,
+  createAssistantOrigin,
   createAssistantRuntime,
+  createServices,
   SCRIPTED_MODEL_UNAVAILABLE_COOKIE,
 } from "./compositionRoot.server.js";
 
@@ -132,6 +142,87 @@ describe("the assistant runtime of a stage", () => {
     expect(createAssistantRuntime({ DEPLOYMENT_STAGE: "dev" }).runtime).toBeInstanceOf(
       ScriptedAssistantRuntime,
     );
+  });
+});
+
+describe("the assistant origin of a stage", () => {
+  const privateKey = generateKeyPairSync("ed25519")
+    .privateKey.export({ type: "pkcs8", format: "pem" })
+    .toString();
+
+  const configured = {
+    ASSISTANT_ORIGIN_HOSTNAME: "assistant-origin-testing.prumod.eu",
+    ASSISTANT_ORIGIN_AUDIENCE: "assistant-origin-testing",
+    ASSISTANT_ORIGIN_CLIENT_ID: "access-client-id.test",
+    ASSISTANT_ORIGIN_CLIENT_SECRET: "access-client-secret-test",
+    ASSISTANT_ORIGIN_PRIVATE_KEY: privateKey,
+  };
+
+  it("is the client of the hostname when the five values are set", () => {
+    // result verification
+    expect(createAssistantOrigin(configured)).toBeInstanceOf(AssistantOriginClient);
+  });
+
+  it.each([
+    ["a local stage with none of them", {}],
+    [
+      "every value blank, as an unset GitHub secret arrives",
+      Object.fromEntries(Object.keys(configured).map((name) => [name, ""])),
+    ],
+    [
+      "a stage whose secrets are not set",
+      {
+        ...configured,
+        ASSISTANT_ORIGIN_CLIENT_SECRET: "",
+        ASSISTANT_ORIGIN_PRIVATE_KEY: undefined,
+      },
+    ],
+    [
+      "a stage with the secrets but no hostname",
+      { ...configured, ASSISTANT_ORIGIN_HOSTNAME: undefined },
+    ],
+  ])("is not configured on %s, and refuses instead of crashing", async (_name, env) => {
+    const origin = createAssistantOrigin(env);
+
+    const result = await origin.readConversationHeader({
+      sessionId: "s",
+      conversationId: "9f1c2c2e-3b52-4a5e-8f55-1d3b6c5d7e11",
+      now: new Date(),
+    });
+
+    // result verification
+    expect(origin).toBeInstanceOf(UnconfiguredAssistantOrigin);
+    expect(!result.isOk && result.error).toBeInstanceOf(OriginNotConfigured);
+  });
+
+  it.each([
+    [
+      "ASSISTANT_ORIGIN_PRIVATE_KEY",
+      { ASSISTANT_ORIGIN_PRIVATE_KEY: "super-secret-but-not-a-pem" },
+      "ASSISTANT_ORIGIN_PRIVATE_KEY must be a PKCS8 PEM private key.",
+    ],
+    [
+      "ASSISTANT_ORIGIN_HOSTNAME",
+      { ASSISTANT_ORIGIN_HOSTNAME: "https://x.invalid/path" },
+      "ASSISTANT_ORIGIN_HOSTNAME must be a hostname.",
+    ],
+  ])("refuses a malformed %s with a message that quotes no value", (_name, wrong, message) => {
+    // result verification
+    expect(() => createAssistantOrigin({ ...configured, ...wrong })).toThrow(new Error(message));
+  });
+
+  it("is built only when the use case is read, so a malformed value cannot break the other server functions", () => {
+    // SAFETY: the repositories only keep the database; no query runs in this test.
+    const database = {} as never;
+
+    const services = createServices(database, {
+      ...configured,
+      ASSISTANT_ORIGIN_PRIVATE_KEY: "bad",
+    });
+
+    // result verification
+    expect(services.listLotes).toBeDefined();
+    expect(() => services.readOriginConversation).toThrow("ASSISTANT_ORIGIN_PRIVATE_KEY");
   });
 });
 
