@@ -117,6 +117,8 @@ packages/
   db/migrations/<timestamp_name>/     # Drizzle 1.0.0-rc.4 folder-based migrations
   infra/alchemy.run.ts                # Alchemy Cloudflare Website.Vite and Neon project stack
   infra/src/deployment.ts             # validated dev/testing/production bindings and domains
+  infra/assistantOrigin.run.ts        # the assistant origin's Cloudflare tunnel stack (stage `assistant-origin`, proposed name); defined, not deployed
+  infra/src/assistantOrigin.ts        # its plain-data configuration: two hostnames, each with its own port, audience, key id, credential name and Access application; `publicKeyId` is declared, and `apps/assistant` does not read it
   infra/test/alchemy.run.ts           # local acceptance Worker stack
   config/                             # workspace configuration package
 packages/shared/src/<module>/        # runtime-independent cross-workspace code (places, categorias, model)

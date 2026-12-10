@@ -1,4 +1,10 @@
 {
   "extends": "@prumod/config/tsconfig.base.json",
-  "include": ["alchemy.run.ts", "scripts/**/*.ts", "src/**/*.ts", "test/**/*.ts"]
+  "include": [
+    "alchemy.run.ts",
+    "assistantOrigin.run.ts",
+    "scripts/**/*.ts",
+    "src/**/*.ts",
+    "test/**/*.ts"
+  ]
 }
