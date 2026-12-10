@@ -95,6 +95,25 @@ export function assistantSettings(input: {
 }
 
 /**
+ * The stage's assistant login password, or undefined when it is empty: the assistant origin is
+ * optional, and a deploy without its password leaves the login alone. Checked before the deploy
+ * declares any resource, like the collector's. The message never quotes the value.
+ */
+export function assistantLoginPassword(value: string) {
+  const present = value.trim();
+
+  if (present === "") return undefined;
+
+  if (!/^[A-Za-z0-9-]{32,128}$/.test(present)) {
+    throw new Error(
+      "CAIRN_ASSISTANT_PASSWORD must be 32 to 128 characters: letters, digits or hyphens",
+    );
+  }
+
+  return present;
+}
+
+/**
  * The collector role's password, checked before the deploy declares any resource. It becomes part
  * of a SQL statement and of a URL, so only letters, digits and hyphens are accepted. The message
  * never quotes the value.

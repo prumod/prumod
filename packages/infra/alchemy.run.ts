@@ -9,6 +9,7 @@ import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import "varlock/auto-load";
 import {
+  assistantLoginPassword,
   assistantSettings,
   collectorPassword as checkedCollectorPassword,
   companySeedEnvironment,
@@ -37,6 +38,14 @@ const database = Effect.gen(function* () {
   // stops the deploy before anything changes.
   const collectorPassword = yield* Config.Redacted("CAIRN_COLLECTOR_PASSWORD").pipe(
     Effect.map((secret) => Redacted.make(checkedCollectorPassword(Redacted.value(secret)))),
+  );
+
+  // The assistant origin's login for this stage, optional: without its password the deploy leaves
+  // the login alone. The owner chooses the password once and also gives it to the PC's listener.
+  const stage = yield* Alchemy.Stage;
+  const assistantPassword = yield* Config.Redacted("CAIRN_ASSISTANT_PASSWORD").pipe(
+    Config.withDefault(Redacted.make("")),
+    Effect.map((secret) => assistantLoginPassword(Redacted.value(secret))),
   );
 
   const company = companySeedEnvironment({
@@ -68,6 +77,12 @@ const database = Effect.gen(function* () {
       DATABASE_URL: Output.map(project.pooledConnectionUri, Redacted.make),
       CAIRN_WEB_PASSWORD: webPassword,
       CAIRN_COLLECTOR_PASSWORD: collectorPassword,
+      ...(assistantPassword === undefined
+        ? {}
+        : {
+            ASSISTANT_LOGIN_ROLE: `assistant_${stage}`,
+            CAIRN_ASSISTANT_PASSWORD: Redacted.make(assistantPassword),
+          }),
     },
     memo: false,
   });

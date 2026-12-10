@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   assistantSettings,
+  assistantLoginPassword,
   collectorPassword,
   companySeedEnvironment,
   roleUrl,
@@ -80,6 +81,34 @@ describe("assistantSettings", () => {
       ).toThrow("ASSISTANT_DAILY_REQUESTS must be a whole number from 1 to 1000.");
     },
   );
+});
+
+describe("assistantLoginPassword", () => {
+  it("leaves the login out when the password is empty", () => {
+    expect(assistantLoginPassword("")).toBeUndefined();
+    expect(assistantLoginPassword("  ")).toBeUndefined();
+  });
+
+  it("accepts 32 to 128 letters, digits and hyphens", () => {
+    expect(assistantLoginPassword("a".repeat(32))).toBe("a".repeat(32));
+    expect(assistantLoginPassword(`A-9${"b".repeat(125)}`)).toHaveLength(128);
+  });
+
+  it.each([
+    ["31 characters", "a".repeat(31)],
+    ["129 characters", "a".repeat(129)],
+    ["a plus sign", `${"a".repeat(31)}+`],
+  ])("rejects %s", (_name, value) => {
+    expect(() => assistantLoginPassword(value)).toThrow(/CAIRN_ASSISTANT_PASSWORD must be 32 to 128/);
+  });
+
+  it("never quotes the rejected value", () => {
+    const value = `${"secret-".repeat(5)}+`;
+
+    expect(() => assistantLoginPassword(value)).toThrow(
+      expect.objectContaining({ message: expect.not.stringContaining("secret") }),
+    );
+  });
 });
 
 describe("collectorPassword", () => {
