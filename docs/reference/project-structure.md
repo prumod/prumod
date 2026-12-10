@@ -117,7 +117,7 @@ packages/
   db/migrations/<timestamp_name>/     # Drizzle 1.0.0-rc.4 folder-based migrations
   infra/alchemy.run.ts                # Alchemy Cloudflare Website.Vite and Neon project stack
   infra/src/deployment.ts             # validated dev/testing/production bindings and domains
-  infra/assistantOrigin.run.ts        # the assistant origin's Cloudflare tunnel stack (stage `assistant-origin`, proposed name); defined, not deployed
+  infra/assistantOrigin.run.ts        # the assistant origin's Cloudflare tunnel stack (stage `assistant-origin`); deployed
   infra/src/assistantOrigin.ts        # its plain-data configuration: two hostnames, each with its own port, audience, key id, credential name and Access application; `publicKeyId` is declared, and `apps/assistant` does not read it
   infra/test/alchemy.run.ts           # local acceptance Worker stack
   config/                             # workspace configuration package
@@ -137,7 +137,7 @@ apps/collector/
   tests/support/                      # the in-memory world, the system world, real-anúncio helpers
   tests/typical/                      # the database grants test
   tests/fixtures/diarioDaRepublica/   # real public anúncios as text (no PDFs)
-apps/assistant/                       # the assistant origin: a local Bun service on the PC (`@prumod/assistant`); not deployed
+apps/assistant/                       # the assistant origin: a local Bun service on the PC (`@prumod/assistant`), run by systemd user units ([how-to](../how-to/run-assistant-origin.md))
   src/server.ts                       # binds 127.0.0.1 on port 4101 (testing) or 4102 (production); caps the request body at 64 KiB
   src/config/                         # loadConfig: reads the proposed `ASSISTANT_*` environment variables
   src/assertion/                      # verifyAssertion: the Ed25519 assertion in the proposed header `x-assistant-assertion`
