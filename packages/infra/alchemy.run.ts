@@ -10,6 +10,7 @@ import * as Redacted from "effect/Redacted";
 import "varlock/auto-load";
 import {
   assistantLoginPassword,
+  assistantOriginSettings,
   assistantSettings,
   collectorPassword as checkedCollectorPassword,
   companySeedEnvironment,
@@ -118,12 +119,21 @@ type AssistantWorkerEnv = {
   ANTHROPIC_API_KEY?: Redacted.Redacted<string>;
   ANTHROPIC_MODEL?: string;
   ASSISTANT_DAILY_REQUESTS?: string;
+  // The assistant origin on the owner's PC (#394): the stage's public hostname and audience, and the
+  // Access service token and signing key, each left out when its GitHub secret is not set.
+  ASSISTANT_ORIGIN_HOSTNAME: string;
+  ASSISTANT_ORIGIN_AUDIENCE: string;
+  ASSISTANT_ORIGIN_CLIENT_ID?: Redacted.Redacted<string>;
+  ASSISTANT_ORIGIN_CLIENT_SECRET?: Redacted.Redacted<string>;
+  ASSISTANT_ORIGIN_PRIVATE_KEY?: Redacted.Redacted<string>;
 };
 
 const assistant = Effect.gen(function* () {
   const { managed } = yield* deployment;
 
   if (!managed) return {};
+
+  const stage = yield* Alchemy.Stage;
 
   const optional = (name: string) => Config.String(name).pipe(Config.withDefault(""));
 
@@ -133,7 +143,32 @@ const assistant = Effect.gen(function* () {
     dailyRequests: yield* optional("ASSISTANT_DAILY_REQUESTS"),
   });
 
-  const env: AssistantWorkerEnv = { AI: Cloudflare.Workers.AI() };
+  const optionalSecret = (name: string) =>
+    Config.Redacted(name).pipe(
+      Config.withDefault(Redacted.make("")),
+      Effect.map((secret) => Redacted.value(secret)),
+    );
+
+  const origin = assistantOriginSettings(stage, {
+    clientId: yield* optionalSecret("ASSISTANT_ORIGIN_CLIENT_ID"),
+    clientSecret: yield* optionalSecret("ASSISTANT_ORIGIN_CLIENT_SECRET"),
+    privateKey: yield* optionalSecret("ASSISTANT_ORIGIN_PRIVATE_KEY"),
+  });
+
+  const env: AssistantWorkerEnv = {
+    AI: Cloudflare.Workers.AI(),
+    ASSISTANT_ORIGIN_HOSTNAME: origin.ASSISTANT_ORIGIN_HOSTNAME,
+    ASSISTANT_ORIGIN_AUDIENCE: origin.ASSISTANT_ORIGIN_AUDIENCE,
+  };
+
+  if (origin.ASSISTANT_ORIGIN_CLIENT_ID !== undefined)
+    env.ASSISTANT_ORIGIN_CLIENT_ID = Redacted.make(origin.ASSISTANT_ORIGIN_CLIENT_ID);
+
+  if (origin.ASSISTANT_ORIGIN_CLIENT_SECRET !== undefined)
+    env.ASSISTANT_ORIGIN_CLIENT_SECRET = Redacted.make(origin.ASSISTANT_ORIGIN_CLIENT_SECRET);
+
+  if (origin.ASSISTANT_ORIGIN_PRIVATE_KEY !== undefined)
+    env.ASSISTANT_ORIGIN_PRIVATE_KEY = Redacted.make(origin.ASSISTANT_ORIGIN_PRIVATE_KEY);
 
   if (settings.anthropicApiKey !== undefined)
     env.ANTHROPIC_API_KEY = Redacted.make(settings.anthropicApiKey);

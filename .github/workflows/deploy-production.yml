@@ -53,6 +53,10 @@ jobs:
           ASSISTANT_DAILY_REQUESTS: ${{ vars.ASSISTANT_DAILY_REQUESTS }}
           # Optional: the password the deploy gives this stage's assistant login (assistant_<stage>).
           CAIRN_ASSISTANT_PASSWORD: ${{ secrets.CAIRN_ASSISTANT_PASSWORD }}
+          # Optional: how the Worker calls this stage's assistant origin (the Access service token and the stage's signing key).
+          ASSISTANT_ORIGIN_CLIENT_ID: ${{ secrets.ASSISTANT_ORIGIN_CLIENT_ID }}
+          ASSISTANT_ORIGIN_CLIENT_SECRET: ${{ secrets.ASSISTANT_ORIGIN_CLIENT_SECRET }}
+          ASSISTANT_ORIGIN_PRIVATE_KEY: ${{ secrets.ASSISTANT_ORIGIN_PRIVATE_KEY }}
           POSTHOG_PROJECT_TOKEN: ${{ secrets.POSTHOG_PROJECT_TOKEN }}
           GIT_SHA: ${{ github.sha }}
           CI: "true"
