@@ -61,6 +61,16 @@ Funcionalidade: Enviar comentários e citações ao assistente
     E a Ana tem 1 citação por enviar com o autor «Assistente» e o excerto «Município de Leiria»
 
   @backend
+  Cenário: O assistente deixa um comentário sem texto sobre um lote, que aparece como citação sem contar nem seguir ao Enviar
+    Dado que são 10:00 de 02/12/2026, hora de Lisboa
+    E que o Prumod tem o concurso «Escola Básica de Marrazes» com o lote 1 em Leiria, Leiria, Marrazes e Barosa
+    E que o modelo do assistente pede a ação «comment» sobre o lote 1 de «Escola Básica de Marrazes» sem texto
+    Quando a Ana pergunta ao assistente «deixa uma citação sobre a Escola»
+    Então o passo «comment» termina com o resultado «applied»
+    E o contexto por enviar tem o título «Contexto (0) · só segue ao Enviar»
+    E o contexto por enviar mostra a citação «Citação · lotes» com o autor «Assistente»
+
+  @backend
   Cenário: Editar um comentário escrito pelo assistente passa a mostrar a pessoa como autora
     Dado que são 10:00 de 02/12/2026, hora de Lisboa
     E que o Prumod tem o concurso «Escola Básica de Marrazes» com o lote 1 em Leiria, Leiria, Marrazes e Barosa

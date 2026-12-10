@@ -141,6 +141,16 @@ O agente da descoberta a quem a pessoa pede, em linguagem natural, o que pode fa
 _Evitar_: agente, chatbot, inteligência artificial
 _Fonte_: [T3 [01:28:08]](docs/product/transcriptions/transcricao_3_gestao_obras.txt#L495); [What does the assistant do, and how does it understand requests?](https://github.com/prumod/prumod/issues/172)
 
+**Comentário**:
+Um item do contexto com texto escrito pela pessoa, sobre um lote ou um local.
+
+**Citação**:
+Um item do contexto sem texto escrito pela pessoa, que remete para um lote ou um local.
+_Evitar_: referência, comentário sem texto
+
+**Comentários e citações**:
+Os dois tipos de item do contexto sobre lotes e locais, quando uma regra ou uma lista os abrange juntos. Uma lista só com comentários diz «comentários»; só com citações, diz «citações».
+
 **Contexto da conversa**:
 Os comentários e as citações, da pessoa ou do assistente, que seguem com os pedidos de uma conversa. Os lotes só selecionados não fazem parte dele.
 _Evitar_: contexto (sem mais), seleção (no sentido de contexto)

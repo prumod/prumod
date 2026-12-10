@@ -137,7 +137,7 @@ Given(
 );
 
 Given(
-  /^que (?:a|o) (\p{L}+) guardou um comentário sem texto sobre (o lote .+)$/u,
+  /^que (?:a|o) (\p{L}+) guardou uma citação sem texto sobre (o lote .+)$/u,
   async ({ browser }, name, lotes) => {
     const { page } = await actorFor(browser, name);
 
@@ -170,7 +170,11 @@ When(
 );
 
 async function chooseFromMenu(page: Page, option: string) {
-  await commentItems(page).first().getByRole("button", { name: "Opções do comentário" }).click();
+  // A comment without text is listed as a citação, so its menu carries that name.
+  await commentItems(page)
+    .first()
+    .getByRole("button", { name: /^Opções d[oa] (comentário|citação)$/ })
+    .click();
   await page.getByRole("menuitem", { name: option, exact: true }).click();
 }
 
@@ -267,11 +271,14 @@ Then(/^o contexto por enviar mantém o comentário «([^»]+)»$/, async ({ brow
   await expect(commentItems(page).filter({ hasText: text })).toHaveCount(1, SHOW);
 });
 
-Then(/^o contexto por enviar não tem nenhum comentário$/, async ({ browser }) => {
-  const { page } = await actorFor(browser, "Ana");
+Then(
+  /^o contexto por enviar não tem (?:nenhum comentário|nenhuma citação)$/,
+  async ({ browser }) => {
+    const { page } = await actorFor(browser, "Ana");
 
-  await expect(commentItems(page)).toHaveCount(0, SHOW);
-});
+    await expect(commentItems(page)).toHaveCount(0, SHOW);
+  },
+);
 
 When(
   /^(?:a|o) (\p{L}+), só com o teclado, seleciona o lote (\d+) de «([^»]+)», abre «Comentar», escreve «([^»]+)» e guarda$/u,

@@ -144,14 +144,14 @@ Funcionalidade: Comentar lotes e locais para preparar o contexto do assistente
     Então o contexto por enviar não tem nenhum comentário
     E o lote 1 de «Escola Básica de Marrazes» não mostra a marca de comentado
 
-  Cenário: Apagar um comentário sem texto não pede confirmação
+  Cenário: Apagar uma citação sem texto não pede confirmação
     Dado que o Prumod tem o concurso «Escola Básica de Marrazes» com o lote 1 em Leiria, Leiria, Marrazes e Barosa
     E que a Ana tem o e-mail verificado "ana@exemplo.test" e o acesso aprovado
     E a Ana tem sessão iniciada
     E a Ana abriu a descoberta
-    E que a Ana guardou um comentário sem texto sobre o lote 1 de «Escola Básica de Marrazes»
+    E que a Ana guardou uma citação sem texto sobre o lote 1 de «Escola Básica de Marrazes»
     Quando a Ana escolhe «Apagar» no menu «…» do comentário
-    Então o contexto por enviar não tem nenhum comentário
+    Então o contexto por enviar não tem nenhuma citação
     E não aparece nenhum pedido de confirmação
     E o lote 1 de «Escola Básica de Marrazes» não mostra a marca de comentado
 
@@ -174,9 +174,9 @@ Funcionalidade: Comentar lotes e locais para preparar o contexto do assistente
     E que a Ana tem o e-mail verificado "ana@exemplo.test" e o acesso aprovado
     E a Ana tem sessão iniciada
     E a Ana abriu a descoberta
-    E que a Ana guardou um comentário sem texto sobre o lote 1 de «Escola Básica de Marrazes»
+    E que a Ana guardou uma citação sem texto sobre o lote 1 de «Escola Básica de Marrazes»
     Quando a Ana clica em «Limpar tudo» no contexto por enviar
-    Então o contexto por enviar não tem nenhum comentário
+    Então o contexto por enviar não tem nenhuma citação
     E não aparece nenhum pedido de confirmação
 
   Cenário: Editar um comentário por enviar pelo menu «…»

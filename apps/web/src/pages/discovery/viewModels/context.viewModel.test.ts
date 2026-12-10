@@ -186,3 +186,21 @@ describe("ContextViewModel", () => {
     expect(shown?.deleteMessage).toBe("Vai apagar o comentário. Nada disto foi enviado.");
   });
 });
+
+// Decision (#337, naming «citação»): a comment without text reads as a citação in the list. It is
+// neither counted nor asked about before delete (PRD story 32), so the list keeps its entity's rules.
+describe("a comment without text, as the list shows it", () => {
+  it("reads as a citação and is not counted", () => {
+    const view = viewOf(item({ text: "   ", targetKind: "lotes" }));
+
+    expect(view.items.map((row) => row.heading)).toEqual(["Citação · lotes"]);
+    expect(view.title).toBe("Contexto (0) · só segue ao Enviar");
+  });
+
+  it("asks no confirmation before delete and says that it deletes a citação", () => {
+    const [shown] = viewOf(item({ text: "", targets: [] })).items;
+
+    expect(shown?.asksBeforeDelete).toBe(false);
+    expect(shown?.deleteMessage).toBe("Vai apagar a citação. Nada disto foi enviado.");
+  });
+});

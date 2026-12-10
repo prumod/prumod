@@ -73,20 +73,27 @@ export function authorLabelOf(item: ContextItemView): string | null {
   return item.author === "assistant" ? "Assistente" : null;
 }
 
+/**
+ * A comment without text is a citação in the list: a reference to its lotes or places, with no
+ * text of the person's own. It keeps the comment's entity, so it is not counted or sent (PRD story
+ * 32), and its row says «Citação».
+ */
 function commentOf(item: CommentItemView): CommentRowViewModel {
   const hasText = item.text.trim() !== "";
+  const kindLabel = item.targetKind === "lotes" ? "lotes" : "locais";
+  const about = item.targets.length === 0 ? "" : ` sobre ${namesOf(item.targets)}`;
 
   return {
     kind: "comment",
     id: item.id,
-    heading: `Comentário · ${item.targetKind === "lotes" ? "lotes" : "locais"}`,
+    heading: hasText ? `Comentário · ${kindLabel}` : `Citação · ${kindLabel}`,
     authorLabel: authorLabelOf(item),
     count: countOf(item),
     targets: item.targets.map(({ id, label }) => ({ id, label })),
     text: item.text,
     hasText,
     asksBeforeDelete: hasText,
-    deleteMessage: `Vai apagar o comentário${item.targets.length === 0 ? "" : ` sobre ${namesOf(item.targets)}`}. Nada disto foi enviado.`,
+    deleteMessage: `Vai apagar ${hasText ? "o comentário" : "a citação"}${about}. Nada disto foi enviado.`,
   };
 }
 

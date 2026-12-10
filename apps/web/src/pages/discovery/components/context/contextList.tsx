@@ -8,6 +8,11 @@ import { CommentBox, citationCopy, commentCopy } from "./commentBox.js";
 import { ConfirmDelete } from "./confirmDelete.js";
 import { refusalMessage } from "./refusalMessage.js";
 
+/** A comment without text is listed, edited and named as a citação (see `commentOf`). */
+function isShownAsCitation(item: ContextItemViewModel) {
+  return item.kind === "citation" || !item.hasText;
+}
+
 const smallButton =
   "m-0 cursor-pointer rounded-[7px] border border-line bg-panel px-2 py-0.5 text-xs text-fg hover:border-accent";
 
@@ -40,12 +45,13 @@ function ContextItemRow({
   onEdit: () => void;
   onDelete: () => void;
 }) {
-  const label = item.kind === "comment" ? "Opções do comentário" : "Opções da citação";
+  const shownAsCitation = isShownAsCitation(item);
+  const label = shownAsCitation ? "Opções da citação" : "Opções do comentário";
 
   return (
     <li
       data-context-item-id={item.id}
-      data-context-item-kind={item.kind}
+      data-context-item-kind={shownAsCitation ? "citation" : "comment"}
       aria-label={
         item.kind === "comment"
           ? `${item.heading}: ${item.targets.map((target) => target.label).join(", ")}`
@@ -138,7 +144,7 @@ export function ContextList({ operations }: { operations: ContextOperations }) {
   const view = ContextViewModel.fromDomain(context.data);
 
   const editCopy =
-    asking?.kind === "edit" && asking.item.kind === "citation" ? citationCopy : commentCopy;
+    asking?.kind === "edit" && isShownAsCitation(asking.item) ? citationCopy : commentCopy;
 
   async function changed(work: Promise<void>, fallback: string) {
     try {
@@ -154,10 +160,9 @@ export function ContextList({ operations }: { operations: ContextOperations }) {
     setAsking(null);
     setProblem(null);
 
-    const fallback =
-      item.kind === "comment"
-        ? "Não foi possível apagar o comentário."
-        : "Não foi possível apagar a citação.";
+    const fallback = isShownAsCitation(item)
+      ? "Não foi possível apagar a citação."
+      : "Não foi possível apagar o comentário.";
 
     void changed(operations.remove(item.id), fallback).catch((refusal: Error) =>
       setProblem(refusal.message),
@@ -212,8 +217,14 @@ export function ContextList({ operations }: { operations: ContextOperations }) {
       )}
       {asking?.kind === "edit" ? (
         <CommentBox
-          title={asking.item.kind === "comment" ? "Editar comentário" : "Editar nota da citação"}
-          fieldLabel={asking.item.kind === "comment" ? "Texto do comentário" : "Nota da citação"}
+          title={
+            asking.item.kind === "citation"
+              ? "Editar nota da citação"
+              : isShownAsCitation(asking.item)
+                ? "Editar citação"
+                : "Editar comentário"
+          }
+          fieldLabel={isShownAsCitation(asking.item) ? "Nota da citação" : "Texto do comentário"}
           about={
             asking.item.kind === "comment"
               ? asking.item.targets.map((target) => target.label)

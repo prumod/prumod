@@ -28,6 +28,7 @@ import {
   ANA_ID,
   DatabaseAssistantStore,
   MemoryAssistantStore,
+  makeGetContext,
   makeListLotes,
   makeSendUseCase,
   places,
@@ -39,6 +40,7 @@ import {
   defaultCompany,
   ensureSeeded,
 } from "../../support/assistantWorld.js";
+import { ContextViewModel } from "../../../src/pages/discovery/viewModels/context.viewModel.js";
 
 // High-value acceptance tests binding the @backend scenarios of
 // features/assistant/send-context-to-the-assistant.feature on both ContextItemRepository and
@@ -524,6 +526,52 @@ function bind(createStore: () => Promise<AssistantStore>) {
         })),
       ).toEqual([{ author: "assistant", excerpt: "Município de Leiria" }]);
     })
+    .scenario(
+      "O assistente deixa um comentário sem texto sobre um lote, que aparece como citação sem contar nem seguir ao Enviar",
+    )
+    .given("que são 10:00 de 02/12/2026, hora de Lisboa")(at10)
+    .and(
+      "que o Prumod tem o concurso «Escola Básica de Marrazes» com o lote 1 em Leiria, Leiria, Marrazes e Barosa",
+    )(concursoOf(ESCOLA))
+    .and(
+      "que o modelo do assistente pede a ação «comment» sobre o lote 1 de «Escola Básica de Marrazes» sem texto",
+    )((world: SendWorld) => {
+      world.customRuntime = new ScriptedAssistantRuntime(async (request) => {
+        const called = await request.tools.call("comment", {
+          loteIds: [await loteIdOf(world, ESCOLA)],
+          text: "",
+        });
+
+        world.step = called.step;
+
+        return repliedTo("Deixei a citação.");
+      });
+    })
+    .when("a Ana pergunta ao assistente «deixa uma citação sobre a Escola»")((world: SendWorld) =>
+      ask(world, "deixa uma citação sobre a Escola"),
+    )
+    .then("o passo «comment» termina com o resultado «applied»")((world: SendWorld) => {
+      // result verification
+      expect(world.step?.outcome).toBe("applied");
+    })
+    .and("o contexto por enviar tem o título «Contexto (0) · só segue ao Enviar»")(
+      async (world: SendWorld) => {
+        const view = (await makeGetContext(world).execute(contextFor(world))).getOrThrow();
+
+        // result verification: the empty comment is neither counted nor sent
+        expect(ContextViewModel.fromDomain(view).title).toBe("Contexto (0) · só segue ao Enviar");
+      },
+    )
+    .and("o contexto por enviar mostra a citação «Citação · lotes» com o autor «Assistente»")(
+      async (world: SendWorld) => {
+        const view = (await makeGetContext(world).execute(contextFor(world))).getOrThrow();
+        const rows = ContextViewModel.fromDomain(view).items;
+
+        // state verification: the row reads as a citação and names the assistant as its author
+        expect(rows.map((row) => row.heading)).toEqual(["Citação · lotes"]);
+        expect(rows.map((row) => row.authorLabel)).toEqual(["Assistente"]);
+      },
+    )
     .scenario("Editar um comentário escrito pelo assistente passa a mostrar a pessoa como autora")
     .given("que são 10:00 de 02/12/2026, hora de Lisboa")(at10)
     .and(

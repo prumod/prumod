@@ -59,7 +59,10 @@ function show(operations: ContextOperations) {
 }
 
 async function openMenuAndChoose(choice: "Editar" | "Apagar") {
-  const trigger = await screen.findByRole("button", { name: "Opções do comentário" });
+  // A comment without text is listed as a citação, so its trigger carries that name.
+  const trigger = await screen.findByRole("button", {
+    name: /^Opções d[oa] (comentário|citação)$/,
+  });
 
   fireEvent.pointerDown(trigger, { button: 0, pointerType: "mouse" });
   fireEvent.click(trigger);
@@ -113,13 +116,13 @@ describe("the list of unsent comments", () => {
     expect((await screen.findByRole("alert")).textContent).toBe("Sessão terminada.");
   });
 
-  it("says so when a comment cannot be deleted", async () => {
+  it("says so when an item without text cannot be deleted", async () => {
     show(operationsOf({ remove: async () => Promise.reject(new Error("offline")) }));
 
     await deleteTheComment();
 
     expect((await screen.findByRole("alert")).textContent).toBe(
-      "Não foi possível apagar o comentário.",
+      "Não foi possível apagar a citação.",
     );
   });
 
@@ -228,12 +231,24 @@ describe("the list of unsent comments", () => {
         }),
       );
 
-      await screen.findByText("Comentário · lotes");
+      await screen.findByText("Citação · lotes");
 
       expect(warned.mock.calls.flat().join(" ")).not.toContain("same key");
     } finally {
       warned.mockRestore();
     }
+  });
+
+  it("names an empty comment «Editar citação» in its edit dialog", async () => {
+    show(operationsOf({ load: async () => viewOf(item({ text: "" })) }));
+
+    await openMenuAndChoose("Editar");
+
+    const dialog = await screen.findByRole("dialog", { hidden: true });
+
+    expect(dialog.textContent).toContain("Editar citação");
+    expect(dialog.textContent).not.toContain("Editar comentário");
+    expect(screen.getByLabelText("Nota da citação")).toBeTruthy();
   });
 });
 
