@@ -45,6 +45,8 @@ export type SignedInContext = {
 
 export type ApprovedContext = {
   readonly user: SignedInPerson;
+  /** The id of the session that signed the request in: the assistant origin judges the session by it. */
+  readonly sessionId: string;
   readonly access: Access;
   readonly repository: AccessRepository;
   readonly company: Company;
@@ -124,6 +126,7 @@ export async function approvedContext(
   // SAFETY: the session comes from better-auth's user table, which has the fields of SignedInPerson.
   return ok({
     user: session.user as SignedInPerson,
+    sessionId: session.session.id,
     access,
     repository: repositories.access,
     company,

@@ -130,7 +130,7 @@ export function assistantOriginSettings(
 
   if (
     privateKey !== undefined &&
-    !/^-----BEGIN PRIVATE KEY-----[A-Za-z0-9+/=\s]+-----END PRIVATE KEY-----$/.test(privateKey)
+    !/^-{5}BEGIN PRIVATE KEY-{5}[A-Za-z0-9+/=\s]+-{5}END PRIVATE KEY-{5}$/.test(privateKey)
   )
     throw new Error("ASSISTANT_ORIGIN_PRIVATE_KEY must be a PKCS8 PEM private key.");
 

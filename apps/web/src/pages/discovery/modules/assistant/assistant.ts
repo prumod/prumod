@@ -12,6 +12,29 @@ export type {
 } from "./infra/outgoing/assistantRuntime/assistant.runtime.js";
 
 export type {
+  AssistantOrigin,
+  OriginConversationHeader,
+  OriginConversationRead,
+  OriginRefusal,
+} from "./domain/assistantOrigin.js";
+
+export { OriginConversationNotFound } from "./domain/exceptions/originConversationNotFound.exception.js";
+
+export { OriginNotConfigured } from "./domain/exceptions/originNotConfigured.exception.js";
+
+export { OriginUnauthorized } from "./domain/exceptions/originUnauthorized.exception.js";
+
+export { OriginUnavailable } from "./domain/exceptions/originUnavailable.exception.js";
+
+export { UnconfiguredAssistantOrigin } from "./infra/outgoing/assistantOrigin/UnconfiguredAssistantOrigin.js";
+
+export {
+  ReadOriginConversationUseCase,
+  type OriginReadContext,
+  type ReadOriginConversationException,
+} from "./useCases/readOriginConversation/readOriginConversation.useCase.js";
+
+export type {
   ConversationRepository,
   RecordAnswerRecord,
   SaveConfirmationRecord,

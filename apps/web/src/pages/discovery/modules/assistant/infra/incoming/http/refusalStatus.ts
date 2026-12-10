@@ -3,6 +3,7 @@ import type { ConfirmChangesException } from "../../../useCases/confirmChanges/c
 import type { NewConversationException } from "../../../useCases/newConversation/newConversation.useCase.js";
 import type { RevertException } from "../../../useCases/revert/revert.useCase.js";
 import type { SendMessageException } from "../../../useCases/sendMessage/sendMessage.useCase.js";
+import type { ReadOriginConversationException } from "../../../useCases/readOriginConversation/readOriginConversation.useCase.js";
 import { contextItemStatusOf } from "./contextItemResponse.js";
 
 /**
@@ -54,5 +55,20 @@ export function revertStatusOf(refusal: RevertException): HttpStatusCode {
 export function newConversationStatusOf(refusal: NewConversationException): HttpStatusCode {
   return refusal.match({
     ConversationPositionConflict: () => HttpStatus.Conflict,
+  });
+}
+
+/**
+ * The HTTP status of a conversation read through the assistant origin: the origin's own 401 and
+ * 404 as they came, and 503 when the origin is not configured or cannot give a verified answer.
+ */
+export function readOriginConversationStatusOf(
+  refusal: ReadOriginConversationException,
+): HttpStatusCode {
+  return refusal.match({
+    OriginUnauthorized: () => HttpStatus.Unauthorized,
+    OriginConversationNotFound: () => HttpStatus.NotFound,
+    OriginNotConfigured: () => HttpStatus.ServiceUnavailable,
+    OriginUnavailable: () => HttpStatus.ServiceUnavailable,
   });
 }
