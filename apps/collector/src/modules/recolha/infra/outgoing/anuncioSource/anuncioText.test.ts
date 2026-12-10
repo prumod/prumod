@@ -239,6 +239,109 @@ describe("parseAnuncioText", () => {
     },
   );
 
+  it.each(["419979421", "419979520"])(
+    "reads %s, a hasta pública de alienação de bens móveis, as another contract",
+    (id) => {
+      expect(read(id).getOrThrow()).toEqual({ kind: "outroContrato" });
+    },
+  );
+
+  it.each(["320069361", "320069634", "320069776", "320070079"])(
+    "reads %s, a free-form anúncio that is not an empreitada, as another contract",
+    (id) => {
+      expect(read(id).getOrThrow()).toEqual({ kind: "outroContrato" });
+    },
+  );
+
+  describe("a free-form empreitada (CP, no numbered template)", () => {
+    it("is stored with only what it prints: one lote, its price, its deadline, no place", () => {
+      const anuncio = empreitada("320069736");
+
+      expect(anuncio).toMatchObject({
+        identificacao: "320069736",
+        numero: "28969/2026",
+        alters: null,
+        motivo: null,
+        descricaoAlteracoes: null,
+        entidade: { designacao: "CP - COMBOIOS DE PORTUGAL, EPE", nipcRaw: "500498601" },
+        titulo:
+          "Concurso CP n.º 837291- Empreitada para a manutenção da infraestrutura de via-férrea sob gestão CP",
+        plataforma: null,
+        deadline: new Date("2026-12-27T23:59:00Z"),
+      });
+      expect(anuncio.lotes).toEqual([
+        {
+          numero: 1,
+          obra: "Concurso CP n.º 837291- Empreitada para a manutenção da infraestrutura de via-férrea sob gestão CP",
+          valorCents: 135_000_000,
+          cpv: null,
+          locais: [],
+          prazoExecucaoDias: null,
+        },
+      ]);
+    });
+
+    it("keeps its text without the signature that follows «Não é aplicável a parte II»", () => {
+      const { texto } = empreitada("320069736");
+
+      expect(texto).toContain("Preço Máximo Admitido: EUR 1.350.000€");
+      expect(texto).toContain("Não é aplicável a parte II do Código dos Contratos Públicos");
+      expect(texto).not.toContain("retirado da fixture");
+      expect(texto).not.toContain("Depósito legal");
+    });
+
+    it("has no valor when the price is not printed", () => {
+      const anuncio = empreitadaOf(
+        readText(
+          edited("320069736", ["2 Preço Máximo Admitido: EUR 1.350.000€\n", ""]),
+          "320069736",
+        ),
+      );
+
+      expect(anuncio.lotes[0]!.valorCents).toBeNull();
+    });
+
+    it("has no deadline when it is relative to the publication", () => {
+      const anuncio = empreitadaOf(
+        readText(
+          edited("320069736", [
+            "prorrogado por 20 dias, até\n27/12/2026",
+            "de 6 dias após a publicação",
+          ]),
+          "320069736",
+        ),
+      );
+
+      expect(anuncio.deadline).toBeNull();
+    });
+
+    it("reads an empreitada named only by its objeto", () => {
+      const anuncio = empreitadaOf(
+        readText(
+          edited("320069361", [
+            "Constitui seu objeto Prestação",
+            "Constitui seu objeto Empreitada de reparação",
+          ]),
+          "320069361",
+        ),
+      );
+
+      expect(anuncio.lotes).toHaveLength(1);
+      expect(anuncio.lotes[0]!.valorCents).toBe(24_231_543);
+    });
+  });
+
+  it("cannot read a numbered anúncio without a contract type or a hasta pública", () => {
+    expectUnreadable(
+      readText(
+        edited("419978781", ["Tipo de Contrato Principal: Aquisição de Serviços", "Outro: x"]),
+        "419978781",
+      ),
+      NoContractType,
+      "noContractType",
+    );
+  });
+
   it("cannot read a text without a contract type", () => {
     expectUnreadable(
       parseAnuncioText("PARTE L | CONTRATOS PÚBLICOS\nAviso", {

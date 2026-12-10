@@ -440,6 +440,131 @@ function lotesOf(
   return ok(lotes);
 }
 
+/** A line that opens a free-form anúncio's numbered item: «1 Consulta…», «3Local…» or none. */
+const itemNumber = /^\d+\s*/;
+
+/** The «Anúncio de procedimento n.º …» header's line number, or -1. */
+function headerIndex(lines: readonly string[]): number {
+  return lines.findIndex((line) => /^Anúncio de procedimento n\.º \S+$/.test(line));
+}
+
+const freeFormEntidadeLine = /^(?:\d+\s*)?Entidade contraente:/;
+
+/** The designation a free-form anúncio prints after its header, wrapped, up to «Entidade contraente». */
+function freeFormDesignacao(lines: readonly string[]): string | null {
+  const start = headerIndex(lines);
+
+  if (start < 0) return null;
+
+  const rest = lines.slice(start + 1);
+  const end = rest.findIndex((line) => freeFormEntidadeLine.test(line));
+
+  const printed = rest
+    .slice(0, end < 0 ? 0 : end)
+    .join(" ")
+    .replace(itemNumber, "");
+
+  return printed.replace(/\s+/g, " ").trim() || null;
+}
+
+/** The object line of a free-form anúncio: «3 Objeto do contrato a celebrar: …». */
+function freeFormObjeto(lines: readonly string[]): string | null {
+  const printed = lines
+    .map((line) => /^(?:\d+\s*)?Objeto do contrato(?: a celebrar)?:\s*(.*)$/.exec(line)?.[1])
+    .find((found) => found !== undefined);
+
+  return printed?.trim() ?? null;
+}
+
+/** The labelled value of a free-form item, as the line prints it («5 Preço Máximo Admitido: …»). */
+function freeFormValueOf(lines: readonly string[], label: string): string | null {
+  const value = lines
+    .map((line) => new RegExp(`^(?:\\d+\\s*)?${label}:\\s*(.*)$`).exec(line)?.[1])
+    .find((found) => found !== undefined);
+
+  return value?.trim() ?? null;
+}
+
+/** «EUR 1.350.000€», «242.315,43€», «€ 431 650,00»: cents; null when it is not a price in euros. */
+function freeFormCentsOf(printed: string | null): number | null {
+  const match =
+    printed === null
+      ? null
+      : /^(?:(?:EUR|€)\s*)?(\d{1,3}(?:[. ]\d{3})*|\d+)(?:,(\d{1,2}))?(?:\s*(?:EUR|€))?$/.exec(
+          printed,
+        );
+
+  if (!match || !/EUR|€/.test(printed!)) return null;
+
+  const cents =
+    Number(match[1]!.replace(/[. ]/g, "")) * 100 + Number((match[2] ?? "").padEnd(2, "0"));
+
+  return Number.isSafeInteger(cents) ? cents : null;
+}
+
+/**
+ * The deadline of a free-form anúncio when it prints one calendar date, «até 27/12/2026», as the
+ * end of that Lisbon day; null when it is relative («6º dia após a publicação») or unclear.
+ */
+function freeFormDeadlineOf(lines: readonly string[]): Date | null {
+  const start = lines.findIndex((line) =>
+    /^(?:\d+\s*)?Prazo de apresentação das propostas:/.test(line),
+  );
+
+  if (start < 0) return null;
+
+  // The value wraps onto the next line only when that line opens no numbered item or label.
+  const next = lines[start + 1];
+  const wraps = next !== undefined && !/^\d+\s*\p{L}/u.test(next) && !labelled.test(next);
+  const printed = [lines[start]!, ...(wraps ? [next] : [])].join(" ");
+  const dates = [...printed.matchAll(/\b(\d{2})\/(\d{2})\/(\d{4})\b/g)];
+
+  if (dates.length !== 1) return null;
+
+  const [, day, month, year] = dates[0]!.map(Number);
+  const instant = lisbonWallTime(year!, month!, day!, 23, 59);
+
+  return instant.isOk ? instant.value : null;
+}
+
+/** The text of a free-form anúncio up to its last printed sentence: the signature lines follow it. */
+function freeFormTexto(lines: readonly string[]): string {
+  const end = lines.findIndex((line) =>
+    /Não é aplicável a parte II do Código dos Contratos Públicos/.test(line),
+  );
+
+  const signature = lines.findIndex((line) =>
+    /^(?:\d+\s*)?Identificação do autor|^(?:Nome|Cargo):/i.test(line),
+  );
+
+  const cut = [end < 0 ? -1 : end + 1, signature].filter((index) => index >= 0);
+
+  return lines
+    .slice(0, cut.length === 0 ? undefined : Math.min(...cut))
+    .join("\n")
+    .trim();
+}
+
+/** A free-form anúncio names an empreitada in its designation or in its object line. */
+function namesAnEmpreitada(designacao: string, objeto: string | null): boolean {
+  return [designacao, objeto ?? ""].some((printed) => /\bempreitada\b/i.test(printed));
+}
+
+/**
+ * The entidade a free-form anúncio prints: the capitals line of the page furniture («2.ª série»,
+ * «N.º 238», the date, then the entidade), and the NIPC its «Entidade contraente» sentence gives.
+ */
+function freeFormEntidade(text: string, lines: readonly string[]) {
+  const furniture = text.split(/\r?\n/).map((line) => line.trim());
+  const designacao = furniture[furniture.indexOf("2.ª série") + 3];
+
+  const nipcRaw =
+    /pessoa coletiva(?: e matrícula)?\s+((?:\d\s?){9})\b/.exec(lines.join(" "))?.[1]?.trim() ??
+    null;
+
+  return designacao ? { designacao, nipcRaw } : null;
+}
+
 /** The text without section 28, which names the anúncio's authors (design #182). */
 function textoWithoutAuthors(lines: readonly string[]): string {
   return numberedLines(lines)
@@ -450,8 +575,71 @@ function textoWithoutAuthors(lines: readonly string[]): string {
 }
 
 /**
- * Reads one anúncio's extracted text. A text without «Tipo de Contrato Principal» cannot be read;
- * anything but an empreitada de obras públicas is another contract, kept only as its id. An
+ * A text without «Tipo de Contrato Principal»: a hasta pública (a sale) or a free-form anúncio
+ * that prints no numbered template (CP's «Não é aplicável a parte II do Código dos Contratos
+ * Públicos»). A free-form one that names an empreitada is stored with only what it prints; any
+ * other is another contract. Anything else, such as a numbered anúncio of another model or text
+ * with no recognisable shape, stays unreadable, so a real format change still alerts.
+ */
+function parseWithoutContractType(
+  text: string,
+  lines: readonly string[],
+  sections: Map<number, string[]>,
+  item: FeedItem,
+): Result<ParsedAnuncioText, Unreadable> {
+  const modelo = lines.find((line) => line.startsWith("Modelo de Anúncio:"));
+
+  if (modelo?.startsWith("Modelo de Anúncio: Hasta pública")) return ok({ kind: "outroContrato" });
+
+  if (modelo !== undefined || sections.size > 0 || headerIndex(lines) < 0)
+    return err(new NoContractType());
+
+  const designacao = freeFormDesignacao(lines);
+
+  if (designacao === null || !namesAnEmpreitada(designacao, freeFormObjeto(lines)))
+    return ok({ kind: "outroContrato" });
+
+  if (text.includes("\u0000")) return err(new NulCharacter());
+
+  const numero = /^Anúncio de procedimento n\.º (\S+)$/.exec(lines[headerIndex(lines)]!)?.[1];
+  const entidade = freeFormEntidade(text, lines);
+
+  if (numero === undefined || entidade === null) return err(new MissingIdentity());
+
+  return ok({
+    kind: "empreitada",
+    anuncio: {
+      identificacao: item.identificacao,
+      numero,
+      publicationDate: item.publicationDate,
+      link: item.link,
+      alters: null,
+      motivo: null,
+      descricaoAlteracoes: null,
+      entidade,
+      titulo: designacao,
+      plataforma: null,
+      deadline: freeFormDeadlineOf(lines),
+      texto: freeFormTexto(lines),
+      // Its place is not printed: no local gives «Localização desconhecida».
+      lotes: [
+        {
+          numero: 1,
+          obra: designacao,
+          valorCents: freeFormCentsOf(freeFormValueOf(lines, "Preço (?:Máximo Admitido|base)")),
+          cpv: null,
+          locais: [],
+          prazoExecucaoDias: null,
+        },
+      ],
+    },
+  });
+}
+
+/**
+ * Reads one anúncio's extracted text. A text without «Tipo de Contrato Principal» is read only as
+ * a hasta pública or a free-form anúncio (see `parseWithoutContractType`), otherwise it cannot be
+ * read; anything but an empreitada de obras públicas is another contract, kept only as its id. An
  * empreitada that prints a value the database could not store as printed, such as a NUL
  * character, an impossible date or a repeated lote, cannot be read either: it stays «por ler».
  */
@@ -468,7 +656,7 @@ export function parseAnuncioText(
   const objeto = sections.get(6) ?? [];
   const contract = valueOf(objeto, "Tipo de Contrato Principal");
 
-  if (contract === null) return err(new NoContractType());
+  if (contract === null) return parseWithoutContractType(text, lines, sections, item);
 
   if (contract !== empreitadaContract) return ok({ kind: "outroContrato" });
 
