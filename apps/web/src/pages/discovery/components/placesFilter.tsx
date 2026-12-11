@@ -1,5 +1,5 @@
 import { Toolbar, ToolbarButton } from "@ui-sdk/react/toolbar";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CommentedMark } from "./context/commentedMark.js";
 import { PlacesMap } from "./placesMap/placesMap.js";
 import { PlacesMapViewModel } from "../viewModels/placesMap.viewModel.js";
@@ -105,6 +105,30 @@ function PlaceRows(props: {
  */
 export function PlacesFilter(props: PlacesFilterProps) {
   const [open, setOpen] = useState(false);
+  const container = useRef<HTMLElement>(null);
+
+  // Esc and a click or touch outside the popover close it, as in any popover.
+  useEffect(() => {
+    if (!open) return;
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOpen(false);
+    };
+
+    const onPointerDown = (event: PointerEvent) => {
+      const inside = event.target instanceof Node && container.current?.contains(event.target);
+
+      if (!inside) setOpen(false);
+    };
+
+    document.addEventListener("keydown", onKeyDown);
+    document.addEventListener("pointerdown", onPointerDown);
+
+    return () => {
+      document.removeEventListener("keydown", onKeyDown);
+      document.removeEventListener("pointerdown", onPointerDown);
+    };
+  }, [open]);
 
   const { tree, company, applied, selection, commented, onToggle, onApply, onComment, onRemove } =
     props;
@@ -120,7 +144,7 @@ export function PlacesFilter(props: PlacesFilterProps) {
   });
 
   return (
-    <section aria-label="Locais" className="mb-4 grid gap-2">
+    <section aria-label="Locais" ref={container} className="relative mb-4 grid gap-2">
       <div className="flex flex-wrap items-center gap-2">
         <button
           type="button"
@@ -154,7 +178,7 @@ export function PlacesFilter(props: PlacesFilterProps) {
           id="places-panel"
           role="region"
           aria-label="Escolher locais"
-          className="grid gap-2 rounded-lg border border-line bg-panel p-3"
+          className="absolute top-full left-0 z-40 mt-1 grid max-h-[80vh] w-[min(44rem,100%)] gap-2 overflow-y-auto rounded-[10px] border border-line bg-panel p-3 shadow-[0_4px_16px_var(--shadow)]"
         >
           <PlacesMap
             map={PlacesMapViewModel.fromDomain({
