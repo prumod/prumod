@@ -57,12 +57,15 @@ function PlaceRows(props: {
 }) {
   const { node, parent, tree, selection, commented, onToggle } = props;
 
+  // The tree lists only the places with lotes under the current filters; a place that is ticked
+  // stays, so the person can still untick it.
+  const shown = node.children.filter(
+    (child) => child.lotes > 0 || isPlaceChecked(tree, selection, child.id),
+  );
+
   return (
     <li>
-      <div
-        data-place-id={node.id}
-        className={`flex items-center gap-2 py-0.5 ${node.lotes === 0 ? "text-muted" : ""}`}
-      >
+      <div data-place-id={node.id} className="flex items-center gap-2 py-0.5">
         <input
           type="checkbox"
           aria-label={placeLabelOf(node, parent)}
@@ -76,9 +79,9 @@ function PlaceRows(props: {
         </span>
         <span className="ml-auto text-xs whitespace-nowrap tabular-nums">{countTextOf(node)}</span>
       </div>
-      {node.children.length > 0 && (
+      {shown.length > 0 && (
         <ul className="mt-0.5 ml-3 grid list-none gap-0.5 border-l border-line pl-2 text-xs">
-          {node.children.map((child) => (
+          {shown.map((child) => (
             <PlaceRows
               key={child.id}
               node={child}
