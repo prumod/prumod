@@ -34,9 +34,9 @@ The Now modules, each built by the first slice that needed it (base: [What is th
 
 `apps/web/src/` splits the frontend from the modules that serve it:
 
-- `pages/<page>/` is one page of the frontend: `<page>.page.tsx`, `components/`, `viewModels/` (the page's `*.viewModel.ts` files), page-only client files (such as `pages/access/accessAuthClient.ts`), and `modules/<m>/` for the backend modules that only this page uses.
+- `pages/<page>/` is one page of the frontend: `<page>.page.tsx`, `components/`, `viewModels/` (the page's `*.viewModel.ts` files), page-only client files, and `modules/<m>/` for the backend modules that only this page uses.
 - `shared/modules/<m>/` holds a module that two or more pages use.
-- `shared/<support>/` (`actions/`, `analytics/`, `api/`, `observability/`, `theme/`) holds support code that sits below the modules.
+- `shared/<support>/` (`account/`, `actions/`, `analytics/`, `api/`, `observability/`, `theme/`) holds support code that sits below the modules.
 - `routes/` holds the TanStack file routes. They stay thin: they compose pages and never hold behavior.
 - The app's wiring sits flat in `src/`: `compositionRoot.server.ts`, `application.server.ts`, `config.server.ts`, `runtime.server.ts` and `worker.ts` (the Worker entry, `main` in `packages/infra/alchemy.run.ts`).
 
