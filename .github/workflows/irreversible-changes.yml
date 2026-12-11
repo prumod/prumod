@@ -1,0 +1,49 @@
+name: Irreversible changes
+
+# Fails a pull request that adds destructive SQL to a migration, or changes the Alchemy resources or the
+# backup's pruning and count guards, until it has the label `irreversible-reviewed`. Docs:
+# docs/agents/checks.md, «Irreversible changes». The `labeled` and `unlabeled` events re-run the check
+# when the label changes; a run that a newer one replaces is cancelled.
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, reopened, synchronize, labeled, unlabeled]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: irreversible-changes-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  irreversible-changes:
+    name: irreversible-changes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "24.22.0"
+      - name: Find destructive SQL and guarded files in the pull request
+        env:
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          REVIEWED: ${{ contains(github.event.pull_request.labels.*.name, 'irreversible-reviewed') }}
+        run: |
+          # The pull request's own copy of the script must not decide its own result: run the copy that
+          # the base holds. The first pull request, which adds the script, runs the one it brings.
+          script=scripts/check-irreversible-changes.mjs
+          if git cat-file -e "$PR_BASE:$script" 2> /dev/null; then
+            git show "$PR_BASE:$script" > "$RUNNER_TEMP/check-irreversible-changes.mjs"
+            script="$RUNNER_TEMP/check-irreversible-changes.mjs"
+          fi
+          args=("$PR_BASE" "$PR_HEAD")
+          if [[ "$REVIEWED" == true ]]; then
+            args+=(--reviewed)
+          fi
+          node "$script" "${args[@]}"

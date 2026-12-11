@@ -54,11 +54,22 @@ CI also runs `bun run db:generate` and fails when it writes or changes anything 
 
 A pull request with a migration regenerates it after each rebase onto `main`: delete the branch's migration folder, run `bun run db:generate` (add `--hints` when it asks about renames), and commit the result. Never edit a migration that `main` already holds.
 
-## Irreversible changes (target)
+## Irreversible changes
 
-This is an agreed target design, not yet built; the [resolution](https://github.com/prumod/prumod/issues/236#issuecomment-6727314558) is the source.
+The check `irreversible-changes` ([`.github/workflows/irreversible-changes.yml`](../../.github/workflows/irreversible-changes.yml), running [`scripts/check-irreversible-changes.mjs`](../../scripts/check-irreversible-changes.mjs)) fails a pull request until it has the label `irreversible-reviewed`, when the pull request:
 
-The required CI check `irreversible-changes` fails a pull request that adds destructive SQL to a new migration (`DROP`, `RENAME`, `ALTER … TYPE`, `SET NOT NULL`, `DELETE`, `TRUNCATE`), changes `packages/infra/alchemy.run.ts`, or changes the backup's prune or count-guard code. It keeps failing until the pull request has the label `irreversible-reviewed`.
+- adds a migration under `packages/db/migrations` that holds destructive SQL: `DROP`, `RENAME`, `ALTER … TYPE` (a column's type, or any `ALTER TYPE` except `ADD VALUE`), `SET NOT NULL`, `DELETE FROM` or `TRUNCATE`. Matching ignores case, comments, string literals and quoted names; `ON DELETE` in a foreign key and `GRANT … DELETE` do not match. Only added migration files are read, never one that `main` already holds;
+- changes `packages/infra/alchemy.run.ts`;
+- changes the backup's count guard: `apps/backup/src/manifest.ts` (`countsDropped`), `restoreCheck.ts` and `collectionCounts.ts`, or `apps/backup/workflow/daily-backup.yml`, where pruning will live. Pruning is not built yet; a change that moves the guard elsewhere must add that file to `guardedPaths` in the script, and its test fails when a guarded path no longer exists;
+- changes the check itself (the script or the workflow). In CI the base's copy of the script runs, so a pull request cannot loosen the check that judges it.
+
+The output names each file and the matched statement or reason. To run it locally, run `node scripts/check-irreversible-changes.mjs origin/main`; it exits 1 on a finding, 2 when it cannot diff. With the label the job still lists the findings and passes. The label is read when the pull request is opened, pushed to, labeled or unlabeled.
+
+What stays manual:
+
+- Making `irreversible-changes` a required status on `main` (repository ruleset), after it has run once on a pull request. Until then it reports but does not block a merge.
+- Reviewing and labeling: the label is the only evidence the check reads. It does not verify that the «Revisão irreversível» comment exists.
+- The checklist, the production deploy approval and the restore, below.
 
 The review runs in this order:
 
