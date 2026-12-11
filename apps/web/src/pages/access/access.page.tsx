@@ -1,5 +1,5 @@
 import { type ReactNode, useEffect, useState } from "react";
-import { authClient } from "./accessAuthClient.js";
+import { authClient } from "../../shared/account/accessAuthClient.js";
 import {
   getMyAccess,
   type MyAccessOutputDto,

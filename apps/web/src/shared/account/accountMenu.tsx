@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { authClient } from "../../pages/access/accessAuthClient.js";
+import { authClient } from "./accessAuthClient.js";
 
 /**
  * The signed-in person in the header: their Google picture, their name and «Sair». It renders
