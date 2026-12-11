@@ -98,6 +98,11 @@ function scan(sql) {
     /[eE]/.test(sql[at - 1] ?? "") &&
     !identifierCharacter.test(sql[at - 2] ?? "");
 
+  const startsWord = (at, word) =>
+    sql.slice(at, at + word.length).toUpperCase() === word &&
+    !identifierCharacter.test(sql[at - 1] ?? "") &&
+    !identifierCharacter.test(sql[at + word.length] ?? "");
+
   for (let i = 0; i < sql.length;) {
     const rest = sql.slice(i, i + 2);
 
@@ -151,6 +156,10 @@ function scan(sql) {
 
         if (!dataStatement.test(statement)) opaque.push(i);
       }
+    } else if (executableTags.length > 0 && startsWord(i, "EXECUTE")) {
+      // Dynamic SQL inside a scanned body: whatever it runs is built at run time, so fail closed.
+      opaque.push(i);
+      end = i + "EXECUTE".length;
     } else if (sql[i] === ";") {
       statementStart = i + 1;
     }

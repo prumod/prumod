@@ -141,6 +141,24 @@ describe("findDestructiveSql: executable dollar-quoted bodies", () => {
   });
 
   test.each([
+    "DO $body$ BEGIN EXECUTE 'DELETE FROM t'; END $body$;",
+    "DO $$ BEGIN execute format('DROP TABLE %I', 'x'); END $$;",
+    "DO $$ BEGIN EXECUTE 'SELECT 1'; END $$;",
+    "CREATE FUNCTION f() RETURNS void AS $$ BEGIN EXECUTE 'TRUNCATE t'; END $$ LANGUAGE plpgsql;",
+    "CREATE PROCEDURE p() LANGUAGE plpgsql AS $$ BEGIN EXECUTE some_variable; END $$;",
+  ])("flags dynamic SQL in a scanned body as an uninspectable executable body: %s", (sql) => {
+    expect(kindsOf(sql)).toContain("uninspectable executable body");
+  });
+
+  test("does not read a word that only contains EXECUTE, or a comment or literal that names it", () => {
+    expect(
+      findDestructiveSql(
+        "DO $$ BEGIN PERFORM executed_count(); -- EXECUTE x\n RAISE NOTICE 'EXECUTE y'; END $$;",
+      ),
+    ).toEqual([]);
+  });
+
+  test.each([
     "COMMENT ON TABLE lote IS $$DROP TABLE lote;$$;",
     "INSERT INTO note (text) VALUES ($$DELETE FROM x; TRUNCATE y$$);",
     "CREATE TABLE t (a text DEFAULT $tag$DROP TABLE x$tag$);",
