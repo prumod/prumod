@@ -38,6 +38,8 @@ run bun run build
 
 # The hooks check links at commit and push; the snapshots they validate have no Git data.
 run bun run check:links
+# Every repository pair has a contract test, and Vitest lists every test file; both read the tree and take seconds.
+run bun run check:test-guards
 # Proves the boundary rules themselves; they change rarely, so CI suffices.
 run bun run test:boundaries
 # Advisory data requires the network.
