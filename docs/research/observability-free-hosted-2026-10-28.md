@@ -41,7 +41,7 @@ No Cloudflare or PostHog account, deployed environment, quotas, auth configurati
 
 The earlier account-access limitation above was partially resolved through the user's existing Chrome desktop session:
 
-- Opened the production Worker identified by its `cairn.prumod.eu` custom domain. Its overview showed Workers Logs enabled and Workers Traces disabled.
+- Opened the production Worker identified by its `prumod.eu` custom domain. Its overview showed Workers Logs enabled and Workers Traces disabled.
 - Production overview showed 334 invocations and zero errors for the selected last-24-hours window. This is a snapshot, not a traffic forecast or ingestion-volume measurement.
 - Its Observability Events page explicitly stated the account was on the free plan with 200K events/day. The last-hour selection showed no events. Historical retention, trace enablement, and API authorization were not tested.
 - PostHog EU opened at its login page. This establishes only that this browser was not authenticated there; it does not establish whether the user has an account or which plan it uses.

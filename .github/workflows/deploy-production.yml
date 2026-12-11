@@ -70,7 +70,7 @@ jobs:
           for attempt in {1..40}; do
             : > "$body"
             status=$(curl --silent --max-time 5 --output "$body" --write-out '%{http_code}' \
-              https://cairn.prumod.eu/healthz) || status=000
+              https://prumod.eu/healthz) || status=000
             revision=$(jq -r 'if type == "object" and (.revision | type) == "string" then .revision else "unknown" end' "$body" 2>/dev/null) || revision=unknown
             printf 'HTTP %s revision=%s\n' "$status" "$revision"
             if [[ "$status" == 200 ]] && jq -e --arg sha "$GIT_SHA" \
