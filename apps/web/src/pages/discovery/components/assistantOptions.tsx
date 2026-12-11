@@ -47,8 +47,11 @@ export function AssistantOptions() {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") setOpen(false);
     };
+
     const onPointerDown = (event: PointerEvent) => {
-      if (!container.current?.contains(event.target as Node)) setOpen(false);
+      const inside = event.target instanceof Node && container.current?.contains(event.target);
+
+      if (!inside) setOpen(false);
     };
 
     document.addEventListener("keydown", onKeyDown);
