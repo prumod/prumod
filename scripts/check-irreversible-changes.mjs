@@ -1,12 +1,14 @@
 // The `irreversible-changes` check (docs/agents/checks.md, «Irreversible changes»).
 //
-//   node scripts/check-irreversible-changes.mjs <base> [<head>] [--reviewed]
+//   node scripts/check-irreversible-changes.mjs <base> [<head>] [--label-present]
 //
 // Lists what a pull request changes between <base> and <head> (default HEAD) that cannot be undone from
 // the repository: destructive SQL in a migration the pull request adds, and the files that keep the
-// production database and its backup safe. It exits 1 and names each finding, unless --reviewed says the
-// pull request carries the label `irreversible-reviewed`; it then names them and exits 0. Exit 2 means the
-// check itself could not run (a bad ref), never a pass.
+// production database and its backup safe. It exits 1 and names each finding, unless --label-present says
+// the pull request carries the label `irreversible-reviewed`; it then names them and exits 0. The script
+// only knows that the label is there, not that a review of this head happened: the workflow passes the
+// flag only on the `labeled` event of that label. Exit 2 means the check itself could not run (a bad
+// ref), never a pass.
 
 import { execFileSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
@@ -40,14 +42,27 @@ const destructive = [
   ["TRUNCATE", /\bTRUNCATE\b/i],
 ];
 
+const uninspectable = "uninspectable executable body";
+
+// A dollar-quoted body is read as SQL when the statement runs it, and masked as data when the statement
+// only stores it. Any other body is flagged: it may run, and the check cannot tell.
+const executableStatement = /^\s*(?:DO|CREATE\s+(?:OR\s+REPLACE\s+)?(?:FUNCTION|PROCEDURE))\b/i;
+const dataStatement = /^\s*(?:COMMENT\s+ON|INSERT\s+INTO|CREATE\s+TABLE|ALTER\s+TABLE)\b/i;
+const identifierCharacter = /[A-Za-z0-9_$\u0080-\uffff]/;
+
 /**
- * Reads the SQL once and returns two strings of its own length: `code` without comments, and `masked`
- * also without the text of string literals and quoted names, which keep their quotes. Comments become
- * spaces and quoted text becomes `_`, so an index in one is the same place in the other.
+ * Reads the SQL once and returns `code`, `masked` and `opaque`. `code` and `masked` are strings of the
+ * SQL's own length, indexed by UTF-16 unit throughout, so an index in one is the same place in the other
+ * and in the SQL. `code` has no comments. `masked` also has no text of string literals, quoted names and
+ * data bodies, which keep their quotes. Comments become spaces and quoted text becomes `_`. `opaque`
+ * lists where a dollar-quoted body could not be classified.
  */
 function scan(sql) {
-  const code = [...sql];
-  const masked = [...sql];
+  const code = sql.split("");
+  const masked = sql.split("");
+  const opaque = [];
+  const executableTags = [];
+  let statementStart = 0;
 
   const blank = (target, from, to, fill) => {
     for (let i = from; i < to; i += 1) if (sql[i] !== "\n") target[i] = fill;
@@ -63,21 +78,34 @@ function scan(sql) {
     return end === -1 ? sql.length : end + close.length;
   };
 
-  // A quoted run ends at the first closing quote that is not doubled ('it''s').
-  const quoted = (from, quote) => {
+  // A quoted run ends at the first closing quote that is not doubled ('it''s'). In an E'' literal a
+  // backslash also escapes the next character.
+  const quoted = (from, quote, escapes) => {
     for (let i = from + 1; i < sql.length; i += 1) {
-      if (sql[i] !== quote) continue;
+      if (escapes && sql[i] === "\\") i += 1;
+      else if (sql[i] === quote) {
+        if (sql[i + 1] !== quote) return i + 1;
 
-      if (sql[i + 1] !== quote) return i + 1;
-      i += 1;
+        i += 1;
+      }
     }
 
     return sql.length;
   };
 
+  const escapeLiteral = (at) =>
+    sql[at] === "'" &&
+    /[eE]/.test(sql[at - 1] ?? "") &&
+    !identifierCharacter.test(sql[at - 2] ?? "");
+
   for (let i = 0; i < sql.length;) {
     const rest = sql.slice(i, i + 2);
-    const dollar = /^\$[A-Za-z_]*\$/.exec(sql.slice(i, i + 64))?.[0];
+
+    const dollar =
+      sql[i] === "$"
+        ? /^\$(?:[A-Za-z_][A-Za-z0-9_]*)?\$/.exec(sql.slice(i, i + 64))?.[0]
+        : undefined;
+
     let end = i + 1;
 
     if (rest === "--") {
@@ -103,23 +131,40 @@ function scan(sql) {
 
       blankComment(i, end);
     } else if (sql[i] === "'" || sql[i] === '"') {
-      end = quoted(i, sql[i]);
+      end = quoted(i, sql[i], escapeLiteral(i));
       blankText(i + 1, end - 1);
+    } else if (dollar !== undefined && executableTags.at(-1) === dollar) {
+      // The end of an executable body: what follows it is the statement's own text again.
+      executableTags.pop();
+      end = i + dollar.length;
     } else if (dollar !== undefined) {
-      end = closing(i + dollar.length, dollar);
-      blankText(i + dollar.length, end - dollar.length);
+      const statement = masked.slice(statementStart, i).join("");
+
+      end = i + dollar.length;
+
+      if (executableStatement.test(statement)) {
+        // Read the body as SQL: its `;` end statements, so the next one starts there.
+        executableTags.push(dollar);
+      } else {
+        end = closing(i + dollar.length, dollar);
+        blankText(i + dollar.length, end - dollar.length);
+
+        if (!dataStatement.test(statement)) opaque.push(i);
+      }
+    } else if (sql[i] === ";") {
+      statementStart = i + 1;
     }
 
     i = end;
   }
 
-  return { code: code.join(""), masked: masked.join("") };
+  return { code: code.join(""), masked: masked.join(""), opaque };
 }
 
 /** Each destructive statement of the SQL, with the kind that matched: `{ kind, statement }[]`. */
 export function findDestructiveSql(sql) {
-  const { code, masked } = scan(sql);
-  const starts = [-1, ...[...masked].flatMap((char, index) => (char === ";" ? [index] : []))];
+  const { code, masked, opaque } = scan(sql);
+  const starts = [-1, ...masked.split("").flatMap((char, index) => (char === ";" ? [index] : []))];
 
   return starts
     .flatMap((start, index) => {
@@ -131,9 +176,10 @@ export function findDestructiveSql(sql) {
         .replace(/\s+/g, " ")
         .trim();
 
-      return destructive.flatMap(([kind, pattern]) =>
-        pattern.test(text) ? [{ kind, statement }] : [],
-      );
+      const kinds = destructive.flatMap(([kind, pattern]) => (pattern.test(text) ? [kind] : []));
+      const hidden = opaque.some((at) => at > start && at < end) ? [uninspectable] : [];
+
+      return [...kinds, ...hidden].map((kind) => ({ kind, statement }));
     })
     .filter(
       ({ kind, statement }, index, all) =>
@@ -171,12 +217,12 @@ function changesOf(base, head) {
 }
 
 function main(args) {
-  const reviewed = args.includes("--reviewed");
-  const [base, head = "HEAD"] = args.filter((arg) => arg !== "--reviewed");
+  const labelPresent = args.includes("--label-present");
+  const [base, head = "HEAD"] = args.filter((arg) => arg !== "--label-present");
 
   if (base === undefined) {
     console.error(
-      "Usage: node scripts/check-irreversible-changes.mjs <base> [<head>] [--reviewed]",
+      "Usage: node scripts/check-irreversible-changes.mjs <base> [<head>] [--label-present]",
     );
 
     return 2;
@@ -217,16 +263,16 @@ function main(args) {
   console.log(`Irreversible changes (${findings.length}):`);
   findings.forEach((finding) => console.log(`- ${finding}`));
 
-  if (reviewed) {
+  if (labelPresent) {
     console.log(
-      "The pull request has the label irreversible-reviewed; the findings above were reviewed.",
+      "Passing with the label present: irreversible-reviewed. The check cannot see whether the review of this head happened.",
     );
 
     return 0;
   }
 
   console.log(
-    "Needs the «Revisão irreversível» (docs/agents/checks.md, «Irreversible changes») and the label irreversible-reviewed.",
+    "Needs the «Revisão irreversível» of this head (docs/agents/checks.md, «Irreversible changes»). Re-apply the label irreversible-reviewed after reviewing this head.",
   );
 
   return 1;

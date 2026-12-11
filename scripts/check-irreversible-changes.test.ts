@@ -104,6 +104,89 @@ describe("findDestructiveSql", () => {
   });
 });
 
+describe("findDestructiveSql: executable dollar-quoted bodies", () => {
+  test.each([
+    ["DELETE", "DO $$ BEGIN DELETE FROM t; END $$;"],
+    ["DROP", "DO LANGUAGE plpgsql $body$ BEGIN DROP TABLE t; END $body$;"],
+    ["DELETE", "do $$ begin delete from t; end $$;"],
+    [
+      "TRUNCATE",
+      "CREATE OR REPLACE FUNCTION f() RETURNS void AS $$ BEGIN TRUNCATE t; END $$ LANGUAGE plpgsql;",
+    ],
+    ["DROP", "CREATE PROCEDURE p() LANGUAGE sql AS $$ DROP TABLE t $$;"],
+    ["DROP", "DO $$ BEGIN EXECUTE $q$DROP TABLE t$q$; END $$;"],
+    [
+      "DROP",
+      "CREATE FUNCTION f() RETURNS void AS $f$ BEGIN DROP TABLE t; END $f$ LANGUAGE plpgsql;",
+    ],
+  ])("fails on %s inside %s", (kind, sql) => {
+    expect(kindsOf(sql)).toContain(kind);
+  });
+
+  test.each([
+    "DO $$ BEGIN ALTER TABLE t ADD CONSTRAINT c FOREIGN KEY (a) REFERENCES u (id) ON DELETE SET NULL; EXCEPTION WHEN duplicate_object THEN NULL; END $$;",
+    "DO $$ BEGIN RAISE NOTICE 'DELETE FROM t'; END $$;",
+    "DO $$ BEGIN -- DROP TABLE t;\n CREATE INDEX i ON t (a); END $$;",
+    "CREATE FUNCTION touch() RETURNS trigger AS $$ BEGIN NEW.updated_at = now(); RETURN NEW; END $$ LANGUAGE plpgsql;",
+  ])("passes an additive body: %s", (sql) => {
+    expect(findDestructiveSql(sql)).toEqual([]);
+  });
+
+  test.each([
+    "SELECT format($$DROP TABLE t$$);",
+    "EXECUTE $$DELETE FROM t$$;",
+    "CREATE RULE r AS ON INSERT TO t DO INSTEAD $$ NOTHING $$;",
+  ])("flags a body it cannot classify as an uninspectable executable body: %s", (sql) => {
+    expect(kindsOf(sql)).toEqual(["uninspectable executable body"]);
+  });
+
+  test.each([
+    "COMMENT ON TABLE lote IS $$DROP TABLE lote;$$;",
+    "INSERT INTO note (text) VALUES ($$DELETE FROM x; TRUNCATE y$$);",
+    "CREATE TABLE t (a text DEFAULT $tag$DROP TABLE x$tag$);",
+    "ALTER TABLE t ADD COLUMN a text DEFAULT $$TRUNCATE x$$;",
+  ])("still ignores a dollar-quoted value: %s", (sql) => {
+    expect(findDestructiveSql(sql)).toEqual([]);
+  });
+});
+
+describe("findDestructiveSql: characters outside the Basic Multilingual Plane", () => {
+  test("finds a DROP after several emoji in a literal", () => {
+    expect(findDestructiveSql("SELECT '😀😀😀😀😀'; DROP TABLE t;")).toEqual([
+      { kind: "DROP", statement: "DROP TABLE t" },
+    ]);
+  });
+
+  test("reports the statement text exactly after one emoji", () => {
+    expect(findDestructiveSql("SELECT '😀'; DROP TABLE x;")).toEqual([
+      { kind: "DROP", statement: "DROP TABLE x" },
+    ]);
+  });
+
+  test("finds a DROP after an emoji in a comment and in a quoted name", () => {
+    expect(kindsOf('-- 😀😀😀😀\nCREATE TABLE "😀😀😀" (a int); DROP TABLE t;')).toEqual(["DROP"]);
+  });
+});
+
+describe("findDestructiveSql: escaped string literals", () => {
+  test.each([
+    "CREATE TABLE t (note text DEFAULT E'it\\'s DROP TABLE t');",
+    "CREATE TABLE t (note text DEFAULT e'it\\'s DELETE FROM t');",
+    "CREATE TABLE t (note text DEFAULT U&'DROP TABLE t');",
+    "CREATE TABLE t (note text DEFAULT E'a\\\\' || 'TRUNCATE t');",
+  ])("does not read a backslash-escaped literal as SQL: %s", (sql) => {
+    expect(findDestructiveSql(sql)).toEqual([]);
+  });
+
+  test("ends E'' at a quote that follows an escaped backslash, so the SQL after it is read", () => {
+    expect(kindsOf("SELECT E'a\\\\'; DROP TABLE t;")).toEqual(["DROP"]);
+  });
+
+  test("keeps a backslash literal in a standard string, so the SQL after it is read", () => {
+    expect(kindsOf("SELECT 'a\\'; DROP TABLE t;")).toEqual(["DROP"]);
+  });
+});
+
 describe("findGuardedPaths", () => {
   test.each([
     "packages/infra/alchemy.run.ts",
@@ -227,13 +310,25 @@ describe("the command", () => {
     expect(pullRequest({ "apps/web/src/index.ts": "export {};\n" }).run().status).toBe(0);
   });
 
-  test("with --reviewed, still names the findings but passes", () => {
+  test("with --label-present, still names the findings and passes, saying only that the label is present", () => {
     const result = pullRequest({
       "packages/infra/alchemy.run.ts": "export const changed = 1;\n",
-    }).run("--reviewed");
+    }).run("--label-present");
 
     expect(result.status).toBe(0);
     expect(result.stdout).toContain("packages/infra/alchemy.run.ts");
+    expect(result.stdout).toContain("label present");
+    expect(result.stdout).not.toMatch(/were reviewed/);
+  });
+
+  test("a failure tells the author to re-apply the label after reviewing this head", () => {
+    const result = pullRequest({
+      "packages/infra/alchemy.run.ts": "export const changed = 1;\n",
+    }).run();
+
+    expect(result.stdout).toContain(
+      "Re-apply the label irreversible-reviewed after reviewing this head.",
+    );
   });
 
   test("exits 2, not 0, when the base is not a commit", () => {
@@ -265,8 +360,34 @@ describe("the workflow", () => {
     ]);
   });
 
-  test("passes the label to the script as --reviewed", () => {
-    expect(readWorkflow()).toContain("irreversible-reviewed");
-    expect(readWorkflow()).toContain("--reviewed");
+  test("passes --label-present only when this run is the labeled event of irreversible-reviewed", () => {
+    const workflow = readWorkflow();
+
+    expect(workflow).toContain("--label-present");
+    expect(workflow).toContain("github.event.action == 'labeled'");
+    expect(workflow).toContain("github.event.label.name == 'irreversible-reviewed'");
+  });
+
+  test("never reads the pull request's labels, which an earlier head may have earned", () => {
+    expect(readWorkflow()).not.toContain("pull_request.labels");
+  });
+});
+
+describe("the documentation", () => {
+  const docs = () => readFileSync(join(root, "docs/agents/checks.md"), "utf8");
+
+  test("does not claim that a pull request cannot change the check that judges it", () => {
+    expect(docs()).not.toMatch(/cannot loosen/);
+    expect(docs()).toMatch(/pull request can (?:rewrite|change) the workflow/);
+  });
+
+  test("lists a required workflow sourced from main as the manual step that closes it", () => {
+    expect(docs()).toMatch(/required workflow/i);
+  });
+
+  test("states that approval binds to the head and what the check does not scan", () => {
+    expect(docs()).toMatch(/re-apply/i);
+    expect(docs()).toMatch(/existing migration is not scanned/);
+    expect(docs()).toMatch(/moved .*flagged/i);
   });
 });
