@@ -5,15 +5,13 @@ source scripts/timing.sh
 
 scope=${1:-full}
 step=scope
-child=
 signal=
-# Each step runs as its own process group, so an interrupt reaches the whole step and not just bash.
-set -m
 
-# The last line on every exit path, including failure and SIGINT/SIGTERM, so a log that ends here
-# is a verdict and a log that does not was killed (SIGKILL cannot be trapped).
+# The last line check.sh itself prints, on every exit path. Steps run in the foreground, so bash
+# runs this trap only after the step has returned and cleaned up. SIGKILL cannot be trapped: a log
+# without this line did not finish and is not a pass.
 verdict() {
-  local code=$? duration="$((SECONDS))s"
+  local code=$? duration="${SECONDS}s"
   trap - EXIT
   if [[ -n "$signal" ]]; then
     printf 'CHECK RESULT: interrupted at %s (%s, %s, exit %d, %s)\n' "$step" "$scope" "$signal" "$code" "$duration"
@@ -25,38 +23,16 @@ verdict() {
   exit "$code"
 }
 
-interrupt() {
-  signal=$1
-  # Let the whole step exit and clean up (the test wrapper tears down its containers) before the
-  # verdict prints, so nothing writes after it. A step that ignores SIGTERM is killed after 2 minutes.
-  if [[ -n "$child" ]]; then
-    kill -TERM -- "-$child" 2>/dev/null || true
-    for _ in $(seq 1 1200); do
-      kill -0 -- "-$child" 2>/dev/null || break
-      sleep 0.1
-    done
-    kill -KILL -- "-$child" 2>/dev/null || true
-    wait "$child" 2>/dev/null || true
-  fi
-  exit $((128 + $2))
-}
-
 trap verdict EXIT
-trap 'interrupt SIGINT 2' INT
-trap 'interrupt SIGTERM 15' TERM
+trap 'signal=SIGINT; exit 130' INT
+trap 'signal=SIGTERM; exit 143' TERM
 
 run() {
   printf '\nChecking: %s\n' "$*"
   local command="$*"
   step="${command#bun run }"
-  timed "$step" "$@" &
-  child=$!
-  if wait "$child"; then
-    child=
-    return 0
-  else
+  if timed "$step" "$@"; then return 0; else
     status=$?
-    child=
     printf 'FAILED (%s). Reproduce from the repository root: %s\n' "$status" "$*" >&2
     return "$status"
   fi
