@@ -15,8 +15,8 @@ set -euo pipefail
 
 stage="${1-}"
 case "$stage" in
-  testing) healthz="https://cairn-testing.prumod.eu/healthz" ;;
-  production) healthz="https://cairn.prumod.eu/healthz" ;;
+  testing) healthz="https://testing.prumod.eu/healthz" ;;
+  production) healthz="https://prumod.eu/healthz" ;;
   *)
     echo "usage: $0 <testing|production>" >&2
     exit 1

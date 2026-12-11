@@ -99,7 +99,7 @@ jobs:
           # prumod/prumod is public: a plain clone, which sends no token.
           PRUMOD_REPOSITORY_URL: https://github.com/prumod/prumod.git
         run: |
-          body=$(curl --silent --show-error --fail --max-time 10 --retry 3 "https://cairn.prumod.eu/healthz")
+          body=$(curl --silent --show-error --fail --max-time 10 --retry 3 "https://prumod.eu/healthz")
           sha=$(jq -r 'if type == "object" and .status == "ready" and (.revision | type) == "string"
             and (.revision | test("^[0-9a-f]{40}$")) then .revision else "" end' <<< "$body" 2> /dev/null) || sha=""
           if [[ -z "$sha" ]]; then

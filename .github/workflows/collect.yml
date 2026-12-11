@@ -26,7 +26,7 @@ jobs:
       contents: read
     with:
       deployed-environment: testing
-      healthz-url: https://cairn-testing.prumod.eu/healthz
+      healthz-url: https://testing.prumod.eu/healthz
       collector-environment: collector-testing
     secrets: inherit
 
@@ -38,6 +38,6 @@ jobs:
       contents: read
     with:
       deployed-environment: production
-      healthz-url: https://cairn.prumod.eu/healthz
+      healthz-url: https://prumod.eu/healthz
       collector-environment: collector-production
     secrets: inherit

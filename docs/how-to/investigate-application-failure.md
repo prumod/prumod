@@ -4,10 +4,10 @@ Use this sequence to investigate a failed company-profile save without collectin
 
 ## Reproduce and locate the request
 
-1. Record whether the report concerns `testing` (`https://cairn-testing.prumod.eu`) or `production` (`https://cairn.prumod.eu`). Set the target explicitly, for example:
+1. Record whether the report concerns `testing` (`https://testing.prumod.eu`) or `production` (`https://prumod.eu`). Set the target explicitly, for example:
 
    ```sh
-   PRUMOD_DIAGNOSTIC_ORIGIN=https://cairn-testing.prumod.eu
+   PRUMOD_DIAGNOSTIC_ORIGIN=https://testing.prumod.eu
    curl --silent --show-error --include "$PRUMOD_DIAGNOSTIC_ORIGIN/healthz"
    ```
 

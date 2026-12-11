@@ -22,7 +22,7 @@ export function deploymentConfig(stage: string, dev: boolean, revision?: string)
   }
 
   return {
-    domain: stage === "production" ? "cairn.prumod.eu" : "cairn-testing.prumod.eu",
+    domain: stage === "production" ? "prumod.eu" : "testing.prumod.eu",
     // Alchemy defaults workersDev to true, which would also serve the Worker (and per-version
     // previews) on workers.dev. Cloud stages are reachable only through their custom domain.
     workersDev: false,

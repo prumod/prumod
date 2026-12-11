@@ -55,7 +55,7 @@ Os passos completos estão em [Trabalhar com agentes no T3](docs/how-to/trabalha
 
 ## Deployment
 
-O Alchemy provisiona os estágios cloud `testing` (`cairn-testing.prumod.eu`) e `production` (`cairn.prumod.eu`), cada um com o seu projeto Neon e domínio personalizado. O estágio `dev` corre localmente.
+O Alchemy provisiona os estágios cloud `testing` (`testing.prumod.eu`) e `production` (`prumod.eu`), cada um com o seu projeto Neon e domínio personalizado. O estágio `dev` corre localmente.
 
 > [!WARNING]
 > `deploy:*` e `destroy:*` (em `packages/infra`) alteram recursos remotos, e os `destroy` eliminam a base de dados do estágio. Não os execute sem aprovação explícita para essa operação e estágio.

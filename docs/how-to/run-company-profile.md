@@ -82,7 +82,7 @@ Alchemy reads the Worker `domain` and `workersDev` props before resolving Effect
 2. Create the GitHub environment `testing`. Allow deployments only from `main`.
 3. Add the environment secrets `CLOUDFLARE_API_TOKEN`, `NEON_API_KEY` and `CAIRN_COLLECTOR_PASSWORD` (see [Configure the collector](#configure-the-collector)). Add the environment variables `CLOUDFLARE_ACCOUNT_ID`, `COMPANY_NAME`, `COMPANY_MORADA`, `COMPANY_LOCATION_LABEL`, `COMPANY_LATITUDE` and `COMPANY_LONGITUDE` (the company's verified values; check the coordinates on a map before the first deploy, because the seed is insert-only). The existing secrets `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` and the variable `BOOTSTRAP_ADMIN_EMAIL` are read by the deployed sign-in. Do not set or change them from this guide: their values are the operator's to supply.
 4. Give the CI Cloudflare API token Workers scripts edit, Secrets Store edit, and Zone DNS edit permissions. Scope it to the account and the `prumod.eu` zone. Keep all values private.
-5. The testing Google OAuth Web client must list the redirect URI `https://cairn-testing.prumod.eu/api/auth/callback/google` in Google Cloud Console; sign-in fails without it. Registrar nameserver and DNSSEC DS changes remain manual at Spaceship.
+5. The testing Google OAuth Web client must list the redirect URI `https://testing.prumod.eu/api/auth/callback/google` in Google Cloud Console; sign-in fails without it. Registrar nameserver and DNSSEC DS changes remain manual at Spaceship.
 
 Do not supply `DATABASE_URL` or `BETTER_AUTH_SECRET` to CI. Alchemy owns the testing database, `cairn_web`'s password and the generated auth secret. Use the testing project's scoped `NEON_API_KEY` for routine updates. Creating a Neon project requires an appropriate organization key. Do not print credentials or state contents in logs or reports.
 
@@ -91,7 +91,7 @@ Do not supply `DATABASE_URL` or `BETTER_AUTH_SECRET` to CI. Alchemy owns the tes
 1. Push the intended commit to `main` through the repository contribution workflow. This starts `Agent checks` in `.github/workflows/checks.yml`.
 2. After `Agent checks` succeeds on `main`, inspect `Deploy testing` in `.github/workflows/deploy.yml`. It starts automatically, with no manual step, in the GitHub environment `testing`.
 3. Inspect the deployment result. The workflow supplies the deployed commit SHA and runs `bun run --cwd packages/infra deploy:testing`.
-4. Inspect the health check result. The workflow polls `https://cairn-testing.prumod.eu/healthz` until `revision` equals the deployed commit SHA.
+4. Inspect the health check result. The workflow polls `https://testing.prumod.eu/healthz` until `revision` equals the deployed commit SHA.
 
 A successful check run alone does not establish a successful deployment. Confirm the `Deploy testing` run result and the `/healthz` revision for the same commit.
 
@@ -160,9 +160,9 @@ After a failed testing deployment, inspect the workflow failure privately before
 
 ## Verification and deployment limits
 
-Local development is supported only with Alchemy stage `dev`; it uses the local runtime, has no custom domain, leaves `workersDev` unset, sets `APP_ENV=development`, reads `DATABASE_URL` and `BETTER_AUTH_SECRET` from the environment, and uses revision `local`. The configured deployed stages are `testing` (`cairn-testing.prumod.eu`) and `production` (`cairn.prumod.eu`); both set `APP_ENV=production`, require a full 40-character lowercase hexadecimal `GIT_SHA`, and set `workersDev: false`. Their configuration uses only the corresponding custom domain and disables stable `workers.dev` URLs and per-version preview URLs.
+Local development is supported only with Alchemy stage `dev`; it uses the local runtime, has no custom domain, leaves `workersDev` unset, sets `APP_ENV=development`, reads `DATABASE_URL` and `BETTER_AUTH_SECRET` from the environment, and uses revision `local`. The configured deployed stages are `testing` (`testing.prumod.eu`) and `production` (`prumod.eu`); both set `APP_ENV=production`, require a full 40-character lowercase hexadecimal `GIT_SHA`, and set `workersDev: false`. Their configuration uses only the corresponding custom domain and disables stable `workers.dev` URLs and per-version preview URLs.
 
-Verified on 2026-10-22: testing (`https://cairn-testing.prumod.eu`) and production (`https://cairn.prumod.eu`) were deployed at revision `100ae4e3b91fe1b054c84793616d822a83707b97`. Each `GET /healthz` response reported that revision. Both stages used separate Neon Free projects in `aws-eu-central-1` with `21600`-second history retention, separate generated secrets, and separate Google OAuth clients.
+Verified on 2026-10-22: testing (`https://testing.prumod.eu`) and production (`https://prumod.eu`) were deployed at revision `100ae4e3b91fe1b054c84793616d822a83707b97`. Each `GET /healthz` response reported that revision. Both stages used separate Neon Free projects in `aws-eu-central-1` with `21600`-second history retention, separate generated secrets, and separate Google OAuth clients.
 
 Real Google sign-in and sign-out were verified in a browser on both stages. The bootstrap administrator saved the company profile, which persisted after reload. A second account saw the pending-access page, was approved by the administrator through `/access`, viewed the shared profile, and returned to the pending page after the administrator revoked access. A database read confirmed `approved=false` and zero sessions after sign-out.
 
