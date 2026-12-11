@@ -7,28 +7,36 @@ import { parseSync } from "@swc/core";
 // (tracked files plus new files that are not ignored), so a file you have not yet staged counts.
 // `scripts/prove-test-guards.mjs` proves the rules on in-memory fixtures.
 //
-// 1. Every repository port with both adapters has a shared contract test (TESTING.md). Under every
-//    `repos/<name>/` folder, at any depth, a class that `implements` a port (an interface declared in
-//    a `*.repository.ts` file of that folder, or any name ending in `Repository`) is an adapter:
-//    `InMemory*` classes are in-memory spies and `Drizzle*` classes are Drizzle repositories. A port
-//    with at least one of each needs one `*.repository.contract.test.ts` in that folder whose runtime
-//    imports (named, default or namespace; not `import type`, not comments) reach every one of its
-//    adapters. A re-export through a barrel counts when it resolves to the adapter's class. A mapper
-//    or other file that implements no port is not an adapter. Only relative specifiers resolve.
+// 1. Every repository port with both adapters has a shared contract test (TESTING.md). The guard
+//    fails closed on the repository conventions instead of supporting every syntax form. Under every
+//    `repos/<name>/` folder, at any depth, each class with an `implements` clause (non-test files)
+//    must be a named exported class declaration (`export class X implements Port`) that implements at
+//    least one port by its own name: an interface exported by a `*.repository.ts` file of that
+//    folder, imported without an alias straight from that file. A default export, a class
+//    expression, a class exported later, a nested class, a qualified `Ports.X`, an alias, an
+//    interface that extends a port or a port imported through a barrel is reported with the file,
+//    never skipped. Other interfaces next to the port (`implements Port, Restorable`) are fine.
+//    Ports are told apart by their declaration (file plus name). `InMemory*` classes are in-memory
+//    spies and `Drizzle*` classes are Drizzle repositories. A port with at least one of each needs
+//    one `*.repository.contract.test.ts` in that folder whose runtime imports (named or namespace;
+//    not `import type`, not comments) reach every one of its adapters. A re-export through a barrel
+//    counts when it resolves to the adapter's class. A mapper that implements no port is not an
+//    adapter. Only relative specifiers resolve.
 // 2. No orphan test files: every `*.test.ts(x)` / `*.spec.ts(x)` is listed by Vitest, through the
 //    root `vitest.config.ts` or the learning config. Vitest's own listing decides, so there is no
 //    second list of globs. Playwright discovers only the specs that playwright-bdd generates into the
 //    untracked `.features-gen`, so it claims no source file.
 
-// Folders whose ports lack a contract test today. Each entry names the issue that adds it; remove
-// the entry in the pull request that adds the test. Never add an entry for a new pair.
+// Ports that lack a contract test today, keyed `<repos folder>#<port interface name>`. Each entry
+// names the issue that adds it; remove the entry in the pull request that adds the test. Any other
+// uncovered port, even in the same folder, fails. Never add an entry for a new port.
 export const withoutContractTest = new Map([
   [
-    "apps/web/src/shared/modules/discovery/repos/lote",
+    "apps/web/src/shared/modules/discovery/repos/lote#LoteRepository",
     "https://github.com/prumod/prumod/issues/402",
   ],
   [
-    "apps/web/src/shared/modules/discovery/repos/recolha",
+    "apps/web/src/shared/modules/discovery/repos/recolha#RecolhaRepository",
     "https://github.com/prumod/prumod/issues/402",
   ],
 ]);
@@ -75,33 +83,116 @@ function createProgram(files, read) {
     const stem = base.replace(/\.[cm]?jsx?$/, "");
 
     return (
-      [`${stem}.ts`, `${stem}.tsx`, base, `${base}.ts`, `${base}.tsx`, `${base}/index.ts`].find(
-        (candidate) => known.has(candidate) && sourceFile.test(candidate),
-      ) ?? null
+      [
+        `${stem}.ts`,
+        `${stem}.tsx`,
+        base,
+        `${base}.ts`,
+        `${base}.tsx`,
+        `${base}/index.ts`,
+        `${base}/index.tsx`,
+      ].find((candidate) => known.has(candidate) && sourceFile.test(candidate)) ?? null
     );
   };
 
+  /** The classes declared at the top level of a file, exported or not. */
   const classesOf = (file) =>
     body(file).flatMap((node) => {
       const declaration = node.type === "ExportDeclaration" ? node.declaration : node;
 
-      return declaration.type === "ClassDeclaration"
-        ? [
-            {
-              name: bindingName(declaration.identifier),
-              exported: node.type === "ExportDeclaration",
-              implemented: declaration.implements.map(({ expression }) => expression.value),
-            },
-          ]
-        : [];
+      return declaration.type === "ClassDeclaration" ? [bindingName(declaration.identifier)] : [];
     });
 
+  /** The interfaces a file exports, with the names they extend. */
   const interfacesOf = (file) =>
     body(file).flatMap((node) =>
       node.type === "ExportDeclaration" && node.declaration.type === "TsInterfaceDeclaration"
-        ? [bindingName(node.declaration.id)]
+        ? [
+            {
+              name: bindingName(node.declaration.id),
+              extended: node.declaration.extends.flatMap(({ expression }) =>
+                expression.type === "Identifier" ? [expression.value] : [],
+              ),
+            },
+          ]
         : [],
     );
+
+  /**
+   * The adapters of a file and the conventions it breaks. `ports` maps the files of the folder's
+   * `*.repository.ts` to the interface names they export. Every class with an `implements` clause,
+   * wherever it sits, must be a named exported class declaration that implements a port.
+   */
+  const adaptersOf = (file, ports) => {
+    const nodes = body(file);
+
+    const valid = new Set(
+      nodes.flatMap((node) =>
+        node.type === "ExportDeclaration" && node.declaration.type === "ClassDeclaration"
+          ? [node.declaration]
+          : [],
+      ),
+    );
+
+    const imports = new Map(
+      nodes
+        .filter((node) => node.type === "ImportDeclaration")
+        .flatMap((node) =>
+          node.specifiers
+            .filter((specifier) => specifier.type === "ImportSpecifier")
+            .map((specifier) => [
+              specifier.local.value,
+              {
+                source: node.source.value,
+                imported: (specifier.imported ?? specifier.local).value,
+              },
+            ]),
+        ),
+    );
+
+    const portOf = (expression) => {
+      const binding = expression.type === "Identifier" ? imports.get(expression.value) : undefined;
+      const target = binding === undefined ? null : resolveSpecifier(file, binding.source);
+
+      return binding !== undefined && target !== null && ports.get(target)?.has(binding.imported)
+        ? { port: `${target}#${binding.imported}`, aliased: binding.imported !== expression.value }
+        : null;
+    };
+
+    return implementingClasses(nodes).reduce(
+      (result, node) => {
+        const name = node.identifier ? bindingName(node.identifier) : "(anonymous)";
+        const where = `${file}: class ${name}`;
+        const expressions = node.implements.map(({ expression }) => expression);
+        const found = expressions.flatMap((expression) => portOf(expression) ?? []);
+
+        if (!valid.has(node)) {
+          result.violations.push(
+            `${where} has an implements clause but is not a named exported class declaration; under repos/ write \`export class Name implements Port\``,
+          );
+        } else if (expressions.some(({ type }) => type !== "Identifier")) {
+          result.violations.push(
+            `${where} implements a qualified name; import the port by its own name, as in \`import type { WidgetRepository } from "./widget.repository.js"\``,
+          );
+        } else if (found.some(({ aliased }) => aliased)) {
+          result.violations.push(
+            `${where} implements a port through an alias; import the port by its own interface name`,
+          );
+        } else if (found.length === 0) {
+          result.violations.push(
+            `${where} implements no port; implement an interface that a *.repository.ts of this folder exports, imported by its own name straight from that file`,
+          );
+        } else {
+          found.forEach(({ port }) =>
+            result.adapters.push({ name, port, origin: `${file}#${name}` }),
+          );
+        }
+
+        return result;
+      },
+      { adapters: [], violations: [] },
+    );
+  };
 
   /** Maps each name a module exports at runtime to the `file#Class` that defines it. */
   const exportsOf = (file, visiting = new Set()) => {
@@ -110,7 +201,7 @@ function createProgram(files, read) {
     if (visiting.has(file)) return new Map();
     const next = new Set(visiting).add(file);
     const nodes = body(file);
-    const local = new Map(classesOf(file).map(({ name }) => [name, `${file}#${name}`]));
+    const local = new Map(classesOf(file).map((name) => [name, `${file}#${name}`]));
     const result = new Map();
 
     const originIn = (specifier, name) => {
@@ -126,9 +217,7 @@ function createProgram(files, read) {
           const origin =
             specifier.type === "ImportSpecifier" && !specifier.isTypeOnly
               ? originIn(node.source.value, (specifier.imported ?? specifier.local).value)
-              : specifier.type === "ImportDefaultSpecifier"
-                ? originIn(node.source.value, "default")
-                : undefined;
+              : undefined;
 
           if (origin !== undefined) local.set(specifier.local.value, origin);
         }),
@@ -139,14 +228,6 @@ function createProgram(files, read) {
         const name = bindingName(node.declaration.identifier);
 
         result.set(name, `${file}#${name}`);
-      } else if (node.type === "ExportDefaultDeclaration" && node.decl.type === "ClassExpression") {
-        const name = node.decl.identifier ? bindingName(node.decl.identifier) : "default";
-
-        result.set("default", `${file}#${name}`);
-      } else if (node.type === "ExportDefaultExpression" && node.expression.type === "Identifier") {
-        const origin = local.get(node.expression.value);
-
-        if (origin !== undefined) result.set("default", origin);
       } else if (node.type === "ExportNamedDeclaration" && !node.typeOnly) {
         node.specifiers
           .filter((specifier) => specifier.type === "ExportSpecifier" && !specifier.isTypeOnly)
@@ -164,9 +245,7 @@ function createProgram(files, read) {
         const target = resolveSpecifier(file, node.source.value);
 
         if (target !== null) {
-          exportsOf(target, next).forEach((origin, name) => {
-            if (name !== "default") result.set(name, origin);
-          });
+          exportsOf(target, next).forEach((origin, name) => result.set(name, origin));
         }
       }
     });
@@ -190,22 +269,35 @@ function createProgram(files, read) {
           return node.specifiers.flatMap((specifier) => {
             if (specifier.type === "ImportNamespaceSpecifier") return [...exports.values()];
 
-            if (specifier.type === "ImportDefaultSpecifier") return [exports.get("default")];
-
-            return specifier.isTypeOnly
-              ? []
-              : [exports.get((specifier.imported ?? specifier.local).value)];
+            return specifier.type === "ImportSpecifier" && !specifier.isTypeOnly
+              ? [exports.get((specifier.imported ?? specifier.local).value)]
+              : [];
           });
         })
         .filter((origin) => origin !== undefined),
     );
 
-  return { classesOf, interfacesOf, importedAtRuntime };
+  return { interfacesOf, adaptersOf, importedAtRuntime };
+}
+
+/** Every class with an `implements` clause in a syntax tree, wherever it is nested. */
+function implementingClasses(tree) {
+  if (Array.isArray(tree)) return tree.flatMap(implementingClasses);
+
+  if (!(tree instanceof Object)) return [];
+
+  const nested = Object.values(tree).flatMap(implementingClasses);
+
+  return (tree.type === "ClassDeclaration" || tree.type === "ClassExpression") &&
+    tree.implements.length > 0
+    ? [tree, ...nested]
+    : nested;
 }
 
 /**
- * The ports with both adapters and whether a contract test reaches all of them.
- * `allowed` maps a `repos/<name>` folder to the issue that adds its missing contract test.
+ * The ports with both adapters, whether a contract test reaches all of them, and the conventions
+ * that the repos/ classes break. `allowed` maps `<repos folder>#<port name>` to the issue that adds
+ * the port's missing contract test.
  */
 export function contractReport({ files, read, allowed = withoutContractTest }) {
   const program = createProgram(files, read);
@@ -215,28 +307,37 @@ export function contractReport({ files, read, allowed = withoutContractTest }) {
     (file) => repoFolder.exec(file)[1],
   );
 
-  const ports = [...inFolder].flatMap(([folder, members]) => {
+  const analysed = [...inFolder].map(([folder, members]) => {
     const sources = members.filter((file) => !testFile.test(file));
+    const repositoryFiles = sources.filter((file) => file.endsWith(".repository.ts"));
+    const interfaces = repositoryFiles.map((file) => [file, program.interfacesOf(file)]);
 
-    const declared = new Set(
-      sources.filter((file) => file.endsWith(".repository.ts")).flatMap(program.interfacesOf),
+    const ports = new Map(
+      interfaces.map(([file, list]) => [file, new Set(list.map(({ name }) => name))]),
     );
 
-    const adapters = sources.flatMap((file) =>
-      program
-        .classesOf(file)
-        .flatMap(({ name, implemented }) =>
-          implemented
-            .filter((port) => declared.has(port) || port.endsWith("Repository"))
-            .map((port) => ({ port, name, origin: `${file}#${name}` })),
+    const known = new Set(interfaces.flatMap(([, list]) => list.map(({ name }) => name)));
+
+    const extending = interfaces.flatMap(([file, list]) =>
+      list.flatMap(({ name, extended }) =>
+        extended.flatMap((parent) =>
+          known.has(parent)
+            ? [
+                `${file}: port ${name} extends port ${parent}; declare each port on its own so that its adapters are paired by one interface`,
+              ]
+            : [],
         ),
+      ),
     );
+
+    const classes = sources.map((file) => program.adaptersOf(file, ports));
+    const adapters = classes.flatMap((found) => found.adapters);
 
     const contracts = members
       .filter((file) => contractFile.test(file))
       .map(program.importedAtRuntime);
 
-    return [...Map.groupBy(adapters, ({ port }) => port)].flatMap(([port, group]) => {
+    const pairs = [...Map.groupBy(adapters, ({ port }) => port)].flatMap(([port, group]) => {
       const spies = group.filter(({ name }) => name.startsWith("InMemory"));
       const drizzles = group.filter(({ name }) => name.startsWith("Drizzle"));
 
@@ -246,6 +347,7 @@ export function contractReport({ files, read, allowed = withoutContractTest }) {
             {
               folder,
               port,
+              name: port.slice(port.indexOf("#") + 1),
               adapters: [...spies, ...drizzles].map(({ name }) => name),
               covered: contracts.some((imported) =>
                 [...spies, ...drizzles].every(({ origin }) => imported.has(origin)),
@@ -253,26 +355,32 @@ export function contractReport({ files, read, allowed = withoutContractTest }) {
             },
           ];
     });
+
+    return { pairs, violations: [...extending, ...classes.flatMap((found) => found.violations)] };
   });
 
+  const ports = analysed.flatMap(({ pairs }) => pairs);
   const gaps = ports.filter(({ covered }) => !covered);
-  const gapFolders = new Set(gaps.map(({ folder }) => folder));
+  const keyOf = ({ folder, name }) => `${folder}#${name}`;
+  const gapKeys = new Set(gaps.map(keyOf));
 
   return {
     ports,
+    excepted: gaps.flatMap((gap) => (allowed.has(keyOf(gap)) ? [keyOf(gap)] : [])),
     problems: [
-      ...gaps.flatMap(({ folder, port, adapters }) =>
-        allowed.has(folder)
+      ...analysed.flatMap(({ violations }) => violations),
+      ...gaps.flatMap((gap) =>
+        allowed.has(keyOf(gap))
           ? []
           : [
-              `${folder}: port ${port} (${adapters.join(", ")}) needs a *.repository.contract.test.ts that imports every one of those classes at runtime`,
+              `${gap.folder}: port ${gap.name} [${gap.port.slice(0, gap.port.indexOf("#"))}] (${gap.adapters.join(", ")}) needs a *.repository.contract.test.ts that imports every one of those classes at runtime`,
             ],
       ),
-      ...[...allowed.keys()].flatMap((folder) =>
-        gapFolders.has(folder)
+      ...[...allowed.keys()].flatMap((key) =>
+        gapKeys.has(key)
           ? []
           : [
-              `${folder}: every port has a contract test now (or the folder is gone); remove it from withoutContractTest in scripts/check-test-guards.mjs`,
+              `${key}: this port has a contract test now (or is gone); remove it from withoutContractTest in scripts/check-test-guards.mjs`,
             ],
       ),
     ],
@@ -341,11 +449,11 @@ async function main() {
     process.exit(1);
   }
 
-  const enforced = contracts.ports.filter(({ folder }) => !withoutContractTest.has(folder));
+  const covered = contracts.ports.filter(({ covered: reached }) => reached);
   const testFiles = files.filter((file) => testFile.test(file));
 
   console.log(
-    `Test guards passed: ${enforced.length} repository ports with an InMemory and a Drizzle adapter each have a contract test that imports all their adapters at runtime (${withoutContractTest.size} allow-listed folders have none yet: #402); all ${testFiles.length} test files are listed by a Vitest config.`,
+    `Test guards passed: ${covered.length} repository ports with an InMemory and a Drizzle adapter each have a contract test that imports all their adapters at runtime; excepted without one (${contracts.excepted.length}): ${contracts.excepted.join(", ")}; every class with an implements clause under repos/ is a named exported class that implements a port; all ${testFiles.length} test files are listed by a Vitest config.`,
   );
 }
 
