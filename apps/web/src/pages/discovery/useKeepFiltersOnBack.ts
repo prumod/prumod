@@ -30,7 +30,7 @@ export function useKeepFiltersOnBack(shown: DiscoveryView): void {
 
         if (DiscoveryView.same(kept, reachedView)) return;
 
-        void router.navigate({ to: "/", search: kept.search, replace: true });
+        void router.navigate({ to: "/", search: kept.search, replace: true, resetScroll: false });
       }),
     [router],
   );

@@ -219,6 +219,7 @@ export function DiscoveryPage() {
           ? DiscoveryView.withConsultaOutcome(DiscoveryView.make(latest), outcome).search
           : latest,
       replace: true,
+      resetScroll: false,
     });
   }, [outcome, consulta.isFetching, consultaId, navigate]);
 
@@ -241,6 +242,7 @@ export function DiscoveryPage() {
           ? DiscoveryView.closeComparison(DiscoveryView.make(latest)).search
           : latest,
       replace: true,
+      resetScroll: false,
     });
   }, [comparisonOutcome, comparison.isFetching, comparisonKey, navigate]);
 
@@ -288,6 +290,7 @@ export function DiscoveryPage() {
     void navigate({
       search: (latest) => apply(DiscoveryView.make(latest)).search,
       replace: DiscoveryView.historyModeFor(apply(view), view) === "replace",
+      resetScroll: false,
     });
   }
 
@@ -305,7 +308,7 @@ export function DiscoveryPage() {
     // One step at a time, so the second does not cancel the first; the selections follow once the
     // search is the router's, so the table that still shows the old search does not prune them.
     for (const step of DiscoveryView.historyStepsTo(next, shown)) {
-      await navigate({ search: step.search, replace: step.replace });
+      await navigate({ search: step.search, replace: step.replace, resetScroll: false });
     }
 
     // A group the person collapsed opens when the assistant selects one of its lotes: a collapsed
