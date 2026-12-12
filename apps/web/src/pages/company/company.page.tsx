@@ -157,7 +157,7 @@ function CompanyProfileForm({
   }
 
   return (
-    <section aria-labelledby="company-profile-title" className="max-w-4xl">
+    <section aria-labelledby="company-profile-title" className="w-full">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 id="company-profile-title" className="mb-1 text-xl font-semibold">
@@ -241,7 +241,7 @@ function CompanyProfileForm({
 
         <AlvaraEditor value={alvara} onChange={setAlvara} />
 
-        <div className="mt-5 flex flex-wrap items-center gap-4">
+        <div className="mt-5 flex flex-wrap items-center justify-end gap-4">
           <button
             type="submit"
             disabled={saveMutation.isPending}

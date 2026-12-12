@@ -4,7 +4,7 @@ import type { Locator, Page } from "@playwright/test";
 import { createBdd } from "playwright-bdd";
 import { actorFor } from "./support/actors.js";
 import { database } from "./support/database.js";
-import { concelhoRow } from "./support/places.js";
+import { concelhoRow, openPlaces } from "./support/places.js";
 
 const SHOW = { timeout: 30_000 };
 
@@ -346,6 +346,8 @@ Then(
 Then(/^a árvore de locais marca o concelho de Leiria como comentado$/, async ({ browser }) => {
   const { page } = await actorFor(browser, "Ana");
 
+  // The places popover closes when the person works outside it, as in the comment box.
+  await openPlaces(page);
   await expect(concelhoRow(page, "Leiria").getByRole("img", { name: "Comentado" })).toBeVisible(
     SHOW,
   );

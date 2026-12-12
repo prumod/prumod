@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import {
   assistantModeLabels,
   type AssistantMode,
@@ -19,6 +19,7 @@ export function AssistantOptions() {
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
   const popoverId = useId();
+  const container = useRef<HTMLDivElement>(null);
 
   const conversation = useQuery({
     queryKey: ["assistantConversation"],
@@ -39,8 +40,31 @@ export function AssistantOptions() {
   const [chosen, setChosen] = useState<AssistantMode | undefined>(undefined);
   const mode = chosen ?? conversation.data?.mode;
 
+  // Esc and a click or touch outside the popover close it, as in any popover.
+  useEffect(() => {
+    if (!open) return;
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOpen(false);
+    };
+
+    const onPointerDown = (event: PointerEvent) => {
+      const inside = event.target instanceof Node && container.current?.contains(event.target);
+
+      if (!inside) setOpen(false);
+    };
+
+    document.addEventListener("keydown", onKeyDown);
+    document.addEventListener("pointerdown", onPointerDown);
+
+    return () => {
+      document.removeEventListener("keydown", onKeyDown);
+      document.removeEventListener("pointerdown", onPointerDown);
+    };
+  }, [open]);
+
   return (
-    <div className="relative">
+    <div className="relative" ref={container}>
       <button
         type="button"
         aria-label="Opções"
@@ -85,7 +109,7 @@ export function AssistantOptions() {
                   value={each}
                   checked={mode === each}
                   disabled={mode === undefined}
-                  className="m-0 accent-accent"
+                  className="m-0 size-auto w-auto max-w-none flex-none p-0 accent-accent"
                   onChange={() => {
                     setChosen(each);
                     choose.mutate(each, { onSettled: () => setChosen(undefined) });

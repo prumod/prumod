@@ -1,6 +1,5 @@
-import { useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useState } from "react";
-import { authClient } from "./accessAuthClient.js";
+import { authClient } from "../../shared/account/accessAuthClient.js";
 import {
   getMyAccess,
   type MyAccessOutputDto,
@@ -34,10 +33,9 @@ function signInFailedFromUrl() {
   return new URLSearchParams(window.location.search).has("error");
 }
 
-// The sign-in gate. An approved person sees their session panel, then `children`: the page the
-// route puts behind the gate.
+// The sign-in gate. An approved person sees `children`, the page the route puts behind the gate (the
+// administrator also gets the access table above it).
 export function AccessPage({ children }: { children: ReactNode }) {
-  const queryClient = useQueryClient();
   const [view, setView] = useState<View>({ kind: "loading" });
 
   useEffect(() => {
@@ -79,13 +77,6 @@ export function AccessPage({ children }: { children: ReactNode }) {
     });
   }
 
-  async function signOut() {
-    await authClient.signOut();
-    // The next person to sign in on this tab must not see what the last person's queries held.
-    queryClient.clear();
-    setView({ kind: "signedOut", signInFailed: false });
-  }
-
   if (view.kind === "loading") return <p className={box}>A carregar…</p>;
 
   if (view.kind === "failed") return <p className={box}>Não foi possível carregar o seu acesso.</p>;
@@ -106,7 +97,6 @@ export function AccessPage({ children }: { children: ReactNode }) {
     return (
       <section className={panel}>
         <p>O seu acesso aguarda aprovação.</p>
-        <SignOutButton onSignOut={signOut} />
       </section>
     );
 
@@ -114,29 +104,14 @@ export function AccessPage({ children }: { children: ReactNode }) {
     return (
       <section className={panel}>
         <p>O seu acesso foi revogado.</p>
-        <SignOutButton onSignOut={signOut} />
       </section>
     );
 
   return (
     <>
-      <section className={panel}>
-        <p>
-          Sessão iniciada como {me.name} ({me.email}).
-        </p>
-        <SignOutButton onSignOut={signOut} />
-        {me.administrator ? <ManageAccess currentUserId={me.userId} /> : null}
-      </section>
+      {me.administrator ? <ManageAccess currentUserId={me.userId} /> : null}
       {children}
     </>
-  );
-}
-
-function SignOutButton({ onSignOut }: { onSignOut: () => void }) {
-  return (
-    <button type="button" className={secondaryButton} onClick={onSignOut}>
-      Sair
-    </button>
   );
 }
 
