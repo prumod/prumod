@@ -3,10 +3,35 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 source scripts/timing.sh
 
+scope=${1:-full}
+step=scope
+signal=
+
+# The last line check.sh itself prints, on every exit path. Steps run in the foreground, so bash
+# runs this trap only after the step has returned and cleaned up. SIGKILL cannot be trapped: a log
+# without this line did not finish and is not a pass.
+verdict() {
+  local code=$? duration="${SECONDS}s"
+  trap - EXIT
+  if [[ -n "$signal" ]]; then
+    printf 'CHECK RESULT: interrupted at %s (%s, %s, exit %d, %s)\n' "$step" "$scope" "$signal" "$code" "$duration"
+  elif ((code == 0)); then
+    printf 'CHECK RESULT: pass (%s, %s)\n' "$scope" "$duration"
+  else
+    printf 'CHECK RESULT: fail at %s (%s, exit %d, %s)\n' "$step" "$scope" "$code" "$duration"
+  fi
+  exit "$code"
+}
+
+trap verdict EXIT
+trap 'signal=SIGINT; exit 130' INT
+trap 'signal=SIGTERM; exit 143' TERM
+
 run() {
   printf '\nChecking: %s\n' "$*"
   local command="$*"
-  if timed "${command#bun run }" "$@"; then return 0; else
+  step="${command#bun run }"
+  if timed "$step" "$@"; then return 0; else
     status=$?
     printf 'FAILED (%s). Reproduce from the repository root: %s\n' "$status" "$*" >&2
     return "$status"
@@ -18,7 +43,6 @@ run() {
 # and full (required "Agent checks" CI and `bun run check`) runs everything.
 # Tests stay in full only: CI repeats them authoritatively for every PR, and
 # test-first work already runs the relevant tests while changing behaviour.
-scope=${1:-full}
 case "$scope" in
 commit | push | full) ;;
 *)
