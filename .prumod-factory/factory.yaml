@@ -102,9 +102,6 @@ code_review:
   batch_concurrency: 3
   batch_timeout_seconds: 180
 
-# This definition supplies the dashboard chat's model and system prompt.
-chat: true
-
 # Name and email on every commit and evidence branch the factory pushes.
 git_author:
   name: prumod-factory
