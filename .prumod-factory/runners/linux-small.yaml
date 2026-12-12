@@ -14,7 +14,3 @@ platform:
 # Our key: run in the repo before each agent step.
 setupCommands:
   - bun install --frozen-lockfile
-# Our key (not part of Warp's v1alpha1): hosts this runner's sandboxes may reach on top
-# of the core allowlist in policies/egress.yaml. Package registries for the toolchain.
-egress:
-  - registry.npmjs.org

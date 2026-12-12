@@ -1,8 +1,6 @@
 ---
 description: Implements an assigned, in-scope issue and delivers a reviewable pull request.
-workerRole: IMPLEMENT
-model: claude-haiku-5-5
-effort: xhigh
+workerRole: implement
 ---
 <!-- Copied from warpdotdev/warp-factory-examples, example 12 (MIT License, Copyright (C) 2026 Denver Technologies, Inc.). See LICENSES/warp-factory-examples.txt. -->
 # Implementation
