@@ -131,4 +131,4 @@ sandbox_user:
 
 notify:
   adapter: slack
-  events: [ESCALATED]
+  events: [ESCALATED, AWAIT_GATE]
