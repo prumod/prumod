@@ -97,12 +97,19 @@ function rowFor(page: Page, name: string) {
   return page.getByRole("row").filter({ has: page.getByRole("cell", { name, exact: true }) });
 }
 
+// What a person sees is its text or a button's name: «Sair» is an icon button in the header.
+function seen(page: Page, text: string) {
+  return page
+    .getByText(text, { exact: true })
+    .or(page.getByRole("button", { name: text, exact: true }));
+}
+
 async function expectVisible(page: Page, text: string) {
-  await expect(page.getByText(text, { exact: true }).first()).toBeVisible(SHOW);
+  await expect(seen(page, text).first()).toBeVisible(SHOW);
 }
 
 async function expectHidden(page: Page, text: string) {
-  await expect(page.getByText(text, { exact: true })).toHaveCount(0);
+  await expect(seen(page, text)).toHaveCount(0);
 }
 
 Before(async () => {

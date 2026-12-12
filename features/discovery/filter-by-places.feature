@@ -201,7 +201,7 @@ Funcionalidade: Filtrar os lotes por locais
       | Atlântida | pedido inválido    |
       | Faro      | local fora do raio |
 
-  Cenário: A árvore de locais mostra os locais dentro do raio com os seus lotes, e marca os que não têm nenhum
+  Cenário: A árvore de locais mostra só os locais dentro do raio que têm lotes
     Dado que o Prumod tem os lotes:
       | concurso                                    | lote | distrito | concelho | freguesia                                 |
       | Requalificação da Escola Básica de Marrazes | 1    | Leiria   | Leiria   | União das freguesias de Marrazes e Barosa |
@@ -214,7 +214,7 @@ Funcionalidade: Filtrar os lotes por locais
       | distância | 20 km |
     Quando a Ana abre o filtro de locais
     Então a Ana vê a árvore de locais começar por «Todo o país»
-    E a Ana vê «sem lotes» no concelho de Pombal
+    E a Ana não vê o concelho de Pombal na árvore de locais
     E a Ana vê «1 lote» no concelho de Leiria
 
   Cenário: Marcar um concelho na árvore marca os seus locais e não muda a tabela
