@@ -79,7 +79,7 @@ What the check does not do:
 
 What stays manual:
 
-- Making the check required through a ruleset «Require workflows to pass before merging», with the workflow taken from `refs/heads/main` of this repository (or an equivalent that the pull request cannot edit). Without it, `irreversible-changes` is only a status the pull request itself defines, and not even required. Make it required after it has run once on `main`.
+- Making the check a required workflow taken from `refs/heads/main`, which closes the rewrite gap above. The `main` repository ruleset already requires the `irreversible-changes` status, so a red check blocks the merge, but the pull request still defines that status. «Require workflows to pass before merging» exists only in organization rulesets: add one in the `prumod` organization's settings that targets this repository and `main`, with `.github/workflows/irreversible-changes.yml` at `refs/heads/main`. Creating it through the API needs the `admin:org` scope.
 - Reviewing and labeling: the label applied after the review is the only evidence the check reads. It does not verify that the «Revisão irreversível» comment exists.
 - The checklist, the production deploy approval and the restore, below.
 
