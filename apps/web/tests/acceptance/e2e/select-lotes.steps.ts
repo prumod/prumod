@@ -5,7 +5,7 @@ import type { DataTable } from "playwright-bdd";
 import { isoDate } from "../../support/tables.js";
 import { actorFor } from "./support/actors.js";
 import { database } from "./support/database.js";
-import { openPlaces, tickPlace } from "./support/places.js";
+import { closePlaces, openPlaces, tickPlace } from "./support/places.js";
 import { concursoId, insertLote } from "./discovery.steps.js";
 
 const SHOW = { timeout: 30_000 };
@@ -76,6 +76,8 @@ async function clickLote(
   modifier?: "Control" | "Shift",
 ) {
   watchDialogs(page);
+  // The places popover covers the table's first rows.
+  await closePlaces(page);
   await loteRow(page, numero, titulo).click(
     modifier === undefined ? undefined : { modifiers: [modifier] },
   );
