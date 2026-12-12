@@ -2,7 +2,7 @@
 
 A cópia de segurança diária guarda os dados recolhidos: concursos, anúncios, lotes, entidades adjudicantes e recolhas. Cada dia fica numa release `backup-AAAA-MM-DD` do repositório privado `prumod/cairn-backups`, com dois ficheiros: `collection.dump` e `manifest.json`. O workflow que a cria está em [apps/backup/workflow/daily-backup.yml](../../apps/backup/workflow/daily-backup.yml).
 
-Reposição em produção é só do responsável do produto, à mão. Um agente nunca repõe produção ([Verificações dos agentes](../agents/checks.md#irreversible-changes-target)).
+Reposição em produção é só do responsável do produto, à mão. Um agente nunca repõe produção ([Verificações dos agentes](../agents/checks.md#irreversible-changes)).
 
 **Modelo de confiança.** O workflow executa só o commit que o `/healthz` de produção indica, e só se esse commit for um commit do branch `main` de `prumod/prumod`. Esse código tem a senha do `cairn_backup`, mas só o job de publicação tem o token de escrita, e esse job não executa código de `prumod`.
 

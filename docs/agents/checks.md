@@ -56,11 +56,30 @@ CI also runs `bun run db:generate` and fails when it writes or changes anything 
 
 A pull request with a migration regenerates it after each rebase onto `main`: delete the branch's migration folder, run `bun run db:generate` (add `--hints` when it asks about renames), and commit the result. Never edit a migration that `main` already holds.
 
-## Irreversible changes (target)
+## Irreversible changes
 
-This is an agreed target design, not yet built; the [resolution](https://github.com/prumod/prumod/issues/236#issuecomment-6727314558) is the source.
+The check `irreversible-changes` ([`.github/workflows/irreversible-changes.yml`](../../.github/workflows/irreversible-changes.yml), running [`scripts/check-irreversible-changes.mjs`](../../scripts/check-irreversible-changes.mjs)) fails a pull request until the label `irreversible-reviewed` is applied to its current head, when the pull request:
 
-The required CI check `irreversible-changes` fails a pull request that adds destructive SQL to a new migration (`DROP`, `RENAME`, `ALTER … TYPE`, `SET NOT NULL`, `DELETE`, `TRUNCATE`), changes `packages/infra/alchemy.run.ts`, or changes the backup's prune or count-guard code. It keeps failing until the pull request has the label `irreversible-reviewed`.
+- adds a migration under `packages/db/migrations` that holds destructive SQL: `DROP`, `RENAME`, `ALTER … TYPE` (a column's type, or any `ALTER TYPE` except `ADD VALUE`), `SET NOT NULL`, `DELETE FROM` or `TRUNCATE`. Matching ignores case, comments, string literals (including `E'…'` with backslash escapes and `U&'…'`) and quoted names; `ON DELETE` in a foreign key and `GRANT … DELETE` do not match. The bodies of `DO` blocks and of `CREATE [OR REPLACE] FUNCTION` and `PROCEDURE` are read as SQL, and an `EXECUTE` inside one is reported as an «uninspectable executable body» whatever it runs. A dollar-quoted body in any other statement, except a value stored by `COMMENT ON`, `INSERT`, `CREATE TABLE` or `ALTER TABLE`, is reported as an «uninspectable executable body» and fails the same way;
+- changes `packages/infra/alchemy.run.ts`;
+- changes the backup's count guard: `apps/backup/src/manifest.ts` (`countsDropped`), `restoreCheck.ts` and `collectionCounts.ts`, or `apps/backup/workflow/daily-backup.yml`, where pruning will live. Pruning is not built yet; a change that moves the guard elsewhere must add that file to `guardedPaths` in the script, and its test fails when a guarded path no longer exists;
+- changes the check itself (the script or the workflow).
+
+The output names each file and the matched statement or reason. To run it locally, run `node scripts/check-irreversible-changes.mjs origin/main`; it exits 1 on a finding, 2 when it cannot diff.
+
+Approval is bound to the reviewed head. Only the `labeled` event of `irreversible-reviewed` passes `--label-present` to the script, and that run is for the head at that moment. A later push, a reopen, an unlabel, or another label's event runs without it and fails again, even when the label is still on the pull request. After reviewing the new head, re-apply the label (remove it and add it again). The script reports only that the label is present; it cannot see whether the review happened.
+
+What the check does not do:
+
+- A pull request can rewrite the workflow, because a `pull_request` workflow runs from the pull request's own merge commit. It could run a no-op under the name `irreversible-changes`. The workflow runs the base's copy of the script, which protects against an accidental edit of the script, not against that. The gap closes only when the check is a required workflow sourced from `main` (see below).
+- An edit to an existing migration is not scanned; the migration-drift rule forbids editing a migration that `main` holds. A moved destructive migration is flagged, because the move adds it.
+- A function body written as a single-quoted string (`CREATE FUNCTION … AS '…'`) is not read as SQL; write the body dollar-quoted.
+
+What stays manual:
+
+- Making the check required through a ruleset «Require workflows to pass before merging», with the workflow taken from `refs/heads/main` of this repository (or an equivalent that the pull request cannot edit). Without it, `irreversible-changes` is only a status the pull request itself defines, and not even required. Make it required after it has run once on `main`.
+- Reviewing and labeling: the label applied after the review is the only evidence the check reads. It does not verify that the «Revisão irreversível» comment exists.
+- The checklist, the production deploy approval and the restore, below.
 
 The review runs in this order:
 

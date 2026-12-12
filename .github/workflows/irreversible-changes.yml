@@ -1,0 +1,56 @@
+name: Irreversible changes
+
+# Fails a pull request that adds destructive SQL to a migration, or changes the Alchemy resources or the
+# backup's pruning and count guards, until the label `irreversible-reviewed` is applied after the review
+# of the current head. Docs: docs/agents/checks.md, «Irreversible changes».
+#
+# Approval comes only from the `labeled` event of that label, whose run is for the head at that moment.
+# A push (`synchronize`), a reopen or another label's event never approves: the label from an earlier head
+# does not cover new commits, so the author re-applies it after reviewing the new head.
+#
+# This workflow runs from the pull request's own merge commit, so a pull request can rewrite it. Only a
+# required workflow sourced from `main` (a ruleset) closes that; see the docs.
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, reopened, synchronize, labeled, unlabeled]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: irreversible-changes-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  irreversible-changes:
+    name: irreversible-changes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "24.22.0"
+      - name: Find destructive SQL and guarded files in the pull request
+        env:
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          APPROVED: ${{ github.event.action == 'labeled' && github.event.label.name == 'irreversible-reviewed' }}
+        run: |
+          # Run the copy of the script that the base holds, so that an accidental edit of the script
+          # does not decide its own result. The first pull request, which adds the script, runs its own.
+          # This does not stop a pull request that rewrites this workflow.
+          script=scripts/check-irreversible-changes.mjs
+          if git cat-file -e "$PR_BASE:$script" 2> /dev/null; then
+            git show "$PR_BASE:$script" > "$RUNNER_TEMP/check-irreversible-changes.mjs"
+            script="$RUNNER_TEMP/check-irreversible-changes.mjs"
+          fi
+          args=("$PR_BASE" "$PR_HEAD")
+          if [[ "$APPROVED" == true ]]; then
+            args+=(--label-present)
+          fi
+          node "$script" "${args[@]}"
