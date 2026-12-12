@@ -58,6 +58,19 @@ Then(
   },
 );
 
+Then(
+  /^(?:a|o) (\p{L}+) não vê o concelho de (.+) na árvore de locais$/u,
+  async ({ browser }, name, concelho) => {
+    const { page } = await actorFor(browser, name);
+
+    await expect(
+      page
+        .getByRole("region", { name: "Escolher locais" })
+        .getByRole("checkbox", { name: `concelho de ${concelho}`, exact: true }),
+    ).toHaveCount(0, SHOW);
+  },
+);
+
 Then(/^(?:a|o) (\p{L}+) vê marcad[oa] «([^»]+)»$/u, async ({ browser }, name, label) => {
   const { page } = await actorFor(browser, name);
 

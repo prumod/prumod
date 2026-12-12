@@ -40,6 +40,16 @@ export async function openPlaces(page: Page) {
   await expect(page.getByRole("region", { name: "Escolher locais" })).toBeVisible(SHOW);
 }
 
+/** Closes the location filter's popover, unless it is closed already, as a person does before
+ * reaching what it covers. */
+export async function closePlaces(page: Page) {
+  const button = page.getByRole("button", { name: "Locais", exact: true });
+
+  if ((await button.getAttribute("aria-expanded")) === "true") await button.click();
+
+  await expect(page.getByRole("region", { name: "Escolher locais" })).toHaveCount(0, SHOW);
+}
+
 /** Ticks one place of the location tree, by the name the person reads («concelho de Pombal»). */
 export async function tickPlace(page: Page, label: string) {
   await page.getByRole("checkbox", { name: label, exact: true }).check();
