@@ -441,6 +441,8 @@ Then(/^(?:a|o) (\p{L}+) vê «Comentar» ativo na barra de seleção$/u, async (
 Then(/^o concelho de Leiria continua selecionado na seleção de locais$/, async ({ browser }) => {
   const { page } = await actorFor(browser, "Ana");
 
+  // Clicking a lote closes the places popover; the selection stays and shows when it reopens.
+  await openPlaces(page);
   await expect(page.getByRole("checkbox", { name: "concelho de Leiria", exact: true })).toBeChecked(
     SHOW,
   );
