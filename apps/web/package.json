@@ -6,7 +6,8 @@
     "build": "vite build",
     "check-types": "vite build && tsc --noEmit && tsc --noEmit -p tsconfig.references.json",
     "env:generate": "varlock codegen",
-    "seed:company": "bun scripts/seedCompany.ts"
+    "seed:company": "bun scripts/seedCompany.ts",
+    "seed:dev": "bun scripts/seedLocalDiscovery.ts"
   },
   "dependencies": {
     "@ai-sdk/anthropic": "4.0.113",

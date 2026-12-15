@@ -7,7 +7,7 @@ Use este guia para configurar o Prumod Web numa máquina nova. O [README](../../
 O assistente do seu sistema operativo faz toda a configuração:
 
 1. Instala os pré-requisitos em falta, incluindo o Docker, as dependências, o Gitleaks e o Chromium.
-2. Inicia a base de dados local em Docker (`compose.dev.yaml`) e aplica as migrações.
+2. Inicia a base de dados local em Docker (`compose.dev.yaml`), aplica as migrações e grava a empresa e os dados fictícios de descoberta.
 3. Cria `packages/infra/.env.local` (ignorado pelo Git) com a ligação à base de dados, um segredo de autenticação gerado e o seu email do Git como administrador.
 4. Executa as verificações do projeto.
 
@@ -56,7 +56,7 @@ Não precisa de conta Google nem de internet. `GOOGLE_CLIENT_ID` e `GOOGLE_CLIEN
 
 A entrada como convidado só existe quando `APP_ENV` é `development` e a origem é `localhost` ou `127.0.0.1`. Nos estágios `testing` e `production` (`APP_ENV=production`) e nos testes automáticos, o servidor responde 404 e o botão não aparece. O Google continua obrigatório nesses estágios.
 
-Depois de atualizar o repositório, execute `bun run update` para instalar as dependências e `bun run dev:db` para iniciar a base de dados local e aplicar as migrações novas. Altere `bun.lock` apenas quando mudar intencionalmente as dependências.
+Depois de atualizar o repositório, execute `bun run update` para instalar as dependências e `bun run dev:db` para iniciar a base de dados local, aplicar as migrações novas e gravar os dados fictícios de descoberta (31 concursos de empresas e entidades inventadas, à volta de Leiria, com anúncios, alterações, lotes e recolhas). Os dados são os mesmos em cada execução e os prazos contam a partir do dia de hoje, por isso executar o `dev:db` outra vez atualiza as linhas em vez de as duplicar. Só a base de dados local os recebe: o comando recusa uma `DATABASE_URL` cujo servidor não seja `db.localtest.me`, `127.0.0.1` ou `localhost`. Altere `bun.lock` apenas quando mudar intencionalmente as dependências.
 
 ## Configurar à mão
 

@@ -34,7 +34,7 @@ A aplicação serve a página inicial, onde se entra com Google e o administrado
 Todos os comandos estão no `package.json` da raiz. Os mais usados:
 
 - `bun run dev` serve a aplicação num Worker Cloudflare local.
-- `bun run update` e `bun run dev:db` instalam as dependências e aplicam as migrações novas, respetivamente, depois de atualizar o repositório.
+- `bun run update` e `bun run dev:db` instalam as dependências e aplicam as migrações novas, respetivamente, depois de atualizar o repositório. O `dev:db` também grava na base de dados local a empresa e dados fictícios de descoberta (entidades, concursos, anúncios, lotes e recolhas), para as páginas mostrarem conteúdo; pode executá-lo outra vez sem duplicar nada.
 - `bun run test` executa os testes rápidos e de browser.
 - `bun run check` executa as verificações completas: formato, lint, tipos, auditoria e testes.
 

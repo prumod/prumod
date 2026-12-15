@@ -36,7 +36,7 @@ bun run db:migrate
 bun run dev
 ```
 
-With the wizard's database, run `bun run dev:db` instead of `bun run db:migrate`. It starts the Compose services if they are stopped, applies pending migrations and seeds the company «Cairn local» in Leiria (through the Neon HTTP proxy, `db.localtest.me:54321`) when the database has none, so run it again after you pull new migrations. `db:migrate` talks the PostgreSQL protocol, so it cannot use the Neon HTTP proxy URL that `.env.local` holds; `dev:db` passes the direct PostgreSQL URL (`127.0.0.1:54320`).
+With the wizard's database, run `bun run dev:db` instead of `bun run db:migrate`. It starts the Compose services if they are stopped, applies pending migrations and seeds the company «Cairn local» in Leiria (through the Neon HTTP proxy, `db.localtest.me:54321`) when the database has none, then seeds the fictional discovery data (`bun run seed:dev`: entidades, concursos, anúncios, lotes and recolhas around Leiria, with dates counted from today; running it again refreshes the same rows and the command refuses any `DATABASE_URL` that is not local), so run it again after you pull new migrations. `db:migrate` talks the PostgreSQL protocol, so it cannot use the Neon HTTP proxy URL that `.env.local` holds; `dev:db` passes the direct PostgreSQL URL (`127.0.0.1:54320`).
 
 ### Seed the company
 
