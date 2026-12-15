@@ -111,8 +111,9 @@ const authSecret = Effect.gen(function* () {
     : yield* Config.Redacted("BETTER_AUTH_SECRET");
 });
 
-// Cloud stages require the Google OAuth client. Local development may leave it unset: Google
-// sign-in is then unavailable and a developer signs in as a guest (apps/web config.server.ts).
+// Cloud stages require the Google OAuth client and the bootstrap administrator. Local development
+// may leave them unset: Google sign-in is then unavailable and a developer signs in as a guest
+// (apps/web config.server.ts).
 const googleClient = Effect.gen(function* () {
   const { managed } = yield* deployment;
 
@@ -120,12 +121,16 @@ const googleClient = Effect.gen(function* () {
     return {
       GOOGLE_CLIENT_ID: yield* Config.NonEmptyString("GOOGLE_CLIENT_ID"),
       GOOGLE_CLIENT_SECRET: yield* Config.Redacted("GOOGLE_CLIENT_SECRET"),
+      BOOTSTRAP_ADMIN_EMAIL: yield* Config.NonEmptyString("BOOTSTRAP_ADMIN_EMAIL"),
     };
 
   return {
     GOOGLE_CLIENT_ID: yield* Config.String("GOOGLE_CLIENT_ID").pipe(Config.withDefault("")),
     GOOGLE_CLIENT_SECRET: yield* Config.Redacted("GOOGLE_CLIENT_SECRET").pipe(
       Config.withDefault(Redacted.make("")),
+    ),
+    BOOTSTRAP_ADMIN_EMAIL: yield* Config.String("BOOTSTRAP_ADMIN_EMAIL").pipe(
+      Config.withDefault(""),
     ),
   };
 });
@@ -226,7 +231,6 @@ export const web = Effect.gen(function* () {
       DATABASE_URL: database,
       BETTER_AUTH_SECRET: authSecret,
       ...(yield* googleClient),
-      BOOTSTRAP_ADMIN_EMAIL: yield* Config.NonEmptyString("BOOTSTRAP_ADMIN_EMAIL"),
       APP_ORIGIN: Cloudflare.Worker.URL,
       APP_ENV: appEnv,
       GIT_SHA: revision,

@@ -9,7 +9,7 @@ export class GetMyAccessUseCase {
   constructor(
     private readonly dependencies: {
       repository: AccessRepository;
-      bootstrapEmail: string;
+      bootstrapEmail: string | undefined;
     },
   ) {}
 

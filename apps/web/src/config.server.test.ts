@@ -64,17 +64,22 @@ describe("the server config", () => {
     ).toMatchObject({ appEnvironment: "development", origin: "http://localhost:3000" });
   });
 
-  it("lets local development run without a Google client", () => {
+  it("lets local development run without a Google client or a bootstrap administrator", () => {
+    const config = readConfig({
+      ...production,
+      APP_ENV: "development",
+      APP_ORIGIN: "http://localhost:3001",
+      GOOGLE_CLIENT_ID: undefined,
+      GOOGLE_CLIENT_SECRET: " ",
+      BOOTSTRAP_ADMIN_EMAIL: undefined,
+    });
+
     // result verification
-    expect(
-      readConfig({
-        ...production,
-        APP_ENV: "development",
-        APP_ORIGIN: "http://localhost:3001",
-        GOOGLE_CLIENT_ID: undefined,
-        GOOGLE_CLIENT_SECRET: " ",
-      }).auth,
-    ).toMatchObject({ GOOGLE_CLIENT_ID: undefined, GOOGLE_CLIENT_SECRET: undefined });
+    expect(config.auth).toMatchObject({
+      GOOGLE_CLIENT_ID: undefined,
+      GOOGLE_CLIENT_SECRET: undefined,
+    });
+    expect(config.bootstrapAdministratorEmail).toBeUndefined();
   });
 
   it.each([
@@ -102,6 +107,16 @@ describe("the server config", () => {
       "a missing Google client in the test environment",
       { APP_ENV: "test", GOOGLE_CLIENT_ID: undefined },
       "GOOGLE_CLIENT_ID is required.",
+    ],
+    [
+      "a missing BOOTSTRAP_ADMIN_EMAIL",
+      { BOOTSTRAP_ADMIN_EMAIL: undefined },
+      "BOOTSTRAP_ADMIN_EMAIL is required.",
+    ],
+    [
+      "a missing bootstrap administrator in the test environment",
+      { APP_ENV: "test", BOOTSTRAP_ADMIN_EMAIL: " " },
+      "BOOTSTRAP_ADMIN_EMAIL is required.",
     ],
     ["a missing APP_ENV", { APP_ENV: undefined }, "APP_ENV is required."],
     [

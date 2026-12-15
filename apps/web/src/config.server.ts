@@ -75,7 +75,8 @@ const configSchema = z
     GOOGLE_CLIENT_ID: optional,
     GOOGLE_CLIENT_SECRET: optional,
     GOOGLE_TEST_ID_TOKEN_SECRET: optional,
-    BOOTSTRAP_ADMIN_EMAIL: required("BOOTSTRAP_ADMIN_EMAIL"),
+    // Required outside local development, where the guest administrator stands in for it.
+    BOOTSTRAP_ADMIN_EMAIL: optional,
     GIT_SHA: z.string().optional(),
   })
   .refine((config) => config.APP_ENV !== "production" || schemeOf(config.APP_ORIGIN) === "https:", {
@@ -86,6 +87,9 @@ const configSchema = z
   })
   .refine((config) => config.APP_ENV === "development" || config.GOOGLE_CLIENT_SECRET, {
     error: "GOOGLE_CLIENT_SECRET is required.",
+  })
+  .refine((config) => config.APP_ENV === "development" || config.BOOTSTRAP_ADMIN_EMAIL, {
+    error: "BOOTSTRAP_ADMIN_EMAIL is required.",
   });
 
 export function readConfig(env: ConfigEnvironment = process.env) {
@@ -113,7 +117,7 @@ export function readConfig(env: ConfigEnvironment = process.env) {
       GOOGLE_TEST_ID_TOKEN_SECRET: config.GOOGLE_TEST_ID_TOKEN_SECRET,
       GUEST_SIGN_IN: guestSignInAllowed(config.APP_ENV, origin),
     },
-    bootstrapAdministratorEmail: config.BOOTSTRAP_ADMIN_EMAIL.toLowerCase(),
+    bootstrapAdministratorEmail: config.BOOTSTRAP_ADMIN_EMAIL?.toLowerCase(),
     revision: config.GIT_SHA ?? "local",
     port: config.PORT,
   };

@@ -52,7 +52,7 @@ No desenvolvimento local (`bun run dev`, estágio `dev`), a página inicial most
 - «Administrador» para entrar como `convidado-admin@prumod.invalid`, com o acesso aprovado e de administrador. Vê «Gerir acessos». Se outra pessoa já for administradora na base de dados local, o convidado passa a sê-lo e essa pessoa continua com o acesso que tinha, sem ser administradora (só existe um administrador).
 - «Utilizador» para entrar como `convidado@prumod.invalid`, com o acesso aprovado e sem ser administrador.
 
-Não precisa de conta Google nem de internet. `GOOGLE_CLIENT_ID` e `GOOGLE_CLIENT_SECRET` são opcionais em `packages/infra/.env.local`: sem eles, «Entrar com Google» não aparece. Para experimentar a entrada com Google, defina-os como descrito em [Executar o perfil da empresa](run-company-profile.md#configure-local-values).
+Não precisa de conta Google nem de internet. `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` e `BOOTSTRAP_ADMIN_EMAIL` são opcionais em `packages/infra/.env.local`: sem os dois primeiros, «Entrar com Google» não aparece. Para experimentar a entrada com Google, defina-os como descrito em [Executar o perfil da empresa](run-company-profile.md#configure-local-values).
 
 A entrada como convidado só existe quando `APP_ENV` é `development` e a origem é `localhost` ou `127.0.0.1`. Nos estágios `testing` e `production` (`APP_ENV=production`) e nos testes automáticos, o servidor responde 404 e o botão não aparece. O Google continua obrigatório nesses estágios.
 
