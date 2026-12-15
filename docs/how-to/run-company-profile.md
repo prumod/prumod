@@ -23,7 +23,7 @@ NODE_ENV=development
 
 The local Alchemy stack supplies the app origin from its Worker URL. Do not commit `.env` files or generated `env.ts` files. The committed `.env.schema` files are safe templates, not credential stores.
 
-People sign in with Google. Local sign-in needs a Google OAuth client: set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in `packages/infra/.env.local`. Set `BOOTSTRAP_ADMIN_EMAIL` to the Google address of the first administrator. That person becomes the administrator at their first sign-in, only while no administrator exists. Everyone else starts pending and waits for an administrator to approve them on the home page.
+People sign in with Google. On the local `dev` stage the Google OAuth client is optional: without `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in `packages/infra/.env.local`, Google sign-in is unavailable and a developer signs in with «Entrar como convidado» as an administrator or an approved person ([Entrar no desenvolvimento local](configurar-o-projeto.md#entrar-no-desenvolvimento-local)). The guest sign-in exists only when `APP_ENV=development` on a loopback origin; the cloud stages require both Google values and refuse the guest. Set `BOOTSTRAP_ADMIN_EMAIL` to the Google address of the first administrator. That person becomes the administrator at their first sign-in, only while no administrator exists. Everyone else starts pending and waits for an administrator to approve them on the home page.
 
 The installation needs one row in the `company` table. Without it, `/healthz` answers 503 `{"status":"notReady","reason":"company"}`. `bun run dev:db` creates it for the wizard's database; for another database, run `bun run seed:company` after the migrations (see below).
 

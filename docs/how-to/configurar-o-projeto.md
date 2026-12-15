@@ -45,6 +45,17 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\setup-project.ps1
 
 Num terminal novo, execute `bun run dev` e abra `http://localhost:3001`.
 
+### Entrar no desenvolvimento local
+
+No desenvolvimento local (`bun run dev`, estágio `dev`), a página inicial mostra «Entrar como convidado». Escolha:
+
+- «Administrador» para entrar como `convidado-admin@prumod.invalid`, com o acesso aprovado e de administrador. Vê «Gerir acessos». Se outra pessoa já for administradora na base de dados local, o convidado passa a sê-lo e essa pessoa continua com o acesso que tinha, sem ser administradora (só existe um administrador).
+- «Utilizador» para entrar como `convidado@prumod.invalid`, com o acesso aprovado e sem ser administrador.
+
+Não precisa de conta Google nem de internet. `GOOGLE_CLIENT_ID` e `GOOGLE_CLIENT_SECRET` são opcionais em `packages/infra/.env.local`: sem eles, «Entrar com Google» não aparece. Para experimentar a entrada com Google, defina-os como descrito em [Executar o perfil da empresa](run-company-profile.md#configure-local-values).
+
+A entrada como convidado só existe quando `APP_ENV` é `development` e a origem é `localhost` ou `127.0.0.1`. Nos estágios `testing` e `production` (`APP_ENV=production`) e nos testes automáticos, o servidor responde 404 e o botão não aparece. O Google continua obrigatório nesses estágios.
+
 Depois de atualizar o repositório, execute `bun run update` para instalar as dependências e `bun run dev:db` para iniciar a base de dados local e aplicar as migrações novas. Altere `bun.lock` apenas quando mudar intencionalmente as dependências.
 
 ## Configurar à mão

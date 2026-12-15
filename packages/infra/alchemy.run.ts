@@ -111,6 +111,25 @@ const authSecret = Effect.gen(function* () {
     : yield* Config.Redacted("BETTER_AUTH_SECRET");
 });
 
+// Cloud stages require the Google OAuth client. Local development may leave it unset: Google
+// sign-in is then unavailable and a developer signs in as a guest (apps/web config.server.ts).
+const googleClient = Effect.gen(function* () {
+  const { managed } = yield* deployment;
+
+  if (managed)
+    return {
+      GOOGLE_CLIENT_ID: yield* Config.NonEmptyString("GOOGLE_CLIENT_ID"),
+      GOOGLE_CLIENT_SECRET: yield* Config.Redacted("GOOGLE_CLIENT_SECRET"),
+    };
+
+  return {
+    GOOGLE_CLIENT_ID: yield* Config.String("GOOGLE_CLIENT_ID").pipe(Config.withDefault("")),
+    GOOGLE_CLIENT_SECRET: yield* Config.Redacted("GOOGLE_CLIENT_SECRET").pipe(
+      Config.withDefault(Redacted.make("")),
+    ),
+  };
+});
+
 // The assistant's model on the cloud stages: the Workers AI binding on both, and Anthropic instead
 // once its API key is set (owner decision, 2026-12-03). The Anthropic inputs are optional: an
 // unset GitHub secret or variable arrives empty and is left out. Local development has neither.
@@ -206,8 +225,7 @@ export const web = Effect.gen(function* () {
     env: {
       DATABASE_URL: database,
       BETTER_AUTH_SECRET: authSecret,
-      GOOGLE_CLIENT_ID: yield* Config.NonEmptyString("GOOGLE_CLIENT_ID"),
-      GOOGLE_CLIENT_SECRET: yield* Config.Redacted("GOOGLE_CLIENT_SECRET"),
+      ...(yield* googleClient),
       BOOTSTRAP_ADMIN_EMAIL: yield* Config.NonEmptyString("BOOTSTRAP_ADMIN_EMAIL"),
       APP_ORIGIN: Cloudflare.Worker.URL,
       APP_ENV: appEnv,

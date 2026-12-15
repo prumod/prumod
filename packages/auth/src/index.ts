@@ -3,15 +3,21 @@ import type { Database } from "@prumod/db";
 import * as schema from "@prumod/db/schema/auth";
 import { betterAuth } from "better-auth";
 import { tanstackStartCookies } from "better-auth/tanstack-start";
+import { guestSignIn } from "./guestSignIn.js";
+
+export { guestIdentities, guestRoles, type GuestRole } from "./guestSignIn.js";
 
 export type AuthConfig = {
   APP_ORIGIN: string;
   APP_ENV: "development" | "test" | "production";
   BETTER_AUTH_SECRET: string;
-  GOOGLE_CLIENT_ID: string;
-  GOOGLE_CLIENT_SECRET: string;
+  // Optional only in local development, where a guest can sign in without Google.
+  GOOGLE_CLIENT_ID?: string;
+  GOOGLE_CLIENT_SECRET?: string;
   // Test stage only: HMAC key that signs the fake Google ID tokens. Production never sets it.
   GOOGLE_TEST_ID_TOKEN_SECRET?: string;
+  // Local development only: allows the server-only guest sign-in (see guestSignIn.ts).
+  GUEST_SIGN_IN: boolean;
 };
 
 const encoder = new TextEncoder();
@@ -76,9 +82,18 @@ export function authOptions(env: AuthConfig, database: Database) {
       : undefined;
 
   // Only the test environment with a test secret replaces Google's signature check.
-  const verifyIdToken = testSecret
-    ? (token: string) => verifyTestGoogleIdToken(token, testSecret, env.GOOGLE_CLIENT_ID)
-    : undefined;
+  const clientId = env.GOOGLE_CLIENT_ID;
+
+  const verifyIdToken =
+    testSecret && clientId
+      ? (token: string) => verifyTestGoogleIdToken(token, testSecret, clientId)
+      : undefined;
+
+  // Without a Google client (local development only) Google sign-in is unavailable.
+  const google =
+    clientId && env.GOOGLE_CLIENT_SECRET
+      ? { clientId, clientSecret: env.GOOGLE_CLIENT_SECRET, verifyIdToken }
+      : undefined;
 
   return {
     database: drizzleAdapter(database, { provider: "pg", schema }),
@@ -87,15 +102,10 @@ export function authOptions(env: AuthConfig, database: Database) {
     baseURL: env.APP_ORIGIN,
     // A failed or cancelled sign-in returns to the sign-in page (the app's root), not to Better Auth's JSON error route.
     onAPIError: { errorURL: "/" },
-    socialProviders: {
-      google: {
-        clientId: env.GOOGLE_CLIENT_ID,
-        clientSecret: env.GOOGLE_CLIENT_SECRET,
-        verifyIdToken,
-      },
-    },
+    socialProviders: google ? { google } : {},
     session: { cookieCache: { enabled: false } },
-    plugins: [tanstackStartCookies()],
+    // The cookie plugin stays last, so it sees the cookies the other plugins set.
+    plugins: [guestSignIn({ enabled: env.GUEST_SIGN_IN }), tanstackStartCookies()],
   };
 }
 

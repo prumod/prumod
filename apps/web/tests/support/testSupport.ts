@@ -10,6 +10,7 @@ import { seedCompany } from "../../src/shared/modules/company/company.server.js"
 import { testAuthSettings } from "./testAuth.js";
 
 const environmentKeys = [
+  "APP_ENV",
   "APP_ORIGIN",
   "BETTER_AUTH_SECRET",
   "BOOTSTRAP_ADMIN_EMAIL",
@@ -93,7 +94,15 @@ async function stop(child: ChildProcess | undefined) {
 /** The password the test wrapper gives the program roles; the roles stay NOLOGIN elsewhere. */
 const webRolePassword = "local-test-only";
 
-export async function createTestApplication(requestedPort = 0, databaseName?: string) {
+/**
+ * Starts the compiled Worker on a disposable database. `appEnvironment` is "test" except for the
+ * guest sign-in's tests, which also need a local development Worker.
+ */
+export async function createTestApplication(
+  requestedPort = 0,
+  databaseName?: string,
+  appEnvironment: "test" | "development" = "test",
+) {
   const connectionString = process.env.TEST_DATABASE_URL;
   const template = process.env.TEST_TEMPLATE_DATABASE;
 
@@ -182,6 +191,7 @@ export async function createTestApplication(requestedPort = 0, databaseName?: st
     const origin = "http://127.0.0.1:" + port;
 
     const environment = {
+      APP_ENV: appEnvironment,
       APP_ORIGIN: origin,
       BETTER_AUTH_SECRET: testAuthSettings.betterAuthSecret,
       BOOTSTRAP_ADMIN_EMAIL: testAuthSettings.bootstrapAdministratorEmail,

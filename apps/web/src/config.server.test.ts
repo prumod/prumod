@@ -25,6 +25,7 @@ describe("the server config", () => {
         GOOGLE_CLIENT_ID: "client-id",
         GOOGLE_CLIENT_SECRET: "client-secret",
         GOOGLE_TEST_ID_TOKEN_SECRET: undefined,
+        GUEST_SIGN_IN: false,
       },
       bootstrapAdministratorEmail: "admin@example.test",
       revision: "local",
@@ -63,9 +64,45 @@ describe("the server config", () => {
     ).toMatchObject({ appEnvironment: "development", origin: "http://localhost:3000" });
   });
 
+  it("lets local development run without a Google client", () => {
+    // result verification
+    expect(
+      readConfig({
+        ...production,
+        APP_ENV: "development",
+        APP_ORIGIN: "http://localhost:3001",
+        GOOGLE_CLIENT_ID: undefined,
+        GOOGLE_CLIENT_SECRET: " ",
+      }).auth,
+    ).toMatchObject({ GOOGLE_CLIENT_ID: undefined, GOOGLE_CLIENT_SECRET: undefined });
+  });
+
+  it.each([
+    ["local development on localhost", "development", "http://localhost:3001", true],
+    ["local development on 127.0.0.1", "development", "http://127.0.0.1:3001", true],
+    ["development on a public origin", "development", "https://testing.prumod.eu", false],
+    ["the test environment", "test", "http://127.0.0.1:3001", false],
+    ["production", "production", "https://prumod.eu", false],
+  ])("allows the guest sign-in only for %s when expected", (_case, appEnv, origin, allowed) => {
+    // result verification
+    expect(readConfig({ ...production, APP_ENV: appEnv, APP_ORIGIN: origin }).auth).toMatchObject({
+      GUEST_SIGN_IN: allowed,
+    });
+  });
+
   it.each([
     ["a missing DATABASE_URL", { DATABASE_URL: undefined }, "DATABASE_URL is required."],
     ["a blank GOOGLE_CLIENT_ID", { GOOGLE_CLIENT_ID: "  " }, "GOOGLE_CLIENT_ID is required."],
+    [
+      "a missing GOOGLE_CLIENT_SECRET",
+      { GOOGLE_CLIENT_SECRET: undefined },
+      "GOOGLE_CLIENT_SECRET is required.",
+    ],
+    [
+      "a missing Google client in the test environment",
+      { APP_ENV: "test", GOOGLE_CLIENT_ID: undefined },
+      "GOOGLE_CLIENT_ID is required.",
+    ],
     ["a missing APP_ENV", { APP_ENV: undefined }, "APP_ENV is required."],
     [
       "an unknown APP_ENV",
