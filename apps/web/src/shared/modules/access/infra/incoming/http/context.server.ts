@@ -39,7 +39,7 @@ export type ApprovedRefusal =
 
 export type SignedInContext = {
   readonly user: SignedInPerson;
-  readonly bootstrapEmail: string;
+  readonly bootstrapEmail: string | undefined;
   readonly repository: AccessRepository;
 };
 

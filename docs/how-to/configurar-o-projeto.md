@@ -7,7 +7,7 @@ Use este guia para configurar o Prumod Web numa máquina nova. O [README](../../
 O assistente do seu sistema operativo faz toda a configuração:
 
 1. Instala os pré-requisitos em falta, incluindo o Docker, as dependências, o Gitleaks e o Chromium.
-2. Inicia a base de dados local em Docker (`compose.dev.yaml`) e aplica as migrações.
+2. Inicia a base de dados local em Docker (`compose.dev.yaml`), aplica as migrações e grava a empresa e os dados fictícios de descoberta.
 3. Cria `packages/infra/.env.local` (ignorado pelo Git) com a ligação à base de dados, um segredo de autenticação gerado e o seu email do Git como administrador.
 4. Executa as verificações do projeto.
 
@@ -45,7 +45,18 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\setup-project.ps1
 
 Num terminal novo, execute `bun run dev` e abra `http://localhost:3001`.
 
-Depois de atualizar o repositório, execute `bun run update` para instalar as dependências e `bun run dev:db` para iniciar a base de dados local e aplicar as migrações novas. Altere `bun.lock` apenas quando mudar intencionalmente as dependências.
+### Entrar no desenvolvimento local
+
+No desenvolvimento local (`bun run dev`, estágio `dev`), a página inicial mostra «Entrar como convidado». Escolha:
+
+- «Administrador» para entrar como `convidado-admin@prumod.invalid`, com o acesso aprovado e de administrador. Vê «Gerir acessos». Se outra pessoa já for administradora na base de dados local, o convidado passa a sê-lo e essa pessoa continua com o acesso que tinha, sem ser administradora (só existe um administrador).
+- «Utilizador» para entrar como `convidado@prumod.invalid`, com o acesso aprovado e sem ser administrador.
+
+Não precisa de conta Google nem de internet. `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` e `BOOTSTRAP_ADMIN_EMAIL` são opcionais em `packages/infra/.env.local`: sem os dois primeiros, «Entrar com Google» não aparece. Para experimentar a entrada com Google, defina-os como descrito em [Executar o perfil da empresa](run-company-profile.md#configure-local-values).
+
+A entrada como convidado só existe quando `APP_ENV` é `development` e a origem é `localhost` ou `127.0.0.1`. Nos estágios `testing` e `production` (`APP_ENV=production`) e nos testes automáticos, o servidor responde 404 e o botão não aparece. O Google continua obrigatório nesses estágios.
+
+Depois de atualizar o repositório, execute `bun run update` para instalar as dependências e `bun run dev:db` para iniciar a base de dados local, aplicar as migrações novas e gravar os dados fictícios de descoberta (31 concursos de empresas e entidades inventadas, à volta de Leiria, com anúncios, alterações, lotes e recolhas). Os dados são os mesmos em cada execução e os prazos contam a partir do dia de hoje, por isso executar o `dev:db` outra vez atualiza as linhas em vez de as duplicar. Só a base de dados local os recebe: o comando recusa uma `DATABASE_URL` cujo servidor não seja `db.localtest.me`, `127.0.0.1` ou `localhost`. Altere `bun.lock` apenas quando mudar intencionalmente as dependências.
 
 ## Configurar à mão
 

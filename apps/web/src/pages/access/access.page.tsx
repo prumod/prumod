@@ -9,10 +9,15 @@ import {
   type PersonOutputDto,
 } from "../../shared/modules/access/useCases/listPeople/listPeople.controller.js";
 import { changeAccess } from "../../shared/modules/access/useCases/changeAccess/changeAccess.controller.js";
+import {
+  getSignInOptions,
+  type SignInOptionsOutputDto,
+} from "../../shared/modules/access/useCases/getSignInOptions/getSignInOptions.controller.js";
+import { GuestSignIn } from "./components/guestSignIn.js";
 
 type View =
   | { kind: "loading" }
-  | { kind: "signedOut"; signInFailed: boolean }
+  | { kind: "signedOut"; signInFailed: boolean; options: SignInOptionsOutputDto }
   | { kind: "failed" }
   | { kind: "access"; me: MyAccessOutputDto };
 
@@ -46,7 +51,9 @@ export function AccessPage({ children }: { children: ReactNode }) {
         const session = await authClient.getSession();
 
         if (!session.data) {
-          if (active) setView({ kind: "signedOut", signInFailed: signInFailedFromUrl() });
+          const options = await getSignInOptions();
+
+          if (active) setView({ kind: "signedOut", signInFailed: signInFailedFromUrl(), options });
 
           return;
         }
@@ -58,9 +65,19 @@ export function AccessPage({ children }: { children: ReactNode }) {
         if (!active) return;
 
         // The session ended after the page loaded: show the sign-in screen again.
-        if (error instanceof Response && error.status === 401)
-          setView({ kind: "signedOut", signInFailed: false });
-        else setView({ kind: "failed" });
+        if (!(error instanceof Response && error.status === 401)) {
+          setView({ kind: "failed" });
+
+          return;
+        }
+
+        try {
+          const options = await getSignInOptions();
+
+          if (active) setView({ kind: "signedOut", signInFailed: false, options });
+        } catch {
+          if (active) setView({ kind: "failed" });
+        }
       }
     })();
 
@@ -85,9 +102,12 @@ export function AccessPage({ children }: { children: ReactNode }) {
     return (
       <section className={panel}>
         {view.signInFailed ? <p role="alert">Não foi possível entrar. Tente outra vez.</p> : null}
-        <button type="button" className={primaryButton} onClick={signIn}>
-          Entrar com Google
-        </button>
+        {view.options.google ? (
+          <button type="button" className={primaryButton} onClick={signIn}>
+            Entrar com Google
+          </button>
+        ) : null}
+        {view.options.guest ? <GuestSignIn /> : null}
       </section>
     );
 

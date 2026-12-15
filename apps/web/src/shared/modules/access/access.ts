@@ -25,4 +25,9 @@ export {
 
 export { GetMyAccessUseCase } from "./useCases/getMyAccess/getMyAccess.useCase.js";
 
+export {
+  SignInAsGuestUseCase,
+  type SignInAsGuestInputDto,
+} from "./useCases/signInAsGuest/signInAsGuest.useCase.js";
+
 export { ListPeopleUseCase } from "./useCases/listPeople/listPeople.useCase.js";

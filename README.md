@@ -27,14 +27,14 @@ A aplicação serve a página inicial, onde se entra com Google e o administrado
 
    O assistente instala o que faltar (incluindo o Docker), prepara a base de dados local e o `packages/infra/.env.local`, e executa as verificações. Os detalhes estão em [Como configurar o projeto](docs/how-to/configurar-o-projeto.md).
 
-3. Num terminal novo, execute `bun run dev` e abra `http://localhost:3001`.
+3. Num terminal novo, execute `bun run dev` e abra `http://localhost:3001`. Para entrar sem conta Google nem internet, escolha «Entrar como convidado» e depois «Administrador» ou «Utilizador». O Google é opcional no computador local; os detalhes estão em [Entrar no desenvolvimento local](docs/how-to/configurar-o-projeto.md#entrar-no-desenvolvimento-local).
 
 ## Comandos
 
 Todos os comandos estão no `package.json` da raiz. Os mais usados:
 
 - `bun run dev` serve a aplicação num Worker Cloudflare local.
-- `bun run update` e `bun run dev:db` instalam as dependências e aplicam as migrações novas, respetivamente, depois de atualizar o repositório.
+- `bun run update` e `bun run dev:db` instalam as dependências e aplicam as migrações novas, respetivamente, depois de atualizar o repositório. O `dev:db` também grava na base de dados local a empresa e dados fictícios de descoberta (entidades, concursos, anúncios, lotes e recolhas), para as páginas mostrarem conteúdo; pode executá-lo outra vez sem duplicar nada.
 - `bun run test` executa os testes rápidos e de browser.
 - `bun run check` executa as verificações completas: formato, lint, tipos, auditoria e testes.
 

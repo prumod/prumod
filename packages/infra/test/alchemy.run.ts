@@ -35,7 +35,8 @@ export default Alchemy.Stack(
       env: {
         DATABASE_URL: required("DATABASE_URL"),
         APP_ORIGIN: required("APP_ORIGIN"),
-        APP_ENV: "test",
+        // The acceptance tests start a development Worker only to exercise the guest sign-in.
+        APP_ENV: process.env.APP_ENV === "development" ? "development" : "test",
         BETTER_AUTH_SECRET: required("BETTER_AUTH_SECRET"),
         GOOGLE_CLIENT_ID: required("GOOGLE_CLIENT_ID"),
         GOOGLE_CLIENT_SECRET: required("GOOGLE_CLIENT_SECRET"),

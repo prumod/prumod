@@ -1,11 +1,4 @@
 import { randomUUID } from "node:crypto";
-import {
-  anuncioTable,
-  concursoTable,
-  entidadeAdjudicanteTable,
-  loteTable,
-} from "@prumod/db/schema/concursos";
-import { recolhaTable } from "@prumod/db/schema/recolha";
 import { createDb } from "@prumod/db";
 import { PlaceCatalogue } from "@prumod/shared/places";
 import type { CategoriaId } from "@prumod/shared/categorias";
@@ -30,7 +23,6 @@ import {
   setLoteCategoriaRefusalStep,
 } from "../../src/shared/modules/discovery/discovery.js";
 import type {
-  AnuncioRecord,
   ConcursoOutcome,
   ConcursoReadModel,
   LoteCategoriaRepository,
@@ -45,56 +37,21 @@ import {
   DrizzleLoteCategoriaRepository,
   DrizzleLoteRepository,
   DrizzleRecolhaRepository,
+  discoveryRowsOf,
+  insertDiscoveryRows,
+} from "../../src/shared/modules/discovery/discovery.server.js";
+import type {
+  AnuncioSeed,
+  ConcursoSeed,
+  LoteSeed,
+  PlaceSeed,
 } from "../../src/shared/modules/discovery/discovery.server.js";
 import { createDisposableDatabase } from "./disposableDatabase.js";
 import type { DisposableDatabase } from "./disposableDatabase.js";
 
-// The mean Earth radius the listing measures on, in km.
-const EARTH_RADIUS_KM = 6371.0088;
-
 const places = PlaceCatalogue.caop2025();
 
-/** Where a lote is: the names an anúncio prints, a distance from the company, or no known place. */
-export type PlaceSeed =
-  | { distrito: string; concelho: string; freguesia: string }
-  | { kmFromCompany: number }
-  | { unplaced: "variosLocais" | "localizacaoDesconhecida" };
-
-export type LoteSeed = {
-  concurso: string;
-  numero: number;
-  obra: string;
-  place: PlaceSeed;
-  /** Null is «Valor não indicado no anúncio». */
-  valorCents: number | null;
-  /** Null is «Prazo de execução não indicado no anúncio». */
-  prazoExecucaoDias: number | null;
-  categoria: CategoriaId | null;
-};
-
-/** One anúncio of a concurso as the Given table names it. */
-export type AnuncioSeed = {
-  /** True when this anúncio alters the concurso's original one: an alteração. */
-  altera: boolean;
-  numero: string | null;
-  publicationDate: string;
-  link: string | null;
-  motivo: string | null;
-  /** The alteração's «descrição das alterações», when it has one. */
-  descricaoAlteracoes?: string | null;
-};
-
-export type ConcursoSeed = {
-  entidade: string;
-  plataforma: string | null;
-  /** The current anúncio's text, without section 28. */
-  texto?: string;
-  publicationDate: string;
-  deadline: Date | null;
-  intencaoCancelamento: boolean;
-  lotesAlterados: boolean;
-  anuncios: AnuncioSeed[];
-};
+export type { AnuncioSeed, ConcursoSeed, LoteSeed, PlaceSeed };
 
 /** The person who acts in the scenarios: the manual categoria records who set it. */
 export const ANA = { kind: "person", userId: "ana-user" } as const;
@@ -160,11 +117,6 @@ export class MemoryLoteStore implements LoteStore {
   async close() {}
 }
 
-/** The anúncio ids, so an alteração can name the original it alters. */
-function withAnuncioIds(concurso: ConcursoReadModel) {
-  return concurso.anuncios.map((anuncio) => ({ anuncio, id: randomUUID() }));
-}
-
 export class DatabaseLoteStore implements LoteStore {
   private constructor(private readonly database: DisposableDatabase) {}
 
@@ -183,114 +135,11 @@ export class DatabaseLoteStore implements LoteStore {
       "DELETE FROM lote_categoria_manual; DELETE FROM lote; DELETE FROM anuncio; DELETE FROM concurso; DELETE FROM entidade_adjudicante; DELETE FROM recolha_item; DELETE FROM recolha",
     );
 
-    if (recolhas.length > 0)
-      await db.insert(recolhaTable).values(
-        recolhas.map((recolha) => ({
-          publicationDate: recolha.publicationDate,
-          lastOutcome: recolha.lastOutcome,
-          lastRunAt: new Date(`${recolha.publicationDate}T10:00:00Z`),
-          empreitadaAnuncios: recolha.empreitadaAnuncios,
-        })),
-      );
-
-    if (concursos.length === 0) return;
-
-    const entidadeOf = new Map<string, string>();
-
-    for (const lote of lotes) {
-      entidadeOf.set(lote.concurso.entidadeDesignacao, lote.concurso.entidadeId);
-    }
-
-    for (const concurso of concursos) {
-      if (!entidadeOf.has(concurso.entidade)) {
-        entidadeOf.set(concurso.entidade, randomUUID());
-      }
-    }
-
-    await db.insert(entidadeAdjudicanteTable).values(
-      [...entidadeOf].map(([designacao, id]) => ({
-        id,
-        nipcFlag: true,
-        designacao,
-        designacaoNormalizada: designacao.toLowerCase(),
-      })),
-    );
-
-    await db.insert(concursoTable).values(
-      concursos.map((concurso) => ({
-        id: concurso.id,
-        entidadeId: entidadeOf.get(concurso.entidade)!,
-        titulo: concurso.titulo,
-        plataforma: concurso.plataforma,
-        texto: concurso.texto,
-        publicationDate: concurso.publicationDate,
-        deadline: concurso.deadline,
-        alterado: concurso.alterado,
-        intencaoCancelamento: concurso.intencaoCancelamento,
-        lotesAlterados: concurso.lotesAlterados,
-      })),
-    );
-
-    // The original anúncios first, then the alterações that name them.
-    const anuncios = concursos.flatMap((concurso) =>
-      withAnuncioIds(concurso).map(({ anuncio, id }, index, all) => ({
-        id,
-        concursoId: concurso.id,
-        anuncio,
-        index,
-        isLast: index === all.length - 1,
-        origin: all.find((each) => !each.anuncio.altera)?.id ?? null,
-      })),
-    );
-
-    const origins = anuncios.filter((each) => !each.anuncio.altera);
-    const alterations = anuncios.filter((each) => each.anuncio.altera);
-
-    const insertAnuncios = (rows: typeof anuncios) => {
-      if (rows.length === 0) return Promise.resolve();
-
-      return db.insert(anuncioTable).values(
-        rows.map((row) => {
-          if (row.anuncio.altera && row.origin === null)
-            throw new Error("An alteração needs an original anúncio in the scenario.");
-
-          return {
-            id: row.id,
-            concursoId: row.concursoId,
-            fonte: "dr",
-            identificacao: row.id,
-            numero: row.anuncio.numero,
-            publicationDate: row.anuncio.publicationDate,
-            link: row.anuncio.link,
-            altersAnuncioId: row.anuncio.altera ? row.origin : null,
-            motivo: row.anuncio.altera ? row.anuncio.motivo : null,
-            isCurrent: row.isLast,
-          };
-        }),
-      );
-    };
-
-    await insertAnuncios(origins);
-    await insertAnuncios(alterations);
-
-    await db.insert(loteTable).values(
-      lotes.map((lote) => ({
-        id: lote.id,
-        concursoId: lote.concurso.id,
-        numero: lote.numero,
-        obra: lote.obra,
-        placeKind: lote.placeKind,
-        placeId: lote.placeId,
-        distritoCode: lote.distritoCode,
-        localAnuncio: [],
-        latitude: lote.latitude,
-        longitude: lote.longitude,
-        pointApproximate: lote.pointApproximate,
-        valorCents: lote.valorCents,
-        prazoExecucaoDias: lote.prazoExecucaoDias,
-        categoriaCpv: lote.categoriaCpv,
-      })),
-    );
+    await insertDiscoveryRows(db, {
+      lotes: [...lotes],
+      concursos: [...concursos],
+      recolhas: [...recolhas],
+    });
   }
 
   async ensureCompany(company: Company) {
@@ -355,104 +204,6 @@ export function companyInLeiria(radiusKm: number, name = "Prumod de teste") {
     SearchRadius.make(radiusKm),
     Alvara.empty(),
   );
-}
-
-type Resolved = Pick<
-  PublicLoteReadModel,
-  "placeKind" | "placeId" | "distritoCode" | "latitude" | "longitude" | "pointApproximate"
->;
-
-const todos = /^todos$/i;
-const todas = /^todas$/i;
-
-/** Places a lote like the collector does, from the names an anúncio prints. */
-function resolve(place: PlaceSeed, company: Company): Resolved {
-  if ("unplaced" in place)
-    return {
-      placeKind: place.unplaced,
-      placeId: null,
-      distritoCode: null,
-      latitude: null,
-      longitude: null,
-      pointApproximate: false,
-    };
-
-  if ("kmFromCompany" in place) {
-    // A lote due north of the company: a meridian arc is exactly distance / radius radians long.
-    const degrees = ((place.kmFromCompany / EARTH_RADIUS_KM) * 180) / Math.PI;
-
-    return {
-      placeKind: "freguesia",
-      placeId: "100934",
-      distritoCode: "10",
-      latitude: company.location.latitude + degrees,
-      longitude: company.location.longitude,
-      pointApproximate: false,
-    };
-  }
-
-  if (todos.test(place.distrito))
-    return {
-      placeKind: "todoPais",
-      placeId: "pais:todo",
-      distritoCode: null,
-      latitude: null,
-      longitude: null,
-      pointApproximate: false,
-    };
-
-  const distrito = places.findDistrito(place.distrito);
-
-  if (distrito === undefined) throw new Error("Unknown distrito: " + place.distrito);
-
-  if (todos.test(place.concelho))
-    return {
-      placeKind: "todoDistrito",
-      placeId: `${distrito.id}:todo`,
-      distritoCode: distrito.id,
-      latitude: null,
-      longitude: null,
-      pointApproximate: false,
-    };
-
-  const concelho = places.findConcelho(distrito.id, place.concelho);
-  const concelhoPoint = concelho && places.pointOf(concelho.id);
-
-  if (concelho === undefined || concelhoPoint === undefined)
-    throw new Error("Unknown concelho: " + place.concelho);
-
-  if (todas.test(place.freguesia))
-    return {
-      placeKind: "todoConcelho",
-      placeId: `${concelho.id}:todo`,
-      distritoCode: distrito.id,
-      latitude: concelhoPoint.latitude,
-      longitude: concelhoPoint.longitude,
-      pointApproximate: false,
-    };
-
-  const freguesia = places.findFreguesia(concelho.id, place.freguesia);
-  const freguesiaPoint = freguesia && places.pointOf(freguesia.id);
-
-  // A freguesia that the CAOP does not have, such as a união das freguesias, uses the concelho's point.
-  if (freguesia === undefined || freguesiaPoint === undefined)
-    return {
-      placeKind: "freguesiaPorIdentificar",
-      placeId: `${concelho.id}:porIdentificar`,
-      distritoCode: distrito.id,
-      latitude: concelhoPoint.latitude,
-      longitude: concelhoPoint.longitude,
-      pointApproximate: true,
-    };
-
-  return {
-    placeKind: "freguesia",
-    placeId: freguesia.id,
-    distritoCode: distrito.id,
-    latitude: freguesiaPoint.latitude,
-    longitude: freguesiaPoint.longitude,
-    pointApproximate: false,
-  };
 }
 
 /** Lisbon wall time on 2026-12 and 2026-11 dates, which is UTC: no daylight saving in winter. */
@@ -582,68 +333,26 @@ export class DiscoveryWorld {
     return found;
   }
 
-  private concursoRecords(): ConcursoReadModel[] {
-    return [...this.concursos].map(([titulo, seed]) => ({
-      id: this.idOf(titulo),
-      titulo,
-      entidade: seed.entidade,
-      plataforma: seed.plataforma,
-      texto: seed.texto ?? "",
-      publicationDate: seed.publicationDate,
-      deadline: seed.deadline,
-      alterado: seed.anuncios.some((anuncio) => anuncio.altera),
-      intencaoCancelamento: seed.intencaoCancelamento,
-      lotesAlterados: seed.lotesAlterados,
-      anuncios: seed.anuncios
-        .toSorted((one, other) => one.publicationDate.localeCompare(other.publicationDate))
-        .map((anuncio, index, all): AnuncioRecord => ({
-          id: this.anuncioIdOf(titulo, anuncio.numero),
-          // The chain head: the last anúncio in publication order (the DatabaseLoteStore marks the same one).
-          isCurrent: index === all.length - 1,
-          numero: anuncio.numero,
-          publicationDate: anuncio.publicationDate,
-          link: anuncio.link,
-          altera: anuncio.altera,
-          motivo: anuncio.motivo,
-          descricaoAlteracoes: anuncio.descricaoAlteracoes ?? null,
-        })),
-    }));
-  }
-
   /** What the Given steps describe, as the store would hold it. */
   private snapshot() {
-    const concursos = this.concursoRecords();
-    const titulos = new Map(concursos.map((concurso) => [concurso.titulo, concurso]));
-
-    const candidates = this.lotes.map((seed): PublicLoteReadModel => {
-      const concurso = titulos.get(seed.concurso)!;
-
-      return {
-        id: this.loteIdOf(seed.concurso, seed.numero),
-        numero: seed.numero,
-        obra: seed.obra,
-        ...resolve(seed.place, this.company),
-        valorCents: seed.valorCents,
-        prazoExecucaoDias: seed.prazoExecucaoDias,
-        categoriaCpv: seed.categoria,
-        concurso: {
-          id: concurso.id,
-          titulo: concurso.titulo,
-          entidadeId: this.entidadeIdOf(concurso.entidade),
-          entidadeDesignacao: concurso.entidade,
-          publicationDate: concurso.publicationDate,
-          deadline: concurso.deadline,
-          alterado: concurso.alterado,
-          intencaoCancelamento: concurso.intencaoCancelamento,
-          lotesAlterados: concurso.lotesAlterados,
-        },
-      };
-    });
-
-    const recolhas = [...this.recolhas].map(([publicationDate, run]) => ({
-      publicationDate,
-      ...run,
-    }));
+    const {
+      lotes: candidates,
+      concursos,
+      recolhas,
+    } = discoveryRowsOf(
+      {
+        company: this.company,
+        concursos: this.concursos,
+        lotes: this.lotes,
+        recolhas: this.recolhas,
+      },
+      {
+        concurso: (titulo) => this.idOf(titulo),
+        lote: (titulo, numero) => this.loteIdOf(titulo, numero),
+        anuncio: (titulo, numero) => this.anuncioIdOf(titulo, numero),
+        entidade: (designacao) => this.entidadeIdOf(designacao),
+      },
+    );
 
     return {
       candidates,
