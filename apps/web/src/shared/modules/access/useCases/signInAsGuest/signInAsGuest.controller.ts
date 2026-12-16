@@ -10,8 +10,9 @@ import { SignInAsGuestUseCase } from "./signInAsGuest.useCase.js";
 
 const SignInAsGuestInput = z.object({ role: z.enum(guestRoles) });
 
-// Local development only (config.server.ts, guestSignInAllowed): signs the browser in as the chosen
-// guest and gives that guest the chosen access. Elsewhere it answers 404, as if it did not exist.
+// Local development (either guest) and the read-only stages (only `user`; config.server.ts,
+// guestRolesOf): signs the browser in as the chosen guest and gives that guest the chosen access.
+// A guest the stage does not let in gets 404, as if the function did not exist.
 export const signInAsGuest = createServerFn({ method: "POST" })
   .validator(SignInAsGuestInput)
   .handler(async ({ data }) => {
@@ -19,7 +20,7 @@ export const signInAsGuest = createServerFn({ method: "POST" })
 
     setResponseHeader("Cache-Control", "no-store");
 
-    if (!runtime.config.auth.GUEST_SIGN_IN)
+    if (!runtime.config.auth.GUEST_ROLES.includes(data.role))
       throw Response.json(
         { error: "Not found." },
         { status: HttpStatus.NotFound, headers: { "Cache-Control": "no-store" } },

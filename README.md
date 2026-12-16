@@ -4,7 +4,7 @@
 
 Monorepo Bun com React e TanStack Start, executado como Cloudflare Worker através de Alchemy. Usa Drizzle com Neon HTTP para a base de dados. Não existe backend Express.
 
-A aplicação serve a página inicial, onde se entra com Google e o administrador aprova as contas, a política de privacidade e os termos de utilização. O acesso está descrito no [desenho técnico do Now](docs/reference/technical-design-now-discovery.md#access). A descoberta de obras no Diário da República existe como protótipo; consulte o [contexto do produto](docs/product/README.md).
+A aplicação serve a página inicial, onde se entra com Google e o administrador aprova as contas, a política de privacidade e os termos de utilização. Nos estágios `testing` e `demo`, só de leitura, entra-se apenas como convidado e nada se grava. O acesso está descrito no [desenho técnico do Now](docs/reference/technical-design-now-discovery.md#access). A descoberta de obras no Diário da República existe como protótipo; consulte o [contexto do produto](docs/product/README.md).
 
 ## Começar
 
@@ -55,7 +55,15 @@ Os passos completos estão em [Trabalhar com agentes no T3](docs/how-to/trabalha
 
 ## Deployment
 
-O Alchemy provisiona os estágios cloud `testing` (`testing.prumod.eu`) e `production` (`prumod.eu`), cada um com o seu projeto Neon e domínio personalizado. O estágio `dev` corre localmente.
+O Alchemy provisiona três estágios cloud, cada um com o seu projeto Neon e domínio personalizado. O estágio `dev` corre localmente.
+
+| Estágio      | Domínio             | Entrada                                  | Dados                                       | Implantação                    |
+| ------------ | ------------------- | ---------------------------------------- | ------------------------------------------- | ------------------------------ |
+| `testing`    | `testing.prumod.eu` | só o convidado, só de leitura            | concursos reais, recolhidos de hora a hora  | automática, a partir da `main` |
+| `demo`       | `demo.prumod.eu`    | só o convidado, só de leitura            | os dados fictícios do desenvolvimento local | automática, a partir da `main` |
+| `production` | `prumod.eu`         | Google; o administrador aprova as contas | concursos reais e as contas das pessoas     | manual, com aprovação          |
+
+Em `testing` e `demo` o servidor recusa todas as escritas e o assistente está desligado; o nome do estágio decide-o, nunca uma variável do GitHub. Os detalhes estão em [Executar o perfil da empresa](docs/how-to/run-company-profile.md#what-each-cloud-stage-is).
 
 > [!WARNING]
 > `deploy:*` e `destroy:*` (em `packages/infra`) alteram recursos remotos, e os `destroy` eliminam a base de dados do estágio. Não os execute sem aprovação explícita para essa operação e estágio.

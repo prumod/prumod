@@ -1,5 +1,5 @@
 // The discovery feature's server side: the Drizzle adapters of its repositories and its table, and
-// the seed that writes collected rows (the tests' worlds and `bun run dev:db`).
+// the seed that writes collected rows (the tests' worlds, `bun run dev:db` and the demo deploy).
 export { DrizzleLoteRepository } from "./repos/lote/DrizzleLoteRepository.server.js";
 
 export { DrizzleRecolhaRepository } from "./repos/recolha/DrizzleRecolhaRepository.server.js";
@@ -24,4 +24,9 @@ export { insertDiscoveryRows } from "./infra/outgoing/seed/insertDiscoveryRows.s
 
 export { localDiscoverySeed } from "./infra/outgoing/seed/localDiscoverySeed.js";
 
-export { seedLocalDiscovery } from "./infra/outgoing/seed/seedLocalDiscovery.server.js";
+export {
+  seedDiscoveryInto,
+  seedLocalDiscovery,
+  seedTargetOf,
+  type SeedTarget,
+} from "./infra/outgoing/seed/seedLocalDiscovery.server.js";

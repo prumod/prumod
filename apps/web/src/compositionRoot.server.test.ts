@@ -120,6 +120,30 @@ describe("the assistant runtime of a stage", () => {
     expect(runtime).toMatchObject({ model: { provider: expect.stringContaining("anthropic") } });
   });
 
+  // testing and demo, as packages/infra/alchemy.run.ts configures them; the bindings and keys are
+  // set here only to prove that nothing turns the assistant back on.
+  it.each([
+    ["testing", { DEPLOYMENT_STAGE: "testing", AI }],
+    ["demo", { DEPLOYMENT_STAGE: "demo", AI, ANTHROPIC_API_KEY: "test-anthropic-key" }],
+    ["a read-only stage that names a provider", { ASSISTANT_PROVIDER: "scripted" as const }],
+  ])("keeps the assistant off on %s, read-only", async (_case, env) => {
+    const readOnly = { ...env, READ_ONLY: "true" };
+    const { runtime } = createAssistantRuntime(readOnly);
+
+    // result verification: no model is reached, and the privacy page says so
+    expect(runtime).not.toBeInstanceOf(ScriptedAssistantRuntime);
+    expect(runtime).not.toBeInstanceOf(AiSdkAssistantRuntime);
+    await expect(runtime.run(request)).resolves.toMatchObject({ outcome: "unavailable" });
+    expect(assistantProviderOf(readOnly)).toBe("unconfigured");
+  });
+
+  it("keeps production's assistant when READ_ONLY is false", () => {
+    // result verification
+    expect(
+      createAssistantRuntime({ DEPLOYMENT_STAGE: "production", AI, READ_ONLY: "false" }).runtime,
+    ).toBeInstanceOf(AiSdkAssistantRuntime);
+  });
+
   it.each(["dev", "test", undefined])("refuses Workers AI on the stage %s", (stage) => {
     // result verification
     expect(() =>

@@ -43,16 +43,25 @@ function keepButtonClicks(event: MouseEvent) {
 /**
  * The categoria of a lote with its origin («manual» or «CPV»), the editor that offers the 5
  * categorias of annex I, and, only for the company's own choice, «Repor categoria do CPV», which
- * resets with no confirmation (design «Concurso and its lotes», Categoria).
+ * resets with no confirmation (design «Concurso and its lotes», Categoria). Without `onSet` (a
+ * read-only stage) it shows the categoria and its origin only.
  */
 export function LoteCategoriaCell({
   categoria,
   onSet,
 }: {
   categoria: LoteCategoriaViewModel;
-  onSet: SetCategoria;
+  onSet?: SetCategoria;
 }) {
   const [editing, setEditing] = useState(false);
+
+  if (onSet === undefined)
+    return (
+      <div className="flex min-w-[15rem] flex-col items-start gap-1">
+        <span>{categoria.nome}</span>
+        <span className="text-xs text-muted">{categoria.origem}</span>
+      </div>
+    );
 
   return (
     <div

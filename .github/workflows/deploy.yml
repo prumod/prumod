@@ -43,9 +43,8 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
-          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
-          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
-          BOOTSTRAP_ADMIN_EMAIL: ${{ vars.BOOTSTRAP_ADMIN_EMAIL }}
+          # Testing is read-only (packages/infra/src/deployment.ts): no Google sign-in, no bootstrap
+          # administrator and the assistant off, so the deploy reads none of their inputs.
           # The password the deploy gives cairn_collector; COLLECTOR_DATABASE_URL in the collector's
           # environment holds the same one.
           CAIRN_COLLECTOR_PASSWORD: ${{ secrets.CAIRN_COLLECTOR_PASSWORD }}
@@ -55,14 +54,6 @@ jobs:
           COMPANY_LOCATION_LABEL: ${{ vars.COMPANY_LOCATION_LABEL }}
           COMPANY_LATITUDE: ${{ vars.COMPANY_LATITUDE }}
           COMPANY_LONGITUDE: ${{ vars.COMPANY_LONGITUDE }}
-          # Optional: the assistant's requests per person per day (default 20).
-          ASSISTANT_DAILY_REQUESTS: ${{ vars.ASSISTANT_DAILY_REQUESTS }}
-          # Optional: the password the deploy gives this stage's assistant login (assistant_<stage>).
-          CAIRN_ASSISTANT_PASSWORD: ${{ secrets.CAIRN_ASSISTANT_PASSWORD }}
-          # Optional: how the Worker calls this stage's assistant origin (the Access service token and the stage's signing key).
-          ASSISTANT_ORIGIN_CLIENT_ID: ${{ secrets.ASSISTANT_ORIGIN_CLIENT_ID }}
-          ASSISTANT_ORIGIN_CLIENT_SECRET: ${{ secrets.ASSISTANT_ORIGIN_CLIENT_SECRET }}
-          ASSISTANT_ORIGIN_PRIVATE_KEY: ${{ secrets.ASSISTANT_ORIGIN_PRIVATE_KEY }}
           GIT_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
           CI: "true"
         run: bun run --cwd packages/infra deploy:testing --yes

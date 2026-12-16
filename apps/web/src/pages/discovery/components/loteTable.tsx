@@ -81,7 +81,8 @@ export function LoteTableView({
 }: {
   table: LoteTableViewModel;
   onOpen: (concursoId: string) => void;
-  onSetCategoria: SetCategoria;
+  /** Absent on a read-only stage: the categoria is shown and cannot be changed. */
+  onSetCategoria?: SetCategoria;
   selection: TableSelection;
   /** The lotes that one of the person's comments refers to. */
   commentedLoteIds: ReadonlySet<string>;

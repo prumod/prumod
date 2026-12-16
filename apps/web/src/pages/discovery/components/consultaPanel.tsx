@@ -42,9 +42,13 @@ export function ConcursoConsultaView({
 }: {
   panel: ConcursoPanelViewModel;
   onClose: () => void;
-  onSetCategoria: SetCategoria;
-  /** Keeps the excerpt as a citation with the note; rejects with the reason to show. */
-  onCite: (input: CiteInputDto) => Promise<void>;
+  /** Absent on a read-only stage: the categoria is shown and cannot be changed. */
+  onSetCategoria?: SetCategoria;
+  /**
+   * Keeps the excerpt as a citation with the note; rejects with the reason to show. Absent on a
+   * read-only stage, which keeps no citation: then there is no «Citar excerto».
+   */
+  onCite?: (input: CiteInputDto) => Promise<void>;
 }) {
   const root = useRef<HTMLElement | null>(null);
   const [selected, setSelected] = useState<CitableSelection | null>(null);
@@ -71,7 +75,7 @@ export function ConcursoConsultaView({
       anuncioId: citation.anuncioId,
     };
 
-    await onCite(input);
+    await onCite?.(input);
     setCiting(null);
   }
 
@@ -90,7 +94,7 @@ export function ConcursoConsultaView({
           {panel.alterado ? <span className="text-xs text-amber">Alterado</span> : null}
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {selected === null || citing !== null ? null : (
+          {onCite === undefined || selected === null || citing !== null ? null : (
             <button
               type="button"
               className={citeClass}

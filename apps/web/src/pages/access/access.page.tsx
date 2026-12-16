@@ -13,6 +13,7 @@ import {
   getSignInOptions,
   type SignInOptionsOutputDto,
 } from "../../shared/modules/access/useCases/getSignInOptions/getSignInOptions.controller.js";
+import { useReadOnlyStage } from "../../shared/account/readOnlyStage.js";
 import { GuestSignIn } from "./components/guestSignIn.js";
 
 type View =
@@ -107,7 +108,9 @@ export function AccessPage({ children }: { children: ReactNode }) {
             Entrar com Google
           </button>
         ) : null}
-        {view.options.guest ? <GuestSignIn /> : null}
+        {view.options.guestRoles.length > 0 ? (
+          <GuestSignIn roles={view.options.guestRoles} readOnly={view.options.readOnly} />
+        ) : null}
       </section>
     );
 
@@ -138,6 +141,8 @@ export function AccessPage({ children }: { children: ReactNode }) {
 function ManageAccess({ currentUserId }: { currentUserId: string }) {
   const [people, setPeople] = useState<PersonOutputDto[] | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  // A read-only stage refuses every change of access, so it offers none.
+  const readOnly = useReadOnlyStage(getSignInOptions);
 
   async function load() {
     try {
@@ -187,7 +192,7 @@ function ManageAccess({ currentUserId }: { currentUserId: string }) {
                   <td>{person.email}</td>
                   <td>{statusLabels[person.status]}</td>
                   <td>
-                    {isSelf ? null : (
+                    {isSelf || readOnly !== false ? null : (
                       <>
                         {person.status === "approved" ? null : (
                           <button

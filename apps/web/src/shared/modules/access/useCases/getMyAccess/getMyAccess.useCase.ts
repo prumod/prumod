@@ -4,22 +4,27 @@ import type { SignedInPerson } from "../../domain/SignedInPerson.js";
 import type { AccessRepository } from "../../repos/access/access.repository.js";
 
 // Finds the caller's access row, or creates it once. The first verified e-mail equal to the
-// bootstrap address becomes the administrator, and only while no administrator exists.
+// bootstrap address becomes the administrator, and only while no administrator exists. On a
+// read-only stage it only reads: the guest's row comes from the guest sign-in, and a caller without
+// one is shown as pending, with nothing written.
 export class GetMyAccessUseCase {
   constructor(
     private readonly dependencies: {
       repository: AccessRepository;
       bootstrapEmail: string | undefined;
+      readOnly: boolean;
     },
   ) {}
 
   async execute(person: SignedInPerson): Promise<Result<Access>> {
-    const { repository, bootstrapEmail } = this.dependencies;
+    const { repository, bootstrapEmail, readOnly } = this.dependencies;
     const existing = await repository.findAccess(person.id);
 
     if (existing) return ok(existing);
 
     const companyId = await repository.installationCompanyId();
+
+    if (readOnly) return ok(new Access(person.id, false, "pending", companyId));
     const matchesBootstrap = person.emailVerified && person.email.toLowerCase() === bootstrapEmail;
     const administrator = matchesBootstrap && !(await repository.hasAdministrator());
 

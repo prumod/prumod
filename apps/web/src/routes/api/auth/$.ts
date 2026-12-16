@@ -1,12 +1,14 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { getRuntime } from "../../../runtime.server.js";
 
-// Only these method and path pairs reach better-auth. Every other path answers 404.
+// Only these method and path pairs reach better-auth. Every other path answers 404, and so do the
+// Google ones on a read-only stage, which has no Google sign-in: a Google callback there never
+// reaches better-auth, so it cannot consume a pending sign-in's state.
 const allowedRoutes = [
-  { method: "POST", path: "/api/auth/sign-in/social" },
-  { method: "GET", path: "/api/auth/callback/google" },
-  { method: "GET", path: "/api/auth/get-session" },
-  { method: "POST", path: "/api/auth/sign-out" },
+  { method: "POST", path: "/api/auth/sign-in/social", google: true },
+  { method: "GET", path: "/api/auth/callback/google", google: true },
+  { method: "GET", path: "/api/auth/get-session", google: false },
+  { method: "POST", path: "/api/auth/sign-out", google: false },
 ] as const;
 
 function notFound() {
@@ -17,15 +19,19 @@ function notFound() {
 }
 
 async function handle(request: Request) {
+  const runtime = await getRuntime();
   const path = new URL(request.url).pathname.replace(/\/$/, "");
 
   const allowed = allowedRoutes.some(
-    (route) => route.method === request.method && route.path === path,
+    (route) =>
+      route.method === request.method &&
+      route.path === path &&
+      !(route.google && runtime.config.readOnly),
   );
 
   if (!allowed) return notFound();
 
-  return (await getRuntime()).auth.handler(request);
+  return runtime.auth.handler(request);
 }
 
 export const Route = createFileRoute("/api/auth/$")({

@@ -46,6 +46,8 @@ import type { CiteInputDto } from "./modules/assistant/assistant.js";
 import { cite } from "./modules/assistant/useCases/cite/cite.controller.js";
 import { comment } from "./modules/assistant/useCases/comment/comment.controller.js";
 import { getContext } from "./modules/assistant/useCases/getContext/getContext.controller.js";
+import { useReadOnlyStage } from "../../shared/account/readOnlyStage.js";
+import { getSignInOptions } from "../../shared/modules/access/useCases/getSignInOptions/getSignInOptions.controller.js";
 
 type Commenting = "lotes" | "places";
 
@@ -69,6 +71,8 @@ const sameLotes = (one: { readonly loteIds: readonly string[] }, other: typeof o
 // the comparison are the URL's search. Filters and the sort replace the history entry; opening or
 // closing the consulta or the comparison adds one, so Back undoes it. Back only closes or opens the
 // consulta and the comparison: `useKeepFiltersOnBack` keeps the filters and the sort as they are.
+// On a read-only stage (testing, demo) the page only reads: no assistant, no comment, citation or
+// categoria; they appear only once the server has said the stage is not read-only.
 export function DiscoveryPage() {
   const {
     distanceKm,
@@ -86,6 +90,7 @@ export function DiscoveryPage() {
 
   const navigate = route.useNavigate();
   const router = useRouter();
+  const writable = useReadOnlyStage(getSignInOptions) === false;
 
   const view = DiscoveryView.make({
     distanceKm,
@@ -131,7 +136,10 @@ export function DiscoveryPage() {
 
   const listing = DiscoveryView.listing(view);
 
-  const result = useQuery({ ...listingQuery(listing), placeholderData: keepPreviousData });
+  const result = useQuery({
+    ...listingQuery(listing),
+    placeholderData: keepPreviousData,
+  });
 
   const consulta = useQuery({
     queryKey: ["getConcurso", consultaId],
@@ -141,7 +149,13 @@ export function DiscoveryPage() {
 
   // The marks come from the person's comments; the discovery components receive them as props.
   const queryClient = useQueryClient();
-  const context = useQuery({ queryKey: contextQueryKey, queryFn: () => getContext() });
+
+  const context = useQuery({
+    queryKey: contextQueryKey,
+    queryFn: () => getContext(),
+    enabled: writable,
+  });
+
   const [commenting, setCommenting] = useState<Commenting | null>(null);
 
   const comparisonKey = (comparisonLoteIds ?? []).join(",");
@@ -308,7 +322,11 @@ export function DiscoveryPage() {
     // One step at a time, so the second does not cancel the first; the selections follow once the
     // search is the router's, so the table that still shows the old search does not prune them.
     for (const step of DiscoveryView.historyStepsTo(next, shown)) {
-      await navigate({ search: step.search, replace: step.replace, resetScroll: false });
+      await navigate({
+        search: step.search,
+        replace: step.replace,
+        resetScroll: false,
+      });
     }
 
     // A group the person collapsed opens when the assistant selects one of its lotes: a collapsed
@@ -502,13 +520,17 @@ export function DiscoveryPage() {
   };
 
   return (
-    <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_24rem] lg:items-start">
+    <div
+      className={
+        writable ? "grid gap-4 lg:grid-cols-[minmax(0,1fr)_24rem] lg:items-start" : "grid gap-4"
+      }
+    >
       <section aria-labelledby="discovery-title" className="min-w-0">
         <div className="mb-3 flex items-center justify-between gap-3">
           <h1 id="discovery-title" className="m-0 text-xl font-semibold">
             Concursos dentro do raio
           </h1>
-          <AssistantOptions />
+          {writable ? <AssistantOptions /> : null}
         </div>
         <SearchProfileHeader profile={result.data.profile} />
         {refusal === null ? null : (
@@ -530,8 +552,8 @@ export function DiscoveryPage() {
           <ConcursoConsultaView
             panel={ConcursoPanelViewModel.fromDomain(outcome.concurso)}
             onClose={() => change((latest) => DiscoveryView.closeConcurso(latest))}
-            onSetCategoria={setCategoria}
-            onCite={citeExcerpt}
+            onSetCategoria={writable ? setCategoria : undefined}
+            onCite={writable ? citeExcerpt : undefined}
           />
         ) : null}
         {consultaId !== undefined && consulta.isError ? (
@@ -577,7 +599,7 @@ export function DiscoveryPage() {
           applied={result.data.list.filters.placeIds}
           selection={ticked}
           commented={commentedPlaceIds}
-          onComment={() => setCommenting("places")}
+          onComment={writable ? () => setCommenting("places") : undefined}
           onToggle={(placeId) => setSelection(togglePlace(tree, ticked, placeId))}
           onApply={() => {
             change((latest) => DiscoveryView.filterByPlaces(latest, ticked));
@@ -593,18 +615,18 @@ export function DiscoveryPage() {
             count={loteSelection.loteIds.length}
             onOpen={openSelected}
             onCompare={compareSelected}
-            onComment={() => setCommenting("lotes")}
+            onComment={writable ? () => setCommenting("lotes") : undefined}
             onClear={() => setLoteSelection(SelectionGestures.clear(loteSelection))}
           />
         )}
         <LoteTableView
           table={table}
           onOpen={openConcurso}
-          onSetCategoria={setCategoria}
+          onSetCategoria={writable ? setCategoria : undefined}
           selection={tableSelection}
           commentedLoteIds={commentedLoteIds}
         />
-        {commenting === null ? null : (
+        {commenting === null || !writable ? null : (
           <CommentBox
             title={commenting === "lotes" ? "Comentar lotes" : "Comentar locais"}
             about={commenting === "lotes" ? selectedLoteLabels : tickedPlaceLabels}
@@ -615,7 +637,7 @@ export function DiscoveryPage() {
           />
         )}
       </section>
-      <AssistantPanel view={shown} onShow={showAssistantView} />
+      {writable ? <AssistantPanel view={shown} onShow={showAssistantView} /> : null}
     </div>
   );
 }
