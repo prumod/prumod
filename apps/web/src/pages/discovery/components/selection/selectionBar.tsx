@@ -8,7 +8,8 @@ function selectedCount(count: number) {
 }
 
 // The actions on the selected lotes, shown while there is a selection (PRD story 26). «Abrir» acts
-// on exactly one lote, «Comparar» on 2 to 4 and «Comentar» on one or more.
+// on exactly one lote, «Comparar» on 2 to 4 and «Comentar» on one or more; a read-only stage, which
+// keeps no comment, gives no `onComment` and shows no «Comentar».
 export function SelectionBar({
   count,
   onOpen,
@@ -19,7 +20,7 @@ export function SelectionBar({
   count: number;
   onOpen: () => void;
   onCompare: () => void;
-  onComment: () => void;
+  onComment?: () => void;
   onClear: () => void;
 }) {
   return (
@@ -37,9 +38,11 @@ export function SelectionBar({
       <ToolbarButton className={barButton} disabled={count < 2 || count > 4} onClick={onCompare}>
         Comparar
       </ToolbarButton>
-      <ToolbarButton className={barButton} onClick={onComment}>
-        Comentar
-      </ToolbarButton>
+      {onComment === undefined ? null : (
+        <ToolbarButton className={barButton} onClick={onComment}>
+          Comentar
+        </ToolbarButton>
+      )}
       <ToolbarButton className={barButton} onClick={onClear}>
         Limpar seleção
       </ToolbarButton>

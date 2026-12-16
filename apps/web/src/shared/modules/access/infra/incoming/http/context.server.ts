@@ -29,10 +29,18 @@ export class AccessNotApproved extends Exception("AccessNotApproved")<{ message:
   }
 }
 
+/** A write on a read-only stage (testing, demo): nothing is written there, whoever asks. */
+export class StageReadOnly extends Exception("StageReadOnly")<{ message: string }> {
+  constructor() {
+    super({ message: "Esta instalação é só de leitura." });
+  }
+}
+
 export type SignedInRefusal = OriginNotAllowed | Unauthenticated;
 
 export type ApprovedRefusal =
   | OriginNotAllowed
+  | StageReadOnly
   | Unauthenticated
   | AccessNotApproved
   | AdministratorRequired;
@@ -58,6 +66,7 @@ export function accessRefusalResponse(refusal: ApprovedRefusal): Response {
   const status = refusal.match({
     Unauthenticated: () => HttpStatus.Unauthorized,
     OriginNotAllowed: () => HttpStatus.Forbidden,
+    StageReadOnly: () => HttpStatus.Forbidden,
     AccessNotApproved: () => HttpStatus.Forbidden,
     AdministratorRequired: () => HttpStatus.Forbidden,
   });
@@ -95,8 +104,11 @@ export async function signedInContext(
   });
 }
 
-// Checks in order: the origin of a write (403), the session (401), then approval (403). It only
-// reads the access row, then the person's company; GetMyAccess is the one place that creates rows.
+// Checks in order: the origin of a write (403), a write on a read-only stage (403), the session
+// (401), then approval (403). Every server function that writes passes `write: true`, so this is
+// the one gate that keeps testing and demo read-only; the read-only stage test posts every write
+// server function of the build and expects this refusal. It only reads the access row, then the
+// person's company; GetMyAccess is the one place that creates rows.
 export async function approvedContext(
   runtime: RequestRuntime,
   repositories: { readonly access: AccessRepository; readonly company: CompanyRepository },
@@ -108,6 +120,8 @@ export async function approvedContext(
 
   if (options.write && request.headers.get("origin") !== runtime.config.origin)
     return err(new OriginNotAllowed());
+
+  if (options.write && runtime.config.readOnly) return err(new StageReadOnly());
 
   const session = await runtime.auth.api.getSession({ headers: request.headers });
 

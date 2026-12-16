@@ -23,7 +23,7 @@ NODE_ENV=development
 
 The local Alchemy stack supplies the app origin from its Worker URL. Do not commit `.env` files or generated `env.ts` files. The committed `.env.schema` files are safe templates, not credential stores.
 
-People sign in with Google. On the local `dev` stage the Google OAuth client is optional: without `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in `packages/infra/.env.local`, Google sign-in is unavailable and a developer signs in with «Entrar como convidado» as an administrator or an approved person ([Entrar no desenvolvimento local](configurar-o-projeto.md#entrar-no-desenvolvimento-local)). The guest sign-in exists only when `APP_ENV=development` on a loopback origin; the cloud stages require both Google values and refuse the guest. Set `BOOTSTRAP_ADMIN_EMAIL` to the Google address of the first administrator; it is optional on the local `dev` stage and required on the cloud stages. That person becomes the administrator at their first sign-in, only while no administrator exists. Everyone else starts pending and waits for an administrator to approve them on the home page.
+People sign in with Google. On the local `dev` stage the Google OAuth client is optional: without `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in `packages/infra/.env.local`, Google sign-in is unavailable and a developer signs in with «Entrar como convidado» as an administrator or an approved person ([Entrar no desenvolvimento local](configurar-o-projeto.md#entrar-no-desenvolvimento-local)). The administrator-or-person guest exists only when `APP_ENV=development` on a loopback origin. Production requires both Google values and refuses every guest. The read-only stages `testing` and `demo` have no Google sign-in and offer only the read-only guest ([What each cloud stage is](#what-each-cloud-stage-is)). Set `BOOTSTRAP_ADMIN_EMAIL` to the Google address of the first administrator; it is optional on the local `dev` stage, required on production and never read on `testing` or `demo`. That person becomes the administrator at their first sign-in, only while no administrator exists. Everyone else starts pending and waits for an administrator to approve them on the home page.
 
 The installation needs one row in the `company` table. Without it, `/healthz` answers 503 `{"status":"notReady","reason":"company"}`. `bun run dev:db` creates it for the wizard's database; for another database, run `bun run seed:company` after the migrations (see below).
 
@@ -36,7 +36,7 @@ bun run db:migrate
 bun run dev
 ```
 
-With the wizard's database, run `bun run dev:db` instead of `bun run db:migrate`. It starts the Compose services if they are stopped, applies pending migrations and seeds the company «Cairn local» in Leiria (through the Neon HTTP proxy, `db.localtest.me:54321`) when the database has none, then seeds the fictional discovery data (`bun run seed:dev`: entidades, concursos, anúncios, lotes and recolhas around Leiria, with dates counted from today; running it again refreshes the same rows and the command refuses any `DATABASE_URL` that is not local), so run it again after you pull new migrations. `db:migrate` talks the PostgreSQL protocol, so it cannot use the Neon HTTP proxy URL that `.env.local` holds; `dev:db` passes the direct PostgreSQL URL (`127.0.0.1:54320`).
+With the wizard's database, run `bun run dev:db` instead of `bun run db:migrate`. It starts the Compose services if they are stopped, applies pending migrations and seeds the company «Cairn local» in Leiria (through the Neon HTTP proxy, `db.localtest.me:54321`) when the database has none, then seeds the fictional discovery data (`bun run seed:dev`: entidades, concursos, anúncios, lotes and recolhas around Leiria, with dates counted from today; running it again refreshes the same rows and the command refuses any `DATABASE_URL` that is not local, except from the demo deploy: see [How the fictional seed refuses testing and production](#how-the-fictional-seed-refuses-testing-and-production)), so run it again after you pull new migrations. `db:migrate` talks the PostgreSQL protocol, so it cannot use the Neon HTTP proxy URL that `.env.local` holds; `dev:db` passes the direct PostgreSQL URL (`127.0.0.1:54320`).
 
 ### Seed the company
 
@@ -64,11 +64,46 @@ For test boundaries and the current verification status, see [Testing](../../TES
 
 ## Cloud stages
 
-The `testing` and `production` stages are provisioned by Alchemy, not by hand. Each stage gets its own `Neon.Project` named `database` in `aws-eu-central-1` (Frankfurt). `Neon.Project` applies `packages/db/migrations/` on every deploy; on the first deploy, Alchemy takes over drizzle-kit's migration history. The project has Alchemy's `RemovalPolicy.retain()`: `destroy:testing`, `destroy:production`, a removed declaration or a replacement only drops the project from Alchemy's state and never deletes the Neon database. Delete a stage's database by hand in the Neon console, and only on purpose.
+The `testing`, `demo` and `production` stages are provisioned by Alchemy, not by hand. Each stage gets its own `Neon.Project` named `database` in `aws-eu-central-1` (Frankfurt). `Neon.Project` applies `packages/db/migrations/` on every deploy; on the first deploy, Alchemy takes over drizzle-kit's migration history. The project has Alchemy's `RemovalPolicy.retain()`: `destroy:testing`, `destroy:demo`, `destroy:production`, a removed declaration or a replacement only drops the project from Alchemy's state and never deletes the Neon database. Delete a stage's database by hand in the Neon console, and only on purpose.
 
-After the migrations, the deploy also runs the company seed (`bun run seed:company`, the `Command.Exec` `company-seed`) with the owner's URL and the GitHub environment variables `COMPANY_NAME`, `COMPANY_MORADA`, `COMPANY_LOCATION_LABEL`, `COMPANY_LATITUDE` and `COMPANY_LONGITUDE` (degrees, WGS84). It runs on every deploy and creates the company only when the stage has none; the Worker deploys only after it succeeds. A missing or empty variable, or a coordinate out of range, stops the deploy before anything changes. The seed never updates a company: to correct the location of a stage that already has one, edit the `company` row by hand, with the product owner. Changing the variables afterwards changes nothing.
+### What each cloud stage is
 
-After the migrations, the deploy runs `packages/db/scripts/giveRoleLogins.ts` as the owner (the `Command.Exec` `database-role-logins`): it gives the roles `cairn_web` and `cairn_collector` a login by SQL, never through the Neon API (which would make them members of `neon_superuser`). `cairn_web`'s password is generated by Alchemy and kept in its state; `cairn_collector`'s is the environment secret `CAIRN_COLLECTOR_PASSWORD`. The Worker receives `cairn_web`'s pooled URL as a secret `DATABASE_URL`, so it reaches only the tables the migrations grant that role, and a generated `BETTER_AUTH_SECRET` that Alchemy keeps in its state. Do not create a Neon database or copy a `DATABASE_URL` for these stages. `bun run db:migrate` is only for the local `dev` database.
+`cloudStages` in `packages/infra/src/deployment.ts` decides each stage's settings from the stage name alone. No GitHub variable or secret reaches them, so no misconfigured environment can make production read-only or let a guest into it.
+
+| Stage        | Domain              | Read-only | Collector | Fictional data |
+| ------------ | ------------------- | --------- | --------- | -------------- |
+| `testing`    | `testing.prumod.eu` | yes       | yes       | no             |
+| `demo`       | `demo.prumod.eu`    | yes       | no        | yes            |
+| `production` | `prumod.eu`         | no        | yes       | no             |
+
+A read-only stage never holds a real person's data and never changes what it shows:
+
+- **No Google, no administrator.** `alchemy.run.ts` gives the Worker empty `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and `BOOTSTRAP_ADMIN_EMAIL`, whatever the GitHub environment holds, and binds `READ_ONLY=true`. The Worker's `readConfig` (`apps/web/src/config.server.ts`) refuses to start read-only with any of those three set, and refuses `READ_ONLY=true` when `DEPLOYMENT_STAGE=production`.
+- **One read-only guest.** The sign-in page offers only «Entrar como convidado (só leitura)». It signs in as `convidado@prumod.invalid` with approved access, not the administrator. The server refuses the administrator guest (404), as production refuses every guest. The sign-in writes the guest's person, session and access rows; nothing else is written.
+- **Every write refused.** `approvedContext` in `apps/web/src/shared/modules/access/infra/incoming/http/context.server.ts` answers 403 `{"error":"Esta instalação é só de leitura."}` to every server function that passes `write: true`, before it reads the session: the company profile, a lote's categoria, approving or revoking access, comments, citations and every assistant action. `features/access/read-only-stage.feature` posts every POST server function of the build to a read-only Worker and expects that refusal.
+- **Assistant off.** The deploy binds no Workers AI model and no assistant origin, and the composition root answers every assistant request as unavailable when `READ_ONLY=true`; the privacy page says no provider receives anything. The assistant's requests are writes, so they are refused before that.
+- **Pages read only.** The discovery page hides the assistant, «Comentar», «Citar excerto» and the categoria editor; the company profile shows its fields disabled, without «Guardar perfil»; the access table offers no «Aprovar» or «Revogar». They show those controls only after the server has said the stage is not read-only (`useReadOnlyStage`).
+
+Production keeps Google sign-in, the bootstrap administrator, the writes and the assistant. Local development keeps both guests (administrator and person) and the writes; it does not offer the read-only guest.
+
+A session created on testing by a Google sign-in before it became read-only stays valid until it expires; it can only read. [Remove the people from testing](#remove-the-people-from-testing) deletes those sessions with the people.
+
+### How the fictional seed refuses testing and production
+
+The demo deploy runs `bun run seed:dev` (the `Command.Exec` `fictional-discovery-seed`, only declared when the stage has fictional data) after the migrations, on every deploy, with the demo project's owner URL and `SEED_STAGE=demo`. It writes the same entidades, concursos, anúncios, lotes and recolhas as `bun run dev:db`, upserted by ids derived from their names, with deadlines counted from today, so each deploy refreshes them. The deploy also seeds the fictional company «Cairn (demonstração)» in Leiria (`fictionalCompany` in `deployment.ts`) instead of reading `COMPANY_*` variables.
+
+`apps/web/src/shared/modules/discovery/infra/outgoing/seed/seedLocalDiscovery.server.ts` enforces where the data may go, in two steps:
+
+1. Before it connects (`seedTargetOf`): a host of the local development database (`db.localtest.me`, `127.0.0.1`, `localhost`) is accepted. Any other host is accepted only with `SEED_STAGE=demo`; only the demo stage's stack sets it, and only for the demo project's own URL.
+2. Before it writes, for the demo target (`assertOnlyFictionalData`): the database must hold no person whose e-mail is outside the guests' reserved `@prumod.invalid` domain and no concurso whose id is not one the seed writes. Testing holds collected concursos and production also real people, so a run against either, even with `SEED_STAGE=demo`, writes nothing and fails. `features/discovery/fictional-data.feature` holds both refusals.
+
+The remaining gap: an empty database (no person, no concurso) passes the second check. Only someone who runs the seed by hand with `SEED_STAGE=demo` and another stage's owner URL against a freshly created, still empty database could reach it.
+
+### Stage inputs
+
+After the migrations, the deploy also runs the company seed (`bun run seed:company`, the `Command.Exec` `company-seed`) with the owner's URL and, on testing and production, the GitHub environment variables `COMPANY_NAME`, `COMPANY_MORADA`, `COMPANY_LOCATION_LABEL`, `COMPANY_LATITUDE` and `COMPANY_LONGITUDE` (degrees, WGS84); demo uses the fictional company above. It runs on every deploy and creates the company only when the stage has none; the Worker deploys only after it succeeds. A missing or empty variable, or a coordinate out of range, stops the deploy before anything changes. The seed never updates a company: to correct the location of a stage that already has one, edit the `company` row by hand, with the product owner. Changing the variables afterwards changes nothing.
+
+After the migrations, the deploy runs `packages/db/scripts/giveRoleLogins.ts` as the owner (the `Command.Exec` `database-role-logins`): it gives the roles `cairn_web` and `cairn_collector` a login by SQL, never through the Neon API (which would make them members of `neon_superuser`). `cairn_web`'s password is generated by Alchemy and kept in its state; `cairn_collector`'s is the environment secret `CAIRN_COLLECTOR_PASSWORD` on testing and production. Demo has no collector, reads no such secret, and leaves `cairn_collector` without a login. The Worker receives `cairn_web`'s pooled URL as a secret `DATABASE_URL`, so it reaches only the tables the migrations grant that role, and a generated `BETTER_AUTH_SECRET` that Alchemy keeps in its state. Do not create a Neon database or copy a `DATABASE_URL` for these stages. `bun run db:migrate` is only for the local `dev` database.
 
 Neon Free caps history retention at `21600` seconds (6 hours). `packages/infra/alchemy.run.ts` sets `historyRetentionSeconds: 21600` because Alchemy's default of 86400 seconds (24 hours) is rejected by Neon Free and the project create request fails. A failed request can leave an orphan Neon project outside Alchemy's local state; inspect the Neon console or API and delete that project manually. On 2026-10-22, both deployed environments had their own Neon project in `aws-eu-central-1`, on the Neon organization Free plan ($0/month), with `21600`-second history retention. Free-plan eligibility was verified for both projects.
 
@@ -80,9 +115,9 @@ Alchemy reads the Worker `domain` and `workersDev` props before resolving Effect
 
 1. Bootstrap the Cloudflare state store once from `packages/infra` with `alchemy provider cloudflare bootstrap`. The store is named `alchemy-state-store`. Its state is encrypted. Its token and encryption key are held in the account's Secrets Store. Preserve the existing testing state when switching stores; an empty store can propose duplicate resources.
 2. Create the GitHub environment `testing`. Allow deployments only from `main`.
-3. Add the environment secrets `CLOUDFLARE_API_TOKEN`, `NEON_API_KEY` and `CAIRN_COLLECTOR_PASSWORD` (see [Configure the collector](#configure-the-collector)). Add the environment variables `CLOUDFLARE_ACCOUNT_ID`, `COMPANY_NAME`, `COMPANY_MORADA`, `COMPANY_LOCATION_LABEL`, `COMPANY_LATITUDE` and `COMPANY_LONGITUDE` (the company's verified values; check the coordinates on a map before the first deploy, because the seed is insert-only). The existing secrets `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` and the variable `BOOTSTRAP_ADMIN_EMAIL` are read by the deployed sign-in. Do not set or change them from this guide: their values are the operator's to supply.
+3. Add the environment secrets `CLOUDFLARE_API_TOKEN`, `NEON_API_KEY` and `CAIRN_COLLECTOR_PASSWORD` (see [Configure the collector](#configure-the-collector)). Add the environment variables `CLOUDFLARE_ACCOUNT_ID`, `COMPANY_NAME`, `COMPANY_MORADA`, `COMPANY_LOCATION_LABEL`, `COMPANY_LATITUDE` and `COMPANY_LONGITUDE` (the company's verified values; check the coordinates on a map before the first deploy, because the seed is insert-only). Testing is read-only: the deploy no longer reads the secrets `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `CAIRN_ASSISTANT_PASSWORD`, `ASSISTANT_ORIGIN_CLIENT_ID`, `ASSISTANT_ORIGIN_CLIENT_SECRET` and `ASSISTANT_ORIGIN_PRIVATE_KEY`, nor the variables `BOOTSTRAP_ADMIN_EMAIL` and `ASSISTANT_DAILY_REQUESTS`, of the environment `testing`. The operator may delete them; leaving them changes nothing.
 4. Create the CI Cloudflare API token as an account API token with two policies. The account policy grants **Workers Editor**, **Workers Scripts Write** and **Secrets Store Write**. The `prumod.eu` zone policy grants **DNS Write**. Workers Editor alone cannot detach a Worker custom domain, so the deploy fails with `Unauthorized: Authentication error` whenever the hostname changes. Keep all values private.
-5. The testing Google OAuth Web client must list the redirect URI `https://testing.prumod.eu/api/auth/callback/google` in Google Cloud Console; sign-in fails without it. Registrar nameserver and DNSSEC DS changes remain manual at Spaceship.
+5. Testing has no Google sign-in, so its Google OAuth Web client and its redirect URI `https://testing.prumod.eu/api/auth/callback/google` are unused; the operator may delete that client in Google Cloud Console. Registrar nameserver and DNSSEC DS changes remain manual at Spaceship.
 
 Do not supply `DATABASE_URL` or `BETTER_AUTH_SECRET` to CI. Alchemy owns the testing database, `cairn_web`'s password and the generated auth secret. Use the testing project's scoped `NEON_API_KEY` for routine updates. Creating a Neon project requires an appropriate organization key. Do not print credentials or state contents in logs or reports.
 
@@ -95,13 +130,43 @@ Do not supply `DATABASE_URL` or `BETTER_AUTH_SECRET` to CI. Alchemy owns the tes
 
 A successful check run alone does not establish a successful deployment. Confirm the `Deploy testing` run result and the `/healthz` revision for the same commit.
 
+### Configure the demo pipeline
+
+Demo deploys like testing: `Deploy demo` (`.github/workflows/deploy-demo.yml`) starts after `Agent checks` succeeds on `main`, runs `bun run --cwd packages/infra deploy:demo` in the GitHub environment `demo`, and polls `https://demo.prumod.eu/healthz` until `revision` equals the deployed commit. Until the operator has done the steps below, every such run fails at the deploy step without changing anything.
+
+1. In GitHub, create the environment `demo`. Allow deployments only from `main`.
+2. Add the environment secrets `CLOUDFLARE_API_TOKEN` and `NEON_API_KEY`, and the environment variable `CLOUDFLARE_ACCOUNT_ID`. The token needs the same policies as testing's ([Configure the testing pipeline](#configure-the-testing-pipeline), step 4), including **DNS Write** on the `prumod.eu` zone for `demo.prumod.eu`. The first deploy creates the demo's Neon project, so `NEON_API_KEY` must be an organization key for that run; check first that the Neon organization's plan allows one more project. Demo needs no Google, company, collector or assistant input.
+3. Run `Deploy demo` (or wait for the next push to `main`) and confirm that `https://demo.prumod.eu/healthz` answers `ready` with the deployed revision. Open `https://demo.prumod.eu`, choose «Entrar como convidado (só leitura)», and check that the discovery lists the fictional concursos around Leiria.
+
+Demo keeps its Alchemy state in the same Cloudflare state store as testing and production.
+
+### Remove the people from testing
+
+Testing holds the people who signed in with Google before it became read-only. Removing them is a one-off step that only the owner approves; no deploy does it. `packages/db/scripts/deleteAccounts.ts` counts and deletes the rows of `user`, `session`, `account`, `verification` and `user_access`; deleting a person also deletes their assistant preferences and usage (foreign keys with `ON DELETE CASCADE`). Conversations and context items stay, with no owner: the script prints their counts, and deleting them is a separate decision.
+
+1. Deploy the revision that makes testing read-only, and confirm on `https://testing.prumod.eu` that the sign-in page offers only «Entrar como convidado (só leitura)», so nobody can sign in with Google while you run the script.
+2. In the Neon console, open testing's project, choose **Connect**, keep the owner role (`neondb_owner`) and connection pooling on, and copy the URL. Do not paste it into an issue, a chat or a log.
+3. From the repository root, at that revision, run the dry run. It deletes nothing and prints one JSON line of counts (`accounts_before`):
+
+   ```sh
+   DATABASE_URL='<owner URL>' bun packages/db/scripts/deleteAccounts.ts
+   ```
+
+4. With the owner's approval of those counts, run it again with `--delete`. It deletes the rows in one batch, so a failure deletes nothing, then prints `accounts_after`, where `user`, `session`, `account`, `verification` and `user_access` must be `0`:
+
+   ```sh
+   DATABASE_URL='<owner URL>' bun packages/db/scripts/deleteAccounts.ts --delete
+   ```
+
+The next guest sign-in creates the read-only guest's rows again. Never run the script against production.
+
 ### Configure the assistant
 
-Both cloud stages bind Cloudflare Workers AI as `AI`, and the assistant uses `@cf/openai/gpt-oss-120b` on it. This needs no secret. By the owner's decision of 2026-12-03, production also uses Workers AI until the owner sets an Anthropic API key. These inputs are optional; an unset or empty one is left out:
+Production binds Cloudflare Workers AI as `AI`, and the assistant uses `@cf/openai/gpt-oss-120b` on it. This needs no secret. By the owner's decision of 2026-12-03, production uses Workers AI until the owner sets an Anthropic API key. Testing and demo are read-only and have the assistant off: they bind no model and read none of these inputs. These inputs are optional; an unset or empty one is left out:
 
 - `ANTHROPIC_API_KEY`: secret of the GitHub environment `production`. When set, the next production deploy switches the assistant to Anthropic. Leave it unset until the owner chooses to switch.
 - `ANTHROPIC_MODEL`: variable of the environment `production`; default `claude-haiku-5-5`.
-- `ASSISTANT_DAILY_REQUESTS`: variable of the environment `testing` or `production`; the requests per person per day, a whole number from 1 to 1000 (default 20). Another value stops the deploy before anything changes.
+- `ASSISTANT_DAILY_REQUESTS`: variable of the environment `production`; the requests per person per day, a whole number from 1 to 1000 (default 20). Another value stops the deploy before anything changes.
 
 When the switch to Anthropic happens, update the privacy page (`apps/web/src/pages/privacy/privacy.page.tsx`) in the same pull request: it names the provider that receives the assistant's requests.
 
@@ -138,7 +203,7 @@ The date that reads «falhou» on the discovery page before the replay is only t
 
 ### Configure observability inputs
 
-Alchemy sets `DEPLOYMENT_STAGE` to its selected stage. Both hosted stages set `APP_ENV=production`; only `DEPLOYMENT_STAGE=production` enables PostHog. Do not override the stage binding to test capture on testing. The development and acceptance stacks disable browser capture. The production stack requires a non-empty `POSTHOG_PROJECT_TOKEN`; the browser accepts only a `phc_` token and `https://eu.i.posthog.com`. Obtain the project's public write-only token from the intended EU project; no token value or external project ID is prescribed by this guide. Account/project provisioning and query credentials are separate from this binding.
+Alchemy sets `DEPLOYMENT_STAGE` to its selected stage. The hosted stages (`testing`, `demo`, `production`) set `APP_ENV=production`; only `DEPLOYMENT_STAGE=production` enables PostHog. Do not override the stage binding to test capture on testing. The development and acceptance stacks disable browser capture. The production stack requires a non-empty `POSTHOG_PROJECT_TOKEN`; the browser accepts only a `phc_` token and `https://eu.i.posthog.com`. Obtain the project's public write-only token from the intended EU project; no token value or external project ID is prescribed by this guide. Account/project provisioning and query credentials are separate from this binding.
 
 The Worker declaration explicitly enables invocation logs, application logs, and traces, with log and trace head sampling set to `1`. These settings do not establish free-tier usage. On 2026-10-28, testing ran merged revision `ee24e21ea46428d32d18e15006f5b011050f2b23`; `/healthz` returned `ready` with that revision, and `/api/analytics-config` returned `null`, as intended for testing. A native Cloudflare REST query found events and traces for testing health requests. A pre-merge production replay showed masked page text, but does not verify the merged build. Production was still on revision `5ff1cf43fbaaff790a1d959631947424c73a27fb`; the production deployment of the merged revision remains pending.
 
@@ -154,13 +219,13 @@ Before the copy, locate the checkout that owns the production local state. Back 
 
 ### State and recovery
 
-Testing uses the encrypted Cloudflare state store `alchemy-state-store`. Local development and the `dev` stage keep local state under `packages/infra/.alchemy`. Production uses the Cloudflare store after the one-time copy. Its local state in the owner checkout stays as a backup. Local state contains plaintext credentials; `Redacted` masks logs but does not encrypt that state. Keep local state and backups private, with directories at mode `0700` and files at `0600`. Never commit them.
+Testing and demo use the encrypted Cloudflare state store `alchemy-state-store`. Local development and the `dev` stage keep local state under `packages/infra/.alchemy`. Production uses the Cloudflare store after the one-time copy. Its local state in the owner checkout stays as a backup. Local state contains plaintext credentials; `Redacted` masks logs but does not encrypt that state. Keep local state and backups private, with directories at mode `0700` and files at `0600`. Never commit them.
 
 After a failed testing deployment, inspect the workflow failure privately before retrying the same revision. Confirm that it uses the testing environment and existing testing state. Do not clear state or use `--adopt` or `--force` to bypass a mismatch. A failed Neon project create can leave an orphan outside Alchemy state; reconcile it with the state owner before retrying. A rollback needs a compatible prior revision and an assessment of database migrations. `destroy:testing` is not a rollback: it deletes the Neon project and its data.
 
 ## Verification and deployment limits
 
-Local development is supported only with Alchemy stage `dev`; it uses the local runtime, has no custom domain, leaves `workersDev` unset, sets `APP_ENV=development`, reads `DATABASE_URL` and `BETTER_AUTH_SECRET` from the environment, and uses revision `local`. The configured deployed stages are `testing` (`testing.prumod.eu`) and `production` (`prumod.eu`); both set `APP_ENV=production`, require a full 40-character lowercase hexadecimal `GIT_SHA`, and set `workersDev: false`. Their configuration uses only the corresponding custom domain and disables stable `workers.dev` URLs and per-version preview URLs.
+Local development is supported only with Alchemy stage `dev`; it uses the local runtime, has no custom domain, leaves `workersDev` unset, sets `APP_ENV=development`, reads `DATABASE_URL` and `BETTER_AUTH_SECRET` from the environment, and uses revision `local`. The configured deployed stages are `testing` (`testing.prumod.eu`), `demo` (`demo.prumod.eu`) and `production` (`prumod.eu`); all three set `APP_ENV=production`, require a full 40-character lowercase hexadecimal `GIT_SHA`, and set `workersDev: false`. Their configuration uses only the corresponding custom domain and disables stable `workers.dev` URLs and per-version preview URLs.
 
 Verified on 2026-10-22: testing (`https://testing.prumod.eu`) and production (`https://prumod.eu`) were deployed at revision `100ae4e3b91fe1b054c84793616d822a83707b97`. Each `GET /healthz` response reported that revision. Both stages used separate Neon Free projects in `aws-eu-central-1` with `21600`-second history retention, separate generated secrets, and separate Google OAuth clients.
 
@@ -172,6 +237,6 @@ On 2026-10-22, the Cloudflare Workers dashboard showed 708 production invocation
 
 The current `/privacy` page also describes production analytics and masked replay; its deployment with this change is unverified. The legal pages do not identify the data controller or contact, state a retention period, or describe data-subject rights. A legal review remains outstanding.
 
-The package scripts are `deploy:testing`, `deploy:production`, `destroy:testing`, and `destroy:production`; each fixes its stage, and there are no implicit `deploy` or `destroy` aliases. These script names are documented for identification, not as ready-to-run commands. They can change remote resources when run with valid Cloudflare or Neon authentication, including persistent Alchemy OAuth/token credentials; unsetting `CLOUDFLARE_API_KEY` and `CLOUDFLARE_ACCOUNT_ID` alone does not prevent that. Any deploy or destroy requires separate explicit approval for that operation and stage, plus verified isolated credentials and other inputs. For reference, the scripts are run with working directory `packages/infra`.
+The package scripts are `deploy:testing`, `deploy:demo`, `deploy:production`, `destroy:testing`, `destroy:demo`, and `destroy:production`; each fixes its stage, and there are no implicit `deploy` or `destroy` aliases. These script names are documented for identification, not as ready-to-run commands. They can change remote resources when run with valid Cloudflare or Neon authentication, including persistent Alchemy OAuth/token credentials; unsetting `CLOUDFLARE_API_KEY` and `CLOUDFLARE_ACCOUNT_ID` alone does not prevent that. Any deploy or destroy requires separate explicit approval for that operation and stage, plus verified isolated credentials and other inputs. For reference, the scripts are run with working directory `packages/infra`.
 
 The local development stack and tests do not exercise these external services; the live checks above provide that evidence for the recorded revision. The sign-in they verified was deleted afterwards. Still unverified: a Neon update through Alchemy using a project-scoped key, p99 CPU time, legal review, and shared (non-local) Alchemy state. The current Alchemy state remains local and is not shared between machines.

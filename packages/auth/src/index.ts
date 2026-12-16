@@ -3,7 +3,7 @@ import type { Database } from "@prumod/db";
 import * as schema from "@prumod/db/schema/auth";
 import { betterAuth } from "better-auth";
 import { tanstackStartCookies } from "better-auth/tanstack-start";
-import { guestSignIn } from "./guestSignIn.js";
+import { guestSignIn, type GuestRole } from "./guestSignIn.js";
 
 export { guestIdentities, guestRoles, type GuestRole } from "./guestSignIn.js";
 
@@ -11,13 +11,14 @@ export type AuthConfig = {
   APP_ORIGIN: string;
   APP_ENV: "development" | "test" | "production";
   BETTER_AUTH_SECRET: string;
-  // Optional only in local development, where a guest can sign in without Google.
+  // Optional only in local development and on a read-only stage, where a guest signs in instead.
   GOOGLE_CLIENT_ID?: string;
   GOOGLE_CLIENT_SECRET?: string;
   // Test stage only: HMAC key that signs the fake Google ID tokens. Production never sets it.
   GOOGLE_TEST_ID_TOKEN_SECRET?: string;
-  // Local development only: allows the server-only guest sign-in (see guestSignIn.ts).
-  GUEST_SIGN_IN: boolean;
+  // The guests the server-only guest sign-in accepts (see guestSignIn.ts): both in local
+  // development, only `user` on a read-only stage, none elsewhere.
+  GUEST_ROLES: readonly GuestRole[];
 };
 
 const encoder = new TextEncoder();
@@ -105,7 +106,7 @@ export function authOptions(env: AuthConfig, database: Database) {
     socialProviders: google ? { google } : {},
     session: { cookieCache: { enabled: false } },
     // The cookie plugin stays last, so it sees the cookies the other plugins set.
-    plugins: [guestSignIn({ enabled: env.GUEST_SIGN_IN }), tanstackStartCookies()],
+    plugins: [guestSignIn({ roles: env.GUEST_ROLES }), tanstackStartCookies()],
   };
 }
 

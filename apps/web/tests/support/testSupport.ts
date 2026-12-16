@@ -20,6 +20,7 @@ const environmentKeys = [
   "GOOGLE_CLIENT_SECRET",
   "GOOGLE_TEST_ID_TOKEN_SECRET",
   "NODE_ENV",
+  "READ_ONLY",
 ] as const;
 
 const ListeningAddress = z.object({ port: z.number() });
@@ -95,13 +96,15 @@ async function stop(child: ChildProcess | undefined) {
 const webRolePassword = "local-test-only";
 
 /**
- * Starts the compiled Worker on a disposable database. `appEnvironment` is "test" except for the
- * guest sign-in's tests, which also need a local development Worker.
+ * Starts the compiled Worker on a disposable database. `stage` is "test" except for the guest
+ * sign-in's tests, which also need a local development Worker, and the read-only stage's tests,
+ * which need a Worker configured like testing's and demo's: READ_ONLY, with no Google client and
+ * no bootstrap administrator.
  */
 export async function createTestApplication(
   requestedPort = 0,
   databaseName?: string,
-  appEnvironment: "test" | "development" = "test",
+  stage: "test" | "development" | "readOnly" = "test",
 ) {
   const connectionString = process.env.TEST_DATABASE_URL;
   const template = process.env.TEST_TEMPLATE_DATABASE;
@@ -190,19 +193,22 @@ export async function createTestApplication(
     const port = await findAvailablePort(requestedPort);
     const origin = "http://127.0.0.1:" + port;
 
+    const readOnly = stage === "readOnly";
+
     const environment = {
-      APP_ENV: appEnvironment,
+      APP_ENV: stage === "development" ? "development" : "test",
       APP_ORIGIN: origin,
       BETTER_AUTH_SECRET: testAuthSettings.betterAuthSecret,
-      BOOTSTRAP_ADMIN_EMAIL: testAuthSettings.bootstrapAdministratorEmail,
+      BOOTSTRAP_ADMIN_EMAIL: readOnly ? "" : testAuthSettings.bootstrapAdministratorEmail,
       DATABASE_URL: workerURL.toString(),
       GIT_SHA: "0123456789abcdef0123456789abcdef01234567",
-      GOOGLE_CLIENT_ID: testAuthSettings.googleClientId,
-      GOOGLE_CLIENT_SECRET: testAuthSettings.googleClientSecret,
-      GOOGLE_TEST_ID_TOKEN_SECRET: testAuthSettings.googleTestIdTokenSecret,
+      GOOGLE_CLIENT_ID: readOnly ? "" : testAuthSettings.googleClientId,
+      GOOGLE_CLIENT_SECRET: readOnly ? "" : testAuthSettings.googleClientSecret,
+      GOOGLE_TEST_ID_TOKEN_SECRET: readOnly ? "" : testAuthSettings.googleTestIdTokenSecret,
       HOST: "127.0.0.1",
       NODE_ENV: "test",
       PORT: String(port),
+      READ_ONLY: readOnly ? "true" : "false",
     };
 
     Object.assign(process.env, environment);
@@ -276,6 +282,8 @@ export async function createTestApplication(
 
     return {
       db,
+      /** The database's Neon HTTP URL as its owner, for a seed script run beside the Worker. */
+      ownerURL: neonURL.toString(),
       origin,
       baseURL: origin,
       request<Body>(

@@ -28,7 +28,8 @@ export type PlacesFilterProps = {
   commented: ReadonlySet<string>;
   onToggle: (placeId: string) => void;
   onApply: () => void;
-  onComment: () => void;
+  /** Absent on a read-only stage, which keeps no comment: then there is no «Comentar». */
+  onComment?: () => void;
   onRemove: () => void;
 };
 
@@ -206,13 +207,15 @@ export function PlacesFilter(props: PlacesFilterProps) {
             aria-label="Seleção de locais"
             className="flex flex-wrap items-center gap-1.5 text-xs"
           >
-            <ToolbarButton
-              disabled={selection.length === 0}
-              className={placeBarButton}
-              onClick={onComment}
-            >
-              Comentar
-            </ToolbarButton>
+            {onComment === undefined ? null : (
+              <ToolbarButton
+                disabled={selection.length === 0}
+                className={placeBarButton}
+                onClick={onComment}
+              >
+                Comentar
+              </ToolbarButton>
+            )}
             <ToolbarButton
               disabled={selection.length === 0}
               className={placeBarButton}

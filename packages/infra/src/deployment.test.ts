@@ -6,8 +6,58 @@ import {
   assistantLoginPassword,
   collectorPassword,
   companySeedEnvironment,
+  deploymentConfig,
+  fictionalCompany,
   roleUrl,
 } from "./deployment";
+
+const revision = "0123456789abcdef0123456789abcdef01234567";
+
+// The stage name alone decides what a stage is; no GitHub variable reaches these settings.
+describe("deploymentConfig", () => {
+  it("keeps production writable, with Google, the collector and no fictional data", () => {
+    expect(deploymentConfig("production", false, revision)).toMatchObject({
+      domain: "prumod.eu",
+      readOnly: false,
+      collector: true,
+      fictionalData: false,
+    });
+  });
+
+  it("makes testing read-only and keeps its collector and real data", () => {
+    expect(deploymentConfig("testing", false, revision)).toMatchObject({
+      domain: "testing.prumod.eu",
+      readOnly: true,
+      collector: true,
+      fictionalData: false,
+    });
+  });
+
+  it("makes demo read-only, with the fictional data and no collector", () => {
+    expect(deploymentConfig("demo", false, revision)).toMatchObject({
+      domain: "demo.prumod.eu",
+      readOnly: true,
+      collector: false,
+      fictionalData: true,
+    });
+  });
+
+  it("keeps local development writable", () => {
+    expect(deploymentConfig("dev", true)).toMatchObject({ readOnly: false, fictionalData: false });
+  });
+
+  it.each(["staging", "Production", "", "__proto__"])("refuses the unknown stage %j", (stage) => {
+    expect(() => deploymentConfig(stage, false, revision)).toThrow(
+      "Deployment stage must be testing, demo or production",
+    );
+  });
+
+  it("seeds the demo with a company the seed accepts", () => {
+    expect(companySeedEnvironment(fictionalCompany)).toMatchObject({
+      COMPANY_LOCATION_LABEL: "Leiria",
+    });
+  });
+});
 
 describe("roleUrl", () => {
   it("keeps the owner URL's host, database and options, and signs in as the role", () => {

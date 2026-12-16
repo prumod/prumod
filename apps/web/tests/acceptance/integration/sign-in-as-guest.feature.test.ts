@@ -1,100 +1,28 @@
-import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
 import { guestIdentities } from "@prumod/auth";
 import { sql } from "drizzle-orm";
 import { afterAll, expect } from "vitest";
 import { feature } from "../../../../../features/access/sign-in-as-guest.feature";
+import {
+  accessOf,
+  guestsAndSessions,
+  sessionEmail,
+  signInAsGuest,
+} from "../../support/serverFunctions.js";
 import { createTestApplication } from "../../support/testSupport.js";
 import type { TestApplication } from "../../support/testSupport.js";
 
 // High-value backend E2E tests of the guest sign-in: the compiled Worker answers real HTTP
 // requests on a disposable database, once as local development and once as the test environment,
 // whose APP_ENV is not development like the cloud stages'. The guard's production and non-loopback
-// cases are pure configuration, checked in apps/web/src/config.server.test.ts.
+// cases are pure configuration, checked in apps/web/src/config.server.test.ts. The read-only
+// stages' guest is in read-only-stage.feature.test.ts.
 //
 // Run `bun run build` first: the test Worker serves apps/web/dist.
-
-type Role = keyof typeof guestIdentities;
 
 const roleByLabel = { administrador: "administrator", utilizador: "user" } as const;
 
 let development: TestApplication | undefined;
 let testEnvironment: TestApplication | undefined;
-
-/** The id of the compiled server function, from the table the build writes into server.js. */
-function serverFunctionId(functionName: string) {
-  const bundle = readFileSync(
-    fileURLToPath(new URL("../../../dist/server/server.js", import.meta.url)),
-    "utf8",
-  );
-
-  const found = [
-    ...bundle.matchAll(/"([0-9a-f]{64})": \{\s*functionName: "(\w+)_createServerFn_handler"/g),
-  ].find((each) => each[2] === functionName);
-
-  if (!found) throw new Error(`The build has no server function «${functionName}».`);
-
-  return found[1]!;
-}
-
-// The body the browser's server-function client sends for `{ data: { role } }`: seroval's JSON of
-// two plain objects and one string.
-function guestPayload(role: Role) {
-  return JSON.stringify({
-    t: {
-      t: 10,
-      i: 0,
-      p: {
-        k: ["data"],
-        v: [{ t: 10, i: 1, p: { k: ["role"], v: [{ t: 1, s: role }] }, o: 0 }],
-      },
-      o: 0,
-    },
-    f: 127,
-    m: [],
-  });
-}
-
-/** Signs in as the guest the way the browser's «Entrar como convidado» does. */
-async function signInAsGuest(application: TestApplication, role: Role) {
-  const response = await fetch(
-    application.origin + "/_serverFn/" + serverFunctionId("signInAsGuest"),
-    {
-      method: "POST",
-      headers: {
-        origin: application.origin,
-        "content-type": "application/json",
-        "x-tsr-serverFn": "true",
-      },
-      body: guestPayload(role),
-    },
-  );
-
-  const cookie = response.headers
-    .getSetCookie()
-    .map((header) => header.split(";")[0]!)
-    .join("; ");
-
-  return { response, cookie };
-}
-
-async function sessionEmail(application: TestApplication, cookie: string) {
-  const response = await application.request("/api/auth/get-session", cookie);
-  // SAFETY: better-auth's get-session answers null or a session with its user; each field read
-  // below is optional, so another shape reads as no session.
-  const session = (await response.json()) as { user?: { email?: string } } | null;
-
-  return session?.user?.email;
-}
-
-async function accessOf(application: TestApplication, email: string) {
-  const { rows } = await application.db.execute<{ status: string; administrator: boolean }>(sql`
-    SELECT user_access.status, user_access.administrator
-    FROM user_access JOIN "user" ON "user".id = user_access.user_id
-    WHERE "user".email = ${email}`);
-
-  return rows[0];
-}
 
 async function developmentApplication() {
   development ??= await createTestApplication(0, undefined, "development");
@@ -192,12 +120,7 @@ feature
   .and("ninguém tem sessão iniciada")(async ({ application, cookie }) => {
     // result and state verification: no session cookie, no guest person, no session row
     expect(await sessionEmail(application, cookie)).toBeUndefined();
-
-    const { rows } = await application.db.execute(sql`
-      SELECT 1 FROM "user" WHERE email LIKE '%@prumod.invalid'
-      UNION ALL SELECT 1 FROM session`);
-
-    expect(rows).toHaveLength(0);
+    expect(await guestsAndSessions(application)).toBe(0);
   })
   // Creating a database, and starting the compiled Worker, take longer than a unit test's default.
   .run({ timeout: 240_000 });

@@ -1,5 +1,27 @@
 import { assistantOriginStages } from "./assistantOrigin";
 
+export type CloudStage = "testing" | "demo" | "production";
+
+/**
+ * What each cloud stage is, decided here from the stage name and never from a GitHub variable, so
+ * no environment setting can make production read-only or let a guest into it.
+ *
+ * - `readOnly`: nobody signs in with Google and nobody is the bootstrap administrator; the only way
+ *   in is the read-only guest, the Worker refuses every write and the assistant is off. Such a stage
+ *   never holds a real person's data.
+ * - `collector`: the hourly collector signs in as `cairn_collector`, so the deploy gives it a login.
+ * - `fictionalData`: the deploy writes the fictional company and the fictional discovery data that
+ *   local development uses (`bun run seed:dev`), refreshed on every deploy.
+ */
+export const cloudStages = {
+  testing: { domain: "testing.prumod.eu", readOnly: true, collector: true, fictionalData: false },
+  demo: { domain: "demo.prumod.eu", readOnly: true, collector: false, fictionalData: true },
+  production: { domain: "prumod.eu", readOnly: false, collector: true, fictionalData: false },
+} as const satisfies Record<
+  CloudStage,
+  { domain: string; readOnly: boolean; collector: boolean; fictionalData: boolean }
+>;
+
 export function deploymentConfig(stage: string, dev: boolean, revision?: string) {
   if (dev) {
     if (stage !== "dev") throw new Error("Local development stage must be dev");
@@ -10,19 +32,25 @@ export function deploymentConfig(stage: string, dev: boolean, revision?: string)
       managed: false,
       appEnv: "development" as const,
       revision: "local",
+      readOnly: false,
+      collector: false,
+      fictionalData: false,
     };
   }
 
-  if (stage !== "testing" && stage !== "production") {
-    throw new Error("Deployment stage must be testing or production");
+  if (!Object.hasOwn(cloudStages, stage)) {
+    throw new Error("Deployment stage must be testing, demo or production");
   }
 
   if (revision === undefined || !/^[a-f0-9]{40}$/.test(revision)) {
     throw new Error("GIT_SHA must be a full 40-character lowercase hexadecimal commit SHA");
   }
 
+  // SAFETY: Object.hasOwn above proves the stage is one of the table's keys.
+  const { domain, readOnly, collector, fictionalData } = cloudStages[stage as CloudStage];
+
   return {
-    domain: stage === "production" ? "prumod.eu" : "testing.prumod.eu",
+    domain,
     // Alchemy defaults workersDev to true, which would also serve the Worker (and per-version
     // previews) on workers.dev. Cloud stages are reachable only through their custom domain.
     workersDev: false,
@@ -31,8 +59,23 @@ export function deploymentConfig(stage: string, dev: boolean, revision?: string)
     managed: true,
     appEnv: "production" as const,
     revision,
+    readOnly,
+    collector,
+    fictionalData,
   };
 }
+
+/**
+ * The demo stage's company: invented, in Leiria, like local development's «Cairn local», so the
+ * fictional discovery data around Leiria falls inside its radius.
+ */
+export const fictionalCompany = {
+  COMPANY_NAME: "Cairn (demonstração)",
+  COMPANY_MORADA: "Leiria",
+  COMPANY_LOCATION_LABEL: "Leiria",
+  COMPANY_LATITUDE: 39.7436,
+  COMPANY_LONGITUDE: -8.8071,
+} as const;
 
 /** The URL of the owner's database and host, signed in as the program role instead. */
 export function roleUrl(ownerUrl: string, role: "cairn_web" | "cairn_collector", password: string) {

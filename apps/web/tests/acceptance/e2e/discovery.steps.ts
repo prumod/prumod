@@ -7,6 +7,7 @@ import { addSessionCookies, signInWithFakeGoogle } from "../../support/testAuth.
 import { database } from "./support/database.js";
 import { actorFor, ORIGIN } from "./support/actors.js";
 import { lastRefusalStatus, recordRefusalStatus, resetRefusalStatus } from "./support/refusal.js";
+import { serverFunctionId } from "../../support/serverFunctions.js";
 
 const SHOW = { timeout: 30_000 };
 
@@ -310,8 +311,12 @@ async function learnListLotesRequest(
     await addSessionCookies(context, ORIGIN, cookies);
     const page = await context.newPage();
 
+    // The page asks for other things first (its sign-in options), so the request is picked by
+    // the compiled id of listLotes.
+    const listLotesPath = "/_serverFn/" + serverFunctionId("listLotes");
+
     const requested = page.waitForRequest(
-      (each) => each.method() === "GET" && each.url().includes("/_serverFn/"),
+      (each) => each.method() === "GET" && new URL(each.url()).pathname === listLotesPath,
       SHOW,
     );
 

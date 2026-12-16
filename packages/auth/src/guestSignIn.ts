@@ -15,11 +15,12 @@ export const guestIdentities = {
 } as const satisfies Record<GuestRole, { email: string; name: string }>;
 
 /**
- * Local development only: signs the request in as one of the two guest identities, without Google.
- * The endpoint is server-only (never routed over HTTP) and refuses unless `enabled`; the caller
- * decides access. The person and their session are ordinary Better Auth rows.
+ * Signs the request in as one of the guest identities, without Google: local development offers
+ * both, a read-only stage only `user`. The endpoint is server-only (never routed over HTTP) and
+ * refuses a role outside `roles`; the caller decides access. The person and their session are
+ * ordinary Better Auth rows.
  */
-export function guestSignIn(options: { enabled: boolean }) {
+export function guestSignIn(options: { roles: readonly GuestRole[] }) {
   return {
     id: "guest-sign-in",
     endpoints: {
@@ -31,7 +32,7 @@ export function guestSignIn(options: { enabled: boolean }) {
           metadata: { SERVER_ONLY: true },
         },
         async (ctx) => {
-          if (!options.enabled) throw new APIError("NOT_FOUND");
+          if (!options.roles.includes(ctx.body.role)) throw new APIError("NOT_FOUND");
 
           const identity = guestIdentities[ctx.body.role];
           const { internalAdapter } = ctx.context;

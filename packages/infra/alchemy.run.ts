@@ -15,6 +15,7 @@ import {
   collectorPassword as checkedCollectorPassword,
   companySeedEnvironment,
   deploymentConfig,
+  fictionalCompany,
   roleUrl,
 } from "./src/deployment";
 
@@ -30,36 +31,47 @@ const deployment = Effect.gen(function* () {
 // the database URL and secret never pass through a developer's machine. Local development reads
 // them from the environment. The Worker signs in as cairn_web, never as the owner.
 const database = Effect.gen(function* () {
-  const { managed } = yield* deployment;
+  const { managed, readOnly, collector, fictionalData } = yield* deployment;
 
   if (!managed) return yield* Config.Redacted("DATABASE_URL");
 
   // Read and checked before any resource is declared: Alchemy evaluates the whole stack before it
   // plans, so a missing, empty or malformed value (`Config.Redacted` accepts an empty string)
-  // stops the deploy before anything changes.
-  const collectorPassword = yield* Config.Redacted("CAIRN_COLLECTOR_PASSWORD").pipe(
-    Effect.map((secret) => Redacted.make(checkedCollectorPassword(Redacted.value(secret)))),
-  );
+  // stops the deploy before anything changes. A stage without the collector (demo) gives
+  // cairn_collector no login: an empty password leaves the role alone (giveRoleLogins.ts).
+  const collectorPassword = collector
+    ? yield* Config.Redacted("CAIRN_COLLECTOR_PASSWORD").pipe(
+        Effect.map((secret) => Redacted.make(checkedCollectorPassword(Redacted.value(secret)))),
+      )
+    : Redacted.make("");
 
   // The assistant origin's login for this stage, optional: without its password the deploy leaves
   // the login alone. The owner chooses the password once and also gives it to the PC's listener.
+  // A read-only stage has the assistant off, so it never reads the password.
   const stage = yield* Alchemy.Stage;
 
-  const assistantPassword = yield* Config.Redacted("CAIRN_ASSISTANT_PASSWORD").pipe(
-    Config.withDefault(Redacted.make("")),
-    Effect.map((secret) => Redacted.make(assistantLoginPassword(Redacted.value(secret)) ?? "")),
+  const assistantPassword = readOnly
+    ? Redacted.make("")
+    : yield* Config.Redacted("CAIRN_ASSISTANT_PASSWORD").pipe(
+        Config.withDefault(Redacted.make("")),
+        Effect.map((secret) => Redacted.make(assistantLoginPassword(Redacted.value(secret)) ?? "")),
+      );
+
+  // The demo stage's company is the fictional one; the others come from the GitHub variables.
+  const company = companySeedEnvironment(
+    fictionalData
+      ? fictionalCompany
+      : {
+          COMPANY_NAME: yield* Config.NonEmptyString("COMPANY_NAME"),
+          COMPANY_MORADA: yield* Config.NonEmptyString("COMPANY_MORADA"),
+          COMPANY_LOCATION_LABEL: yield* Config.NonEmptyString("COMPANY_LOCATION_LABEL"),
+          COMPANY_LATITUDE: yield* Config.Finite("COMPANY_LATITUDE"),
+          COMPANY_LONGITUDE: yield* Config.Finite("COMPANY_LONGITUDE"),
+        },
   );
 
-  const company = companySeedEnvironment({
-    COMPANY_NAME: yield* Config.NonEmptyString("COMPANY_NAME"),
-    COMPANY_MORADA: yield* Config.NonEmptyString("COMPANY_MORADA"),
-    COMPANY_LOCATION_LABEL: yield* Config.NonEmptyString("COMPANY_LOCATION_LABEL"),
-    COMPANY_LATITUDE: yield* Config.Finite("COMPANY_LATITUDE"),
-    COMPANY_LONGITUDE: yield* Config.Finite("COMPANY_LONGITUDE"),
-  });
-
-  // Only testing and production are managed. Retained: a destroy, a removed declaration or a
-  // replacement forgets the project in Alchemy's state but never deletes the database.
+  // Only the cloud stages are managed. Retained: a destroy, a removed declaration or a replacement
+  // forgets the project in Alchemy's state but never deletes the database.
   const project = yield* Neon.Project("database", {
     region: "aws-eu-central-1",
     // Alchemy asks for 24 h by default; Neon Free caps history retention at 6 h and rejects the
@@ -78,8 +90,8 @@ const database = Effect.gen(function* () {
     env: {
       DATABASE_URL: Output.map(project.pooledConnectionUri, Redacted.make),
       CAIRN_WEB_PASSWORD: webPassword,
+      // An empty password leaves that role alone (giveRoleLogins.ts).
       CAIRN_COLLECTOR_PASSWORD: collectorPassword,
-      // An empty password leaves this stage's assistant login alone (giveRoleLogins.ts).
       ASSISTANT_LOGIN_ROLE: `assistant_${stage}`,
       CAIRN_ASSISTANT_PASSWORD: assistantPassword,
     },
@@ -95,8 +107,32 @@ const database = Effect.gen(function* () {
     memo: false,
   });
 
-  // The hashes are only listed so the Worker deploys after the logins and the company exist.
-  return Output.all(project.pooledConnectionUri, webPassword, roleLogins.hash, seed.hash).pipe(
+  // Demo only: after the migrations, writes the fictional discovery data of local development
+  // (upserted, with dates counted from today, so every deploy refreshes it). SEED_STAGE=demo lets
+  // the seed write to a database that is not local, and the seed still refuses one that holds a
+  // real person or a concurso it did not write (seedLocalDiscovery.server.ts), as testing and
+  // production do.
+  const fictionalSeed = fictionalData
+    ? yield* Command.Exec("fictional-discovery-seed", {
+        command: "bun run seed:dev",
+        cwd: "../../apps/web",
+        env: {
+          DATABASE_URL: Output.map(project.pooledConnectionUri, Redacted.make),
+          SEED_STAGE: "demo",
+        },
+        memo: false,
+      })
+    : undefined;
+
+  // The hashes are only listed so the Worker deploys after the logins, the company and, on demo,
+  // the fictional data exist (another stage lists the company seed's hash again in its place).
+  return Output.all(
+    project.pooledConnectionUri,
+    webPassword,
+    roleLogins.hash,
+    seed.hash,
+    (fictionalSeed ?? seed).hash,
+  ).pipe(
     Output.map(([ownerUrl, password]) =>
       Redacted.make(roleUrl(ownerUrl, "cairn_web", Redacted.value(password))),
     ),
@@ -111,11 +147,19 @@ const authSecret = Effect.gen(function* () {
     : yield* Config.Redacted("BETTER_AUTH_SECRET");
 });
 
-// Cloud stages require the Google OAuth client and the bootstrap administrator. Local development
-// may leave them unset: Google sign-in is then unavailable and a developer signs in as a guest
-// (apps/web config.server.ts).
+// Production requires the Google OAuth client and the bootstrap administrator. A read-only stage
+// (testing, demo) never gets them, whatever the GitHub environment holds: nobody signs in there
+// with Google, so it holds no real person's data. Local development may leave them unset: Google
+// sign-in is then unavailable and a developer signs in as a guest (apps/web config.server.ts).
 const googleClient = Effect.gen(function* () {
-  const { managed } = yield* deployment;
+  const { managed, readOnly } = yield* deployment;
+
+  if (readOnly)
+    return {
+      GOOGLE_CLIENT_ID: "",
+      GOOGLE_CLIENT_SECRET: Redacted.make(""),
+      BOOTSTRAP_ADMIN_EMAIL: "",
+    };
 
   if (managed)
     return {
@@ -153,9 +197,10 @@ type AssistantWorkerEnv = {
 };
 
 const assistant = Effect.gen(function* () {
-  const { managed } = yield* deployment;
+  const { managed, readOnly } = yield* deployment;
 
-  if (!managed) return {};
+  // A read-only stage has the assistant off: no model binding and no assistant origin.
+  if (!managed || readOnly) return {};
 
   const stage = yield* Alchemy.Stage;
 
@@ -207,7 +252,7 @@ const assistant = Effect.gen(function* () {
 // Alchemy does not resolve Effect-valued `domain`/`workersDev` props before it reads them to build
 // the Worker's own URL, so the deployment config is resolved here and passed as plain values.
 export const web = Effect.gen(function* () {
-  const { domain, workersDev, appEnv, revision } = yield* deployment;
+  const { domain, workersDev, appEnv, revision, readOnly } = yield* deployment;
   const stage = yield* Alchemy.Stage;
 
   const posthogToken =
@@ -235,6 +280,8 @@ export const web = Effect.gen(function* () {
       APP_ENV: appEnv,
       GIT_SHA: revision,
       DEPLOYMENT_STAGE: stage,
+      // Decided by the stage name in deploymentConfig, never by a GitHub variable.
+      READ_ONLY: readOnly ? "true" : "false",
       POSTHOG_PROJECT_TOKEN: posthogToken,
       ...(yield* assistant),
     },
@@ -246,13 +293,15 @@ export const web = Effect.gen(function* () {
 
 export type WebEnv = Cloudflare.InferEnv<Effect.Success<typeof web>>;
 
-// Testing and production keep their state in the Cloudflare state store so CI deploys share one
-// state. Other stages keep local state. Copy production's local state with
+// The cloud stages keep their state in the Cloudflare state store so CI deploys share one state.
+// Other stages keep local state. Copy production's local state with
 // `scripts/copy-production-state.ts` before a production deploy uses this store.
 const stateStore = Effect.gen(function* () {
   const stage = yield* Alchemy.Stage;
 
-  return stage === "testing" || stage === "production" ? Cloudflare.state() : Alchemy.localState();
+  return stage === "testing" || stage === "demo" || stage === "production"
+    ? Cloudflare.state()
+    : Alchemy.localState();
 });
 
 export default Alchemy.Stack(

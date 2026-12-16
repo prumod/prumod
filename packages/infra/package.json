@@ -6,8 +6,10 @@
     "check-types": "tsc --noEmit",
     "dev": "bun node_modules/alchemy/bin/cli.js dev --stage dev",
     "deploy:testing": "bun node_modules/alchemy/bin/cli.js deploy --stage testing",
+    "deploy:demo": "bun node_modules/alchemy/bin/cli.js deploy --stage demo",
     "deploy:production": "bun node_modules/alchemy/bin/cli.js deploy --stage production",
     "destroy:testing": "bun node_modules/alchemy/bin/cli.js destroy --stage testing",
+    "destroy:demo": "bun node_modules/alchemy/bin/cli.js destroy --stage demo",
     "destroy:production": "bun node_modules/alchemy/bin/cli.js destroy --stage production"
   },
   "dependencies": {

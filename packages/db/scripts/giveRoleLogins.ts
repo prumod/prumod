@@ -10,9 +10,11 @@ const environment = z
   .object({
     DATABASE_URL: z.string().min(1),
     CAIRN_WEB_PASSWORD: z.string().min(1),
-    CAIRN_COLLECTOR_PASSWORD: z.string().min(1),
-    // The assistant origin's login for this stage. An empty password means the stage has none.
-    ASSISTANT_LOGIN_ROLE: z.enum(assistantLoginRoles),
+    // An empty password means the stage has no collector (demo): cairn_collector keeps no login.
+    CAIRN_COLLECTOR_PASSWORD: z.string(),
+    // The assistant origin's login for this stage. An empty password means the stage has none, and
+    // then the role's name is not read (the demo stage has no assistant login role).
+    ASSISTANT_LOGIN_ROLE: z.string(),
     CAIRN_ASSISTANT_PASSWORD: z.string(),
   })
   .parse(process.env);
@@ -21,12 +23,13 @@ const db = createDb({ DATABASE_URL: environment.DATABASE_URL });
 
 await giveRoleLogin(db, "cairn_web", environment.CAIRN_WEB_PASSWORD);
 
-await giveRoleLogin(db, "cairn_collector", environment.CAIRN_COLLECTOR_PASSWORD);
+if (environment.CAIRN_COLLECTOR_PASSWORD !== "")
+  await giveRoleLogin(db, "cairn_collector", environment.CAIRN_COLLECTOR_PASSWORD);
 
 if (environment.CAIRN_ASSISTANT_PASSWORD !== "")
   await giveAssistantLogin(
     db,
-    environment.ASSISTANT_LOGIN_ROLE,
+    z.enum(assistantLoginRoles).parse(environment.ASSISTANT_LOGIN_ROLE),
     environment.CAIRN_ASSISTANT_PASSWORD,
   );
 

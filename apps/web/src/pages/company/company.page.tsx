@@ -2,6 +2,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import type { AlvaraEntry } from "../../shared/modules/company/company.js";
+import { useReadOnlyStage } from "../../shared/account/readOnlyStage.js";
+import { getSignInOptions } from "../../shared/modules/access/useCases/getSignInOptions/getSignInOptions.controller.js";
 import { defaultSearch } from "../../shared/modules/discovery/discovery.js";
 import { AlvaraEditor } from "./components/alvaraEditor.js";
 import {
@@ -44,6 +46,8 @@ function errorMessageFrom(error: Error | Response) {
 
 export function CompanyProfilePage() {
   const queryClient = useQueryClient();
+  // A read-only stage (testing, demo) shows the profile and refuses to save it.
+  const writable = useReadOnlyStage(getSignInOptions) === false;
 
   const profileQuery = useQuery({
     queryKey: ["companyProfile"],
@@ -69,6 +73,7 @@ export function CompanyProfilePage() {
   return (
     <CompanyProfileForm
       profile={profileQuery.data}
+      writable={writable}
       onSaved={(updated) => {
         queryClient.setQueryData(["companyProfile"], updated);
         void queryClient.invalidateQueries({ queryKey: ["listLotes"] });
@@ -81,9 +86,12 @@ export function CompanyProfilePage() {
 
 function CompanyProfileForm({
   profile,
+  writable,
   onSaved,
 }: {
   readonly profile: CompanyProfileOutputDto;
+  /** False on a read-only stage, or until the server says: the fields are then disabled, with no «Guardar perfil». */
+  readonly writable: boolean;
   readonly onSaved: (updated: CompanyProfileOutputDto) => void;
 }) {
   // One view model per answer: the fields below reset when it changes.
@@ -186,69 +194,73 @@ function CompanyProfileForm({
       </dl>
 
       <form onSubmit={handleSubmit} className="mt-0 max-w-none" noValidate>
-        <div className="grid gap-4 rounded-lg border border-line bg-panel p-5 sm:grid-cols-2">
-          <div>
-            <label htmlFor="company-name" className="mt-0 mb-1.5 text-xs">
-              Nome
-            </label>
-            <input
-              id="company-name"
-              name="name"
-              type="text"
-              required
-              maxLength={200}
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-              className="border-line bg-panel px-3 py-2 text-sm"
-            />
+        <fieldset disabled={!writable} className="m-0 min-w-0 border-0 p-0">
+          <div className="grid gap-4 rounded-lg border border-line bg-panel p-5 sm:grid-cols-2">
+            <div>
+              <label htmlFor="company-name" className="mt-0 mb-1.5 text-xs">
+                Nome
+              </label>
+              <input
+                id="company-name"
+                name="name"
+                type="text"
+                required
+                maxLength={200}
+                value={name}
+                onChange={(event) => setName(event.target.value)}
+                className="border-line bg-panel px-3 py-2 text-sm"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="company-radius" className="mt-0 mb-1.5 text-xs">
+                Raio de pesquisa (km)
+              </label>
+              <input
+                id="company-radius"
+                name="radiusKm"
+                type="number"
+                min={1}
+                max={200}
+                step={1}
+                required
+                value={radiusText}
+                onChange={(event) => setRadiusText(event.target.value)}
+                className="border-line bg-panel px-3 py-2 font-mono text-sm"
+              />
+              <p className="mt-1 mb-0 text-xs text-muted">Número inteiro de 1 a 200 km.</p>
+            </div>
+
+            <div className="sm:col-span-2">
+              <label htmlFor="company-morada" className="mt-0 mb-1.5 text-xs">
+                Morada
+              </label>
+              <input
+                id="company-morada"
+                name="morada"
+                type="text"
+                required
+                maxLength={500}
+                value={morada}
+                onChange={(event) => setMorada(event.target.value)}
+                className="border-line bg-panel px-3 py-2 text-sm"
+              />
+            </div>
           </div>
 
-          <div>
-            <label htmlFor="company-radius" className="mt-0 mb-1.5 text-xs">
-              Raio de pesquisa (km)
-            </label>
-            <input
-              id="company-radius"
-              name="radiusKm"
-              type="number"
-              min={1}
-              max={200}
-              step={1}
-              required
-              value={radiusText}
-              onChange={(event) => setRadiusText(event.target.value)}
-              className="border-line bg-panel px-3 py-2 font-mono text-sm"
-            />
-            <p className="mt-1 mb-0 text-xs text-muted">Número inteiro de 1 a 200 km.</p>
-          </div>
-
-          <div className="sm:col-span-2">
-            <label htmlFor="company-morada" className="mt-0 mb-1.5 text-xs">
-              Morada
-            </label>
-            <input
-              id="company-morada"
-              name="morada"
-              type="text"
-              required
-              maxLength={500}
-              value={morada}
-              onChange={(event) => setMorada(event.target.value)}
-              className="border-line bg-panel px-3 py-2 text-sm"
-            />
-          </div>
-        </div>
-
-        <AlvaraEditor value={alvara} onChange={setAlvara} />
+          <AlvaraEditor value={alvara} onChange={setAlvara} />
+        </fieldset>
 
         <div className="mt-5 flex flex-wrap items-center justify-end gap-4">
-          <button
-            type="submit"
-            disabled={saveMutation.isPending}
-            className={`mt-0 ${primaryButton}`}
-          >
-            {saveMutation.isPending ? "A guardar…" : "Guardar perfil"}
-          </button>
+          {writable ? (
+            <button
+              type="submit"
+              disabled={saveMutation.isPending}
+              className={`mt-0 ${primaryButton}`}
+            >
+              {saveMutation.isPending ? "A guardar…" : "Guardar perfil"}
+            </button>
+          ) : null}
 
           {statusMessage ? (
             <p role="status" className="m-0 text-sm">

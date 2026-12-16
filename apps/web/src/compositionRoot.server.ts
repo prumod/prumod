@@ -93,6 +93,7 @@ type WorkersAiBinding = NonNullable<WorkersAISettings["binding"]>;
 const assistantEnvSchema = z.object({
   DEPLOYMENT_STAGE: z.string().optional(),
   APP_ENV: z.string().optional(),
+  READ_ONLY: z.string().optional(),
   ASSISTANT_PROVIDER: z.enum(["scripted", "workers-ai", "anthropic"]).optional(),
   ASSISTANT_DAILY_REQUESTS: z.coerce.number().int().min(1).max(1000).optional(),
   ANTHROPIC_API_KEY: z.string().trim().min(1).optional(),
@@ -235,7 +236,7 @@ function resolveRuntimeChoice(env: AssistantEnvironment, request?: Request): Res
   const parsed = assistantEnvSchema.parse(env);
 
   const stage = parsed.DEPLOYMENT_STAGE;
-  const hosted = stage === "testing" || stage === "production";
+  const hosted = stage === "testing" || stage === "demo" || stage === "production";
 
   const scripted = {
     kind: "scripted",
@@ -249,6 +250,10 @@ function resolveRuntimeChoice(env: AssistantEnvironment, request?: Request): Res
         ? ModelInput.TESTING_HISTORY_TOKENS
         : ModelInput.PRODUCTION_HISTORY_TOKENS,
   };
+
+  // A read-only stage (testing, demo) has the assistant off, whatever else is set: its requests are
+  // refused as writes, and nothing would reach a model if one got through.
+  if (parsed.READ_ONLY === "true") return { ...limits, choice: { kind: "unconfigured" } };
 
   if (parsed.ASSISTANT_PROVIDER === "workers-ai") {
     if (!hosted || !parsed.AI) {
@@ -312,8 +317,8 @@ export function assistantProviderOf(env: AssistantEnvironment): AssistantProvide
 /**
  * Picks the AssistantRuntime adapter from typed environment configuration
  * (design «Assistant loop», CODING_STANDARDS.md «Constructor injection, wired by hand»).
- * On testing and production an Anthropic key is used when present, otherwise the Workers AI
- * binding; Workers AI is refused on every other stage. `request` reaches only the local test
+ * On production an Anthropic key is used when present, otherwise the Workers AI binding; Workers AI
+ * is refused on every other stage, and a read-only stage (testing, demo) has the assistant off. `request` reaches only the local test
  * stage's scripted model.
  */
 export function createAssistantRuntime(

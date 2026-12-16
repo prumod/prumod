@@ -5,6 +5,7 @@ export {
   approvedContext,
   OriginNotAllowed,
   signedInContext,
+  StageReadOnly,
   Unauthenticated,
   type ApprovedContext,
   type ApprovedRefusal,
