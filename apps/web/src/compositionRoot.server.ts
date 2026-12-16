@@ -251,8 +251,11 @@ function resolveRuntimeChoice(env: AssistantEnvironment, request?: Request): Res
         : ModelInput.PRODUCTION_HISTORY_TOKENS,
   };
 
-  // A read-only stage (testing, demo) has the assistant off, whatever else is set: its requests are
-  // refused as writes, and nothing would reach a model if one got through.
+  // Demo runs the deterministic adapter even if a real provider was configured accidentally.
+  // Its read-only send never opens the shared guest's conversation.
+  if (stage === "demo") return { ...limits, choice: scripted };
+
+  // Other read-only stages refuse all assistant requests.
   if (parsed.READ_ONLY === "true") return { ...limits, choice: { kind: "unconfigured" } };
 
   if (parsed.ASSISTANT_PROVIDER === "workers-ai") {
@@ -289,7 +292,7 @@ function resolveRuntimeChoice(env: AssistantEnvironment, request?: Request): Res
     return { ...limits, choice: workersAiChoice(parsed, parsed.AI) };
   }
 
-  // The scripted fake is for local runs and tests. A hosted stage with no provider says the
+  // Apart from demo, the scripted fake is local only. A hosted stage with no provider says the
   // assistant is unavailable instead of answering with the fake.
   if (hosted) return { ...limits, choice: { kind: "unconfigured" } };
 
@@ -317,9 +320,8 @@ export function assistantProviderOf(env: AssistantEnvironment): AssistantProvide
 /**
  * Picks the AssistantRuntime adapter from typed environment configuration
  * (design «Assistant loop», CODING_STANDARDS.md «Constructor injection, wired by hand»).
- * On production an Anthropic key is used when present, otherwise the Workers AI binding; Workers AI
- * is refused on every other stage, and a read-only stage (testing, demo) has the assistant off. `request` reaches only the local test
- * stage's scripted model.
+ * Production prefers Anthropic over Workers AI. On the read-only stages, demo always runs
+ * the scripted model and testing has no assistant. Only local tests read the failure cookie.
  */
 export function createAssistantRuntime(
   env: AssistantEnvironment,

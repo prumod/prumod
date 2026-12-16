@@ -63,7 +63,7 @@ O Alchemy provisiona três estágios cloud, cada um com o seu projeto Neon e dom
 | `demo`       | `demo.prumod.eu`    | só o convidado, só de leitura            | os dados fictícios do desenvolvimento local | automática, a partir da `main` |
 | `production` | `prumod.eu`         | Google; o administrador aprova as contas | concursos reais e as contas das pessoas     | manual, com aprovação          |
 
-Em `testing` e `demo`, o servidor recusa todas as escritas. O assistente está desligado em `testing`. Em `demo`, responde no navegador com base nos dados fictícios que a página de descoberta mostra. A conversa desaparece ao recarregar a página. Os detalhes estão em [Executar o perfil da empresa](docs/how-to/run-company-profile.md#what-each-cloud-stage-is).
+Em `testing` e `demo`, o servidor recusa todas as escritas. O assistente está desligado em `testing`. Em `demo`, o assistente envia os pedidos ao servidor, que usa o mesmo simulador dos testes automáticos para consultar os concursos fictícios e ajustar a vista. Não contacta nenhum fornecedor de IA. A conversa fica no separador atual e desaparece ao recarregar a página. Os detalhes estão em [Executar o perfil da empresa](docs/how-to/run-company-profile.md#what-each-cloud-stage-is).
 
 > [!WARNING]
 > `deploy:*` e `destroy:*` (em `packages/infra`) alteram recursos remotos, e os `destroy` eliminam a base de dados do estágio. Não os execute sem aprovação explícita para essa operação e estágio.

@@ -75,3 +75,8 @@ export type SendMessageInputDto = z.input<typeof requestSchema> | z.input<typeof
 export type SendMessageParsedDto =
   | z.output<typeof requestSchema>
   | z.output<typeof commentSendSchema>;
+
+/** Standalone questions never refer to a stored turn or to another visitor's context. */
+export function isStandaloneQuestion(input: SendMessageParsedDto): boolean {
+  return "text" in input && input.itemIds.length === 0 && input.position === 1;
+}

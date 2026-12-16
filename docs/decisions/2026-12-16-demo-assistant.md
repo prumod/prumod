@@ -2,6 +2,8 @@
 
 ## Status
 
+Superseded by [Demo uses the scripted assistant runtime](2026-12-16-demo-scripted-runtime.md).
+
 On 2026-12-16 the owner approved an assistant for demo and made a model provider optional.
 
 ## Context

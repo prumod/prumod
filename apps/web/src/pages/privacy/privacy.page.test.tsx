@@ -7,7 +7,7 @@ import { PrivacyPage } from "./privacy.page.js";
 describe("the privacy page", () => {
   it("names Cloudflare Workers AI, and only it, when that provider answers", () => {
     // result verification
-    const text = renderToStaticMarkup(<PrivacyPage provider="workers-ai" />);
+    const text = renderToStaticMarkup(<PrivacyPage demoAssistant={false} provider="workers-ai" />);
 
     expect(text).toContain("Cloudflare Workers AI");
     expect(text).not.toContain("Anthropic");
@@ -19,7 +19,7 @@ describe("the privacy page", () => {
 
   it("names Anthropic, and only it, when that provider answers", () => {
     // result verification
-    const text = renderToStaticMarkup(<PrivacyPage provider="anthropic" />);
+    const text = renderToStaticMarkup(<PrivacyPage demoAssistant={false} provider="anthropic" />);
 
     expect(text).toContain("Anthropic");
     expect(text).not.toContain("Workers AI");
@@ -33,7 +33,7 @@ describe("the privacy page", () => {
     "names no provider when the stage's assistant is %s, and says nothing leaves the Prumod",
     (provider) => {
       // result verification
-      const text = renderToStaticMarkup(<PrivacyPage provider={provider} />);
+      const text = renderToStaticMarkup(<PrivacyPage demoAssistant={false} provider={provider} />);
 
       expect(text).not.toContain("Workers AI");
       expect(text).not.toContain("Anthropic");
@@ -46,7 +46,7 @@ describe("the privacy page", () => {
   it.each(["workers-ai", "anthropic", "anthropic-compatible"] as const)(
     "names the sent comments, citation notes and excerpts as inputs sent to the provider (%s)",
     (provider) => {
-      const text = renderToStaticMarkup(<PrivacyPage provider={provider} />);
+      const text = renderToStaticMarkup(<PrivacyPage demoAssistant={false} provider={provider} />);
 
       // result verification
       expect(text).toContain("os comentários");
@@ -57,11 +57,22 @@ describe("the privacy page", () => {
 
   it("names a configured Anthropic-compatible service generically, with no address", () => {
     // result verification
-    const text = renderToStaticMarkup(<PrivacyPage provider="anthropic-compatible" />);
+    const text = renderToStaticMarkup(
+      <PrivacyPage demoAssistant={false} provider="anthropic-compatible" />,
+    );
 
     expect(text).toContain("serviço compatível com a API da Anthropic");
     expect(text).toContain("configurado para este ambiente");
     expect(text).not.toContain("http");
     expect(text).not.toContain("Workers AI");
   });
+});
+
+it("explains that demo uses independent requests without saving conversations", () => {
+  // result verification
+  const text = renderToStaticMarkup(<PrivacyPage demoAssistant provider="scripted" />);
+
+  expect(text).toContain("não guarda a conversa na base de dados");
+  expect(text).toContain("sem enviar a mensagem a um fornecedor de IA");
+  expect(text).not.toContain("ficam guardadas");
 });

@@ -1,7 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getRouteApi, useRouter } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
-import { DemoAssistant } from "./components/demoAssistant.js";
 import { AssistantOptions } from "./components/assistantOptions.js";
 import { AssistantPanel, type AssistantViewChange } from "./components/assistantPanel.js";
 import { ComparisonPanel } from "./components/comparisonPanel.js";
@@ -72,8 +71,7 @@ const sameLotes = (one: { readonly loteIds: readonly string[] }, other: typeof o
 // the comparison are the URL's search. Filters and the sort replace the history entry; opening or
 // closing the consulta or the comparison adds one, so Back undoes it. Back only closes or opens the
 // consulta and the comparison: `useKeepFiltersOnBack` keeps the filters and the sort as they are.
-// On a read-only stage (testing, demo) the page only reads: no assistant, no comment, citation or
-// categoria; they appear only once the server has said the stage is not read-only.
+// Demo offers read-only assistant requests. Both read-only stages hide comments, citations and edits.
 export function DiscoveryPage() {
   const {
     distanceKm,
@@ -93,6 +91,7 @@ export function DiscoveryPage() {
   const router = useRouter();
   const stage = useStageOptions(getSignInOptions);
   const writable = stage?.readOnly === false;
+  const demo = stage?.demoAssistant === true;
 
   const view = DiscoveryView.make({
     distanceKm,
@@ -524,7 +523,7 @@ export function DiscoveryPage() {
   return (
     <div
       className={
-        writable || stage?.demoAssistant
+        writable || demo
           ? "grid gap-4 lg:grid-cols-[minmax(0,1fr)_24rem] lg:items-start"
           : "grid gap-4"
       }
@@ -641,8 +640,9 @@ export function DiscoveryPage() {
           />
         )}
       </section>
-      {stage?.demoAssistant ? <DemoAssistant groups={groups} /> : null}
-      {writable ? <AssistantPanel view={shown} onShow={showAssistantView} /> : null}
+      {writable || demo ? (
+        <AssistantPanel demo={demo} view={shown} onShow={showAssistantView} />
+      ) : null}
     </div>
   );
 }

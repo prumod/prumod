@@ -9,5 +9,7 @@ export const Route = createFileRoute("/privacy")({
 });
 
 function PrivacyRoute() {
-  return <PrivacyPage provider={Route.useLoaderData()} />;
+  const { provider, demoAssistant } = Route.useLoaderData();
+
+  return <PrivacyPage provider={provider} demoAssistant={demoAssistant} />;
 }

@@ -73,11 +73,13 @@ Funcionalidade: Estágio só de leitura
     E não vê o assistente
     E o perfil da empresa mostra os dados sem «Guardar perfil»
 
-  Cenário: Em demo, o assistente responde sobre os lotes visíveis sem enviar a conversa ao servidor
+  Cenário: Em demo, o assistente consulta os concursos sem guardar a conversa
     Dado que a aplicação corre em demo com os concursos fictícios
     Quando o convidado escolhe «Entrar como convidado (só leitura)»
     Então o convidado vê os lotes dentro do raio sem «Alterar» a categoria
-    Quando o convidado escolhe «Quantos lotes há?» sem ligação à Internet
-    Então o assistente responde com o número de lotes da tabela
-    E o convidado pode enviar uma mensagem e limpar a conversa
+    Quando o convidado escolhe «Concursos até 30 km» no assistente
+    Então o assistente devolve os concursos da pesquisa no servidor
+    E a conversa não aparece noutro separador
+    E o convidado pode alterar a vista e limpar a conversa
+    E o assistente não altera a empresa nem guarda dados do convidado
     E o perfil da empresa mostra os dados sem «Guardar perfil»

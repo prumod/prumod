@@ -2,6 +2,8 @@ import { expect, type BrowserContext, type Page } from "@playwright/test";
 import { createBdd } from "playwright-bdd";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { storedState } from "../../support/readOnlyState.js";
+import { serverFunctionId } from "../../support/serverFunctions.js";
 import { createTestApplication, type TestApplication } from "../../support/testSupport.js";
 
 // The browser scenarios of features/access/read-only-stage.feature need Workers configured
@@ -95,31 +97,75 @@ Then("não vê o assistente", async () => {
   await expect(guestPage().getByRole("region", { name: "Assistente" })).toHaveCount(0);
 });
 
-When("o convidado escolhe «Quantos lotes há?» sem ligação à Internet", async () => {
+let before: Awaited<ReturnType<typeof storedState>>;
+
+When("o convidado escolhe «Concursos até 30 km» no assistente", async () => {
   const guest = guestPage();
   const assistant = guest.getByRole("region", { name: "Assistente" });
 
-  await expect(assistant).toBeVisible(SHOW);
-  await guest.context().setOffline(true);
-  await assistant.getByRole("button", { name: "Quantos lotes há?" }).click();
+  if (!readOnlyStage) throw new Error("Missing demo application.");
+
+  before = await storedState(readOnlyStage);
+  const endpoint = "/_serverFn/" + serverFunctionId("sendMessage");
+
+  const reply = guest.waitForResponse(
+    (response) => response.url().endsWith(endpoint) && response.request().method() === "POST",
+    SHOW,
+  );
+
+  await assistant.getByRole("button", { name: "Concursos até 30 km" }).click();
+  expect((await reply).status()).toBe(200);
 });
 
-Then("o assistente responde com o número de lotes da tabela", async () => {
-  const guest = guestPage();
-  const count = await guest.locator("tr[data-lote-id]").count();
+Then("o assistente devolve os concursos da pesquisa no servidor", async () => {
+  const log = guestPage().getByRole("log", { name: "Conversa" });
 
-  await expect(guest.getByRole("log", { name: "Conversa" })).toContainText(`${count} lotes`);
+  await expect(log).toContainText(/Encontrei \d+ concursos? .* até 30 km/, SHOW);
+  await expect(log.getByRole("list", { name: "Passos dados" })).toBeVisible();
+  await expect(log.getByRole("button", { name: /Reverter/ })).toHaveCount(0);
 });
 
-Then("o convidado pode enviar uma mensagem e limpar a conversa", async () => {
+Then("a conversa não aparece noutro separador", async () => {
+  const other = await guestPage().context().newPage();
+
+  try {
+    await other.goto("/");
+    const assistant = other.getByRole("region", { name: "Assistente" });
+
+    await expect(assistant.getByRole("button", { name: "Concursos até 30 km" })).toBeEnabled(SHOW);
+    await expect(assistant.getByRole("log", { name: "Conversa" })).not.toContainText("Encontrei");
+  } finally {
+    await other.close();
+  }
+});
+
+async function askDemo(text: string) {
+  const panel = guestPage().getByRole("region", { name: "Assistente" });
+  await panel.getByRole("textbox", { name: "Mensagem" }).fill(text);
+  await panel.getByRole("button", { name: "Enviar" }).click();
+  await expect(panel.getByRole("log", { name: "Conversa" })).toContainText(text, SHOW);
+  await expect(panel.getByRole("button", { name: "Nova conversa" })).toBeEnabled(SHOW);
+}
+
+Then("o convidado pode alterar a vista e limpar a conversa", async () => {
   const guest = guestPage();
   const assistant = guest.getByRole("region", { name: "Assistente" });
-  const question = "Quantos lotes há na tabela?";
-
-  await assistant.getByRole("textbox", { name: "Mensagem" }).fill(question);
-  await assistant.getByRole("button", { name: "Enviar" }).click();
-  await expect(assistant).toContainText(question);
+  await askDemo("Mostra só concursos até 20 km");
+  await expect(guest).toHaveURL(/distanceKm=20/, SHOW);
+  await expect(assistant.getByRole("log", { name: "Conversa" })).toContainText("Encontrei");
   await assistant.getByRole("button", { name: "Nova conversa" }).click();
-  await expect(assistant.getByRole("log", { name: "Conversa" })).toBeEmpty();
-  await guest.context().setOffline(false);
+  await expect(assistant.getByRole("button", { name: "Concursos até 30 km" })).toBeEnabled();
+  await expect(assistant.getByRole("log", { name: "Conversa" })).not.toContainText("Encontrei");
+});
+
+Then("o assistente não altera a empresa nem guarda dados do convidado", async () => {
+  if (!readOnlyStage) throw new Error("Missing demo application.");
+
+  await askDemo("Muda o nome da empresa para Outro nome");
+  await expect(guestPage().getByRole("log", { name: "Conversa" })).toContainText(
+    "Esta demonstração é só de leitura.",
+    SHOW,
+  );
+  await expect(guestPage().getByRole("button", { name: "Confirmar", exact: true })).toHaveCount(0);
+  expect(await storedState(readOnlyStage)).toEqual(before);
 });

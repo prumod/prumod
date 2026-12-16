@@ -19,6 +19,8 @@ import type {
 } from "../../infra/outgoing/assistantRuntime/assistant.runtime.js";
 import type { AlertClient, AssistantAlert } from "../../domain/assistantAlert.js";
 import type { ContextItem } from "../../domain/ContextItem.entity.js";
+import type { AssistantMode } from "../../domain/assistantMode.js";
+import type { LoadedConversationReadModel } from "../../domain/loadedConversation.readModel.js";
 import { AssistantLoop } from "../assistantLoop.js";
 import type { ConversationRepository } from "../../repos/conversation/conversation.repository.js";
 import type { AssistantPreferenceRepository } from "../../repos/assistantPreference/assistantPreference.repository.js";
@@ -37,6 +39,7 @@ import { COMMENT_REQUEST_LINE, renderSentContext } from "../sentContext.js";
 import type { CommentUseCase, CommentException } from "../comment/comment.useCase.js";
 import type { GetContextUseCase } from "../getContext/getContext.useCase.js";
 import {
+  isStandaloneQuestion,
   parseSendMessageInput,
   type SendMessageInputDto,
   type SendMessageParsedDto,
@@ -212,8 +215,6 @@ export class SendMessageUseCase {
     claimUntil: Date,
     signal: AbortSignal | undefined,
   ): Promise<SendMessageOutcome> {
-    const { position } = input;
-
     const loaded = await this.dependencies.conversations.load(
       context.company.id,
       context.actor.userId,
@@ -224,7 +225,7 @@ export class SendMessageUseCase {
       return err(new DailyRequestLimitReached());
     }
 
-    if (position !== loaded.nextPosition) {
+    if (input.position !== loaded.nextPosition) {
       return err(new ConversationPositionConflict());
     }
 
@@ -259,7 +260,49 @@ export class SendMessageUseCase {
     // settle read before it wrote.
     if (recovering) await useCurrentCompany(this.dependencies.companies, settling);
 
-    const current: ActionContext<Company> = { ...context, company: settling.company() };
+    return this.runTurn({ ...context, company: settling.company() }, input, signal, {
+      conversation: settled.value,
+      mode,
+      recovering,
+      subrequests: settling.subrequests(),
+      today,
+      claimUntil,
+    });
+  }
+
+  /** A shared guest can ask one question without claiming, reading or saving any conversation. */
+  async answerOnce(
+    context: ActionContext<Company>,
+    input: SendMessageParsedDto,
+    signal?: AbortSignal,
+  ): Promise<SendMessageOutcome> {
+    if (!isStandaloneQuestion(input)) return err(new InvalidMessageInput());
+
+    return this.runTurn(context, input, signal);
+  }
+
+  private async runTurn(
+    current: ActionContext<Company>,
+    input: SendMessageParsedDto,
+    signal: AbortSignal | undefined,
+    claim?: {
+      conversation: LoadedConversationReadModel;
+      mode: AssistantMode;
+      recovering: boolean;
+      subrequests: number;
+      today: string;
+      claimUntil: Date;
+    },
+  ): Promise<SendMessageOutcome> {
+    const { position } = input;
+
+    const loaded = claim?.conversation ?? {
+      conversationId: null,
+      summary: null,
+      messages: [],
+      nextPosition: 1,
+      usage: { day: lisbonDate(current.now), requests: 0 },
+    };
 
     const { view, currentList } = await requestViewOf(
       this.dependencies.listLotes,
@@ -282,10 +325,11 @@ export class SendMessageUseCase {
       catalogue: this.dependencies.catalogue,
       context: current,
       view,
-      allowedKinds: ["read", "view", "context", "data"],
-      mode,
+      allowedKinds: claim ? ["read", "view", "context", "data"] : ["read", "view"],
+      mode: claim?.mode ?? "off",
+      restrictedActionEffect: claim ? undefined : "Esta demonstração é só de leitura.",
       maxActions: this.maxActions,
-      subrequestsSpent: subrequestsBeforeLoop(view) + plan.subrequests + settling.subrequests(),
+      subrequestsSpent: subrequestsBeforeLoop(view) + plan.subrequests + (claim?.subrequests ?? 0),
       subrequestLimit: this.dependencies.subrequestLimit ?? SUBREQUEST_LIMIT,
       unsent: written,
     });
@@ -294,10 +338,10 @@ export class SendMessageUseCase {
 
     try {
       loopResult = await this.loop.run({
-        conversation: settled.value,
+        conversation: loaded,
         turn: {
           company: current.company,
-          now: context.now,
+          now: current.now,
           view: view.search,
           currentList,
           text: plan.requestLine,
@@ -337,9 +381,7 @@ export class SendMessageUseCase {
       return err(new AssistantUnavailable(loopResult.reply));
     }
 
-    const conversationId = loaded.conversationId ?? crypto.randomUUID();
-    const runId = crypto.randomUUID();
-    const createdAt = context.now;
+    const createdAt = current.now;
 
     const storedSteps: StoredAssistantStep[] = loopResult.steps.map((step, index) => ({
       id: crypto.randomUUID(),
@@ -355,10 +397,34 @@ export class SendMessageUseCase {
       refusedByGuard: step.refusedByGuard,
     }));
 
+    const finalView = tools.view() ?? view;
+
+    const reply: SendMessageSent = {
+      view: viewDtoOf(finalView),
+      screen: screenOpenedBy(storedSteps),
+      nextPosition: claim ? position + 1 : 1,
+      summarizedThrough:
+        loopResult.compaction?.coversPosition ?? loaded.summary?.throughPosition ?? null,
+      changedData: claim?.recovering ?? false,
+      message: {
+        id: messageId,
+        position,
+        kind: plan.kind,
+        text: plan.text,
+        createdAt: createdAt.toISOString(),
+        reply: loopResult.reply,
+        outcome: loopResult.outcome,
+        steps: storedSteps.map(stepViewOf),
+        nextRunPosition: 2,
+      },
+    };
+
+    if (!claim) return ok(reply);
+
     const saved = await this.dependencies.conversations.saveTurn({
-      companyId: context.company.id,
-      ownerUserId: context.actor.userId,
-      conversationId,
+      companyId: current.company.id,
+      ownerUserId: current.actor.userId,
+      conversationId: loaded.conversationId ?? crypto.randomUUID(),
       createConversation: loaded.conversationId === null,
       message: {
         id: messageId,
@@ -370,7 +436,7 @@ export class SendMessageUseCase {
         createdAt,
       },
       run: {
-        id: runId,
+        id: crypto.randomUUID(),
         position: 1,
         modelMessages: loopResult.modelMessages,
         outcome: loopResult.outcome,
@@ -386,33 +452,13 @@ export class SendMessageUseCase {
               text: loopResult.compaction.text,
             },
       contextItems: { added: [...plan.added, ...written.items()], sentIds: plan.sentIds },
-      usageDay: today,
-      claimUntil,
+      usageDay: claim.today,
+      claimUntil: claim.claimUntil,
     });
 
     if (!saved.isOk) return err(saved.error);
 
-    const finalView = tools.view() ?? view;
-
-    return ok({
-      view: viewDtoOf(finalView),
-      screen: screenOpenedBy(storedSteps),
-      nextPosition: position + 1,
-      summarizedThrough:
-        loopResult.compaction?.coversPosition ?? loaded.summary?.throughPosition ?? null,
-      changedData: recovering,
-      message: {
-        id: messageId,
-        position,
-        kind: plan.kind,
-        text: plan.text,
-        createdAt: createdAt.toISOString(),
-        reply: loopResult.reply,
-        outcome: loopResult.outcome,
-        steps: storedSteps.map(stepViewOf),
-        nextRunPosition: 2,
-      },
-    });
+    return ok(reply);
   }
 
   /**
