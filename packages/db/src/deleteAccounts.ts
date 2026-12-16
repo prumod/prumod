@@ -1,14 +1,14 @@
 import { sql } from "drizzle-orm";
 import type { Database } from "./index";
 
-/** The rows of the people of a database, and the content they wrote that would stay without them. */
+/** The rows of the people of a database, and the assistant content they wrote. */
 export type AccountCounts = {
   user: number;
   session: number;
   account: number;
   verification: number;
   user_access: number;
-  /** Conversations and context items keep their rows when their person goes (owner set to null). */
+  /** Assistant conversations and context items: what people wrote, so they go too. */
   conversation: number;
   context_item: number;
 };
@@ -41,13 +41,16 @@ export async function accountCounts(db: Database): Promise<AccountCounts> {
 }
 
 /**
- * Deletes every person: their sessions, Google accounts, pending verifications, accesses and
+ * Deletes every person and what they wrote: assistant context items and conversations (their
+ * messages and runs cascade), sessions, Google accounts, pending verifications, accesses and
  * person rows, in one batch, so a failure deletes nothing. Rows that reference a person with
- * ON DELETE CASCADE go with them (their assistant preferences and usage); conversations and
- * context items stay, with no owner. Run it only through `scripts/deleteAccounts.ts`.
+ * ON DELETE CASCADE go with them (their assistant preferences and usage). A manual lote category
+ * keeps its value with no author. Run it only through `scripts/deleteAccounts.ts`.
  */
 export async function deleteAccounts(db: Database) {
   await db.batch([
+    db.execute(sql`DELETE FROM context_item`),
+    db.execute(sql`DELETE FROM conversation`),
     db.execute(sql`DELETE FROM session`),
     db.execute(sql`DELETE FROM account`),
     db.execute(sql`DELETE FROM verification`),

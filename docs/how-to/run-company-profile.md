@@ -132,17 +132,18 @@ A successful check run alone does not establish a successful deployment. Confirm
 
 ### Configure the demo pipeline
 
-Demo deploys like testing: `Deploy demo` (`.github/workflows/deploy-demo.yml`) starts after `Agent checks` succeeds on `main`, runs `bun run --cwd packages/infra deploy:demo` in the GitHub environment `demo`, and polls `https://demo.prumod.eu/healthz` until `revision` equals the deployed commit. Until the operator has done the steps below, every such run fails at the deploy step without changing anything.
+Demo deploys like testing: `Deploy demo` (`.github/workflows/deploy-demo.yml`) starts after `Agent checks` succeeds on `main`, runs `bun run --cwd packages/infra deploy:demo` in the GitHub environment `demo`, and polls `https://demo.prumod.eu/healthz` until `revision` equals the deployed commit. The job is skipped until the operator has done the steps below and set the repository variable `DEMO_DEPLOY_ENABLED` to `true`.
 
 1. In GitHub, create the environment `demo`. Allow deployments only from `main`.
 2. Add the environment secrets `CLOUDFLARE_API_TOKEN` and `NEON_API_KEY`, and the environment variable `CLOUDFLARE_ACCOUNT_ID`. The token needs the same policies as testing's ([Configure the testing pipeline](#configure-the-testing-pipeline), step 4), including **DNS Write** on the `prumod.eu` zone for `demo.prumod.eu`. The first deploy creates the demo's Neon project, so `NEON_API_KEY` must be an organization key for that run; check first that the Neon organization's plan allows one more project. Demo needs no Google, company, collector or assistant input.
-3. Run `Deploy demo` (or wait for the next push to `main`) and confirm that `https://demo.prumod.eu/healthz` answers `ready` with the deployed revision. Open `https://demo.prumod.eu`, choose «Entrar como convidado (só leitura)», and check that the discovery lists the fictional concursos around Leiria.
+3. In GitHub, open **Settings → Secrets and variables → Actions → Variables** and set the repository variable `DEMO_DEPLOY_ENABLED` to `true`.
+4. Run `Deploy demo` (or wait for the next push to `main`) and confirm that `https://demo.prumod.eu/healthz` answers `ready` with the deployed revision. Open `https://demo.prumod.eu`, choose «Entrar como convidado (só leitura)», and check that the discovery lists the fictional concursos around Leiria.
 
 Demo keeps its Alchemy state in the same Cloudflare state store as testing and production.
 
 ### Remove the people from testing
 
-Testing holds the people who signed in with Google before it became read-only. Removing them is a one-off step that only the owner approves; no deploy does it. `packages/db/scripts/deleteAccounts.ts` counts and deletes the rows of `user`, `session`, `account`, `verification` and `user_access`; deleting a person also deletes their assistant preferences and usage (foreign keys with `ON DELETE CASCADE`). Conversations and context items stay, with no owner: the script prints their counts, and deleting them is a separate decision.
+Testing holds the people who signed in with Google before it became read-only. Removing them is a one-off step that only the owner approves; no deploy does it. `packages/db/scripts/deleteAccounts.ts` counts and deletes the rows of `context_item`, `conversation` (with its messages and runs), `user`, `session`, `account`, `verification` and `user_access`; deleting a person also deletes their assistant preferences and usage (foreign keys with `ON DELETE CASCADE`). A manual lote category keeps its value with no author.
 
 1. Deploy the revision that makes testing read-only, and confirm on `https://testing.prumod.eu` that the sign-in page offers only «Entrar como convidado (só leitura)», so nobody can sign in with Google while you run the script.
 2. In the Neon console, open testing's project, choose **Connect**, keep the owner role (`neondb_owner`) and connection pooling on, and copy the URL. Do not paste it into an issue, a chat or a log.
