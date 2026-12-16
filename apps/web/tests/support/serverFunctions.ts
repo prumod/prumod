@@ -94,6 +94,22 @@ export function postServerFunction(
   });
 }
 
+/**
+ * Calls the compiled GET server function, without input, with the session cookie, as a fetch from
+ * the application's own page does (Start refuses a server-function call from another origin).
+ */
+export function getServerFunction(
+  application: TestApplication,
+  functionName: string,
+  options: { cookie?: string } = {},
+) {
+  const headers = new Headers({ origin: application.origin, "x-tsr-serverFn": "true" });
+
+  if (options.cookie) headers.set("cookie", options.cookie);
+
+  return fetch(application.origin + "/_serverFn/" + serverFunctionId(functionName), { headers });
+}
+
 /** Signs in as the guest the way the browser's «Entrar como convidado» does. */
 export async function signInAsGuest(application: TestApplication, role: GuestRole) {
   const response = await postServerFunction(application, "signInAsGuest", { data: { role } });

@@ -27,6 +27,7 @@ describe("the server config", () => {
         GOOGLE_CLIENT_SECRET: "client-secret",
         GOOGLE_TEST_ID_TOKEN_SECRET: undefined,
         GUEST_ROLES: [],
+        READ_ONLY: false,
       },
       bootstrapAdministratorEmail: "admin@example.test",
       revision: "local",
@@ -135,10 +136,73 @@ describe("the server config", () => {
   });
 
   it.each([
+    ["testing", "testing"],
+    ["demo", "demo"],
+  ])("makes the %s stage read-only", (_case, stage) => {
+    // result verification
+    expect(readConfig({ ...readOnlyStage, DEPLOYMENT_STAGE: stage })).toMatchObject({
+      readOnly: true,
+      auth: { GUEST_ROLES: ["user"], READ_ONLY: true },
+    });
+  });
+
+  it.each([
+    ["no stage", undefined],
+    ["the production stage", "production"],
+  ])(
+    "keeps production with %s writable and without a guest, and requires Google",
+    (_case, stage) => {
+      const writable = { ...production, DEPLOYMENT_STAGE: stage };
+
+      // result verification
+      expect(readConfig(writable)).toMatchObject({
+        readOnly: false,
+        auth: { GUEST_ROLES: [], READ_ONLY: false },
+      });
+      expect(() => readConfig({ ...writable, GOOGLE_CLIENT_ID: undefined })).toThrow(
+        "GOOGLE_CLIENT_ID is required.",
+      );
+      expect(() => readConfig({ ...writable, BOOTSTRAP_ADMIN_EMAIL: undefined })).toThrow(
+        "BOOTSTRAP_ADMIN_EMAIL is required.",
+      );
+    },
+  );
+
+  it.each([
     [
       "a read-only production stage",
       { ...readOnlyStage, DEPLOYMENT_STAGE: "production" },
-      "The production stage cannot be read-only.",
+      "READ_ONLY must be true on the testing and demo stages",
+    ],
+    [
+      "a read-only Worker with no stage",
+      { ...readOnlyStage, DEPLOYMENT_STAGE: undefined },
+      "READ_ONLY must be true on the testing and demo stages",
+    ],
+    [
+      "a read-only Worker of another stage",
+      { ...readOnlyStage, DEPLOYMENT_STAGE: "staging" },
+      "READ_ONLY must be true on the testing and demo stages",
+    ],
+    [
+      "a read-only local development Worker",
+      {
+        ...readOnlyStage,
+        APP_ENV: "development",
+        APP_ORIGIN: "http://localhost:3001",
+        DEPLOYMENT_STAGE: "dev",
+      },
+      "READ_ONLY must be true on the testing and demo stages",
+    ],
+    [
+      "a writable testing stage",
+      { ...production, DEPLOYMENT_STAGE: "testing", READ_ONLY: "false" },
+      "READ_ONLY must be true on the testing and demo stages",
+    ],
+    [
+      "a demo stage that leaves READ_ONLY unset",
+      { ...production, DEPLOYMENT_STAGE: "demo" },
+      "READ_ONLY must be true on the testing and demo stages",
     ],
     [
       "a read-only stage with a Google client",

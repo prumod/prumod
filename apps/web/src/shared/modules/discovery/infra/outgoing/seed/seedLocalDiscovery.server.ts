@@ -9,6 +9,13 @@ import { localDiscoverySeed } from "./localDiscoverySeed.js";
 /** The hosts of the local development database (`compose.dev.yaml`). */
 const LOCAL_HOSTS = new Set(["db.localtest.me", "127.0.0.1", "localhost"]);
 
+/**
+ * The demo stage's database name, which only its deploy gives a Neon project
+ * (`fictionalDatabaseName` in packages/infra/src/deployment.ts). Testing and production keep Neon's
+ * default database, so their URLs never name it.
+ */
+const DEMO_DATABASE = "prumod_demo";
+
 /** The guests' reserved domain (packages/auth guestSignIn.ts): no real person's e-mail ends in it. */
 const GUEST_DOMAIN = "@prumod.invalid";
 
@@ -16,20 +23,21 @@ const GUEST_DOMAIN = "@prumod.invalid";
 export type SeedTarget = "local" | "demo";
 
 /**
- * The target that the environment names, or an error before anything connects. A local host is the
- * local development database. Any other host is accepted only with SEED_STAGE=demo, which only the
- * demo stage's deploy sets (packages/infra/alchemy.run.ts), and then `seedDiscoveryInto` still
- * reads the database before it writes.
+ * The target that DATABASE_URL names, or an error before anything connects. A local host is the
+ * local development database. Any other database is accepted only when its name is exactly the demo
+ * stage's, which the deploy decides from the stage name, and then `seedDiscoveryInto` still reads
+ * the database before it writes.
  */
-export function seedTargetOf(env: { DATABASE_URL: string; SEED_STAGE?: string }): SeedTarget {
-  const host = URL.canParse(env.DATABASE_URL) ? new URL(env.DATABASE_URL).hostname : "";
+export function seedTargetOf(env: { DATABASE_URL: string }): SeedTarget {
+  const url = URL.canParse(env.DATABASE_URL) ? new URL(env.DATABASE_URL) : undefined;
+  const host = url?.hostname ?? "";
 
   if (LOCAL_HOSTS.has(host)) return "local";
 
-  if (env.SEED_STAGE === "demo") return "demo";
+  if (url?.pathname === "/" + DEMO_DATABASE) return "demo";
 
   throw new Error(
-    `The fictional discovery data goes only into the local development database (host ${[...LOCAL_HOSTS].join(", ")}) or, from the demo deploy, the demo stage's database; DATABASE_URL names "${host}".`,
+    `The fictional discovery data goes only into the local development database (host ${[...LOCAL_HOSTS].join(", ")}) or the demo stage's database ("${DEMO_DATABASE}"); DATABASE_URL names host "${host}".`,
   );
 }
 
@@ -55,8 +63,8 @@ const ids: SeedIds = {
 /**
  * Refuses a database that holds anything but fictional data: a person whose e-mail is not a
  * guest's, or a concurso the seed did not write. Testing and production hold collected concursos,
- * and production real people, so they are refused even with SEED_STAGE=demo; the demo database
- * holds only the seed's concursos and the read-only guest.
+ * and production real people; the demo database holds only the seed's concursos and the read-only
+ * guest.
  */
 async function assertOnlyFictionalData(db: Database, rows: DiscoveryRows) {
   const seeded = sql.join(
@@ -100,13 +108,10 @@ export async function seedDiscoveryInto(db: Database, target: SeedTarget, now = 
 
 /**
  * Writes the fictional discovery data into the database that DATABASE_URL names: the local
- * development one, or, with SEED_STAGE=demo, the demo stage's (`seedTargetOf`). It refuses any
- * other database before it connects, and a database with real data before it writes.
+ * development one, or the demo stage's (`seedTargetOf`). It refuses any other database before it
+ * connects, and a database with real data before it writes.
  */
-export async function seedLocalDiscovery(
-  env: { DATABASE_URL: string; SEED_STAGE?: string },
-  now = new Date(),
-) {
+export async function seedLocalDiscovery(env: { DATABASE_URL: string }, now = new Date()) {
   const target = seedTargetOf(env);
 
   return seedDiscoveryInto(createDb({ DATABASE_URL: env.DATABASE_URL }), target, now);

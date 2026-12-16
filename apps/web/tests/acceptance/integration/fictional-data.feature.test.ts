@@ -9,8 +9,8 @@ import { createDisposableDatabase } from "../../support/disposableDatabase.js";
 import type { DisposableDatabase } from "../../support/disposableDatabase.js";
 
 // High-value tests of where the fictional discovery data goes (`bun run seed:dev`, run by
-// `bun run dev:db` and by the demo stage's deploy with SEED_STAGE=demo): the target that the
-// database URL and the stage name, and the refusal of a database with real data, against the
+// `bun run dev:db` and by the demo stage's deploy): the target that the database URL names by its
+// host and database name, and the refusal of a database with real data, against the
 // disposable database. The disposable database is local, so the demo's checks run on it through
 // `seedDiscoveryInto`, as the demo deploy runs them on the demo database.
 
@@ -50,19 +50,14 @@ const realData = {
 } as const;
 
 feature
-  .scenario(
-    "Os dados fictícios só vão para a base de dados local, ou para a da demonstração quando a demonstração os pede",
-  )
+  .scenario("Os dados fictícios só vão para a base de dados local ou para a da demonstração")
   .when(
-    "se pede para gravar os dados fictícios na base de dados em «<anfitrião>», com o estágio «<estágio>»",
+    "se pede para gravar os dados fictícios na base de dados «<base de dados>» em «<anfitrião>»",
   )((_context, { rawExample }) => {
-    const stage = rawExample["estágio"]!;
-    const DATABASE_URL = `postgres://owner:secret@${rawExample["anfitrião"]!}/neondb`;
-
-    const env = stage === "nenhum" ? { DATABASE_URL } : { DATABASE_URL, SEED_STAGE: stage };
+    const DATABASE_URL = `postgres://owner:secret@${rawExample["anfitrião"]!}/${rawExample["base de dados"]!}`;
 
     try {
-      return { target: seedTargetOf(env), refused: undefined };
+      return { target: seedTargetOf({ DATABASE_URL }), refused: undefined };
     } catch (error) {
       return { target: undefined, refused: error };
     }

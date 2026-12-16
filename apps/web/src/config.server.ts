@@ -94,7 +94,8 @@ const configSchema = z
     BOOTSTRAP_ADMIN_EMAIL: optional,
     GIT_SHA: z.string().optional(),
     DEPLOYMENT_STAGE: optional,
-    // Set by packages/infra/alchemy.run.ts from the stage name: "true" on testing and demo.
+    // Set by packages/infra/alchemy.run.ts from the stage name: "true" on testing and demo, and only
+    // there (see the refinement below).
     READ_ONLY: z
       .enum(["true", "false"], { error: "READ_ONLY must be true or false." })
       .optional()
@@ -103,11 +104,18 @@ const configSchema = z
   .refine((config) => config.APP_ENV !== "production" || schemeOf(config.APP_ORIGIN) === "https:", {
     error: "Production APP_ORIGIN must use HTTPS.",
   })
-  // Production is never read-only: the deploy decides READ_ONLY from the stage name, and this
-  // refuses the Worker should anything else ever set it there.
-  .refine((config) => !(config.READ_ONLY && config.DEPLOYMENT_STAGE === "production"), {
-    error: "The production stage cannot be read-only.",
-  })
+  // Read-only exactly on testing and demo: the deploy decides READ_ONLY from the stage name, and
+  // this refuses the Worker should anything ever set it elsewhere (production, or no stage at all),
+  // where it would let a guest in without Google, or leave it unset on testing or demo.
+  .refine(
+    (config) =>
+      config.READ_ONLY ===
+      (config.DEPLOYMENT_STAGE === "testing" || config.DEPLOYMENT_STAGE === "demo"),
+    {
+      error:
+        "READ_ONLY must be true on the testing and demo stages (DEPLOYMENT_STAGE), and only there.",
+    },
+  )
   // A read-only stage never holds a real person's data, so nobody signs in there with Google.
   .refine(
     (config) =>
@@ -158,6 +166,7 @@ export function readConfig(env: ConfigEnvironment = process.env) {
       GOOGLE_CLIENT_SECRET: config.GOOGLE_CLIENT_SECRET,
       GOOGLE_TEST_ID_TOKEN_SECRET: config.GOOGLE_TEST_ID_TOKEN_SECRET,
       GUEST_ROLES: guestRolesOf(config.APP_ENV, origin, config.READ_ONLY),
+      READ_ONLY: config.READ_ONLY,
     },
     bootstrapAdministratorEmail: config.BOOTSTRAP_ADMIN_EMAIL?.toLowerCase(),
     revision: config.GIT_SHA ?? "local",

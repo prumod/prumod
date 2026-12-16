@@ -21,6 +21,7 @@ describe("deploymentConfig", () => {
       readOnly: false,
       collector: true,
       fictionalData: false,
+      databaseName: undefined,
     });
   });
 
@@ -30,6 +31,7 @@ describe("deploymentConfig", () => {
       readOnly: true,
       collector: true,
       fictionalData: false,
+      databaseName: undefined,
     });
   });
 
@@ -39,6 +41,7 @@ describe("deploymentConfig", () => {
       readOnly: true,
       collector: false,
       fictionalData: true,
+      databaseName: "prumod_demo",
     });
   });
 

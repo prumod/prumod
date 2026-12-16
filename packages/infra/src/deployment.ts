@@ -11,7 +11,8 @@ export type CloudStage = "testing" | "demo" | "production";
  *   never holds a real person's data.
  * - `collector`: the hourly collector signs in as `cairn_collector`, so the deploy gives it a login.
  * - `fictionalData`: the deploy writes the fictional company and the fictional discovery data that
- *   local development uses (`bun run seed:dev`), refreshed on every deploy.
+ *   local development uses (`bun run seed:dev`), refreshed on every deploy. Its Neon database is
+ *   named `fictionalDatabaseName`, which the seed requires of any database that is not local.
  */
 export const cloudStages = {
   testing: { domain: "testing.prumod.eu", readOnly: true, collector: true, fictionalData: false },
@@ -21,6 +22,14 @@ export const cloudStages = {
   CloudStage,
   { domain: string; readOnly: boolean; collector: boolean; fictionalData: boolean }
 >;
+
+/**
+ * The Neon database name of the stage with fictional data. The deploy gives it to that stage's
+ * project when it creates the project, and the fictional seed (apps/web seedLocalDiscovery.server.ts,
+ * which repeats the name) writes to no other database that is not local. Testing and production
+ * keep Neon's default database, so their URLs never name it.
+ */
+export const fictionalDatabaseName = "prumod_demo";
 
 export function deploymentConfig(stage: string, dev: boolean, revision?: string) {
   if (dev) {
@@ -35,6 +44,7 @@ export function deploymentConfig(stage: string, dev: boolean, revision?: string)
       readOnly: false,
       collector: false,
       fictionalData: false,
+      databaseName: undefined,
     };
   }
 
@@ -62,6 +72,8 @@ export function deploymentConfig(stage: string, dev: boolean, revision?: string)
     readOnly,
     collector,
     fictionalData,
+    // Only the fictional-data stage names its database; the others leave their project as it is.
+    databaseName: fictionalData ? fictionalDatabaseName : undefined,
   };
 }
 

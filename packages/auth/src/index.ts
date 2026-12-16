@@ -19,6 +19,8 @@ export type AuthConfig = {
   // The guests the server-only guest sign-in accepts (see guestSignIn.ts): both in local
   // development, only `user` on a read-only stage, none elsewhere.
   GUEST_ROLES: readonly GuestRole[];
+  // A read-only stage: only the GUEST_ROLES guests have a session (guestSignIn.ts).
+  READ_ONLY: boolean;
 };
 
 const encoder = new TextEncoder();
@@ -106,7 +108,10 @@ export function authOptions(env: AuthConfig, database: Database) {
     socialProviders: google ? { google } : {},
     session: { cookieCache: { enabled: false } },
     // The cookie plugin stays last, so it sees the cookies the other plugins set.
-    plugins: [guestSignIn({ roles: env.GUEST_ROLES }), tanstackStartCookies()],
+    plugins: [
+      guestSignIn({ roles: env.GUEST_ROLES, onlyGuests: env.READ_ONLY }),
+      tanstackStartCookies(),
+    ],
   };
 }
 

@@ -31,7 +31,7 @@ const deployment = Effect.gen(function* () {
 // the database URL and secret never pass through a developer's machine. Local development reads
 // them from the environment. The Worker signs in as cairn_web, never as the owner.
 const database = Effect.gen(function* () {
-  const { managed, readOnly, collector, fictionalData } = yield* deployment;
+  const { managed, readOnly, collector, fictionalData, databaseName } = yield* deployment;
 
   if (!managed) return yield* Config.Redacted("DATABASE_URL");
 
@@ -78,6 +78,9 @@ const database = Effect.gen(function* () {
     // create request otherwise.
     historyRetentionSeconds: 21600,
     migrations: "../db/migrations",
+    // Demo only (`fictionalDatabaseName`): the name the fictional seed requires. Testing and
+    // production pass undefined, which Alchemy reads as no name: their project keeps its database.
+    databaseName,
   }).pipe(Alchemy.RemovalPolicy.retain());
 
   const webPassword = yield* Alchemy.makeRandom("cairn-web-password");
@@ -108,18 +111,14 @@ const database = Effect.gen(function* () {
   });
 
   // Demo only: after the migrations, writes the fictional discovery data of local development
-  // (upserted, with dates counted from today, so every deploy refreshes it). SEED_STAGE=demo lets
-  // the seed write to a database that is not local, and the seed still refuses one that holds a
-  // real person or a concurso it did not write (seedLocalDiscovery.server.ts), as testing and
-  // production do.
+  // (upserted, with dates counted from today, so every deploy refreshes it). The seed writes to a
+  // database that is not local only when its name is demo's (`fictionalDatabaseName`), and still
+  // refuses one that holds a real person or a concurso it did not write (seedLocalDiscovery.server.ts).
   const fictionalSeed = fictionalData
     ? yield* Command.Exec("fictional-discovery-seed", {
         command: "bun run seed:dev",
         cwd: "../../apps/web",
-        env: {
-          DATABASE_URL: Output.map(project.pooledConnectionUri, Redacted.make),
-          SEED_STAGE: "demo",
-        },
+        env: { DATABASE_URL: Output.map(project.pooledConnectionUri, Redacted.make) },
         memo: false,
       })
     : undefined;

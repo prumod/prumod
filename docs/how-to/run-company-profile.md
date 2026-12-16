@@ -86,18 +86,18 @@ A read-only stage never holds a real person's data and never changes what it sho
 
 Production keeps Google sign-in, the bootstrap administrator, the writes and the assistant. Local development keeps both guests (administrator and person) and the writes; it does not offer the read-only guest.
 
-A session created on testing by a Google sign-in before it became read-only stays valid until it expires; it can only read. [Remove the people from testing](#remove-the-people-from-testing) deletes those sessions with the people.
+A session created on testing by a Google sign-in before it became read-only reads as no session there: a read-only stage accepts only the read-only guest's sessions (`guestSignIn` in `packages/auth`). [Remove the people from testing](#remove-the-people-from-testing) deletes those sessions with the people. The guest's sessions store no IP address and no user agent.
 
 ### How the fictional seed refuses testing and production
 
-The demo deploy runs `bun run seed:dev` (the `Command.Exec` `fictional-discovery-seed`, only declared when the stage has fictional data) after the migrations, on every deploy, with the demo project's owner URL and `SEED_STAGE=demo`. It writes the same entidades, concursos, anúncios, lotes and recolhas as `bun run dev:db`, upserted by ids derived from their names, with deadlines counted from today, so each deploy refreshes them. The deploy also seeds the fictional company «Cairn (demonstração)» in Leiria (`fictionalCompany` in `deployment.ts`) instead of reading `COMPANY_*` variables.
+The demo deploy runs `bun run seed:dev` (the `Command.Exec` `fictional-discovery-seed`, only declared when the stage has fictional data) after the migrations, on every deploy, with the demo project's owner URL, whose database the deploy names `prumod_demo` (`fictionalDatabaseName` in `deployment.ts`; testing and production keep Neon's default database). It writes the same entidades, concursos, anúncios, lotes and recolhas as `bun run dev:db`, upserted by ids derived from their names, with deadlines counted from today, so each deploy refreshes them. The deploy also seeds the fictional company «Cairn (demonstração)» in Leiria (`fictionalCompany` in `deployment.ts`) instead of reading `COMPANY_*` variables.
 
 `apps/web/src/shared/modules/discovery/infra/outgoing/seed/seedLocalDiscovery.server.ts` enforces where the data may go, in two steps:
 
-1. Before it connects (`seedTargetOf`): a host of the local development database (`db.localtest.me`, `127.0.0.1`, `localhost`) is accepted. Any other host is accepted only with `SEED_STAGE=demo`; only the demo stage's stack sets it, and only for the demo project's own URL.
-2. Before it writes, for the demo target (`assertOnlyFictionalData`): the database must hold no person whose e-mail is outside the guests' reserved `@prumod.invalid` domain and no concurso whose id is not one the seed writes. Testing holds collected concursos and production also real people, so a run against either, even with `SEED_STAGE=demo`, writes nothing and fails. `features/discovery/fictional-data.feature` holds both refusals.
+1. Before it connects (`seedTargetOf`): a host of the local development database (`db.localtest.me`, `127.0.0.1`, `localhost`) is accepted. Any other URL is accepted only when its database name is exactly `prumod_demo`, a name only the demo stage's project has, set by the deploy from the stage name.
+2. Before it writes, for the demo target (`assertOnlyFictionalData`): the database must hold no person whose e-mail is outside the guests' reserved `@prumod.invalid` domain and no concurso whose id is not one the seed writes. Testing holds collected concursos and production also real people, so a run against either writes nothing and fails. `features/discovery/fictional-data.feature` holds both refusals.
 
-The remaining gap: an empty database (no person, no concurso) passes the second check. Only someone who runs the seed by hand with `SEED_STAGE=demo` and another stage's owner URL against a freshly created, still empty database could reach it.
+A freshly migrated, still empty testing or production database passes the second check, but the first refuses it: its database is not named `prumod_demo`. Creating demo's project with that name replaces a demo project that already exists under Neon's default name.
 
 ### Stage inputs
 

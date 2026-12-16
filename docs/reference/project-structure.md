@@ -104,7 +104,7 @@ apps/web/
   src/{compositionRoot,application,config,runtime}.server.ts  # the app's wiring; compositionRoot.server.ts builds the objects per request
   src/worker.ts                       # the Worker entry
   scripts/seedCompany.ts              # the CLI of `bun run seed:company`; every cloud deploy and `dev:db` run it
-  scripts/seedLocalDiscovery.ts       # the CLI of `bun run seed:dev`: `dev:db` and the demo deploy (SEED_STAGE=demo) run it; it refuses any other database, and one with real data
+  scripts/seedLocalDiscovery.ts       # the CLI of `bun run seed:dev`: `dev:db` and the demo deploy (database prumod_demo) run it; it refuses any other database, and one with real data
   tests/acceptance/integration/       # Vitest bindings of root .feature contracts (*.feature.test.ts)
   tests/support/                      # shared test application fixtures
   tests/acceptance/e2e/               # Playwright-BDD step bindings

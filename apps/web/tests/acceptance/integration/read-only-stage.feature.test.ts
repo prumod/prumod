@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHmac, randomUUID } from "node:crypto";
 import { guestIdentities } from "@prumod/auth";
 import { categorias } from "@prumod/shared/categorias";
 import { sql } from "drizzle-orm";
@@ -6,12 +6,14 @@ import { afterAll, expect } from "vitest";
 import { feature } from "../../../../../features/access/read-only-stage.feature";
 import {
   accessOf,
+  getServerFunction,
   guestsAndSessions,
   postServerFunction,
   postServerFunctionNames,
   sessionEmail,
   signInAsGuest,
 } from "../../support/serverFunctions.js";
+import { testAuthSettings } from "../../support/testAuth.js";
 import { createTestApplication } from "../../support/testSupport.js";
 import type { TestApplication } from "../../support/testSupport.js";
 
@@ -33,7 +35,10 @@ async function readOnlyApplication() {
   return readOnlyStage;
 }
 
-/** The server functions that sign a person in: they write the session, on every stage. */
+/**
+ * The POST server functions the guest's page calls to sign in: `signInAsGuest` writes the guest's
+ * session and access, and `getMyAccess` only reads on this stage (its own scenario below).
+ */
 const signInFunctions = new Set(["signInAsGuest", "getMyAccess"]);
 
 /**
@@ -85,6 +90,117 @@ feature
       status: "approved",
       administrator: false,
     });
+
+    return { application };
+  })
+  .and("a sessão do convidado não guarda o endereço IP nem o navegador")(
+    async ({ application }) => {
+      // state verification
+      const { rows } = await application.db.execute(
+        sql`SELECT "ipAddress", "userAgent" FROM session`,
+      );
+
+      expect(rows).toEqual([{ ipAddress: null, userAgent: null }]);
+    },
+  )
+  .scenario(
+    "Num estágio só de leitura, convidados que entram ao mesmo tempo pela primeira vez entram todos",
+  )
+  .given("que a aplicação corre num estágio só de leitura")(async () => ({
+    application: await readOnlyApplication(),
+  }))
+  .when("vários convidados entram ao mesmo tempo pela primeira vez")(async ({ application }) => ({
+    application,
+    signIns: await Promise.all(Array.from({ length: 6 }, () => signInAsGuest(application, "user"))),
+  }))
+  .then("cada convidado tem sessão iniciada")(async ({ application, signIns }) => {
+    // result verification
+    expect(signIns.map(({ response }) => response.status)).toEqual(signIns.map(() => 200));
+    expect(
+      await Promise.all(signIns.map(({ cookie }) => sessionEmail(application, cookie))),
+    ).toEqual(signIns.map(() => guestIdentities.user.email));
+
+    return { application };
+  })
+  .and("existe um só convidado só de leitura")(async ({ application }) => {
+    // state verification
+    const { rows } = await application.db.execute(
+      sql`SELECT email FROM "user" WHERE email LIKE '%@prumod.invalid'`,
+    );
+
+    expect(rows).toEqual([{ email: guestIdentities.user.email }]);
+  })
+  .scenario("Num estágio só de leitura, uma sessão que não é do convidado conta como sem sessão")
+  .given("que a aplicação corre num estágio só de leitura")(async () => ({
+    application: await readOnlyApplication(),
+  }))
+  .and("que a Ana, administradora, tem uma sessão de antes de o estágio ser só de leitura")(
+    async ({ application }) => {
+      // A session cookie the Worker signed, whose row then becomes Ana's: the session a person who
+      // entered with Google before the stage became read-only still holds.
+      const { cookie } = await signInAsGuest(application, "user");
+
+      await application.db.execute(sql`
+        INSERT INTO "user" (id, name, email, "emailVerified")
+        VALUES ('user-ana', 'Ana', 'ana@exemplo.test', true)`);
+      await application.db.execute(sql`
+        INSERT INTO user_access (user_id, administrator, approved, status, company_id)
+        VALUES ('user-ana', true, true, 'approved', (SELECT id FROM company LIMIT 1))`);
+      await application.db.execute(sql`UPDATE session SET "userId" = 'user-ana'`);
+
+      return { application, cookie };
+    },
+  )
+  .when("a Ana abre a aplicação com essa sessão")(async ({ application, cookie }) => ({
+    application,
+    email: await sessionEmail(application, cookie),
+    myAccess: await postServerFunction(application, "getMyAccess", { cookie }),
+    people: await getServerFunction(application, "listPeople", { cookie }),
+  }))
+  .then("a Ana não tem sessão iniciada")(({ email, myAccess, people }) => {
+    // result verification
+    expect(email).toBeUndefined();
+
+    return { myAccess, people };
+  })
+  .and("os pedidos do seu acesso e da lista de pessoas são recusados por falta de sessão")(
+    ({ myAccess, people }) => {
+      // result verification
+      expect([myAccess.status, people.status]).toEqual([401, 401]);
+    },
+  )
+  .scenario("Num estágio só de leitura, ver o próprio acesso não cria nenhum acesso")
+  .given("que a aplicação corre num estágio só de leitura")(async () => ({
+    application: await readOnlyApplication(),
+  }))
+  .and("que o convidado só de leitura tem sessão iniciada")(async ({ application }) => {
+    const { response, cookie } = await signInAsGuest(application, "user");
+
+    expect(response.status).toBe(200);
+
+    return { application, cookie };
+  })
+  .and("que o acesso do convidado desapareceu")(async ({ application, cookie }) => {
+    await application.db.execute(sql`DELETE FROM user_access`);
+
+    return { application, cookie };
+  })
+  .when("o convidado pede o seu acesso")(async ({ application, cookie }) => ({
+    application,
+    response: await postServerFunction(application, "getMyAccess", { cookie }),
+  }))
+  .then("o convidado aparece «pendente»")(async ({ application, response }) => {
+    // result verification
+    expect(response.status).toBe(200);
+    expect(await response.text()).toContain('"pending"');
+
+    return { application };
+  })
+  .and("nenhum acesso é criado")(async ({ application }) => {
+    // state verification
+    const { rows } = await application.db.execute(sql`SELECT user_id FROM user_access`);
+
+    expect(rows).toEqual([]);
   })
   .scenario("Num estágio só de leitura, ninguém entra como convidado administrador")
   .given("que a aplicação corre num estágio só de leitura")(async () => ({
@@ -134,6 +250,52 @@ feature
     // result and state verification
     expect(await sessionEmail(application, cookie)).toBeUndefined();
     expect(await guestsAndSessions(application)).toBe(0);
+  })
+  .scenario("Num estágio só de leitura, o regresso do Google é recusado sem mexer em nada")
+  .given("que a aplicação corre num estágio só de leitura")(async () => ({
+    application: await readOnlyApplication(),
+  }))
+  .and("que a Ana tem uma entrada com Google por concluir")(async ({ application }) => {
+    // What better-auth stores when a Google sign-in starts: the state's row and the signed state
+    // cookie. Better-auth consumes both on the callback, before it looks for the Google client.
+    const state = "pending-google-state";
+
+    await application.db.execute(sql`
+      INSERT INTO verification (id, identifier, value, "expiresAt")
+      VALUES ('pending-google', ${"auth-state:" + state}, ${JSON.stringify({
+        callbackURL: "/",
+        codeVerifier: "verifier",
+        expiresAt: Date.now() + 600_000,
+      })}, now() + interval '10 minutes')`);
+
+    const signature = createHmac("sha256", testAuthSettings.betterAuthSecret)
+      .update(state)
+      .digest("base64");
+
+    return {
+      application,
+      state,
+      cookie: "better-auth.state=" + encodeURIComponent(state + "." + signature),
+    };
+  })
+  .when("o Google devolve a Ana à aplicação")(async ({ application, state, cookie }) => ({
+    application,
+    response: await application.request(
+      "/api/auth/callback/google?code=google-code&state=" + state,
+      cookie,
+    ),
+  }))
+  .then("o pedido é recusado como inexistente")(({ application, response }) => {
+    // result verification
+    expect(response.status).toBe(404);
+
+    return { application };
+  })
+  .and("a entrada com Google por concluir fica como estava")(async ({ application }) => {
+    // state verification
+    const { rows } = await application.db.execute(sql`SELECT id FROM verification`);
+
+    expect(rows).toEqual([{ id: "pending-google" }]);
   })
   .scenario("Num estágio só de leitura, a aplicação recusa todas as escritas")
   .given("que a aplicação corre num estágio só de leitura")(async () => ({

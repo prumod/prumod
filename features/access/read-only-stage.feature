@@ -10,6 +10,31 @@ Funcionalidade: Estágio só de leitura
     Quando se entra como convidado só de leitura
     Então o convidado tem sessão iniciada
     E o acesso do convidado é «aprovado» e sem ser administrador
+    E a sessão do convidado não guarda o endereço IP nem o navegador
+
+  @backend
+  Cenário: Num estágio só de leitura, convidados que entram ao mesmo tempo pela primeira vez entram todos
+    Dado que a aplicação corre num estágio só de leitura
+    Quando vários convidados entram ao mesmo tempo pela primeira vez
+    Então cada convidado tem sessão iniciada
+    E existe um só convidado só de leitura
+
+  @backend
+  Cenário: Num estágio só de leitura, uma sessão que não é do convidado conta como sem sessão
+    Dado que a aplicação corre num estágio só de leitura
+    E que a Ana, administradora, tem uma sessão de antes de o estágio ser só de leitura
+    Quando a Ana abre a aplicação com essa sessão
+    Então a Ana não tem sessão iniciada
+    E os pedidos do seu acesso e da lista de pessoas são recusados por falta de sessão
+
+  @backend
+  Cenário: Num estágio só de leitura, ver o próprio acesso não cria nenhum acesso
+    Dado que a aplicação corre num estágio só de leitura
+    E que o convidado só de leitura tem sessão iniciada
+    E que o acesso do convidado desapareceu
+    Quando o convidado pede o seu acesso
+    Então o convidado aparece «pendente»
+    E nenhum acesso é criado
 
   @backend
   Cenário: Num estágio só de leitura, ninguém entra como convidado administrador
@@ -24,6 +49,14 @@ Funcionalidade: Estágio só de leitura
     Quando a Ana pede para entrar com Google
     Então o pedido é recusado
     E ninguém tem sessão iniciada
+
+  @backend
+  Cenário: Num estágio só de leitura, o regresso do Google é recusado sem mexer em nada
+    Dado que a aplicação corre num estágio só de leitura
+    E que a Ana tem uma entrada com Google por concluir
+    Quando o Google devolve a Ana à aplicação
+    Então o pedido é recusado como inexistente
+    E a entrada com Google por concluir fica como estava
 
   @backend
   Cenário: Num estágio só de leitura, a aplicação recusa todas as escritas

@@ -26,6 +26,7 @@ export const getMyAccess = createServerFn({ method: "POST" }).handler(
     const result = await new GetMyAccessUseCase({
       repository: context.value.repository,
       bootstrapEmail: context.value.bootstrapEmail,
+      readOnly: runtime.config.readOnly,
     }).execute(context.value.user);
 
     return result.match({
