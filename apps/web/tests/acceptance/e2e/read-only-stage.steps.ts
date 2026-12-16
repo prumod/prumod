@@ -4,14 +4,14 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { createTestApplication, type TestApplication } from "../../support/testSupport.js";
 
-// The browser scenario of features/access/read-only-stage.feature. It needs a Worker configured
-// like testing's and demo's (READ_ONLY, no Google client), so it starts its own beside the suite's,
-// on its own disposable database, once per worker. The backend scenarios are bound in
+// The browser scenarios of features/access/read-only-stage.feature need Workers configured
+// like testing's and demo's (READ_ONLY, no Google client), so each starts its own beside the suite's,
+// on its own disposable database, once per scenario. The backend scenarios are bound in
 // apps/web/tests/acceptance/integration/read-only-stage.feature.test.ts.
 
 const SHOW = { timeout: 30_000 };
 
-const { Given, When, Then, After, AfterAll } = createBdd();
+const { Given, When, Then, After } = createBdd();
 
 let readOnlyStage: TestApplication | undefined;
 let context: BrowserContext | undefined;
@@ -27,20 +27,17 @@ After(async () => {
   await context?.close();
   context = undefined;
   page = undefined;
-});
-
-AfterAll(async () => {
   await readOnlyStage?.close();
   readOnlyStage = undefined;
 });
 
 Given(
-  "que a aplicação corre num estágio só de leitura, com os concursos fictícios",
-  async ({ browser, $testInfo }) => {
+  /^que a aplicação corre em (testing|demo) com os concursos fictícios$/,
+  async ({ browser, $testInfo }, stage: "testing" | "demo") => {
     // Starting the compiled Worker takes longer than a step's default.
     $testInfo.setTimeout(240_000);
 
-    readOnlyStage ??= await createTestApplication(0, undefined, "readOnly");
+    readOnlyStage = await createTestApplication(0, undefined, stage);
     await readOnlyStage.reset();
 
     // The fictional concursos around Leiria, written by the script that `bun run dev:db` and the
@@ -67,29 +64,23 @@ When("o convidado escolhe «Entrar como convidado \\(só leitura)»", async () =
   await guest.getByRole("button", { name: "Entrar como convidado (só leitura)" }).click();
 });
 
-Then(
-  "o convidado vê os lotes dentro do raio, sem o assistente e sem «Alterar» a categoria",
-  async () => {
-    const guest = guestPage();
+Then("o convidado vê os lotes dentro do raio sem «Alterar» a categoria", async () => {
+  const guest = guestPage();
 
-    await expect(guest.getByRole("heading", { name: "Concursos dentro do raio" })).toBeVisible(
-      SHOW,
-    );
-    await expect(guest.locator("tr[data-lote-id]").first()).toBeVisible(SHOW);
-    await expect(guest.getByRole("region", { name: "Assistente" })).toHaveCount(0);
-    await expect(guest.getByRole("button", { name: "Opções" })).toHaveCount(0);
-    await expect(guest.getByRole("button", { name: /^Alterar a categoria/ })).toHaveCount(0);
+  await expect(guest.getByRole("heading", { name: "Concursos dentro do raio" })).toBeVisible(SHOW);
+  await expect(guest.locator("tr[data-lote-id]").first()).toBeVisible(SHOW);
+  await expect(guest.getByRole("button", { name: "Opções" })).toHaveCount(0);
+  await expect(guest.getByRole("button", { name: /^Alterar a categoria/ })).toHaveCount(0);
 
-    // A selected lote offers «Abrir», and no «Comentar».
-    await guest.locator("tr[data-lote-id]").first().click();
-    await expect(guest.getByRole("toolbar", { name: "Seleção de lotes" })).toBeVisible(SHOW);
-    await expect(
-      guest.getByRole("toolbar", { name: "Seleção de lotes" }).getByRole("button", {
-        name: "Comentar",
-      }),
-    ).toHaveCount(0);
-  },
-);
+  // A selected lote offers «Abrir», and no «Comentar».
+  await guest.locator("tr[data-lote-id]").first().click();
+  await expect(guest.getByRole("toolbar", { name: "Seleção de lotes" })).toBeVisible(SHOW);
+  await expect(
+    guest.getByRole("toolbar", { name: "Seleção de lotes" }).getByRole("button", {
+      name: "Comentar",
+    }),
+  ).toHaveCount(0);
+});
 
 Then("o perfil da empresa mostra os dados sem «Guardar perfil»", async () => {
   const guest = guestPage();
@@ -98,4 +89,37 @@ Then("o perfil da empresa mostra os dados sem «Guardar perfil»", async () => {
   await expect(guest.getByRole("heading", { name: "Perfil da empresa" })).toBeVisible(SHOW);
   await expect(guest.getByLabel("Nome")).toBeDisabled();
   await expect(guest.getByRole("button", { name: "Guardar perfil" })).toHaveCount(0);
+});
+
+Then("não vê o assistente", async () => {
+  await expect(guestPage().getByRole("region", { name: "Assistente" })).toHaveCount(0);
+});
+
+When("o convidado escolhe «Quantos lotes há?» sem ligação à Internet", async () => {
+  const guest = guestPage();
+  const assistant = guest.getByRole("region", { name: "Assistente" });
+
+  await expect(assistant).toBeVisible(SHOW);
+  await guest.context().setOffline(true);
+  await assistant.getByRole("button", { name: "Quantos lotes há?" }).click();
+});
+
+Then("o assistente responde com o número de lotes da tabela", async () => {
+  const guest = guestPage();
+  const count = await guest.locator("tr[data-lote-id]").count();
+
+  await expect(guest.getByRole("log", { name: "Conversa" })).toContainText(`${count} lotes`);
+});
+
+Then("o convidado pode enviar uma mensagem e limpar a conversa", async () => {
+  const guest = guestPage();
+  const assistant = guest.getByRole("region", { name: "Assistente" });
+  const question = "Quantos lotes há na tabela?";
+
+  await assistant.getByRole("textbox", { name: "Mensagem" }).fill(question);
+  await assistant.getByRole("button", { name: "Enviar" }).click();
+  await expect(assistant).toContainText(question);
+  await assistant.getByRole("button", { name: "Nova conversa" }).click();
+  await expect(assistant.getByRole("log", { name: "Conversa" })).toBeEmpty();
+  await guest.context().setOffline(false);
 });

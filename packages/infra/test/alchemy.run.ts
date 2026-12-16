@@ -54,9 +54,7 @@ export default Alchemy.Stack(
         GOOGLE_TEST_ID_TOKEN_SECRET: readOnly ? "" : required("GOOGLE_TEST_ID_TOKEN_SECRET"),
         BOOTSTRAP_ADMIN_EMAIL: readOnly ? "" : required("BOOTSTRAP_ADMIN_EMAIL"),
         GIT_SHA: required("GIT_SHA"),
-        // The application is read-only only on the testing and demo stages, so the read-only
-        // Worker names demo's, whose fictional data the acceptance tests also seed.
-        DEPLOYMENT_STAGE: readOnly ? "demo" : "test",
+        DEPLOYMENT_STAGE: required("DEPLOYMENT_STAGE"),
         READ_ONLY: readOnly ? "true" : "false",
         POSTHOG_PROJECT_TOKEN: "",
       },

@@ -156,8 +156,9 @@ export function readConfig(env: ConfigEnvironment = process.env) {
     appEnvironment: config.APP_ENV,
     databaseURL: config.DATABASE_URL,
     origin,
-    /** Testing and demo: every write is refused and the assistant is off (approvedContext). */
+    /** Testing and demo: every write is refused and the server assistant is off (approvedContext). */
     readOnly: config.READ_ONLY,
+    demoAssistant: config.DEPLOYMENT_STAGE === "demo",
     auth: {
       APP_ORIGIN: origin,
       APP_ENV: config.APP_ENV,

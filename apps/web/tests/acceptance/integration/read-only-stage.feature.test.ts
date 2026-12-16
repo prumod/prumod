@@ -29,7 +29,7 @@ import type { TestApplication } from "../../support/testSupport.js";
 let readOnlyStage: TestApplication | undefined;
 
 async function readOnlyApplication() {
-  readOnlyStage ??= await createTestApplication(0, undefined, "readOnly");
+  readOnlyStage ??= await createTestApplication(0, undefined, "demo");
   await readOnlyStage.reset();
 
   return readOnlyStage;
@@ -361,7 +361,7 @@ feature
     },
   )
   // Creating a database, and starting the compiled Worker, take longer than a unit test's default.
-  // The browser scenario is bound in apps/web/tests/acceptance/e2e/read-only-stage.steps.ts.
+  // The browser scenarios are bound in apps/web/tests/acceptance/e2e/read-only-stage.steps.ts.
   .run({ timeout: 240_000, includeTags: ["@backend"] });
 
 afterAll(async () => {

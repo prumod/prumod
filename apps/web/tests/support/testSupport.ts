@@ -104,7 +104,7 @@ const webRolePassword = "local-test-only";
 export async function createTestApplication(
   requestedPort = 0,
   databaseName?: string,
-  stage: "test" | "development" | "readOnly" = "test",
+  stage: "test" | "development" | "testing" | "demo" = "test",
 ) {
   const connectionString = process.env.TEST_DATABASE_URL;
   const template = process.env.TEST_TEMPLATE_DATABASE;
@@ -193,7 +193,7 @@ export async function createTestApplication(
     const port = await findAvailablePort(requestedPort);
     const origin = "http://127.0.0.1:" + port;
 
-    const readOnly = stage === "readOnly";
+    const readOnly = stage === "testing" || stage === "demo";
 
     const environment = {
       APP_ENV: stage === "development" ? "development" : "test",
@@ -227,7 +227,12 @@ export async function createTestApplication(
       ],
       {
         cwd: infraRoot,
-        env: { ...environment, HOME: process.env.HOME, PATH: process.env.PATH },
+        env: {
+          ...environment,
+          DEPLOYMENT_STAGE: readOnly ? stage : "test",
+          HOME: process.env.HOME,
+          PATH: process.env.PATH,
+        },
         detached: process.platform !== "win32",
         stdio: ["ignore", "pipe", "pipe"],
       },

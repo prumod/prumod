@@ -19,6 +19,7 @@ describe("the server config", () => {
       databaseURL: "postgres://localhost/prumod",
       origin: "https://app.example.test",
       readOnly: false,
+      demoAssistant: false,
       auth: {
         APP_ORIGIN: "https://app.example.test",
         APP_ENV: "production",
@@ -142,6 +143,7 @@ describe("the server config", () => {
     // result verification
     expect(readConfig({ ...readOnlyStage, DEPLOYMENT_STAGE: stage })).toMatchObject({
       readOnly: true,
+      demoAssistant: stage === "demo",
       auth: { GUEST_ROLES: ["user"], READ_ONLY: true },
     });
   });

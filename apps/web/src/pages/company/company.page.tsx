@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import type { AlvaraEntry } from "../../shared/modules/company/company.js";
-import { useReadOnlyStage } from "../../shared/account/readOnlyStage.js";
+import { useStageOptions } from "../../shared/account/stageOptions.js";
 import { getSignInOptions } from "../../shared/modules/access/useCases/getSignInOptions/getSignInOptions.controller.js";
 import { defaultSearch } from "../../shared/modules/discovery/discovery.js";
 import { AlvaraEditor } from "./components/alvaraEditor.js";
@@ -47,7 +47,7 @@ function errorMessageFrom(error: Error | Response) {
 export function CompanyProfilePage() {
   const queryClient = useQueryClient();
   // A read-only stage (testing, demo) shows the profile and refuses to save it.
-  const writable = useReadOnlyStage(getSignInOptions) === false;
+  const writable = useStageOptions(getSignInOptions)?.readOnly === false;
 
   const profileQuery = useQuery({
     queryKey: ["companyProfile"],

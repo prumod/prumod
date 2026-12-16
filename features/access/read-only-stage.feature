@@ -66,8 +66,18 @@ Funcionalidade: Estágio só de leitura
     Então cada pedido é recusado porque a instalação é só de leitura
     E a empresa, os acessos, as categorias e o assistente ficam como estavam
 
-  Cenário: Num estágio só de leitura, o convidado vê os concursos sem nada que escreva
-    Dado que a aplicação corre num estágio só de leitura, com os concursos fictícios
+  Cenário: Em testing, o convidado vê os concursos sem o assistente
+    Dado que a aplicação corre em testing com os concursos fictícios
     Quando o convidado escolhe «Entrar como convidado (só leitura)»
-    Então o convidado vê os lotes dentro do raio, sem o assistente e sem «Alterar» a categoria
+    Então o convidado vê os lotes dentro do raio sem «Alterar» a categoria
+    E não vê o assistente
+    E o perfil da empresa mostra os dados sem «Guardar perfil»
+
+  Cenário: Em demo, o assistente responde sobre os lotes visíveis sem enviar a conversa ao servidor
+    Dado que a aplicação corre em demo com os concursos fictícios
+    Quando o convidado escolhe «Entrar como convidado (só leitura)»
+    Então o convidado vê os lotes dentro do raio sem «Alterar» a categoria
+    Quando o convidado escolhe «Quantos lotes há?» sem ligação à Internet
+    Então o assistente responde com o número de lotes da tabela
+    E o convidado pode enviar uma mensagem e limpar a conversa
     E o perfil da empresa mostra os dados sem «Guardar perfil»

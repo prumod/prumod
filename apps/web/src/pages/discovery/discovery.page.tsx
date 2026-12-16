@@ -1,6 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getRouteApi, useRouter } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
+import { DemoAssistant } from "./components/demoAssistant.js";
 import { AssistantOptions } from "./components/assistantOptions.js";
 import { AssistantPanel, type AssistantViewChange } from "./components/assistantPanel.js";
 import { ComparisonPanel } from "./components/comparisonPanel.js";
@@ -46,7 +47,7 @@ import type { CiteInputDto } from "./modules/assistant/assistant.js";
 import { cite } from "./modules/assistant/useCases/cite/cite.controller.js";
 import { comment } from "./modules/assistant/useCases/comment/comment.controller.js";
 import { getContext } from "./modules/assistant/useCases/getContext/getContext.controller.js";
-import { useReadOnlyStage } from "../../shared/account/readOnlyStage.js";
+import { useStageOptions } from "../../shared/account/stageOptions.js";
 import { getSignInOptions } from "../../shared/modules/access/useCases/getSignInOptions/getSignInOptions.controller.js";
 
 type Commenting = "lotes" | "places";
@@ -90,7 +91,8 @@ export function DiscoveryPage() {
 
   const navigate = route.useNavigate();
   const router = useRouter();
-  const writable = useReadOnlyStage(getSignInOptions) === false;
+  const stage = useStageOptions(getSignInOptions);
+  const writable = stage?.readOnly === false;
 
   const view = DiscoveryView.make({
     distanceKm,
@@ -522,7 +524,9 @@ export function DiscoveryPage() {
   return (
     <div
       className={
-        writable ? "grid gap-4 lg:grid-cols-[minmax(0,1fr)_24rem] lg:items-start" : "grid gap-4"
+        writable || stage?.demoAssistant
+          ? "grid gap-4 lg:grid-cols-[minmax(0,1fr)_24rem] lg:items-start"
+          : "grid gap-4"
       }
     >
       <section aria-labelledby="discovery-title" className="min-w-0">
@@ -637,6 +641,7 @@ export function DiscoveryPage() {
           />
         )}
       </section>
+      {stage?.demoAssistant ? <DemoAssistant groups={groups} /> : null}
       {writable ? <AssistantPanel view={shown} onShow={showAssistantView} /> : null}
     </div>
   );
