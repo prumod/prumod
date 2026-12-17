@@ -9,6 +9,8 @@ import { getRuntime } from "../../../../../../runtime.server.js";
 import {
   accessRefusalResponse,
   approvedContext,
+  OriginNotAllowed,
+  StageReadOnly,
 } from "../../../../../../shared/modules/access/access.server.js";
 import type {
   DiscoveryViewDto,
@@ -18,7 +20,11 @@ import { httpError } from "../../infra/incoming/http/httpError.js";
 import type { ConversationMessageView } from "../../domain/conversation.js";
 import { contextItemRefusalResponse } from "../../infra/incoming/http/contextItemResponse.js";
 import { sendMessageStatusOf } from "../../infra/incoming/http/refusalStatus.js";
-import { parseSendMessageInput, type SendMessageWireBody } from "./sendMessage.schema.js";
+import {
+  isStandaloneQuestion,
+  parseSendMessageInput,
+  type SendMessageWireBody,
+} from "./sendMessage.schema.js";
 import { InvalidMessageInput, type SendMessageException } from "./sendMessage.useCase.js";
 
 export type SendMessageOutputDto =
@@ -56,14 +62,22 @@ export const sendMessage = createServerFn({ method: "POST" })
   .validator((raw: SendMessageWireBody) => raw)
   .handler(async ({ data }): Promise<SendMessageOutputDto> => {
     const runtime = getRuntime();
+    const request = getRequest();
+    const standalone = runtime.config.demoAssistant;
+
+    // The demo POST is a read, but must still come from the same origin as an ordinary send.
+    if (standalone && request.headers.get("origin") !== runtime.config.origin)
+      throw accessRefusalResponse(new OriginNotAllowed());
 
     const context = await approvedContext(runtime, createAccessContextRepositories(runtime.db), {
-      write: true,
+      write: !standalone,
     });
 
     if (!context.isOk) throw accessRefusalResponse(context.error);
 
     const parsed = parseSendMessageInput(data);
+
+    if (standalone && !parsed.success) throw accessRefusalResponse(new StageReadOnly());
 
     if (!parsed.success) {
       const invalid = new InvalidMessageInput(
@@ -73,18 +87,22 @@ export const sendMessage = createServerFn({ method: "POST" })
       throw httpError(sendMessageStatusOf(invalid), invalid.message);
     }
 
-    const request = getRequest();
-    const services = createServices(context.value.database, ENV, request);
+    const input = parsed.data;
 
-    const result = await services.sendMessage.execute(
-      {
-        company: context.value.company,
-        actor: { kind: "person", userId: context.value.user.id },
-        now: new Date(),
-      },
-      parsed.data,
-      request.signal,
-    );
+    if (standalone && !isStandaloneQuestion(input))
+      throw accessRefusalResponse(new StageReadOnly());
+
+    const { sendMessage: send } = createServices(context.value.database, ENV, request);
+
+    const actorContext = {
+      company: context.value.company,
+      actor: { kind: "person" as const, userId: context.value.user.id },
+      now: new Date(),
+    };
+
+    const result = standalone
+      ? await send.answerOnce(actorContext, input, request.signal)
+      : await send.execute(actorContext, input, request.signal);
 
     return result.match({
       ok: (reply): SendMessageOutputDto => ({ kind: "replied", ...reply }),

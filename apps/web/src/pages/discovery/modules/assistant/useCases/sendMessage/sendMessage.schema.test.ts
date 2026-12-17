@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { DiscoveryView, viewDtoOf } from "../../../../../../shared/modules/discovery/discovery.js";
 import {
+  isStandaloneQuestion,
   MAX_ATTACHED_ITEMS,
   parseSendMessageInput,
   TOO_MANY_ATTACHED_ITEMS,
@@ -49,5 +50,23 @@ describe("a request's attached items", () => {
 
     // result verification
     expect(parsed.success).toBe(true);
+  });
+});
+
+describe("the demo guest's standalone question", () => {
+  it("accepts only a first message without context or a comment", () => {
+    const input = requestWith([]);
+
+    // result verification
+    expect(isStandaloneQuestion(input)).toBe(true);
+    expect(isStandaloneQuestion({ ...input, position: 2 })).toBe(false);
+    expect(isStandaloneQuestion(requestWith([randomUUID()]))).toBe(false);
+    expect(
+      isStandaloneQuestion({
+        position: 1,
+        view: input.view,
+        comment: { text: "Rever", loteIds: [randomUUID()] },
+      }),
+    ).toBe(false);
   });
 });

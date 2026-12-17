@@ -44,7 +44,39 @@ function AssistantProviderParagraph({ provider }: { readonly provider: Assistant
   }
 }
 
-export function PrivacyPage({ provider }: { readonly provider: AssistantProvider }) {
+export function PrivacyPage({
+  provider,
+  demoAssistant,
+}: {
+  readonly provider: AssistantProvider;
+  readonly demoAssistant: boolean;
+}) {
+  if (demoAssistant) {
+    return (
+      <section>
+        <h1>Política de privacidade</h1>
+        <h2>Sessão de convidado</h2>
+        <p>
+          A demonstração usa uma conta de convidado e mantém a sessão através de cookies. A empresa
+          e os concursos são fictícios.
+        </p>
+        <h2>Assistente</h2>
+        <p>
+          O servidor recebe cada pedido e a vista atual dos concursos. Responde com regras
+          programadas, sem enviar a mensagem a um fornecedor de IA. Evite incluir dados pessoais.
+        </p>
+        <p>
+          O Prumod não guarda a conversa na base de dados. O histórico fica neste separador até
+          iniciar uma nova conversa, sair da página ou recarregá-la.
+        </p>
+        <h2>Diagnóstico</h2>
+        <p>
+          Identificadores de pedidos e registos técnicos no Cloudflare ajudam a investigar falhas.
+        </p>
+      </section>
+    );
+  }
+
   return (
     <section>
       <h1>Política de privacidade</h1>

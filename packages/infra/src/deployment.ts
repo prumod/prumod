@@ -7,7 +7,7 @@ export type CloudStage = "testing" | "demo" | "production";
  * no environment setting can make production read-only or let a guest into it.
  *
  * - `readOnly`: nobody signs in with Google and nobody is the bootstrap administrator; the only way
- *   in is the read-only guest, the Worker refuses every write and the assistant is off. Such a stage
+ *   in is the read-only guest, the Worker refuses every write and has no live model. Such a stage
  *   never holds a real person's data.
  * - `collector`: the hourly collector signs in as `cairn_collector`, so the deploy gives it a login.
  * - `fictionalData`: the deploy writes the fictional company and the fictional discovery data that

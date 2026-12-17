@@ -81,6 +81,8 @@ export type GuardedToolsOptions = {
   /** The current DiscoveryView for view actions; updated after each view action runs. */
   readonly view?: DiscoveryView;
   readonly allowedKinds?: readonly ActionKind[];
+  /** A permanent restriction cannot be changed in the person's settings or by sending a new request. */
+  readonly restrictedActionEffect?: string;
   /** What the person chose for data changes; «Confirmar» when not given. */
   readonly mode?: AssistantMode;
   readonly maxActions?: number;
@@ -123,6 +125,7 @@ export class GuardedTools implements ToolExecutor {
   private context: ContextActionContext<Company>;
   private currentView: DiscoveryView | undefined;
   private readonly allowedKinds: ReadonlySet<ActionKind>;
+  private readonly restrictedActionEffect?: string;
   private readonly maxActions: number;
   private readonly mode: AssistantMode;
   private readonly slotsBefore: number;
@@ -143,6 +146,7 @@ export class GuardedTools implements ToolExecutor {
     };
     this.currentView = options.view;
     this.allowedKinds = new Set(options.allowedKinds ?? DEFAULT_ALLOWED_KINDS);
+    this.restrictedActionEffect = options.restrictedActionEffect;
     this.maxActions = options.maxActions ?? DEFAULT_MAX_ACTIONS;
     this.mode = options.mode ?? "confirm";
     this.slotsBefore = options.earlierSteps?.length ?? 0;
@@ -366,14 +370,26 @@ export class GuardedTools implements ToolExecutor {
 
     if (entry.kind === "data" && (this.mode === "off" || !this.allowedKinds.has("data"))) {
       return {
-        refused: this.refuse(name, entry.kind, rawInput, "dataChangesOff", DATA_CHANGES_OFF_EFFECT),
+        refused: this.refuse(
+          name,
+          entry.kind,
+          rawInput,
+          "dataChangesOff",
+          this.restrictedActionEffect ?? DATA_CHANGES_OFF_EFFECT,
+        ),
       };
     }
 
     if (this.allowedKinds.has(entry.kind)) return { entry };
 
     return {
-      refused: this.refuse(name, entry.kind, rawInput, "notFound", notAllowedHereEffect(name)),
+      refused: this.refuse(
+        name,
+        entry.kind,
+        rawInput,
+        "notFound",
+        this.restrictedActionEffect ?? notAllowedHereEffect(name),
+      ),
     };
   }
 

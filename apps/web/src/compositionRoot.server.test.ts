@@ -120,11 +120,31 @@ describe("the assistant runtime of a stage", () => {
     expect(runtime).toMatchObject({ model: { provider: expect.stringContaining("anthropic") } });
   });
 
-  // testing and demo, as packages/infra/alchemy.run.ts configures them; the bindings and keys are
-  // set here only to prove that nothing turns the assistant back on.
+  it("uses the same scripted runtime as tests on demo, even with live credentials and a forged test cookie", async () => {
+    const env = {
+      DEPLOYMENT_STAGE: "demo",
+      APP_ENV: "test",
+      READ_ONLY: "true",
+      ASSISTANT_PROVIDER: "anthropic",
+      AI,
+      ANTHROPIC_API_KEY: "test-anthropic-key",
+    } as const;
+
+    const { runtime } = createAssistantRuntime(env, forgedRequest());
+
+    // result verification
+    expect(runtime).toBeInstanceOf(ScriptedAssistantRuntime);
+    await expect(
+      runtime.run({
+        ...request,
+        messages: [{ role: "user", content: "qual é a melhor?" }],
+      }),
+    ).resolves.toMatchObject({ outcome: "completed" });
+    expect(assistantProviderOf(env)).toBe("scripted");
+    expect(createAssistantRuntime(env).runtime).not.toBe(runtime);
+  });
   it.each([
     ["testing", { DEPLOYMENT_STAGE: "testing", AI }],
-    ["demo", { DEPLOYMENT_STAGE: "demo", AI, ANTHROPIC_API_KEY: "test-anthropic-key" }],
     ["a read-only stage that names a provider", { ASSISTANT_PROVIDER: "scripted" as const }],
   ])("keeps the assistant off on %s, read-only", async (_case, env) => {
     const readOnly = { ...env, READ_ONLY: "true" };

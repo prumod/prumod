@@ -47,7 +47,7 @@ const database = Effect.gen(function* () {
 
   // The assistant origin's login for this stage, optional: without its password the deploy leaves
   // the login alone. The owner chooses the password once and also gives it to the PC's listener.
-  // A read-only stage has the assistant off, so it never reads the password.
+  // Read-only stages never connect to the assistant origin or read its password.
   const stage = yield* Alchemy.Stage;
 
   const assistantPassword = readOnly
@@ -198,7 +198,7 @@ type AssistantWorkerEnv = {
 const assistant = Effect.gen(function* () {
   const { managed, readOnly } = yield* deployment;
 
-  // A read-only stage has the assistant off: no model binding and no assistant origin.
+  // Read-only stages need no model binding or assistant origin. Demo uses the scripted runtime.
   if (!managed || readOnly) return {};
 
   const stage = yield* Alchemy.Stage;

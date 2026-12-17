@@ -13,6 +13,7 @@ import {
   sessionEmail,
   signInAsGuest,
 } from "../../support/serverFunctions.js";
+import { storedState } from "../../support/readOnlyState.js";
 import { testAuthSettings } from "../../support/testAuth.js";
 import { createTestApplication } from "../../support/testSupport.js";
 import type { TestApplication } from "../../support/testSupport.js";
@@ -29,7 +30,7 @@ import type { TestApplication } from "../../support/testSupport.js";
 let readOnlyStage: TestApplication | undefined;
 
 async function readOnlyApplication() {
-  readOnlyStage ??= await createTestApplication(0, undefined, "readOnly");
+  readOnlyStage ??= await createTestApplication(0, undefined, "demo");
   await readOnlyStage.reset();
 
   return readOnlyStage;
@@ -50,23 +51,6 @@ const inputs = new Map<string, Readonly<Record<string, string>>>([
   ["changeAccess", { userId: "user-ana", action: "revoke" }],
   ["setLoteCategoria", { loteId: randomUUID(), categoria: categorias[0]!.id }],
 ]);
-
-/** What a write would change: the company, the accesses, the categorias and the assistant's rows. */
-async function storedState(application: TestApplication) {
-  const { rows } = await application.db.execute(sql`
-    SELECT
-      (SELECT json_agg(company ORDER BY company::text) FROM company) AS company,
-      (SELECT json_agg(company_alvara ORDER BY company_alvara::text) FROM company_alvara) AS alvara,
-      (SELECT json_agg(user_access ORDER BY user_access::text) FROM user_access) AS accesses,
-      (SELECT count(*) FROM lote_categoria_manual) AS categorias,
-      (SELECT count(*) FROM conversation) AS conversations,
-      (SELECT count(*) FROM conversation_message) AS messages,
-      (SELECT count(*) FROM assistant_usage) AS usage,
-      (SELECT count(*) FROM assistant_preference) AS preferences,
-      (SELECT count(*) FROM context_item) AS context`);
-
-  return rows[0];
-}
 
 feature
   .scenario("Num estágio só de leitura, o convidado entra só para ler")
@@ -361,7 +345,7 @@ feature
     },
   )
   // Creating a database, and starting the compiled Worker, take longer than a unit test's default.
-  // The browser scenario is bound in apps/web/tests/acceptance/e2e/read-only-stage.steps.ts.
+  // The browser scenarios are bound in apps/web/tests/acceptance/e2e/read-only-stage.steps.ts.
   .run({ timeout: 240_000, includeTags: ["@backend"] });
 
 afterAll(async () => {

@@ -8,6 +8,7 @@ export type SignInOptionsOutputDto = {
   guestRoles: readonly GuestRole[];
   /** Testing and demo: the server refuses every write, so the pages hide what writes. */
   readOnly: boolean;
+  demoAssistant: boolean;
 };
 
 /**
@@ -16,12 +17,13 @@ export type SignInOptionsOutputDto = {
  */
 export const getSignInOptions = createServerFn({ method: "GET" }).handler(
   async (): Promise<SignInOptionsOutputDto> => {
-    const { auth, readOnly } = getRuntime().config;
+    const { auth, readOnly, demoAssistant } = getRuntime().config;
 
     return {
       google: Boolean(auth.GOOGLE_CLIENT_ID && auth.GOOGLE_CLIENT_SECRET),
       guestRoles: auth.GUEST_ROLES,
       readOnly,
+      demoAssistant,
     };
   },
 );

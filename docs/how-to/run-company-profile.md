@@ -76,13 +76,13 @@ The `testing`, `demo` and `production` stages are provisioned by Alchemy, not by
 | `demo`       | `demo.prumod.eu`    | yes       | no        | yes            |
 | `production` | `prumod.eu`         | no        | yes       | no             |
 
-A read-only stage never holds a real person's data and never changes what it shows:
+Guests on the read-only stages can change their view without changing stored data.
 
 - **No Google, no administrator.** `alchemy.run.ts` gives the Worker empty `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and `BOOTSTRAP_ADMIN_EMAIL`, whatever the GitHub environment holds, and binds `READ_ONLY=true`. The Worker's `readConfig` (`apps/web/src/config.server.ts`) refuses to start read-only with any of those three set, and refuses `READ_ONLY=true` when `DEPLOYMENT_STAGE=production`.
 - **One read-only guest.** The sign-in page offers only «Entrar como convidado (só leitura)». It signs in as `convidado@prumod.invalid` with approved access, not the administrator. The server refuses the administrator guest (404), as production refuses every guest. The sign-in writes the guest's person, session and access rows; nothing else is written.
-- **Every write refused.** `approvedContext` in `apps/web/src/shared/modules/access/infra/incoming/http/context.server.ts` answers 403 `{"error":"Esta instalação é só de leitura."}` to every server function that passes `write: true`, before it reads the session: the company profile, a lote's categoria, approving or revoking access, comments, citations and every assistant action. `features/access/read-only-stage.feature` posts every POST server function of the build to a read-only Worker and expects that refusal.
-- **Assistant off.** The deploy binds no Workers AI model and no assistant origin, and the composition root answers every assistant request as unavailable when `READ_ONLY=true`; the privacy page says no provider receives anything. The assistant's requests are writes, so they are refused before that.
-- **Pages read only.** The discovery page hides the assistant, «Comentar», «Citar excerto» and the categoria editor; the company profile shows its fields disabled, without «Guardar perfil»; the access table offers no «Aprovar» or «Revogar». They show those controls only after the server has said the stage is not read-only (`useReadOnlyStage`).
+- **Every write refused.** `approvedContext` in `apps/web/src/shared/modules/access/infra/incoming/http/context.server.ts` answers 403 `{"error":"Esta instalação é só de leitura."}` to every server function that passes `write: true`, before it reads the session: the company profile, a lote's categoria, approving or revoking access, comments, citations and assistant writes. Demo accepts `sendMessage` as a read-only POST.
+- **Assistant.** Testing hides the assistant. Demo uses the shared assistant panel. The Worker answers each request with the [scripted runtime](../decisions/2026-12-16-demo-scripted-runtime.md) used by automated tests. It can read fictional concursos and change the visitor's view. Each request uses the current view. Only the current tab keeps the transcript. Reloading clears it. Neither stage binds Workers AI or an assistant origin. The server refuses assistant writes on both stages.
+- **Pages read only.** The discovery page hides «Comentar», «Citar excerto» and the categoria editor; the company profile shows its fields disabled, without «Guardar perfil»; the access table offers no «Aprovar» or «Revogar». They show those controls only after the server has said the stage is not read-only (`useStageOptions`).
 
 Production keeps Google sign-in, the bootstrap administrator, the writes and the assistant. Local development keeps both guests (administrator and person) and the writes; it does not offer the read-only guest.
 
@@ -137,7 +137,7 @@ Demo deploys like testing: `Deploy demo` (`.github/workflows/deploy-demo.yml`) s
 1. In GitHub, create the environment `demo`. Allow deployments only from `main`.
 2. Add the environment secrets `CLOUDFLARE_API_TOKEN` and `NEON_API_KEY`, and the environment variable `CLOUDFLARE_ACCOUNT_ID`. The token needs the same policies as testing's ([Configure the testing pipeline](#configure-the-testing-pipeline), step 4), including **DNS Write** on the `prumod.eu` zone for `demo.prumod.eu`. The first deploy creates the demo's Neon project, so `NEON_API_KEY` must be an organization key for that run; check first that the Neon organization's plan allows one more project. Demo needs no Google, company, collector or assistant input.
 3. In GitHub, open **Settings → Secrets and variables → Actions → Variables** and set the repository variable `DEMO_DEPLOY_ENABLED` to `true`.
-4. Run `Deploy demo` (or wait for the next push to `main`) and confirm that `https://demo.prumod.eu/healthz` answers `ready` with the deployed revision. Open `https://demo.prumod.eu`, choose «Entrar como convidado (só leitura)», and check that the discovery lists the fictional concursos around Leiria.
+4. Run `Deploy demo` (or wait for the next push to `main`) and confirm that `https://demo.prumod.eu/healthz` answers `ready` with the deployed revision. Open `https://demo.prumod.eu`, choose «Entrar como convidado (só leitura)», and check that the discovery page lists the fictional concursos around Leiria. In «Assistente», choose «Concursos até 30 km» and verify that the reply gives results within 30 km. Reload the page and check that the conversation is empty.
 
 Demo keeps its Alchemy state in the same Cloudflare state store as testing and production.
 
@@ -163,7 +163,7 @@ The next guest sign-in creates the read-only guest's rows again. Never run the s
 
 ### Configure the assistant
 
-Production binds Cloudflare Workers AI as `AI`, and the assistant uses `@cf/openai/gpt-oss-120b` on it. This needs no secret. By the owner's decision of 2026-12-03, production uses Workers AI until the owner sets an Anthropic API key. Testing and demo are read-only and have the assistant off: they bind no model and read none of these inputs. These inputs are optional; an unset or empty one is left out:
+Production binds Cloudflare Workers AI as `AI`, and the assistant uses `@cf/openai/gpt-oss-120b` on it. This needs no secret. By the owner's decision of 2026-12-03, production uses Workers AI until the owner sets an Anthropic API key. Testing and demo bind no model and ignore all of these inputs. These inputs are optional; an unset or empty one is left out:
 
 - `ANTHROPIC_API_KEY`: secret of the GitHub environment `production`. When set, the next production deploy switches the assistant to Anthropic. Leave it unset until the owner chooses to switch.
 - `ANTHROPIC_MODEL`: variable of the environment `production`; default `claude-haiku-5-5`.

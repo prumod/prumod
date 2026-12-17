@@ -13,7 +13,7 @@ import {
   getSignInOptions,
   type SignInOptionsOutputDto,
 } from "../../shared/modules/access/useCases/getSignInOptions/getSignInOptions.controller.js";
-import { useReadOnlyStage } from "../../shared/account/readOnlyStage.js";
+import { useStageOptions } from "../../shared/account/stageOptions.js";
 import { GuestSignIn } from "./components/guestSignIn.js";
 
 type View =
@@ -142,7 +142,7 @@ function ManageAccess({ currentUserId }: { currentUserId: string }) {
   const [people, setPeople] = useState<PersonOutputDto[] | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   // A read-only stage refuses every change of access, so it offers none.
-  const readOnly = useReadOnlyStage(getSignInOptions);
+  const readOnly = useStageOptions(getSignInOptions)?.readOnly;
 
   async function load() {
     try {

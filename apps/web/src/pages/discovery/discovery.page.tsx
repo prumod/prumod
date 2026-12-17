@@ -46,7 +46,7 @@ import type { CiteInputDto } from "./modules/assistant/assistant.js";
 import { cite } from "./modules/assistant/useCases/cite/cite.controller.js";
 import { comment } from "./modules/assistant/useCases/comment/comment.controller.js";
 import { getContext } from "./modules/assistant/useCases/getContext/getContext.controller.js";
-import { useReadOnlyStage } from "../../shared/account/readOnlyStage.js";
+import { useStageOptions } from "../../shared/account/stageOptions.js";
 import { getSignInOptions } from "../../shared/modules/access/useCases/getSignInOptions/getSignInOptions.controller.js";
 
 type Commenting = "lotes" | "places";
@@ -71,8 +71,7 @@ const sameLotes = (one: { readonly loteIds: readonly string[] }, other: typeof o
 // the comparison are the URL's search. Filters and the sort replace the history entry; opening or
 // closing the consulta or the comparison adds one, so Back undoes it. Back only closes or opens the
 // consulta and the comparison: `useKeepFiltersOnBack` keeps the filters and the sort as they are.
-// On a read-only stage (testing, demo) the page only reads: no assistant, no comment, citation or
-// categoria; they appear only once the server has said the stage is not read-only.
+// Demo offers read-only assistant requests. Both read-only stages hide comments, citations and edits.
 export function DiscoveryPage() {
   const {
     distanceKm,
@@ -90,7 +89,9 @@ export function DiscoveryPage() {
 
   const navigate = route.useNavigate();
   const router = useRouter();
-  const writable = useReadOnlyStage(getSignInOptions) === false;
+  const stage = useStageOptions(getSignInOptions);
+  const writable = stage?.readOnly === false;
+  const demo = stage?.demoAssistant === true;
 
   const view = DiscoveryView.make({
     distanceKm,
@@ -522,7 +523,9 @@ export function DiscoveryPage() {
   return (
     <div
       className={
-        writable ? "grid gap-4 lg:grid-cols-[minmax(0,1fr)_24rem] lg:items-start" : "grid gap-4"
+        writable || demo
+          ? "grid gap-4 lg:grid-cols-[minmax(0,1fr)_24rem] lg:items-start"
+          : "grid gap-4"
       }
     >
       <section aria-labelledby="discovery-title" className="min-w-0">
@@ -637,7 +640,9 @@ export function DiscoveryPage() {
           />
         )}
       </section>
-      {writable ? <AssistantPanel view={shown} onShow={showAssistantView} /> : null}
+      {writable || demo ? (
+        <AssistantPanel demo={demo} view={shown} onShow={showAssistantView} />
+      ) : null}
     </div>
   );
 }

@@ -133,7 +133,7 @@ function StepList({
   /** The answers the person already gave to this message's pending changes, by step. */
   readonly answers: ReadonlyMap<string, boolean>;
   readonly disabled: boolean;
-  readonly onAnswer: (stepId: string, confirmed: boolean) => void;
+  readonly onAnswer: ((stepId: string, confirmed: boolean) => void) | undefined;
 }) {
   if (steps.length === 0) return null;
 
@@ -157,7 +157,7 @@ function StepList({
             {stepLabelOf(step) ? <span className="text-muted">{stepLabelOf(step)}</span> : null}
             <DataChangeList changes={step.dataChanges} />
           </span>
-          {step.confirmation === "pending" ? (
+          {onAnswer && step.confirmation === "pending" ? (
             <span className="flex w-full items-center justify-between gap-2 pl-4">
               <span className="font-semibold text-fg">Confirmar?</span>
               <AnswerButtons
@@ -227,9 +227,9 @@ function MessageTurn({
   readonly sent: readonly ContextItemView[];
   readonly answers: ReadonlyMap<string, boolean>;
   readonly disabled: boolean;
-  readonly onAnswer: (stepId: string, confirmed: boolean) => void;
+  readonly onAnswer: ((stepId: string, confirmed: boolean) => void) | undefined;
   readonly onOpenComment: (comment: CommentItemView) => void;
-  readonly onRevert: () => void;
+  readonly onRevert: (() => void) | undefined;
 }) {
   // While changes wait for the person, the question is drawn with them, not as the reply.
   const waiting = message.outcome === "awaitingConfirmation";
@@ -257,14 +257,16 @@ function MessageTurn({
         <StepList steps={message.steps} answers={answers} disabled={disabled} onAnswer={onAnswer} />
         {waiting ? null : <div className="whitespace-pre-wrap break-words">{message.reply}</div>}
       </div>
-      <button
-        type="button"
-        disabled={disabled}
-        onClick={onRevert}
-        className="m-0 h-7 cursor-pointer self-end rounded-[7px] border border-line bg-panel px-3 py-0 text-xs text-fg hover:border-accent disabled:cursor-not-allowed disabled:opacity-60"
-      >
-        Reverter
-      </button>
+      {onRevert ? (
+        <button
+          type="button"
+          disabled={disabled}
+          onClick={onRevert}
+          className="m-0 h-7 cursor-pointer self-end rounded-[7px] border border-line bg-panel px-3 py-0 text-xs text-fg hover:border-accent disabled:cursor-not-allowed disabled:opacity-60"
+        >
+          Reverter
+        </button>
+      ) : null}
     </div>
   );
 }
@@ -288,9 +290,11 @@ export type AssistantViewChange = {
  * person keeps theirs and the panel offers «Mostrar o resultado do assistente».
  */
 export function AssistantPanel({
+  demo,
   view,
   onShow,
 }: {
+  readonly demo: boolean;
   readonly view: DiscoveryView;
   readonly onShow: (result: AssistantViewChange) => void | Promise<void>;
 }) {
@@ -330,13 +334,29 @@ export function AssistantPanel({
   // The question open now: a Reverter of a message, or a «Nova conversa». One at a time.
   const [asking, setAsking] = useState<Asking | null>(null);
 
+  // Demo guests share one identity. Each send starts an independent turn on the server.
+  // Only this panel holds the transcript, which goes away when the guest leaves the page.
+  const [demoMessages, setDemoMessages] = useState<readonly ConversationMessageView[]>([]);
+  const demoLog = useRef<HTMLDivElement>(null);
+
+  useLayoutEffect(() => {
+    const log = demoLog.current;
+
+    if (log) log.scrollTop = log.scrollHeight;
+  }, [demoMessages, pendingText]);
+
   const conversation = useQuery({
+    enabled: !demo,
     queryKey: ["assistantConversation"],
     queryFn: () => getConversation(),
   });
 
   // The unsent list a request sends with it: until it has loaded, the page does not send without it.
-  const context = useQuery({ queryKey: contextQueryKey, queryFn: () => contextOperations.load() });
+  const context = useQuery({
+    enabled: !demo,
+    queryKey: contextQueryKey,
+    queryFn: () => contextOperations.load(),
+  });
 
   // A reply's view goes to the page when the person's view is still the one the request carried;
   // otherwise the person keeps theirs and the panel offers the result (PRD story 37).
@@ -357,6 +377,7 @@ export function AssistantPanel({
   }
 
   const send = useMutation({
+    gcTime: demo ? 0 : undefined,
     mutationFn: async (payload: {
       text: string;
       position: number;
@@ -376,13 +397,19 @@ export function AssistantPanel({
 
       if (response.kind === "replied") {
         showReply(response, variables.sent);
+        setDraft("");
+        setNotice(null);
+
+        if (demo) {
+          setDemoMessages((previous) => [...previous, response.message]);
+
+          return;
+        }
 
         // A request that settled an earlier change may have changed the data the page shows.
         for (const queryKey of dataKeysOf(staleAfterSend(response)))
           void queryClient.invalidateQueries({ queryKey });
 
-        setDraft("");
-        setNotice(null);
         // The earlier changes that waited are now «Não confirmada», and answers given to them are void.
         setAnswers(new Map());
         queryClient.setQueryData<ConversationView>(["assistantConversation"], (previous) => ({
@@ -396,16 +423,20 @@ export function AssistantPanel({
         return;
       }
 
+      setDraft(variables.text);
+      setNotice(response.message);
+
+      if (demo) return;
+
       // The request may have settled an earlier change before it refused the message.
       for (const queryKey of dataKeysOf(staleAfterSend(response)))
         void queryClient.invalidateQueries({ queryKey });
-
-      setDraft(variables.text);
-      setNotice(response.message);
     },
     // Whatever the reply, the unsent list and the conversation are read again: the reply's cache
     // entry does not carry the items the request sent with it, so the server's copy is the one kept.
     onSettled: () => {
+      if (demo) return;
+
       void queryClient.invalidateQueries({ queryKey: contextQueryKey });
       void queryClient.invalidateQueries({ queryKey: ["assistantConversation"] });
     },
@@ -414,8 +445,10 @@ export function AssistantPanel({
       setDraft(variables.text);
 
       // A refused send may have settled an earlier change first: the page shows what the server kept.
-      for (const queryKey of dataKeysOf(staleAfterFailedRequest()))
-        void queryClient.invalidateQueries({ queryKey });
+      if (!demo) {
+        for (const queryKey of dataKeysOf(staleAfterFailedRequest()))
+          void queryClient.invalidateQueries({ queryKey });
+      }
 
       if (error instanceof Response && error.status === 409) {
         setNotice("A conversa foi atualizada por outro pedido. Tente novamente.");
@@ -543,14 +576,15 @@ export function AssistantPanel({
 
   // Until the conversation is read, its next position is unknown: sending now would claim
   // position 1 and be refused with a conflict.
-  const cannotSend = isWorking || conversation.isPending || context.isPending;
-  const messages = conversation.data?.messages ?? [];
-  const nextPosition = conversation.data?.nextPosition ?? 1;
-  const summarizedThrough = conversation.data?.summarizedThrough ?? null;
+  const cannotSend = isWorking || (!demo && (conversation.isPending || context.isPending));
+  const saved = demo ? undefined : conversation.data;
+  const messages = demo ? demoMessages : (saved?.messages ?? []);
+  const nextPosition = saved?.nextPosition ?? 1;
+  const summarizedThrough = saved?.summarizedThrough ?? null;
 
   // The items each message carried, by message: a request's attached context, or a comment message's comment.
   const sentByMessage = new Map(
-    (conversation.data?.sent ?? []).map((group) => [group.messageId, group.items] as const),
+    (saved?.sent ?? []).map((group) => [group.messageId, group.items] as const),
   );
 
   function answer(message: ConversationMessageView, stepId: string, confirmed: boolean) {
@@ -575,7 +609,7 @@ export function AssistantPanel({
     }
 
     // The request carries the unsent items the person sees in the list above the conversation.
-    const itemIds = attachedItemIds(context.data);
+    const itemIds = demo ? [] : attachedItemIds(context.data);
 
     if (itemIds === undefined) {
       setNotice("O contexto ainda não carregou. Tente de novo.");
@@ -616,19 +650,34 @@ export function AssistantPanel({
     submit(text);
   }
 
-  const showSuggestions = conversation.isSuccess && messages.length === 0 && pendingText === null;
+  function startConversation() {
+    if (!demo) {
+      setAsking({ kind: "new" });
+
+      return;
+    }
+
+    send.reset();
+    setDemoMessages([]);
+    setNotice(null);
+    setDraft("");
+    setOfferedResult(null);
+  }
+
+  const showSuggestions =
+    (demo || conversation.isSuccess) && messages.length === 0 && pendingText === null;
 
   return (
     <section
       aria-label="Assistente"
-      className="flex min-h-[26rem] flex-col overflow-hidden rounded-lg border border-line bg-panel lg:sticky lg:top-4 lg:max-h-[calc(100dvh-6rem)]"
+      className={`flex min-h-[26rem] flex-col overflow-hidden rounded-lg border border-line bg-panel lg:sticky lg:top-4 lg:max-h-[calc(100dvh-6rem)] ${demo ? "order-first lg:order-last" : ""}`}
     >
       <div className="flex items-baseline justify-between gap-2 border-b border-line px-3 py-2.5">
         <h2 className="m-0 text-sm font-semibold text-fg">Assistente</h2>
         <button
           type="button"
           disabled={cannotSend || messages.length === 0}
-          onClick={() => setAsking({ kind: "new" })}
+          onClick={startConversation}
           className="m-0 h-7 shrink-0 cursor-pointer rounded-[7px] border border-line bg-panel px-3 py-0 text-xs text-fg hover:border-accent disabled:cursor-not-allowed disabled:opacity-60"
         >
           Nova conversa
@@ -639,7 +688,14 @@ export function AssistantPanel({
         <SuggestedRequests disabled={cannotSend} onChoose={chooseSuggestion} />
       ) : null}
 
-      <ContextList operations={contextOperations} />
+      {demo ? (
+        <p className="m-0 px-3 py-2 text-xs text-muted">
+          Demonstração com respostas programadas. Cada pedido é independente. A conversa desaparece
+          ao sair da página.
+        </p>
+      ) : (
+        <ContextList operations={contextOperations} />
+      )}
 
       {asking === null ? null : (
         <ConfirmDelete
@@ -662,19 +718,20 @@ export function AssistantPanel({
       {opened === null ? null : <CommentViewer comment={opened} onClose={() => setOpened(null)} />}
 
       <div
+        ref={demo ? demoLog : undefined}
         role="log"
         aria-label="Conversa"
         aria-live="polite"
         tabIndex={0}
         className="flex min-h-[16rem] flex-1 flex-col gap-2.5 overflow-auto p-3"
       >
-        {conversation.isError ? (
+        {!demo && conversation.isError ? (
           <p role="alert" className="m-0 text-xs">
             Não foi possível carregar a conversa.
           </p>
         ) : null}
 
-        {messages.length === 0 && pendingText === null ? (
+        {!demo && messages.length === 0 && pendingText === null ? (
           <p className="m-0 text-xs text-muted">
             Faça uma pergunta sobre os concursos dentro do raio, por exemplo «o que há hoje até 30
             km?».
@@ -688,9 +745,11 @@ export function AssistantPanel({
               sent={sentByMessage.get(message.id) ?? []}
               answers={answers}
               disabled={isWorking}
-              onAnswer={(stepId, confirmed) => answer(message, stepId, confirmed)}
+              onAnswer={
+                demo ? undefined : (stepId, confirmed) => answer(message, stepId, confirmed)
+              }
               onOpenComment={setOpened}
-              onRevert={() => setAsking({ kind: "revert", message })}
+              onRevert={demo ? undefined : () => setAsking({ kind: "revert", message })}
             />
             {message.position === summarizedThrough ? <SummaryNote /> : null}
           </Fragment>
