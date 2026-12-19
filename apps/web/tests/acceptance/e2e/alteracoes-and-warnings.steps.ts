@@ -1,3 +1,4 @@
+import { showLotes } from "./support/groups.js";
 import { randomUUID } from "node:crypto";
 import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
@@ -191,6 +192,7 @@ Then(
   async ({ browser }, name: string, valor: string, avisos: string) => {
     const { page } = await actorFor(browser, name);
 
+    await showLotes(page, seeded);
     await expectValorAndAvisos(
       "gridcell",
       page.getByRole("row", { name: `Lote 1 de «${seeded}»` }),

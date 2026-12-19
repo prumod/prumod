@@ -25,9 +25,10 @@ export type Narrowing = {
 
 export interface LoteRepository {
   /**
-   * The lotes that may be inside the radius: every lote with a point inside the box, and every
-   * lote without a point. It may return more, never fewer; the listing decides. Each lote
-   * carries the manual categoria of this company, never another company's.
+   * Return every lote of each concurso that passes the date bounds and has at least one
+   * lote inside the box or without a point. This includes siblings outside the box.
+   * The listing decides which candidates qualify. The repository may return extra concursos.
+   * Each lote carries only the viewing company's manual categoria.
    */
   findCandidates(companyId: string, narrowing: Narrowing): Promise<CandidateLoteReadModel[]>;
 

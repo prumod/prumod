@@ -685,3 +685,5 @@ export function loteCategoriaActions<TCompany extends CompanyArea = CompanyArea>
   // SAFETY: ActionCatalogue validates raw input with entry.inputSchema before invoking execute.
   return [entry as ActionEntry<DiscoveryActionContext<TCompany>, unknown, DiscoveryView>];
 }
+
+export { concursoFacts } from "./domain/concursoFacts.js";

@@ -1,3 +1,4 @@
+import { showLotes } from "./support/groups.js";
 import { randomUUID } from "node:crypto";
 import {
   expect,
@@ -421,6 +422,7 @@ Then(/^a Escola e o Pavilhão continuam com a marca de comentado$/, async ({ bro
   const { page } = await actorFor(browser, "Ana");
 
   for (const titulo of [ESCOLA, PAVILHAO]) {
+    await showLotes(page, titulo);
     await expect(loteRow(page, "1", titulo).getByRole("img", { name: "Comentado" })).toHaveCount(
       1,
       SHOW,

@@ -1,3 +1,4 @@
+import { showLotes } from "./support/groups.js";
 import { expect, type Browser } from "@playwright/test";
 import { createBdd, type DataTable } from "playwright-bdd";
 import { addSessionCookies, signInWithFakeGoogle } from "../../support/testAuth.js";
@@ -232,8 +233,9 @@ Then(
 
     await page.getByRole("link", { name: "Voltar à descoberta" }).click();
 
+    await showLotes(page, titulo);
     await expect(
-      page.locator(`tbody[aria-label="${titulo}"]`).locator("tr:not(:first-child) td:first-child"),
+      page.locator(`tbody[aria-label="${titulo}"]`).locator("tr[data-lote-id] td:first-child"),
     ).toHaveText([String(numero)], SHOW);
   },
 );

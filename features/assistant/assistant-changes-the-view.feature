@@ -288,6 +288,7 @@ Funcionalidade: O assistente muda o que é mostrado na tabela
     E que a Ana tem o e-mail verificado "ana@exemplo.test" e o acesso aprovado
     E a Ana tem sessão iniciada
     E a Ana abriu a descoberta
+    E a Ana expandiu todos os grupos
     E a Ana recolheu o grupo «Escola Básica de Marrazes»
     Quando a Ana envia ao assistente o pedido «os 2 prazos mais urgentes»
     Então todos os 3 lotes estão selecionados
@@ -300,6 +301,7 @@ Funcionalidade: O assistente muda o que é mostrado na tabela
     E que a Ana tem o e-mail verificado "ana@exemplo.test" e o acesso aprovado
     E a Ana tem sessão iniciada
     E a Ana abriu a descoberta
+    E a Ana expandiu todos os grupos
     E o servidor retém a leitura da lista ordenada por prazo de entrega
     Quando a Ana envia ao assistente o pedido «os 2 prazos mais urgentes» e espera pela resposta
     E a Ana clica no lote 1 de «Mercado Municipal de Pombal»
@@ -314,6 +316,7 @@ Funcionalidade: O assistente muda o que é mostrado na tabela
     E que a Ana tem o e-mail verificado "ana@exemplo.test" e o acesso aprovado
     E a Ana tem sessão iniciada
     E a Ana abriu a descoberta
+    E a Ana expandiu todos os grupos
     E o servidor retém a leitura da lista ordenada por prazo de entrega
     Quando a Ana envia ao assistente o pedido «os 2 prazos mais urgentes» e espera pela resposta
     E a Ana abre o filtro de locais
@@ -330,6 +333,7 @@ Funcionalidade: O assistente muda o que é mostrado na tabela
     E que a Ana tem o e-mail verificado "ana@exemplo.test" e o acesso aprovado
     E a Ana tem sessão iniciada
     E a Ana abriu a descoberta
+    E a Ana expandiu todos os grupos
     E o servidor retém a leitura da lista ordenada por prazo de entrega
     Quando a Ana envia ao assistente o pedido «os 2 prazos mais urgentes» e espera pela resposta
     E a Ana ordena a descoberta por data de publicação

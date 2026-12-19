@@ -1,3 +1,4 @@
+import { concursoFields } from "./concursoFacts.viewModel.js";
 import {
   EMPTY,
   distanceText,
@@ -26,6 +27,7 @@ export type LoteRowViewModel = {
 };
 
 export type ConcursoGroupViewModel = {
+  fields: ReturnType<typeof concursoFields>;
   concursoId: string;
   titulo: string;
   estado: string;
@@ -116,6 +118,7 @@ export const LoteTableViewModel = {
       recolha,
       empty: list.count === 0 && recolha === null ? "Não há concursos para mostrar" : null,
       groups: list.groups.map((group) => ({
+        fields: concursoFields(group),
         concursoId: group.concursoId,
         titulo: group.titulo,
         estado: estadoLabels[group.estado],

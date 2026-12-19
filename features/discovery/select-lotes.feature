@@ -77,6 +77,7 @@ Funcionalidade: Selecionar lotes e agir pela barra de seleção
     E que a Ana tem o e-mail verificado "ana@exemplo.test" e o acesso aprovado
     E a Ana tem sessão iniciada
     E a Ana abriu a descoberta
+    E a Ana expandiu todos os grupos
     E a Ana clicou no lote 1 de «Escola Básica de Marrazes»
     Quando a Ana clica no lote 1 de «Requalificação do Moinho»
     Então só o lote 1 de «Requalificação do Moinho» está selecionado
@@ -88,6 +89,7 @@ Funcionalidade: Selecionar lotes e agir pela barra de seleção
     E que a Ana tem o e-mail verificado "ana@exemplo.test" e o acesso aprovado
     E a Ana tem sessão iniciada
     E a Ana abriu a descoberta
+    E a Ana expandiu todos os grupos
     Quando a Ana faz duplo clique no lote 1 de «Escola Básica de Marrazes»
     Então a consulta mostra o concurso «Escola Básica de Marrazes»
 
@@ -99,6 +101,7 @@ Funcionalidade: Selecionar lotes e agir pela barra de seleção
     E que a Ana tem o e-mail verificado "ana@exemplo.test" e o acesso aprovado
     E a Ana tem sessão iniciada
     E a Ana abriu a descoberta
+    E a Ana expandiu todos os grupos
     Quando a Ana clica no cabeçalho do grupo «Requalificação do Moinho»
     Então nenhum lote fica selecionado
 
@@ -110,6 +113,7 @@ Funcionalidade: Selecionar lotes e agir pela barra de seleção
     E que a Ana tem o e-mail verificado "ana@exemplo.test" e o acesso aprovado
     E a Ana tem sessão iniciada
     E a Ana abriu a descoberta
+    E a Ana expandiu todos os grupos
     E a Ana clicou no lote 1 de «Escola Básica de Marrazes»
     Quando a Ana faz Ctrl+clique no lote 1 de «Requalificação do Moinho»
     Então os lotes selecionados são o lote 1 de «Escola Básica de Marrazes» e o lote 1 de «Requalificação do Moinho»
@@ -124,6 +128,7 @@ Funcionalidade: Selecionar lotes e agir pela barra de seleção
     E que a Ana tem o e-mail verificado "ana@exemplo.test" e o acesso aprovado
     E a Ana tem sessão iniciada
     E a Ana abriu a descoberta
+    E a Ana expandiu todos os grupos
     E a Ana clicou no lote 1 de «Escola Básica de Marrazes»
     Quando a Ana faz Shift+clique no lote 1 de «Pavilhão Desportivo»
     Então os lotes selecionados são os de «Escola Básica de Marrazes», «Mercado Municipal de Pombal» e «Pavilhão Desportivo»
@@ -137,6 +142,7 @@ Funcionalidade: Selecionar lotes e agir pela barra de seleção
     E que a Ana tem o e-mail verificado "ana@exemplo.test" e o acesso aprovado
     E a Ana tem sessão iniciada
     E a Ana abriu a descoberta
+    E a Ana expandiu todos os grupos
     E o foco está no lote 1 de «Escola Básica de Marrazes», que está selecionado
     Quando a Ana prime ↓
     Então o foco está no lote 1 de «Pavilhão Desportivo»
@@ -151,6 +157,7 @@ Funcionalidade: Selecionar lotes e agir pela barra de seleção
     E que a Ana tem o e-mail verificado "ana@exemplo.test" e o acesso aprovado
     E a Ana tem sessão iniciada
     E a Ana abriu a descoberta
+    E a Ana expandiu todos os grupos
     E o foco está no lote 1 de «Escola Básica de Marrazes», que está selecionado
     Quando a Ana prime Shift+↓
     Então os lotes selecionados são os de «Escola Básica de Marrazes» e «Pavilhão Desportivo»
@@ -163,6 +170,7 @@ Funcionalidade: Selecionar lotes e agir pela barra de seleção
     E que a Ana tem o e-mail verificado "ana@exemplo.test" e o acesso aprovado
     E a Ana tem sessão iniciada
     E a Ana abriu a descoberta
+    E a Ana expandiu todos os grupos
     E o foco está no lote 1 de «Escola Básica de Marrazes», que está selecionado
     Quando a Ana prime Ctrl+↓
     Então o foco está no lote 1 de «Pavilhão Desportivo»
@@ -176,6 +184,7 @@ Funcionalidade: Selecionar lotes e agir pela barra de seleção
     E que a Ana tem o e-mail verificado "ana@exemplo.test" e o acesso aprovado
     E a Ana tem sessão iniciada
     E a Ana abriu a descoberta
+    E a Ana expandiu todos os grupos
     E só o lote 1 de «Escola Básica de Marrazes» está selecionado e o foco está no lote 1 de «Pavilhão Desportivo»
     Quando a Ana prime Espaço
     Então os lotes selecionados são os de «Escola Básica de Marrazes» e «Pavilhão Desportivo»
@@ -185,6 +194,7 @@ Funcionalidade: Selecionar lotes e agir pela barra de seleção
     E que a Ana tem o e-mail verificado "ana@exemplo.test" e o acesso aprovado
     E a Ana tem sessão iniciada
     E a Ana abriu a descoberta
+    E a Ana expandiu todos os grupos
     E o foco está na tabela de lotes
     Quando a Ana prime Ctrl+A
     Então todos os 7 lotes estão selecionados
@@ -194,6 +204,7 @@ Funcionalidade: Selecionar lotes e agir pela barra de seleção
     E que a Ana tem o e-mail verificado "ana@exemplo.test" e o acesso aprovado
     E a Ana tem sessão iniciada
     E a Ana abriu a descoberta
+    E a Ana expandiu todos os grupos
     E a Ana clicou no lote 1 de «Escola Básica de Marrazes»
     Quando a Ana prime Escape
     Então nenhum lote fica selecionado e não aparece nenhum pedido de confirmação
@@ -207,6 +218,7 @@ Funcionalidade: Selecionar lotes e agir pela barra de seleção
     E que a Ana tem o e-mail verificado "ana@exemplo.test" e o acesso aprovado
     E a Ana tem sessão iniciada
     E a Ana abriu a descoberta
+    E a Ana expandiu todos os grupos
     E a Ana selecionou o lote 1 de «Requalificação do Moinho» e o lote 1 de «Escola Básica de Marrazes»
     Quando a Ana recolhe o grupo «Requalificação do Moinho»
     Então só o lote 1 de «Escola Básica de Marrazes» continua selecionado
@@ -220,6 +232,7 @@ Funcionalidade: Selecionar lotes e agir pela barra de seleção
     E que a Ana tem o e-mail verificado "ana@exemplo.test" e o acesso aprovado
     E a Ana tem sessão iniciada
     E a Ana abriu a descoberta
+    E a Ana expandiu todos os grupos
     E a Ana recolheu o grupo «Requalificação do Moinho»
     E o foco está na tabela de lotes
     Quando a Ana prime Ctrl+A
@@ -235,6 +248,7 @@ Funcionalidade: Selecionar lotes e agir pela barra de seleção
     E que a Ana tem o e-mail verificado "ana@exemplo.test" e o acesso aprovado
     E a Ana tem sessão iniciada
     E a Ana abriu a descoberta
+    E a Ana expandiu todos os grupos
     E a Ana recolheu o grupo «Pavilhão Desportivo»
     E a Ana clicou no lote 1 de «Escola Básica de Marrazes»
     Quando a Ana faz Shift+clique no lote 1 de «Requalificação do Moinho»
@@ -248,6 +262,7 @@ Funcionalidade: Selecionar lotes e agir pela barra de seleção
     E que a Ana tem o e-mail verificado "ana@exemplo.test" e o acesso aprovado
     E a Ana tem sessão iniciada
     E a Ana abriu a descoberta
+    E a Ana expandiu todos os grupos
     E a Ana clicou no lote 1 de «Escola Básica de Marrazes»
     E a Ana viu a barra de seleção com «Abrir» ativo
     Quando a Ana faz Ctrl+clique no lote 1 de «Pavilhão Desportivo»
@@ -259,6 +274,7 @@ Funcionalidade: Selecionar lotes e agir pela barra de seleção
     E que a Ana tem o e-mail verificado "ana@exemplo.test" e o acesso aprovado
     E a Ana tem sessão iniciada
     E a Ana abriu a descoberta
+    E a Ana expandiu todos os grupos
     E a Ana clicou no lote 1 de «Escola Básica de Marrazes»
     Quando a Ana clica em «Abrir» na barra de seleção
     Então a consulta mostra o concurso «Escola Básica de Marrazes»
@@ -269,6 +285,7 @@ Funcionalidade: Selecionar lotes e agir pela barra de seleção
     E que a Ana tem o e-mail verificado "ana@exemplo.test" e o acesso aprovado
     E a Ana tem sessão iniciada
     E a Ana abriu a descoberta
+    E a Ana expandiu todos os grupos
     E a Ana clicou no lote 1 de «Escola Básica de Marrazes»
     Quando a Ana clica em «Limpar seleção» na barra de seleção
     Então nenhum lote fica selecionado, a barra desaparece e não aparece nenhum pedido de confirmação
@@ -278,6 +295,7 @@ Funcionalidade: Selecionar lotes e agir pela barra de seleção
     E que a Ana tem o e-mail verificado "ana@exemplo.test" e o acesso aprovado
     E a Ana tem sessão iniciada
     E a Ana abriu a descoberta
+    E a Ana expandiu todos os grupos
     E a Ana clicou no lote 1 de «Escola Básica de Marrazes»
     Quando a Ana prime Enter
     Então a consulta mostra o concurso «Escola Básica de Marrazes»
@@ -291,6 +309,7 @@ Funcionalidade: Selecionar lotes e agir pela barra de seleção
     E que a Ana tem o e-mail verificado "ana@exemplo.test" e o acesso aprovado
     E a Ana tem sessão iniciada
     E a Ana abriu a descoberta
+    E a Ana expandiu todos os grupos
     E a Ana selecionou os lotes de «Escola Básica de Marrazes» e «Requalificação do Moinho»
     Quando a Ana filtra os lotes por:
       | filtro    | valor |
@@ -302,9 +321,11 @@ Funcionalidade: Selecionar lotes e agir pela barra de seleção
     E que a Ana tem o e-mail verificado "ana@exemplo.test" e o acesso aprovado
     E a Ana tem sessão iniciada
     E a Ana abriu a descoberta
+    E a Ana expandiu todos os grupos
     E a Ana ordenou a descoberta por prazo de entrega
     E a Ana clicou no lote 1 de «Escola Básica de Marrazes»
     Quando a Ana recarrega a página
+    E a Ana expande o grupo «Escola Básica de Marrazes»
     Então nenhum lote está selecionado
     E a Ana vê a descoberta ordenada por prazo de entrega
 
@@ -313,6 +334,7 @@ Funcionalidade: Selecionar lotes e agir pela barra de seleção
     E que a Ana tem o e-mail verificado "ana@exemplo.test" e o acesso aprovado
     E a Ana tem sessão iniciada
     E a Ana abriu a descoberta
+    E a Ana expandiu todos os grupos
     E a Ana marcou o concelho de Leiria na seleção de locais
     Quando a Ana clica no lote 1 de «Escola Básica de Marrazes»
     Então o lote 1 de «Escola Básica de Marrazes» está selecionado
@@ -326,6 +348,7 @@ Funcionalidade: Selecionar lotes e agir pela barra de seleção
     E que a Ana tem o e-mail verificado "ana@exemplo.test" e o acesso aprovado
     E a Ana tem sessão iniciada
     E a Ana abriu a descoberta
+    E a Ana expandiu todos os grupos
     E o foco está no campo de pedido ao assistente com o texto «obras em Leiria»
     Quando a Ana prime Ctrl+A no campo de pedido ao assistente
     Então nenhum lote fica selecionado na tabela

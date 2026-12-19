@@ -1,3 +1,4 @@
+import type { concursoFacts } from "./concursoFacts.js";
 import type { CategoriaOfCpv } from "@prumod/shared/categorias";
 import type { RecolhaState } from "@prumod/shared/recolha";
 import type { PlaceKind } from "@prumod/shared/places";
@@ -57,6 +58,7 @@ export type ListedLote = {
 };
 
 export type ConcursoGroup = {
+  readonly facts: ReturnType<typeof concursoFacts>;
   readonly concursoId: string;
   readonly titulo: string;
   /** YYYY-MM-DD, Lisbon. */

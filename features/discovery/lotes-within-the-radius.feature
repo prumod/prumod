@@ -238,11 +238,31 @@ Funcionalidade: Lotes dentro do raio da empresa
     E que a Ana tem o e-mail verificado "ana@exemplo.test" e o acesso aprovado
     E a Ana tem sessão iniciada
     Quando a Ana abre a descoberta
+    Então a tabela mostra apenas os concursos «Requalificação do Moinho» e «Mercado Municipal de Pombal» recolhidos
+    Quando a Ana expande o grupo «Requalificação do Moinho»
     Então a Ana vê o concurso «Requalificação do Moinho» com os lotes 1 e 2
-    E a Ana vê o concurso «Mercado Municipal de Pombal» com o lote 1
+    Quando a Ana expande o grupo «Mercado Municipal de Pombal»
+    Então a Ana vê o concurso «Mercado Municipal de Pombal» com o lote 1
     E a Ana vê «Prazo de entrega: o anúncio remete para a plataforma»
     E a Ana vê a contagem «3 lotes»
     Mas a Ana não vê o concurso «Pavilhão Municipal de Faro»
+
+  Cenário: O resumo do concurso inclui lotes fora do raio
+    Dado que o Prumod tem os lotes:
+      | concurso                 | lote | distrito | concelho | freguesia                                 |
+      | Requalificação do Moinho | 1    | Leiria   | Leiria   | União das freguesias de Marrazes e Barosa |
+      | Requalificação do Moinho | 2    | Faro     | Faro     | Todas                                     |
+    E que a Ana tem o e-mail verificado "ana@exemplo.test" e o acesso aprovado
+    E a Ana tem sessão iniciada
+    Quando a Ana abre a descoberta
+    Então o resumo do concurso «Requalificação do Moinho» mostra:
+      | campo                 | valor                 |
+      | Lotes                 | 2 lotes · 1 na pesquisa |
+      | Valor anunciado total | 440 000 €             |
+      | Distrito              | Vários                |
+      | Concelho              | Vários                |
+      | Freguesia             | Indeterminada         |
+    E a Ana vê o concurso «Requalificação do Moinho» com o lote 1
 
   Cenário: Sem lotes dentro do raio, a Ana vê que não há concursos para mostrar
     Dado que o Prumod tem os lotes:
