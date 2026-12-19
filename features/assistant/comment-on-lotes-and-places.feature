@@ -79,6 +79,7 @@ Funcionalidade: Comentar lotes e locais para preparar o contexto do assistente
     E que a Ana tem o e-mail verificado "ana@exemplo.test" e o acesso aprovado
     E a Ana tem sessão iniciada
     E a Ana abriu a descoberta
+    E a Ana expandiu todos os grupos
     E a Ana clicou no lote 1 de «Escola Básica de Marrazes»
     E a Ana faz Ctrl+clique no lote 1 de «Pavilhão Desportivo»
     Quando a Ana clica em «Comentar» na barra de seleção
@@ -105,6 +106,7 @@ Funcionalidade: Comentar lotes e locais para preparar o contexto do assistente
     E que a Ana tem o e-mail verificado "ana@exemplo.test" e o acesso aprovado
     E a Ana tem sessão iniciada
     E a Ana abriu a descoberta
+    E a Ana expandiu todos os grupos
     E o foco está na tabela de lotes
     Quando a Ana, só com o teclado, seleciona o lote 1 de «Escola Básica de Marrazes», abre «Comentar», escreve «Ver com a equipa» e guarda
     Então o contexto por enviar mostra o comentário com o texto «Ver com a equipa»

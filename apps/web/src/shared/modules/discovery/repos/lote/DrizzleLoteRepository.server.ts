@@ -1,3 +1,4 @@
+import { QueryBuilder } from "drizzle-orm/pg-core";
 import { and, asc, between, eq, gt, gte, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import type { Database } from "@prumod/db";
 import {
@@ -162,6 +163,19 @@ export class DrizzleLoteRepository implements LoteRepository {
 
     const { box, publicationDate, deadlineNotBefore } = narrowing;
 
+    const candidateConcursos = new QueryBuilder()
+      .select({ id: loteTable.concursoId })
+      .from(loteTable)
+      .where(
+        or(
+          isNull(loteTable.latitude),
+          and(
+            between(loteTable.latitude, box.minLatitude, box.maxLatitude),
+            between(loteTable.longitude, box.minLongitude, box.maxLongitude),
+          ),
+        ),
+      );
+
     const rows = await this.db
       .select(candidateColumns)
       .from(loteTable)
@@ -179,13 +193,7 @@ export class DrizzleLoteRepository implements LoteRepository {
       )
       .where(
         and(
-          or(
-            isNull(loteTable.latitude),
-            and(
-              between(loteTable.latitude, box.minLatitude, box.maxLatitude),
-              between(loteTable.longitude, box.minLongitude, box.maxLongitude),
-            ),
-          ),
+          inArray(loteTable.concursoId, candidateConcursos),
           publicationDate.from === undefined
             ? undefined
             : gte(concursoTable.publicationDate, publicationDate.from),

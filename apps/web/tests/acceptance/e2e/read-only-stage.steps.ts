@@ -1,3 +1,4 @@
+import { expandAllGroups } from "./support/groups.js";
 import { expect, type BrowserContext, type Page } from "@playwright/test";
 import { createBdd } from "playwright-bdd";
 import { spawnSync } from "node:child_process";
@@ -70,6 +71,7 @@ Then("o convidado vê os lotes dentro do raio sem «Alterar» a categoria", asyn
   const guest = guestPage();
 
   await expect(guest.getByRole("heading", { name: "Concursos dentro do raio" })).toBeVisible(SHOW);
+  await expandAllGroups(guest);
   await expect(guest.locator("tr[data-lote-id]").first()).toBeVisible(SHOW);
   await expect(guest.getByRole("button", { name: "Opções" })).toHaveCount(0);
   await expect(guest.getByRole("button", { name: /^Alterar a categoria/ })).toHaveCount(0);

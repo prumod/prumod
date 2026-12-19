@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+import { createDisposableDatabase } from "../../../../../../tests/support/disposableDatabase.js";
 import { Column, SQL, is } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { DrizzleLoteRepository } from "./DrizzleLoteRepository.server.js";
@@ -120,4 +122,47 @@ describe("DrizzleLoteRepository's candidates of a request", () => {
     // result verification: the first narrowing's candidates were dropped when the second came
     expect(selections).toHaveLength(3);
   });
+});
+
+it("returns all siblings once for concursos with an in-box or unlocated lote", async () => {
+  const database = await createDisposableDatabase();
+
+  try {
+    await database.admin.query(`
+      with entidade as (
+        insert into entidade_adjudicante (id, nipc_flag, designacao, designacao_normalizada)
+        values (gen_random_uuid(), true, 'Teste', 'teste') returning id
+      ), concursos as (
+        insert into concurso (id, entidade_id, titulo, texto, publication_date, alterado,
+                              intencao_cancelamento, lotes_alterados)
+        select gen_random_uuid(), entidade.id, titulo, '', '2026-11-01', false, false, false
+        from entidade cross join (values ('near'), ('unknown'), ('far')) as titles(titulo)
+        returning id, titulo
+      )
+      insert into lote (id, concurso_id, numero, obra, place_kind, place_id, local_anuncio,
+                        latitude, longitude, point_approximate)
+      select gen_random_uuid(), concursos.id, numero, titulo || numero, 'freguesia', 'x', '{}',
+             lat, lng, false
+      from concursos join (values
+        ('near', 1, 39, -9), ('near', 2, 40, -8), ('near', 3, 41, -9),
+        ('unknown', 1, null, null), ('unknown', 2, 38, -9), ('far', 1, 39, -7)
+      ) as places(titulo, numero, lat, lng) using (titulo)
+    `);
+
+    const candidates = await new DrizzleLoteRepository(database.db).findCandidates(randomUUID(), {
+      box: { minLatitude: 39, maxLatitude: 40, minLongitude: -9, maxLongitude: -8 },
+      publicationDate: {},
+      deadlineNotBefore: null,
+    });
+
+    expect(candidates.map((lote) => lote.obra).toSorted()).toEqual([
+      "near1",
+      "near2",
+      "near3",
+      "unknown1",
+      "unknown2",
+    ]);
+  } finally {
+    await database.close();
+  }
 });

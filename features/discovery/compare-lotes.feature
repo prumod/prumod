@@ -89,6 +89,7 @@ Funcionalidade: Comparar de 2 a 4 lotes
     E que a Ana tem o e-mail verificado "ana@exemplo.test" e o acesso aprovado
     E a Ana tem sessão iniciada
     E a Ana abriu a descoberta
+    E a Ana expandiu todos os grupos
     Quando a Ana seleciona os primeiros <n> lotes da tabela e clica em «Comparar» na barra de seleção
     Então a comparação mostra os <n> lotes
     E a seleção de lotes fica vazia
@@ -109,6 +110,7 @@ Funcionalidade: Comparar de 2 a 4 lotes
     E que a Ana tem o e-mail verificado "ana@exemplo.test" e o acesso aprovado
     E a Ana tem sessão iniciada
     E a Ana abriu a descoberta
+    E a Ana expandiu todos os grupos
     Quando a Ana clica no lote 1 de «Escola Básica de Marrazes»
     Então «Comparar» está desativado na barra de seleção
     Quando a Ana seleciona os 5 lotes com Ctrl+A
@@ -119,6 +121,7 @@ Funcionalidade: Comparar de 2 a 4 lotes
     E que a Ana tem o e-mail verificado "ana@exemplo.test" e o acesso aprovado
     E a Ana tem sessão iniciada
     E a Ana abriu a descoberta
+    E a Ana expandiu todos os grupos
     E a Ana clicou no lote 1 de «Escola Básica de Marrazes»
     E a Ana faz Ctrl+clique no lote 1 de «Requalificação do Moinho»
     Quando a Ana prime Enter
@@ -136,6 +139,7 @@ Funcionalidade: Comparar de 2 a 4 lotes
     E que a Ana tem o e-mail verificado "ana@exemplo.test" e o acesso aprovado
     E a Ana tem sessão iniciada
     E a Ana abriu a descoberta
+    E a Ana expandiu todos os grupos
     E o foco está na tabela de lotes
     E a Ana selecionou os 5 lotes com Ctrl+A
     Quando a Ana prime Enter
@@ -154,6 +158,7 @@ Funcionalidade: Comparar de 2 a 4 lotes
     E que a Ana tem o e-mail verificado "ana@exemplo.test" e o acesso aprovado
     E a Ana tem sessão iniciada
     E a Ana abriu a descoberta
+    E a Ana expandiu todos os grupos
     E o foco está na tabela de lotes
     E a Ana selecionou os 5 lotes com Ctrl+A
     E a Ana prime Enter
@@ -171,6 +176,7 @@ Funcionalidade: Comparar de 2 a 4 lotes
     E que a Ana tem o e-mail verificado "ana@exemplo.test" e o acesso aprovado
     E a Ana tem sessão iniciada
     E a Ana abriu a descoberta
+    E a Ana expandiu todos os grupos
     E o foco está na tabela de lotes
     E a Ana selecionou os 5 lotes com Ctrl+A
     E a Ana prime Enter
@@ -183,6 +189,7 @@ Funcionalidade: Comparar de 2 a 4 lotes
     E que a Ana tem o e-mail verificado "ana@exemplo.test" e o acesso aprovado
     E a Ana tem sessão iniciada
     E a Ana abriu a descoberta
+    E a Ana expandiu todos os grupos
     E a Ana abriu o concurso «Escola Básica de Marrazes»
     E a Ana selecionou o lote 1 de «Requalificação do Moinho» e fez Ctrl+clique no lote 1 de «Escola Básica de Marrazes»
     Quando a Ana clica em «Comparar» na barra de seleção
@@ -194,6 +201,7 @@ Funcionalidade: Comparar de 2 a 4 lotes
     E que a Ana tem o e-mail verificado "ana@exemplo.test" e o acesso aprovado
     E a Ana tem sessão iniciada
     E a Ana abriu a descoberta
+    E a Ana expandiu todos os grupos
     E a comparação do lote 1 de «Escola Básica de Marrazes» e do lote 1 de «Requalificação do Moinho» está aberta
     Quando a Ana filtra os lotes por:
       | filtro    | valor |
@@ -206,6 +214,7 @@ Funcionalidade: Comparar de 2 a 4 lotes
     E que a Ana tem o e-mail verificado "ana@exemplo.test" e o acesso aprovado
     E a Ana tem sessão iniciada
     E a Ana abriu a descoberta
+    E a Ana expandiu todos os grupos
     E a Ana ordenou a descoberta por prazo de entrega
     E que a vista atual filtra por distância até 30 km
     E a comparação do lote 1 de «Escola Básica de Marrazes» e do lote 1 de «Requalificação do Moinho» está aberta
@@ -219,6 +228,7 @@ Funcionalidade: Comparar de 2 a 4 lotes
     E que a Ana tem o e-mail verificado "ana@exemplo.test" e o acesso aprovado
     E a Ana tem sessão iniciada
     E a Ana abriu a descoberta
+    E a Ana expandiu todos os grupos
     E a comparação do lote 1 de «Escola Básica de Marrazes» e do lote 1 de «Requalificação do Moinho» está aberta
     Quando a Ana ordena a descoberta por prazo de entrega
     E a Ana volta atrás no navegador
@@ -230,6 +240,7 @@ Funcionalidade: Comparar de 2 a 4 lotes
     E que a Ana tem o e-mail verificado "ana@exemplo.test" e o acesso aprovado
     E a Ana tem sessão iniciada
     E a Ana abriu a descoberta
+    E a Ana expandiu todos os grupos
     E a comparação do lote 1 de «Escola Básica de Marrazes» e do lote 1 de «Requalificação do Moinho» está aberta
     Quando a Ana recarrega a página
     Então a comparação mostra os 2 lotes

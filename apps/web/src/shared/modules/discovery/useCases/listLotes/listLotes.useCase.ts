@@ -1,3 +1,4 @@
+import { concursoFacts } from "../../domain/concursoFacts.js";
 import { POR_CLASSIFICAR, type CategoriaOfCpv } from "@prumod/shared/categorias";
 import { ok, type Result } from "@prumod/shared/model";
 import type { PlaceCatalogue } from "@prumod/shared/places";
@@ -187,6 +188,14 @@ export class ListLotesUseCase {
     const appliedEntidadeIds = search.entidadeIds.filter((id) => knownEntidades.has(id));
     const entidadeFilter = new EntidadeFilter(appliedEntidadeIds);
 
+    const siblings = new Map<string, CandidateLoteReadModel[]>();
+
+    for (const lote of candidates) {
+      const group = siblings.get(lote.concurso.id) ?? [];
+      group.push(lote);
+      siblings.set(lote.concurso.id, group);
+    }
+
     const commonPassing = candidates.filter((lote) =>
       commonFilters.every((filter) => filter.admits(lote)),
     );
@@ -245,6 +254,9 @@ export class ListLotesUseCase {
     const ordered: ConcursoGroup[] = [...groups.values()]
       .sort(byOrder(search.sort))
       .map(({ concurso, listed }) => ({
+        facts: concursoFacts(
+          siblings.get(concurso.id)!.map((lote) => listedLoteOf(lote, radius, places)),
+        ),
         concursoId: concurso.id,
         titulo: concurso.titulo,
         publicationDate: concurso.publicationDate,

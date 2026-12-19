@@ -1,3 +1,4 @@
+import { expandAllGroups, showLotes } from "./support/groups.js";
 import { randomUUID } from "node:crypto";
 import { categorias } from "@prumod/shared/categorias";
 import { expect, type Browser } from "@playwright/test";
@@ -348,7 +349,53 @@ When(
   },
 );
 
+Given(/^a Ana expandiu todos os grupos$/, async ({ browser }) => {
+  const { page } = await actorFor(browser, "Ana");
+
+  await expandAllGroups(page);
+});
+
+When(/^a Ana expande o grupo «([^»]+)»$/, async ({ browser }, titulo) => {
+  const { page } = await actorFor(browser, "Ana");
+
+  await page.getByRole("button", { name: `Expandir o grupo «${titulo}»`, exact: true }).click();
+  await expect(page.getByRole("button", { name: `Recolher o grupo «${titulo}»` })).toHaveAttribute(
+    "aria-expanded",
+    "true",
+    SHOW,
+  );
+});
+
+Then(
+  /^a tabela mostra apenas os concursos «([^»]+)» e «([^»]+)» recolhidos$/,
+  async ({ browser }, first, second) => {
+    const { page } = await actorFor(browser, "Ana");
+
+    await expect(page.locator("tbody[aria-label] tr")).toHaveCount(2, SHOW);
+
+    for (const titulo of [first, second])
+      await expect(
+        page.getByRole("button", { name: `Expandir o grupo «${titulo}»` }),
+      ).toHaveAttribute("aria-expanded", "false", SHOW);
+  },
+);
+
 // Observations
+
+Then(/^o resumo do concurso «([^»]+)» mostra:$/, async ({ browser }, titulo, table: DataTable) => {
+  const { page } = await actorFor(browser, "Ana");
+  const group = page.getByRole("rowgroup", { name: titulo, exact: true });
+
+  await expect(group.getByRole("button", { name: /^Expandir o grupo/ })).toBeVisible(SHOW);
+
+  for (const row of table.hashes()) {
+    const field = group
+      .locator("dl div")
+      .filter({ has: page.getByText(row["campo"]!, { exact: true }) });
+
+    await expect(field.locator("dd")).toHaveText(row["valor"]!, SHOW);
+  }
+});
 
 Then(
   /^(?:a|o) (\p{L}+) vê no cabeçalho da descoberta:$/u,
@@ -380,8 +427,9 @@ Then(
   async ({ browser }, name, titulo, first, second) => {
     const { page } = await actorFor(browser, name);
 
+    await showLotes(page, titulo);
     await expect(
-      page.locator(`tbody[aria-label="${titulo}"]`).locator("tr:not(:first-child) td:first-child"),
+      page.locator(`tbody[aria-label="${titulo}"]`).locator("tr[data-lote-id] td:first-child"),
     ).toHaveText([String(first), String(second)], SHOW);
   },
 );
@@ -391,8 +439,9 @@ Then(
   async ({ browser }, name, titulo, numero) => {
     const { page } = await actorFor(browser, name);
 
+    await showLotes(page, titulo);
     await expect(
-      page.locator(`tbody[aria-label="${titulo}"]`).locator("tr:not(:first-child) td:first-child"),
+      page.locator(`tbody[aria-label="${titulo}"]`).locator("tr[data-lote-id] td:first-child"),
     ).toHaveText([String(numero)], SHOW);
   },
 );

@@ -90,6 +90,7 @@ Funcionalidade: Citar um excerto de um concurso para preparar o contexto do assi
     E que a Ana tem o e-mail verificado "ana@exemplo.test" e o acesso aprovado
     E a Ana tem sessão iniciada
     E a Ana abriu a descoberta
+    E a Ana expandiu todos os grupos
     E a Ana abriu o concurso «Escola Básica de Marrazes»
     Quando a Ana seleciona o texto «Município de Leiria» no campo «entidade adjudicante» e cita-o com «Citar excerto» e a nota «Confirmar no anúncio de alteração»
     Então o contexto por enviar mostra a citação «Município de Leiria» com a nota «Confirmar no anúncio de alteração» e a origem «Escola Básica de Marrazes · Anúncio 1001/2026 · entidade adjudicante»
@@ -99,6 +100,7 @@ Funcionalidade: Citar um excerto de um concurso para preparar o contexto do assi
     E que a Ana tem o e-mail verificado "ana@exemplo.test" e o acesso aprovado
     E a Ana tem sessão iniciada
     E a Ana abriu a descoberta
+    E a Ana expandiu todos os grupos
     E a Ana abriu o concurso «Escola Básica de Marrazes»
     Quando a Ana seleciona texto que atravessa «entidade adjudicante» e «plataforma»
     Então a Ana não vê o botão «Citar excerto»

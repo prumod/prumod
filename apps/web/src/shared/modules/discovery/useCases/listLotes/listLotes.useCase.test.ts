@@ -63,3 +63,65 @@ describe("ListLotesUseCase over 10 000 lotes", () => {
     expect(performance.now() - started).toBeLessThan(1_000);
   });
 });
+
+it("summarises all lotes when a sibling lies outside the radius", async () => {
+  const concurso = {
+    id: "concurso",
+    titulo: "Concurso",
+    entidadeId: "entidade",
+    entidadeDesignacao: "Município",
+    publicationDate: "2026-12-02",
+    deadline: null,
+    alterado: false,
+    intencaoCancelamento: false,
+    lotesAlterados: false,
+  };
+
+  const inside: PublicLoteReadModel = {
+    id: "inside",
+    numero: 1,
+    obra: "Obra 1",
+    placeKind: "freguesia",
+    placeId: "100934",
+    distritoCode: "10",
+    latitude: 39.7436,
+    longitude: -8.8071,
+    pointApproximate: false,
+    valorCents: 100_000,
+    prazoExecucaoDias: null,
+    categoriaCpv: "1",
+    concurso,
+  };
+
+  const outside: PublicLoteReadModel = {
+    ...inside,
+    id: "outside",
+    numero: 2,
+    latitude: 41,
+    valorCents: 200_000,
+  };
+
+  const useCase = new ListLotesUseCase({
+    lotes: new InMemoryLoteRepositorySpy([inside, outside]),
+    recolhas: new InMemoryRecolhaRepositorySpy([]),
+    places: PlaceCatalogue.caop2025(),
+  });
+
+  const result = (
+    await useCase.execute(
+      {
+        company: {
+          id: "company",
+          location: { latitude: 39.7436, longitude: -8.8071 },
+          radius: 50,
+        },
+        now: new Date("2026-12-02T10:00:00Z"),
+      },
+      defaultSearch,
+    )
+  ).getOrThrow();
+
+  expect(result.groups[0]?.lotes.map((lote) => lote.id)).toEqual(["inside"]);
+  expect(result.groups[0]?.facts.count).toBe(2);
+  expect(result.groups[0]?.facts.totalCents).toBe(300_000);
+});

@@ -50,7 +50,7 @@ function RecolhaNoticeView({ notice }: { notice: RecolhaNoticeViewModel }) {
 export type TableSelection = {
   readonly selected: ReadonlySet<string>;
   readonly focus: string | null;
-  readonly collapsed: ReadonlySet<string>;
+  readonly expanded: ReadonlySet<string>;
   onClick(loteId: string, modifiers: Modifiers): void;
   onFocus(loteId: string): void;
   /** A key pressed on a lote row; true when it was a selection key, so the browser does nothing else. */
@@ -70,7 +70,7 @@ const rowTone = {
 
 // One table: each concurso is a group with its estado and prazo de entrega, then its lotes. The
 // group's «Consultar» button opens the concurso in the consulta. A lote row is selected like a file
-// (PRD story 24); a group with several lotes can be collapsed. The selection keys act only on a
+// (PRD story 24); every group starts collapsed. The selection keys act only on a
 // lote row with the focus, so they never reach a text field.
 export function LoteTableView({
   table,
@@ -101,7 +101,7 @@ export function LoteTableView({
   }, [focus]);
 
   const visible = table.groups
-    .filter((group) => !selection.collapsed.has(group.concursoId))
+    .filter((group) => selection.expanded.has(group.concursoId))
     .flatMap((group) => group.lotes.map((lote) => lote.id));
 
   const tabStop = focus !== null && visible.includes(focus) ? focus : (visible[0] ?? null);
@@ -125,26 +125,13 @@ export function LoteTableView({
           <table
             ref={tableRef}
             role="grid"
-            aria-label="Lotes"
+            aria-label="Concursos"
             aria-multiselectable="true"
             onKeyDown={handleKeyDown}
             className="min-w-full rounded-lg border border-line bg-panel text-sm"
           >
-            <thead>
-              <tr>
-                {columns.map((column) => (
-                  <th
-                    key={column}
-                    scope="col"
-                    className="text-xs font-semibold whitespace-nowrap text-muted"
-                  >
-                    {column}
-                  </th>
-                ))}
-              </tr>
-            </thead>
             {table.groups.map((group) => {
-              const collapsed = selection.collapsed.has(group.concursoId);
+              const collapsed = !selection.expanded.has(group.concursoId);
 
               return (
                 <tbody key={group.concursoId} aria-label={group.titulo}>
@@ -152,16 +139,15 @@ export function LoteTableView({
                     <th scope="rowgroup" colSpan={columns.length}>
                       <span className="flex flex-wrap items-baseline justify-between gap-x-4">
                         <span className="flex items-baseline gap-2">
-                          {group.lotes.length > 1 ? (
-                            <Button
-                              aria-label={`${collapsed ? "Expandir" : "Recolher"} o grupo «${group.titulo}»`}
-                              aria-expanded={!collapsed}
-                              onClick={() => selection.onToggleGroup(group.concursoId)}
-                              className="m-0 w-5 rounded-[5px] border-0 bg-transparent p-0 text-muted hover:bg-panel"
-                            >
-                              {collapsed ? "▸" : "▾"}
-                            </Button>
-                          ) : null}
+                          <Button
+                            aria-label={`${collapsed ? "Expandir" : "Recolher"} o grupo «${group.titulo}»`}
+                            aria-expanded={!collapsed}
+                            onClick={() => selection.onToggleGroup(group.concursoId)}
+                            className="m-0 w-5 rounded-[5px] border-0 bg-transparent p-0 text-muted hover:bg-panel"
+                          >
+                            {collapsed ? "▸" : "▾"}
+                          </Button>
+
                           <span className="font-semibold">{group.titulo}</span>
                         </span>
                         <span className="flex flex-wrap items-center gap-x-4 text-xs text-muted">
@@ -176,8 +162,29 @@ export function LoteTableView({
                           </Button>
                         </span>
                       </span>
+                      <dl className="mt-2 flex flex-wrap gap-x-6 gap-y-2 text-left text-xs font-normal">
+                        {group.fields.map(({ label, value }) => (
+                          <div key={label}>
+                            <dt className="text-muted">{label}</dt>
+                            <dd className="m-0 font-medium">{value}</dd>
+                          </div>
+                        ))}
+                      </dl>
                     </th>
                   </tr>
+                  {collapsed ? null : (
+                    <tr>
+                      {columns.map((column) => (
+                        <th
+                          key={column}
+                          scope="col"
+                          className="text-xs font-semibold whitespace-nowrap text-muted"
+                        >
+                          {column}
+                        </th>
+                      ))}
+                    </tr>
+                  )}
                   {collapsed
                     ? null
                     : group.lotes.map((lote) => {

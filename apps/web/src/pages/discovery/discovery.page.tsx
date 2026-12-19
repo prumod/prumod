@@ -110,7 +110,7 @@ export function DiscoveryPage() {
   // The places ticked in the location filter. They are in memory, so a reload empties them.
   const [selection, setRawSelection] = useState<readonly string[]>([]);
 
-  // The lote selection and the collapsed groups are in memory too, apart from the places (PRD
+  // The lote selection and the expanded groups are in memory too, apart from the places (PRD
   // rule 3). Only the lotes the table shows can stay selected (PRD rule 2).
   const [rawLoteSelection, setRawLoteSelection] = useState(SelectionGestures.empty);
 
@@ -133,7 +133,7 @@ export function DiscoveryPage() {
     setRawLoteSelection(next);
   }
 
-  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
+  const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
 
   const listing = DiscoveryView.listing(view);
 
@@ -193,7 +193,7 @@ export function DiscoveryPage() {
 
   const gestures = new SelectionGestures(
     groups
-      .filter((group) => !collapsed.has(group.concursoId))
+      .filter((group) => expanded.has(group.concursoId))
       .flatMap((group) => group.lotes.map((lote) => lote.id)),
   );
 
@@ -349,7 +349,7 @@ export function DiscoveryPage() {
           .map((group) => group.concursoId),
       );
 
-      setCollapsed((current) => new Set([...current].filter((id) => !holding.has(id))));
+      setExpanded((current) => new Set([...current, ...holding]));
     }
 
     setLoteSelection(SelectionGestures.of(next.selection.loteIds));
@@ -488,7 +488,7 @@ export function DiscoveryPage() {
   const tableSelection: TableSelection = {
     selected: new Set(loteSelection.loteIds),
     focus: loteSelection.focus,
-    collapsed,
+    expanded,
     onClick: (loteId, modifiers) =>
       setLoteSelection(gestures.click(loteSelection, loteId, modifiers)),
     onFocus: (loteId) => setLoteSelection(gestures.focus(loteSelection, loteId)),
@@ -513,7 +513,7 @@ export function DiscoveryPage() {
       openConcurso(concursoId);
     },
     onToggleGroup: (concursoId) =>
-      setCollapsed((current) =>
+      setExpanded((current) =>
         current.has(concursoId)
           ? new Set([...current].filter((id) => id !== concursoId))
           : new Set([...current, concursoId]),

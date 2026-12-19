@@ -1,3 +1,4 @@
+import { expandAllGroups } from "./support/groups.js";
 import { randomUUID } from "node:crypto";
 import { expect } from "@playwright/test";
 import type { Browser, Page } from "@playwright/test";
@@ -199,14 +200,15 @@ Then(/^o aviso não mostra mais nada além destas datas e ligações$/, async ({
 Then(/^a tabela lista os lotes:$/, async ({ browser }, table: DataTable) => {
   const page = await anaPage(browser);
 
-  await expect(page.locator("tbody[aria-label] tr:not(:first-child)")).toHaveCount(
+  await expandAllGroups(page);
+  await expect(page.locator("tbody[aria-label] tr[data-lote-id]")).toHaveCount(
     table.hashes().length,
     SHOW,
   );
 
   const listed = await page.locator("tbody[aria-label]").evaluateAll((bodies) =>
     bodies.flatMap((body) =>
-      Array.from(body.querySelectorAll("tr:not(:first-child)")).map((row) => {
+      Array.from(body.querySelectorAll("tr[data-lote-id]")).map((row) => {
         const cells = Array.from(row.querySelectorAll("td")).map(
           (cell) => cell.textContent?.trim() ?? "",
         );

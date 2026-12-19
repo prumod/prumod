@@ -116,6 +116,7 @@ Funcionalidade: Enviar comentários e citações ao assistente
     E a Ana tem sessão iniciada
     E a Ana abriu a descoberta
     E que a Ana tem o comentário «Estas interessam, mas a equipa está ocupada até dezembro» por enviar sobre o lote 1 de «Escola Básica de Marrazes»
+    E a Ana expandiu todos os grupos
     E a Ana clicou no lote 1 de «Escola Básica de Marrazes» e fez Ctrl+clique no lote 1 de «Pavilhão Desportivo»
     Quando a Ana clica em «Comentar» na barra de seleção
     Então a caixa do comentário tem «Enviar ao assistente» desmarcada
@@ -133,6 +134,7 @@ Funcionalidade: Enviar comentários e citações ao assistente
     E a Ana tem sessão iniciada
     E a Ana abriu a descoberta
     E que a Ana enviou o comentário «compara estes dois» sobre o lote 1 de «Escola Básica de Marrazes» e o lote 1 de «Pavilhão Desportivo»
+    E a Ana expandiu todos os grupos
     E a seleção de lotes atual tem o lote 1 de «Requalificação do Moinho»
     Quando a Ana clica na mensagem «Comentário sobre “Escola Básica de Marrazes, Pavilhão Desportivo”»
     Então a página mostra o comentário «compara estes dois» com os lotes «Escola Básica de Marrazes» e «Pavilhão Desportivo»

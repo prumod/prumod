@@ -1,3 +1,4 @@
+import { showLotes } from "./support/groups.js";
 import { categorias } from "@prumod/shared/categorias";
 import { expect } from "@playwright/test";
 import type { Locator, Page } from "@playwright/test";
@@ -116,6 +117,7 @@ Given(
     const { page } = await actorFor(browser, "Ana");
 
     await page.reload();
+    await showLotes(page, await currentConcurso());
     await expect(page.getByRole("heading", { name: "Concursos dentro do raio" })).toBeVisible(SHOW);
   },
 );
@@ -146,6 +148,7 @@ When(
   async ({ browser }, name, numero, titulo) => {
     const { page } = await actorFor(browser, name);
 
+    await showLotes(page, titulo);
     await categoriaInTable(page, titulo, numero)
       .getByRole("button", { name: editorButton(numero) })
       .click();
@@ -156,6 +159,7 @@ When(
   /^(?:a|o) (\p{L}+) define a categoria do lote (\d+) de «([^»]+)» como «([^»]+)»$/u,
   async ({ browser }, name, numero, titulo, label) => {
     const { page } = await actorFor(browser, name);
+    await showLotes(page, titulo);
     const cell = categoriaInTable(page, titulo, numero);
     const option = cell.getByRole("button", { name: label, exact: true });
 

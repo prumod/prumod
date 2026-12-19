@@ -1,3 +1,4 @@
+import { showLotes } from "./support/groups.js";
 import { randomUUID } from "node:crypto";
 import { expect } from "@playwright/test";
 import type { Locator, Page } from "@playwright/test";
@@ -42,6 +43,8 @@ function lotesNamed(text: string) {
 }
 
 async function selectLotes(page: Page, lotes: readonly (readonly [string, string])[]) {
+  for (const [, titulo] of lotes) await showLotes(page, titulo);
+
   for (const [index, [numero, titulo]] of lotes.entries())
     await loteRow(page, numero, titulo).click(index === 0 ? undefined : { modifiers: ["Control"] });
 }
@@ -331,6 +334,7 @@ Then(
     const lotes = [[numero, titulo], ...(otherNumero ? [[otherNumero, otherTitulo]] : [])];
 
     for (const [each, eachTitulo] of lotes) {
+      await showLotes(page, eachTitulo!);
       const row = loteRow(page, each!, eachTitulo!);
 
       // The row must be listed: a missing row has no mark either.

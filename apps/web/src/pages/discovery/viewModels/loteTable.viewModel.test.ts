@@ -1,3 +1,4 @@
+import { concursoFacts } from "../../../shared/modules/discovery/discovery.js";
 import { describe, expect, it } from "vitest";
 import type { LoteList } from "../../../shared/modules/discovery/discovery.js";
 import { LoteTableViewModel } from "./loteTable.viewModel.js";
@@ -32,6 +33,7 @@ describe("the text of the table", () => {
         groups: [
           {
             concursoId: "c",
+            facts: concursoFacts([]),
             titulo: "Obra",
             publicationDate: "2026-12-02",
             deadline: null,
@@ -68,6 +70,7 @@ describe("the text of the table", () => {
     // result verification
     const group = {
       concursoId: "c",
+      facts: concursoFacts([]),
       titulo: "Obra",
       publicationDate: "2026-12-02",
       deadline: null,
