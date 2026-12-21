@@ -23,6 +23,7 @@
     "@tanstack/react-start": "^1.169.4",
     "@ui-sdk/core": "^0.1.0-beta.6",
     "@ui-sdk/react": "^0.1.0-beta.6",
+    "@xstate/react": "7.0.0-beta.1",
     "ai": "7.0.188",
     "better-auth": "catalog:",
     "drizzle-orm": "catalog:",
@@ -35,6 +36,7 @@
     "topojson-client": "3.1.0",
     "varlock": "catalog:",
     "workers-ai-provider": "4.0.1",
+    "xstate": "6.0.0-beta.13",
     "zod": "catalog:"
   },
   "devDependencies": {

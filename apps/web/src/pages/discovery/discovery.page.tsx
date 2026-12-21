@@ -2,7 +2,8 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import { getRouteApi, useRouter } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { AssistantOptions } from "./components/assistantOptions.js";
-import { AssistantPanel, type AssistantViewChange } from "./components/assistantPanel.js";
+import { AssistantPanel } from "./components/assistantPanel.js";
+import type { AssistantViewChange } from "./components/assistantPanelMachine.js";
 import { ComparisonPanel } from "./components/comparisonPanel.js";
 import { ConcursoConsultaView } from "./components/consultaPanel.js";
 import { FilterControls } from "./components/filterControls.js";
