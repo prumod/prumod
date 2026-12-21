@@ -1,4 +1,4 @@
-import type { Access } from "../../domain/Access.entity.js";
+import type { Access, AccessStatus } from "../../domain/Access.entity.js";
 import type { PersonAccessReadModel } from "../../domain/personAccess.readModel.js";
 
 export interface AccessRepository {
@@ -7,7 +7,14 @@ export interface AccessRepository {
   // partial index allows one administrator). Returns nothing; callers read the row back.
   insertAccessIfAbsent(access: Access): Promise<void>;
   hasAdministrator(): Promise<boolean>;
-  save(access: Access): Promise<void>;
+  /** Replaces a row only when every mutable value still matches the caller's read. */
+  replaceIfCurrent(current: Access, next: Access): Promise<boolean>;
+  /** Changes only status fields when the row still has the status read by the caller. */
+  transitionStatus(
+    userId: string,
+    expectedStatus: AccessStatus,
+    nextStatus: AccessStatus,
+  ): Promise<boolean>;
   listPeople(): Promise<PersonAccessReadModel[]>;
   installationCompanyId(): Promise<string>;
 }

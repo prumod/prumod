@@ -1,4 +1,5 @@
-import { asc, eq, sql } from "drizzle-orm";
+import { and, asc, eq, sql } from "drizzle-orm";
+import { z } from "zod";
 import { user } from "@prumod/db/schema/auth";
 import type { Database } from "@prumod/db";
 import { companyTable } from "../../../company/company.server.js";
@@ -24,6 +25,11 @@ function toRow(access: Access) {
     companyId: access.companyId,
   };
 }
+
+const UniqueViolation = z.union([
+  z.object({ code: z.literal("23505") }),
+  z.object({ cause: z.object({ code: z.literal("23505") }) }),
+]);
 
 export class DrizzleAccessRepository implements AccessRepository {
   constructor(private readonly db: Database) {}
@@ -52,11 +58,37 @@ export class DrizzleAccessRepository implements AccessRepository {
     return rows.length > 0;
   }
 
-  async save(access: Access) {
-    await this.db
+  async replaceIfCurrent(current: Access, next: Access) {
+    try {
+      const rows = await this.db
+        .update(accessTable)
+        .set(toRow(next))
+        .where(
+          and(
+            eq(accessTable.userId, current.userId),
+            eq(accessTable.administrator, current.administrator),
+            eq(accessTable.status, current.status),
+            eq(accessTable.companyId, current.companyId),
+          ),
+        )
+        .returning({ userId: accessTable.userId });
+
+      return rows.length === 1;
+    } catch (error) {
+      if (UniqueViolation.safeParse(error).success) return false;
+
+      throw error;
+    }
+  }
+
+  async transitionStatus(userId: string, expectedStatus: AccessStatus, nextStatus: AccessStatus) {
+    const rows = await this.db
       .update(accessTable)
-      .set(toRow(access))
-      .where(eq(accessTable.userId, access.userId));
+      .set({ status: nextStatus, approved: nextStatus === "approved" })
+      .where(and(eq(accessTable.userId, userId), eq(accessTable.status, expectedStatus)))
+      .returning({ userId: accessTable.userId });
+
+    return rows.length === 1;
   }
 
   async listPeople(): Promise<PersonAccessReadModel[]> {

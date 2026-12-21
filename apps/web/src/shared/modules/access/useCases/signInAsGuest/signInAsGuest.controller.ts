@@ -42,6 +42,11 @@ export const signInAsGuest = createServerFn({ method: "POST" })
 
     return result.match({
       ok: (access) => ({ administrator: access.administrator, status: access.status }),
-      err: (error: never) => error,
+      err: (error) => {
+        throw Response.json(
+          { error: error.message },
+          { status: HttpStatus.Conflict, headers: { "Cache-Control": "no-store" } },
+        );
+      },
     });
   });

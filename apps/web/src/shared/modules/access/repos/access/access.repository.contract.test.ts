@@ -62,20 +62,76 @@ function contract(name: string, createHarness: () => Promise<Harness>) {
       expect(await harness.repository.findAccess(bruno.userId)).toBeUndefined();
     });
 
-    it("saves a status change and reads it back", async () => {
+    it("replaces a row only when the caller's read is still current", async () => {
       await harness.addPerson(ana);
       await harness.repository.insertAccessIfAbsent(
         new Access(ana.userId, false, "pending", harness.companyId),
       );
       const current = await harness.repository.findAccess(ana.userId);
 
-      await harness.repository.save(
-        current!
-          .approve(new Access(helena.userId, true, "approved", harness.companyId))
-          .getOrThrow(),
-      );
+      expect(
+        await harness.repository.replaceIfCurrent(
+          current!,
+          current!
+            .approve(new Access(helena.userId, true, "approved", harness.companyId))
+            .getOrThrow(),
+        ),
+      ).toBe(true);
+
+      expect(
+        await harness.repository.replaceIfCurrent(
+          current!,
+          new Access(ana.userId, false, "revoked", harness.companyId),
+        ),
+      ).toBe(false);
 
       expect((await harness.repository.findAccess(ana.userId))?.status).toBe("approved");
+    });
+
+    it("transitions status only when the observed status is still current", async () => {
+      await harness.addPerson(ana);
+      await harness.repository.insertAccessIfAbsent(
+        new Access(ana.userId, false, "pending", harness.companyId),
+      );
+
+      expect(await harness.repository.transitionStatus(ana.userId, "pending", "approved")).toBe(
+        true,
+      );
+      expect(await harness.repository.transitionStatus(ana.userId, "pending", "revoked")).toBe(
+        false,
+      );
+
+      expect(await harness.repository.findAccess(ana.userId)).toMatchObject({
+        administrator: false,
+        companyId: harness.companyId,
+        status: "approved",
+      });
+    });
+
+    it("does not transition an unknown person", async () => {
+      expect(await harness.repository.transitionStatus("nobody", "pending", "approved")).toBe(
+        false,
+      );
+    });
+
+    it("does not promote a second administrator", async () => {
+      await harness.addPerson(helena);
+      await harness.addPerson(ana);
+      await harness.repository.insertAccessIfAbsent(
+        new Access(helena.userId, true, "approved", harness.companyId),
+      );
+      await harness.repository.insertAccessIfAbsent(
+        new Access(ana.userId, false, "approved", harness.companyId),
+      );
+      const current = await harness.repository.findAccess(ana.userId);
+
+      expect(
+        await harness.repository.replaceIfCurrent(
+          current!,
+          new Access(ana.userId, true, "approved", harness.companyId),
+        ),
+      ).toBe(false);
+      expect((await harness.repository.findAccess(ana.userId))?.administrator).toBe(false);
     });
 
     it("lists pending people first, then by name", async () => {
