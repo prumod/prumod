@@ -1,5 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
-import { getRequest, setResponseStatus } from "@tanstack/react-start/server";
+import { getRequest, setResponseHeader, setResponseStatus } from "@tanstack/react-start/server";
 import { ENV } from "../../../../../../env.server.js";
 import {
   createAccessContextRepositories,
@@ -25,7 +25,12 @@ import {
   parseSendMessageInput,
   type SendMessageWireBody,
 } from "./sendMessage.schema.js";
-import { InvalidMessageInput, type SendMessageException } from "./sendMessage.useCase.js";
+import {
+  DailyRequestLimitReached,
+  InvalidMessageInput,
+  type SendMessageException,
+} from "./sendMessage.useCase.js";
+import { enforceRateLimit } from "../../../../../../shared/api/rateLimit.server.js";
 
 export type SendMessageOutputDto =
   | {
@@ -55,6 +60,8 @@ function answered(
 ): SendMessageOutputDto {
   setResponseStatus(sendMessageStatusOf(exception));
 
+  if (exception instanceof DailyRequestLimitReached) setResponseHeader("Retry-After", "86400");
+
   return body;
 }
 
@@ -74,6 +81,11 @@ export const sendMessage = createServerFn({ method: "POST" })
     });
 
     if (!context.isOk) throw accessRefusalResponse(context.error);
+
+    await enforceRateLimit(runtime.db, request, [
+      { name: "assistant-send-ip", max: 10 },
+      { name: "assistant-send-account", max: 20, identity: context.value.user.id },
+    ]);
 
     const parsed = parseSendMessageInput(data);
 

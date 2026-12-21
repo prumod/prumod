@@ -10,3 +10,4 @@
 - [Tiago's reference notes](https://obsidian-vault-khaki.vercel.app/) on architecture, testing, security, infrastructure, and AI agents are study material with search and a graph view. When they differ from this repository, the code and project documentation take precedence.
 - [Agent guidance](agents/) is written specifically for coding agents. `AGENTS.md` links to these guides when their conditions apply.
 - The repository [README](../README.md) is the short entry point: get started, run, contribute, and deploy at a glance. The root [GLOSSARY](../GLOSSARY.md) records shared product terminology.
+- [Request rate limits](reference/rate-limits.md) lists the loopable authentication and assistant entry points, their IP and account caps, and the behavior of a 1,000-request burst.
