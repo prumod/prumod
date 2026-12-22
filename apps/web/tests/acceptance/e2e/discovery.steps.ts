@@ -9,6 +9,7 @@ import { database } from "./support/database.js";
 import { actorFor, ORIGIN } from "./support/actors.js";
 import { lastRefusalStatus, recordRefusalStatus, resetRefusalStatus } from "./support/refusal.js";
 import { serverFunctionId } from "../../support/serverFunctions.js";
+import { ownClientAddress } from "../../support/clientAddress.js";
 
 const SHOW = { timeout: 30_000 };
 
@@ -306,7 +307,11 @@ async function learnListLotesRequest(
   );
 
   const cookies = await signInWithFakeGoogle(request, ORIGIN, identity);
-  const context = await browser.newContext({ baseURL: ORIGIN });
+
+  const context = await browser.newContext({
+    baseURL: ORIGIN,
+    extraHTTPHeaders: ownClientAddress(),
+  });
 
   try {
     await addSessionCookies(context, ORIGIN, cookies);

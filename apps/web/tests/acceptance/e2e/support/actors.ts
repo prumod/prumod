@@ -1,4 +1,5 @@
 import type { Browser, BrowserContext, Page } from "@playwright/test";
+import { ownClientAddress } from "../../../support/clientAddress.js";
 
 // Must match baseURL in playwright.config.ts, which names the port once for the run.
 export const ORIGIN = "http://127.0.0.1:" + process.env.PRUMOD_E2E_PORT;
@@ -35,7 +36,9 @@ export async function actorFor(browser: Browser, name: string): Promise<Actor> {
 
   if (existing) return existing;
 
-  const actor = await openActor(await browser.newContext({ baseURL: ORIGIN }));
+  const actor = await openActor(
+    await browser.newContext({ baseURL: ORIGIN, extraHTTPHeaders: ownClientAddress() }),
+  );
 
   actors.set(name, actor);
 
@@ -48,7 +51,11 @@ export async function actorWithoutScripts(browser: Browser, name: string): Promi
   if (actors.has(name)) throw new Error(name + " already has a browser that runs JavaScript.");
 
   const actor = await openActor(
-    await browser.newContext({ baseURL: ORIGIN, javaScriptEnabled: false }),
+    await browser.newContext({
+      baseURL: ORIGIN,
+      extraHTTPHeaders: ownClientAddress(),
+      javaScriptEnabled: false,
+    }),
   );
 
   actors.set(name, actor);

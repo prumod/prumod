@@ -1,5 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { ENV } from "../../../env.server.js";
 import { getRuntime } from "../../../runtime.server.js";
+import { enforceRateLimit } from "../../../shared/api/rateLimit.server.js";
 
 // Only these method and path pairs reach better-auth. Every other path answers 404, and so do the
 // Google ones on a read-only stage, which has no Google sign-in: a Google callback there never
@@ -30,6 +32,10 @@ async function handle(request: Request) {
   );
 
   if (!allowed) return notFound();
+
+  await enforceRateLimit(ENV, request, [
+    { name: `auth:${path}`, max: path.endsWith("/sign-in/social") ? 10 : 60 },
+  ]);
 
   return runtime.auth.handler(request);
 }

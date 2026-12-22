@@ -5,8 +5,10 @@ import { z } from "zod";
 import { HttpStatus } from "../../../../api/httpStatus.js";
 import { accessRefusalResponse, OriginNotAllowed } from "../../access.server.js";
 import { createAccessRepository } from "../../../../../compositionRoot.server.js";
+import { ENV } from "../../../../../env.server.js";
 import { getRuntime } from "../../../../../runtime.server.js";
 import { SignInAsGuestUseCase } from "./signInAsGuest.useCase.js";
+import { enforceRateLimit } from "../../../../api/rateLimit.server.js";
 
 const SignInAsGuestInput = z.object({ role: z.enum(guestRoles) });
 
@@ -17,6 +19,8 @@ export const signInAsGuest = createServerFn({ method: "POST" })
   .validator(SignInAsGuestInput)
   .handler(async ({ data }) => {
     const runtime = getRuntime();
+
+    await enforceRateLimit(ENV, getRequest(), [{ name: "guest-sign-in", max: 10 }]);
 
     setResponseHeader("Cache-Control", "no-store");
 

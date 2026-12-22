@@ -10,6 +10,7 @@ import {
   recordRefusalStatus,
   resetRefusalStatus,
 } from "./support/refusal.js";
+import { ownClientAddress } from "../../support/clientAddress.js";
 
 const SHOW = { timeout: 30_000 };
 
@@ -78,7 +79,11 @@ export async function withLearnerPage<T>(
   );
 
   const cookies = await signInWithFakeGoogle(request, ORIGIN, identity);
-  const context = await browser.newContext({ baseURL: ORIGIN });
+
+  const context = await browser.newContext({
+    baseURL: ORIGIN,
+    extraHTTPHeaders: ownClientAddress(),
+  });
 
   try {
     await addSessionCookies(context, ORIGIN, cookies);
