@@ -1,5 +1,5 @@
 import { Spy } from "@prumod/shared/model";
-import { Access } from "../../domain/Access.entity.js";
+import { Access, type AccessStatus } from "../../domain/Access.entity.js";
 import type { PersonAccessReadModel } from "../../domain/personAccess.readModel.js";
 import type { AccessRepository } from "./access.repository.js";
 
@@ -40,10 +40,42 @@ export class InMemoryAccessRepositorySpy extends Spy<AccessRepository> implement
     return [...this.accesses.values()].some((access) => access.administrator);
   }
 
-  async save(access: Access) {
-    this.record("save", access);
+  async grantGuestAccess(access: Access) {
+    this.record("grantGuestAccess", access);
 
-    this.accesses.set(access.userId, access);
+    if (access.administrator)
+      [...this.accesses.values()]
+        .filter((other) => other.administrator && other.userId !== access.userId)
+        .forEach((other) =>
+          this.accesses.set(
+            other.userId,
+            new Access(other.userId, false, other.status, other.companyId),
+          ),
+        );
+
+    const existing = this.accesses.get(access.userId);
+
+    const granted = existing
+      ? new Access(access.userId, access.administrator, access.status, existing.companyId)
+      : access;
+
+    this.accesses.set(access.userId, granted);
+
+    return granted;
+  }
+
+  async transitionStatus(userId: string, expectedStatus: AccessStatus, nextStatus: AccessStatus) {
+    this.record("transitionStatus", userId, expectedStatus, nextStatus);
+    const current = this.accesses.get(userId);
+
+    if (!current || current.status !== expectedStatus) return false;
+
+    this.accesses.set(
+      userId,
+      new Access(current.userId, current.administrator, nextStatus, current.companyId),
+    );
+
+    return true;
   }
 
   // Same order as DrizzleAccessRepository.listPeople: pending first, then by name.
