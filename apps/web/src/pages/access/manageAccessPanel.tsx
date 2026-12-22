@@ -1,11 +1,6 @@
-import { useEffect, useReducer, useRef } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { PersonOutputDto } from "../../shared/modules/access/useCases/listPeople/listPeople.controller.js";
 import { box, primaryButton, secondaryButton } from "./accessStyles.js";
-import {
-  initialManageAccessState,
-  manageAccessMessage,
-  manageAccessReducer,
-} from "./manageAccess.js";
 
 const statusLabels = { pending: "pendente", approved: "aprovado", revoked: "revogado" } as const;
 
@@ -18,6 +13,21 @@ type ChangeAccess = (input: {
   data: { userId: string; action: AccessAction };
 }) => Promise<{ readonly userId: string; readonly status: PersonOutputDto["status"] }>;
 
+const peopleQueryKey = ["listPeople"] as const;
+const changeMutationKey = ["changeAccess"] as const;
+
+/** The alert to show, if any. */
+function failureMessage(changeFailed: boolean, loadFailed: boolean) {
+  if (changeFailed && loadFailed)
+    return "Não foi possível alterar o acesso nem carregar a lista atualizada.";
+
+  if (loadFailed) return "Não foi possível carregar os acessos.";
+
+  if (changeFailed) return "Não foi possível alterar o acesso.";
+
+  return null;
+}
+
 export function ManageAccess({
   currentUserId,
   readOnly,
@@ -29,61 +39,37 @@ export function ManageAccess({
   listPeopleFn: ListPeople;
   changeAccessFn: ChangeAccess;
 }) {
-  const [state, dispatch] = useReducer(manageAccessReducer, initialManageAccessState);
-  const requestGen = useRef(0);
-  const changeInFlight = useRef(false);
-  // React ignores a dispatch after unmount; this ref only stops the refresh a late change starts.
-  const mounted = useRef(true);
+  const queryClient = useQueryClient();
 
-  async function load() {
-    const currentRequestGen = ++requestGen.current;
-    dispatch({ type: "loadStarted", requestGen: currentRequestGen });
+  const people = useQuery({
+    queryKey: peopleQueryKey,
+    queryFn: () => listPeopleFn(),
+    retry: false,
+  });
 
-    try {
-      const people = await listPeopleFn();
+  const change = useMutation({
+    mutationKey: changeMutationKey,
+    mutationFn: (data: { userId: string; action: AccessAction }) => changeAccessFn({ data }),
+    // Refresh either way: a refused change (409) means the list on screen is stale.
+    onSettled() {
+      void queryClient.invalidateQueries({ queryKey: peopleQueryKey });
+    },
+  });
 
-      dispatch({ type: "loadSucceeded", requestGen: currentRequestGen, people });
-    } catch {
-      dispatch({ type: "loadFailed", requestGen: currentRequestGen });
-    }
+  function startChange(userId: string, action: AccessAction) {
+    // `change.isPending` is only true after a render; the cache already knows of a first click.
+    if (queryClient.isMutating({ mutationKey: changeMutationKey }) > 0) return;
+
+    change.mutate({ userId, action });
   }
 
-  useEffect(() => {
-    mounted.current = true;
-    void load();
-
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
-
-  async function change(userId: string, action: AccessAction) {
-    if (changeInFlight.current) return;
-
-    changeInFlight.current = true;
-    dispatch({ type: "changeStarted" });
-
-    try {
-      await changeAccessFn({ data: { userId, action } });
-
-      dispatch({ type: "changeSucceeded" });
-    } catch {
-      dispatch({ type: "changeFailed" });
-    } finally {
-      changeInFlight.current = false;
-
-      // Refresh either way: a refused change (409) means the list on screen is stale.
-      if (mounted.current) void load();
-    }
-  }
-
-  const message = manageAccessMessage(state);
+  const message = failureMessage(change.isError, people.isError);
 
   return (
     <section className={box} aria-labelledby="manage-access-title">
       <h2 id="manage-access-title">Gerir acessos</h2>
       {message ? <p role="alert">{message}</p> : null}
-      {state.load.people === null ? null : (
+      {people.data === undefined ? null : (
         <table>
           <thead>
             <tr>
@@ -94,7 +80,7 @@ export function ManageAccess({
             </tr>
           </thead>
           <tbody>
-            {state.load.people.map((person) => {
+            {people.data.map((person) => {
               const isSelf = person.userId === currentUserId;
 
               return (
@@ -109,8 +95,8 @@ export function ManageAccess({
                           <button
                             type="button"
                             className={primaryButton}
-                            disabled={state.change === "pending"}
-                            onClick={() => void change(person.userId, "approve")}
+                            disabled={change.isPending}
+                            onClick={() => startChange(person.userId, "approve")}
                           >
                             Aprovar
                           </button>
@@ -119,8 +105,8 @@ export function ManageAccess({
                           <button
                             type="button"
                             className={secondaryButton}
-                            disabled={state.change === "pending"}
-                            onClick={() => void change(person.userId, "revoke")}
+                            disabled={change.isPending}
+                            onClick={() => startChange(person.userId, "revoke")}
                           >
                             Revogar
                           </button>
