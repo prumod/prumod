@@ -1,4 +1,4 @@
-import { err, Exception, type Result } from "@prumod/shared/model";
+import { err, Exception, ok, type Result } from "@prumod/shared/model";
 import type { Access, AccessChangeRefusal } from "../../domain/Access.entity.js";
 import type { AccessRepository } from "../../repos/access/access.repository.js";
 
@@ -10,7 +10,15 @@ export class PersonNotFound extends Exception("PersonNotFound")<{ message: strin
   }
 }
 
-export type ChangeAccessRefusal = PersonNotFound | AccessChangeRefusal;
+export class AccessChangedConcurrently extends Exception("AccessChangedConcurrently")<{
+  message: string;
+}> {
+  constructor() {
+    super({ message: "O acesso foi alterado entretanto." });
+  }
+}
+
+export type ChangeAccessRefusal = PersonNotFound | AccessChangedConcurrently | AccessChangeRefusal;
 
 // Approves or revokes another person's access. The domain refuses self-changes and changes by a
 // non-administrator; this use case only loads and saves.
@@ -37,7 +45,19 @@ export class ChangeAccessUseCase {
 
     if (!changed.isOk) return changed;
 
-    await this.dependencies.repository.save(changed.value);
+    if (
+      !(await this.dependencies.repository.transitionStatus(
+        target.userId,
+        target.status,
+        changed.value.status,
+      ))
+    ) {
+      const current = await this.dependencies.repository.findAccess(target.userId);
+
+      if (current?.status === changed.value.status) return ok(current);
+
+      return err(new AccessChangedConcurrently());
+    }
 
     return changed;
   }
