@@ -7,8 +7,12 @@ export interface AccessRepository {
   // partial index allows one administrator). Returns nothing; callers read the row back.
   insertAccessIfAbsent(access: Access): Promise<void>;
   hasAdministrator(): Promise<boolean>;
-  /** Replaces a row only when every mutable value still matches the caller's read. */
-  replaceIfCurrent(current: Access, next: Access): Promise<boolean>;
+  /**
+   * In one transaction: demotes every other administrator when the guest's access is an
+   * administrator's, then inserts the guest's access or updates its status and role (keeping its
+   * company). Concurrent calls take turns, so the last guest administrator holds the role.
+   */
+  grantGuestAccess(access: Access): Promise<Access>;
   /** Changes only status fields when the row still has the status read by the caller. */
   transitionStatus(
     userId: string,

@@ -62,30 +62,36 @@ function contract(name: string, createHarness: () => Promise<Harness>) {
       expect(await harness.repository.findAccess(bruno.userId)).toBeUndefined();
     });
 
-    it("replaces a row only when the caller's read is still current", async () => {
+    it("hands the administrator role over to a guest administrator", async () => {
+      await harness.addPerson(helena);
       await harness.addPerson(ana);
       await harness.repository.insertAccessIfAbsent(
-        new Access(ana.userId, false, "pending", harness.companyId),
+        new Access(helena.userId, true, "approved", harness.companyId),
       );
-      const current = await harness.repository.findAccess(ana.userId);
 
       expect(
-        await harness.repository.replaceIfCurrent(
-          current!,
-          current!
-            .approve(new Access(helena.userId, true, "approved", harness.companyId))
-            .getOrThrow(),
+        await harness.repository.grantGuestAccess(
+          new Access(ana.userId, true, "approved", harness.companyId),
         ),
-      ).toBe(true);
+      ).toMatchObject({ userId: ana.userId, administrator: true, status: "approved" });
+      expect(await harness.repository.findAccess(helena.userId)).toMatchObject({
+        administrator: false,
+        status: "approved",
+      });
+    });
 
+    it("re-approves an existing guest and keeps their company", async () => {
+      await harness.addPerson(ana);
+      await harness.repository.insertAccessIfAbsent(
+        new Access(ana.userId, false, "revoked", harness.companyId),
+      );
+
+      // The company on the argument applies only to a new row.
       expect(
-        await harness.repository.replaceIfCurrent(
-          current!,
-          new Access(ana.userId, false, "revoked", harness.companyId),
+        await harness.repository.grantGuestAccess(
+          new Access(ana.userId, false, "approved", randomUUID()),
         ),
-      ).toBe(false);
-
-      expect((await harness.repository.findAccess(ana.userId))?.status).toBe("approved");
+      ).toMatchObject({ administrator: false, status: "approved", companyId: harness.companyId });
     });
 
     it("transitions status only when the observed status is still current", async () => {
@@ -112,26 +118,6 @@ function contract(name: string, createHarness: () => Promise<Harness>) {
       expect(await harness.repository.transitionStatus("nobody", "pending", "approved")).toBe(
         false,
       );
-    });
-
-    it("does not promote a second administrator", async () => {
-      await harness.addPerson(helena);
-      await harness.addPerson(ana);
-      await harness.repository.insertAccessIfAbsent(
-        new Access(helena.userId, true, "approved", harness.companyId),
-      );
-      await harness.repository.insertAccessIfAbsent(
-        new Access(ana.userId, false, "approved", harness.companyId),
-      );
-      const current = await harness.repository.findAccess(ana.userId);
-
-      expect(
-        await harness.repository.replaceIfCurrent(
-          current!,
-          new Access(ana.userId, true, "approved", harness.companyId),
-        ),
-      ).toBe(false);
-      expect((await harness.repository.findAccess(ana.userId))?.administrator).toBe(false);
     });
 
     it("lists pending people first, then by name", async () => {

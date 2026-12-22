@@ -40,29 +40,28 @@ export class InMemoryAccessRepositorySpy extends Spy<AccessRepository> implement
     return [...this.accesses.values()].some((access) => access.administrator);
   }
 
-  async replaceIfCurrent(current: Access, next: Access) {
-    this.record("replaceIfCurrent", current, next);
-    const stored = this.accesses.get(current.userId);
+  async grantGuestAccess(access: Access) {
+    this.record("grantGuestAccess", access);
 
-    if (
-      !stored ||
-      stored.administrator !== current.administrator ||
-      stored.status !== current.status ||
-      stored.companyId !== current.companyId
-    )
-      return false;
+    if (access.administrator)
+      [...this.accesses.values()]
+        .filter((other) => other.administrator && other.userId !== access.userId)
+        .forEach((other) =>
+          this.accesses.set(
+            other.userId,
+            new Access(other.userId, false, other.status, other.companyId),
+          ),
+        );
 
-    if (
-      next.administrator &&
-      [...this.accesses.values()].some(
-        (access) => access.userId !== current.userId && access.administrator,
-      )
-    )
-      return false;
+    const existing = this.accesses.get(access.userId);
 
-    this.accesses.set(current.userId, next);
+    const granted = existing
+      ? new Access(access.userId, access.administrator, access.status, existing.companyId)
+      : access;
 
-    return true;
+    this.accesses.set(access.userId, granted);
+
+    return granted;
   }
 
   async transitionStatus(userId: string, expectedStatus: AccessStatus, nextStatus: AccessStatus) {

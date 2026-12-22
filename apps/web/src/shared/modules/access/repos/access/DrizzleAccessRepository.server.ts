@@ -1,5 +1,4 @@
-import { and, asc, eq, sql } from "drizzle-orm";
-import { z } from "zod";
+import { and, asc, eq, ne, sql } from "drizzle-orm";
 import { user } from "@prumod/db/schema/auth";
 import type { Database } from "@prumod/db";
 import { companyTable } from "../../../company/company.server.js";
@@ -26,10 +25,9 @@ function toRow(access: Access) {
   };
 }
 
-const UniqueViolation = z.union([
-  z.object({ code: z.literal("23505") }),
-  z.object({ cause: z.object({ code: z.literal("23505") }) }),
-]);
+// Serializes guest administrator grants for the length of their transaction. A row lock is not
+// enough: a waiting demotion would not see the administrator the first grant just made.
+const administratorLock = sql`select pg_advisory_xact_lock(hashtext('user_access.administrator'))`;
 
 export class DrizzleAccessRepository implements AccessRepository {
   constructor(private readonly db: Database) {}
@@ -58,27 +56,39 @@ export class DrizzleAccessRepository implements AccessRepository {
     return rows.length > 0;
   }
 
-  async replaceIfCurrent(current: Access, next: Access) {
-    try {
-      const rows = await this.db
-        .update(accessTable)
-        .set(toRow(next))
-        .where(
-          and(
-            eq(accessTable.userId, current.userId),
-            eq(accessTable.administrator, current.administrator),
-            eq(accessTable.status, current.status),
-            eq(accessTable.companyId, current.companyId),
-          ),
-        )
-        .returning({ userId: accessTable.userId });
+  async grantGuestAccess(access: Access) {
+    const upsert = this.db
+      .insert(accessTable)
+      .values(toRow(access))
+      .onConflictDoUpdate({
+        target: accessTable.userId,
+        set: {
+          administrator: access.administrator,
+          status: access.status,
+          approved: access.approved,
+        },
+      })
+      .returning();
 
-      return rows.length === 1;
-    } catch (error) {
-      if (UniqueViolation.safeParse(error).success) return false;
+    // neon-http has no interactive transactions; Neon runs a batch as one transaction.
+    const [row] = access.administrator
+      ? (
+          await this.db.batch([
+            this.db.execute(administratorLock),
+            this.db
+              .update(accessTable)
+              .set({ administrator: false })
+              .where(
+                and(eq(accessTable.administrator, true), ne(accessTable.userId, access.userId)),
+              ),
+            upsert,
+          ])
+        )[2]
+      : await upsert;
 
-      throw error;
-    }
+    if (!row) throw new Error("The guest's access was not written for " + access.userId);
+
+    return toAccess(row);
   }
 
   async transitionStatus(userId: string, expectedStatus: AccessStatus, nextStatus: AccessStatus) {
