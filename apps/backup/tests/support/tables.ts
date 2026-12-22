@@ -26,7 +26,6 @@ export const privateTables = [
   "user",
   "user_access",
   "verification",
-  "request_rate_limit",
 ] as const;
 
 /** The public tables that neither the collection tables nor the private tables name. */

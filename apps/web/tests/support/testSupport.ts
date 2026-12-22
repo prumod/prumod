@@ -313,7 +313,7 @@ export async function createTestApplication(
       },
       async reset() {
         await pool!.query({
-          text: 'TRUNCATE TABLE request_rate_limit, assistant_step, assistant_run, conversation_message, conversation, assistant_usage, company_alvara, company, session, account, verification, user_access, "user" RESTART IDENTITY CASCADE',
+          text: 'TRUNCATE TABLE assistant_step, assistant_run, conversation_message, conversation, assistant_usage, company_alvara, company, session, account, verification, user_access, "user" RESTART IDENTITY CASCADE',
         });
 
         // The application is not ready without its company, so it is seeded before the Worker starts.

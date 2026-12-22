@@ -18,6 +18,8 @@ import {
   fictionalCompany,
   roleUrl,
 } from "./src/deployment";
+import { rateLimitBindings } from "./src/rateLimitBindings";
+import { rateLimitStageOf } from "./src/rateLimits";
 
 const deployment = Effect.gen(function* () {
   const { dev } = yield* Alchemy.AlchemyContext;
@@ -282,6 +284,7 @@ export const web = Effect.gen(function* () {
       // Decided by the stage name in deploymentConfig, never by a GitHub variable.
       READ_ONLY: readOnly ? "true" : "false",
       POSTHOG_PROJECT_TOKEN: posthogToken,
+      ...rateLimitBindings(rateLimitStageOf(stage)),
       ...(yield* assistant),
     },
     dev: {

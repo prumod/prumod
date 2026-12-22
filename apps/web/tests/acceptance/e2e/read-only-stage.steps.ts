@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { storedState } from "../../support/readOnlyState.js";
 import { serverFunctionId } from "../../support/serverFunctions.js";
 import { createTestApplication, type TestApplication } from "../../support/testSupport.js";
+import { ownClientAddress } from "../../support/clientAddress.js";
 
 // The browser scenarios of features/access/read-only-stage.feature need Workers configured
 // like testing's and demo's (READ_ONLY, no Google client), so each starts its own beside the suite's,
@@ -53,7 +54,10 @@ Given(
 
     if (seeded.status !== 0) throw new Error("The fictional seed failed: " + seeded.stderr);
 
-    context = await browser.newContext({ baseURL: readOnlyStage.origin });
+    context = await browser.newContext({
+      baseURL: readOnlyStage.origin,
+      extraHTTPHeaders: ownClientAddress(),
+    });
     page = await context.newPage();
   },
 );

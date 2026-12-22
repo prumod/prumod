@@ -1,6 +1,7 @@
 import { createHmac } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import type { APIRequestContext, BrowserContext } from "@playwright/test";
+import { ownClientAddress } from "./clientAddress.js";
 
 // Test values only. They configure the disposable test Worker; no production or Google credential
 // is read or written here. Google's signature check is replaced in the test stage only (see
@@ -55,10 +56,11 @@ export async function signInWithFakeGoogle(
   identity: FakeGoogleIdentity,
 ) {
   const idToken = createFakeGoogleIdToken(identity);
+  const clientAddress = ownClientAddress();
 
   for (let attempt = 0; attempt < 3; attempt += 1) {
     const response = await request.post(origin + "/api/auth/sign-in/social", {
-      headers: { Origin: origin, Referer: origin + "/" },
+      headers: { Origin: origin, Referer: origin + "/", ...clientAddress },
       data: { provider: "google", idToken: { token: idToken } },
       maxRedirects: 0,
       timeout: 15_000,

@@ -43,7 +43,7 @@ export const confirmChanges = createServerFn({ method: "POST" })
 
     if (!context.isOk) throw accessRefusalResponse(context.error);
 
-    await enforceRateLimit(runtime.db, getRequest(), [
+    await enforceRateLimit(ENV, getRequest(), [
       { name: "assistant-confirm-ip", max: 10 },
       { name: "assistant-confirm-account", max: 20, identity: context.value.user.id },
     ]);

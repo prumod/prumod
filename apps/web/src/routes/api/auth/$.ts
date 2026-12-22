@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { ENV } from "../../../env.server.js";
 import { getRuntime } from "../../../runtime.server.js";
 import { enforceRateLimit } from "../../../shared/api/rateLimit.server.js";
 
@@ -32,7 +33,7 @@ async function handle(request: Request) {
 
   if (!allowed) return notFound();
 
-  await enforceRateLimit(runtime.db, request, [
+  await enforceRateLimit(ENV, request, [
     { name: `auth:${path}`, max: path.endsWith("/sign-in/social") ? 10 : 60 },
   ]);
 

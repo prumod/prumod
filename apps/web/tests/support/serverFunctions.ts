@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { guestIdentities } from "@prumod/auth";
 import { sql } from "drizzle-orm";
+import { ownClientAddress } from "./clientAddress.js";
 import type { TestApplication } from "./testSupport.js";
 
 // Calls the compiled server functions over HTTP, as the browser's server-function client does.
@@ -74,14 +75,23 @@ function payloadOf(data: Readonly<Record<string, string>>) {
 
 /**
  * Posts to the compiled server function from the application's own origin, with the session
- * cookie. Without `data` the request has no body, as a call without data has none.
+ * cookie. Without `data` the request has no body, as a call without data has none. Without
+ * `clientAddress` the request counts towards the limits all such callers share.
  */
 export function postServerFunction(
   application: TestApplication,
   functionName: string,
-  options: { cookie?: string; data?: Readonly<Record<string, string>> | undefined } = {},
+  options: {
+    cookie?: string;
+    data?: Readonly<Record<string, string>> | undefined;
+    clientAddress?: ReturnType<typeof ownClientAddress>;
+  } = {},
 ) {
-  const headers = new Headers({ origin: application.origin, "x-tsr-serverFn": "true" });
+  const headers = new Headers({
+    origin: application.origin,
+    "x-tsr-serverFn": "true",
+    ...options.clientAddress,
+  });
 
   if (options.cookie) headers.set("cookie", options.cookie);
 
@@ -110,9 +120,12 @@ export function getServerFunction(
   return fetch(application.origin + "/_serverFn/" + serverFunctionId(functionName), { headers });
 }
 
-/** Signs in as the guest the way the browser's «Entrar como convidado» does. */
+/** Signs in as the guest the way the browser's «Entrar como convidado» does, as a client of its own. */
 export async function signInAsGuest(application: TestApplication, role: GuestRole) {
-  const response = await postServerFunction(application, "signInAsGuest", { data: { role } });
+  const response = await postServerFunction(application, "signInAsGuest", {
+    data: { role },
+    clientAddress: ownClientAddress(),
+  });
 
   const cookie = response.headers
     .getSetCookie()

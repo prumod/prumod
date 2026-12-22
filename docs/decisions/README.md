@@ -13,3 +13,4 @@ One file per decision that is not an [ADR](../adr/): a choice about process, tes
 - [2026-12-10: Assistant reads its ownership check in one statement](2026-12-10-assistant-read-in-one-statement.md)
 - [2026-12-16: Demo answers assistant questions in the browser](2026-12-16-demo-assistant.md) (superseded)
 - [2026-12-16: Demo uses the scripted assistant runtime](2026-12-16-demo-scripted-runtime.md)
+- [2026-12-22: Rate limits use Cloudflare's binding](2026-12-22-rate-limits-in-cloudflare.md)

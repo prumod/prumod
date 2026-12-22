@@ -38,7 +38,6 @@ const web = [
   "user",
   "user_access",
   "verification",
-  "request_rate_limit",
 ];
 
 // Written by the web app, deleted only through the CASCADE of its message.

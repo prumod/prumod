@@ -82,7 +82,7 @@ export const sendMessage = createServerFn({ method: "POST" })
 
     if (!context.isOk) throw accessRefusalResponse(context.error);
 
-    await enforceRateLimit(runtime.db, request, [
+    await enforceRateLimit(ENV, request, [
       { name: "assistant-send-ip", max: 10 },
       { name: "assistant-send-account", max: 20, identity: context.value.user.id },
     ]);

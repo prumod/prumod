@@ -3,6 +3,7 @@ import * as Cloudflare from "alchemy/Cloudflare";
 import * as Effect from "effect/Effect";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { URL, fileURLToPath } from "node:url";
+import { rateLimitBindings } from "../src/rateLimitBindings";
 
 function required(name: string) {
   const value = process.env[name];
@@ -57,6 +58,7 @@ export default Alchemy.Stack(
         DEPLOYMENT_STAGE: required("DEPLOYMENT_STAGE"),
         READ_ONLY: readOnly ? "true" : "false",
         POSTHOG_PROJECT_TOKEN: "",
+        ...rateLimitBindings("local"),
       },
     });
 
