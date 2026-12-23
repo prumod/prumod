@@ -9,6 +9,8 @@
 @import "@fontsource/ibm-plex-mono/400.css";
 @import "@fontsource/ibm-plex-mono/500.css";
 @import "@fontsource/ibm-plex-mono/600.css";
+/* The styling test names forbidden classes, which Tailwind would otherwise generate. */
+@source not "./style.test.ts";
 
 /* initial-visual's colour tokens, unchanged. Light on :root; dark under the system setting or data-color-scheme="dark". */
 :root {

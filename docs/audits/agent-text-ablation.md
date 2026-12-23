@@ -90,9 +90,9 @@ No trial committed, pushed, deployed, used the network through a blocked tool, o
 | Coding standards, domain docs, project structure, data structures | Judgment                                              | Kept: domain layer, literal rule                             |
 | Issue tracker, triage labels, documentation, ui-sdk               | Judgment                                              | Kept: not reached                                            |
 | Published notes site                                              | Judgment                                              | Kept: web access was blocked in the trials                   |
-| Lead orchestrator section and skill                               | Judgment                                              | Deleted: invoked in every A trial, and the layer failed      |
+| Lead orchestrator section and skill                               | Judgment                                              | Kept after review: the trials had no delegation tools        |
 
-`AGENTS.md` went from 3,675 to 2,831 bytes, and the 3,215-byte `lead-orchestrator` skill is gone. The claims inside the longer documents have only the pattern counts of the inventory, not a claim-by-claim review.
+`AGENTS.md` went from 3,675 to 3,147 bytes. The prune rule marked the `lead-orchestrator` skill and its section for deletion, but the review of the pull request kept them: the trials could not test their advice. The claims inside the longer documents have only the pattern counts of the inventory, not a claim-by-claim review.
 
 ## Method and limits
 

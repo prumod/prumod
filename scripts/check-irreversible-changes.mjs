@@ -209,7 +209,7 @@ const isMigration = (path) => path.startsWith(migrationsDirectory) && path.endsW
 
 /**
  * Paths changed between base and head as `{ changed, added, edited }`: `added` are the migration files
- * the pull request adds, `edited` the ones the base already holds that it modifies or deletes.
+ * the pull request adds, `edited` the ones the base already holds that it changes in any way.
  */
 function changesOf(base, head) {
   const entries = git("diff", "--name-status", "--no-renames", "-z", `${base}...${head}`)
@@ -226,7 +226,7 @@ function changesOf(base, head) {
       .filter(([status, path]) => status === "A" && isMigration(path))
       .map(([, path]) => path),
     edited: pairs
-      .filter(([status, path]) => (status === "M" || status === "D") && isMigration(path))
+      .filter(([status, path]) => status !== "A" && isMigration(path))
       .map(([, path]) => path),
   };
 }
