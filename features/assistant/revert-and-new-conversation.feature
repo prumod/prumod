@@ -7,7 +7,6 @@ Funcionalidade: Reverter uma mensagem, começar uma «Nova conversa» e ver a co
   Contexto:
     Dado que a empresa «Prumod de teste» fica em Leiria e tem o raio de pesquisa de 50 km
 
-  # DEPENDE DE: #279 (envio de comentários e citações com um pedido)
   @backend
   Cenário: Reverter devolve ao contexto por enviar os comentários e as citações da mensagem, e apaga os que seguiram com mensagens seguintes
     Dado que são 10:00 de 02/12/2026, hora de Lisboa
@@ -29,7 +28,6 @@ Funcionalidade: Reverter uma mensagem, começar uma «Nova conversa» e ver a co
     E a conversa da Ana mantém a resposta do assistente ao pedido 1
     Mas a conversa da Ana não tem as respostas aos pedidos 2 a 4
 
-  # DEPENDE DE: #279 (o assistente escreve comentários como itens do contexto)
   @backend
   Cenário: Reverter apaga o comentário que o assistente escreveu numa resposta apagada e mantém o que estava por enviar
     Dado que são 10:00 de 02/12/2026, hora de Lisboa
@@ -40,7 +38,6 @@ Funcionalidade: Reverter uma mensagem, começar uma «Nova conversa» e ver a co
     Então o comentário «Prazos da Escola a confirmar» é apagado
     E o comentário «Estas interessam» continua por enviar
 
-  # DEPENDE DE: #279 (o assistente escreve comentários com written_in_message_id limpo ao editar)
   @backend
   Cenário: Reverter mantém o comentário do assistente que a Ana editou antes de reverter
     Dado que são 10:00 de 02/12/2026, hora de Lisboa
@@ -51,7 +48,6 @@ Funcionalidade: Reverter uma mensagem, começar uma «Nova conversa» e ver a co
     Então o comentário «Confirmar prazos da Escola com a direção» continua por enviar
     E esse comentário deixou de ter «Assistente» como autor
 
-  # DEPENDE DE: #280 (alterações de dados do assistente)
   @backend
   Cenário: Reverter não desfaz a alteração de dados feita numa resposta apagada
     Dado que são 10:00 de 02/12/2026, hora de Lisboa
@@ -61,7 +57,6 @@ Funcionalidade: Reverter uma mensagem, começar uma «Nova conversa» e ver a co
     Então o nome da empresa continua «Empreitadas do Lis»
     E a conversa da Ana tem 1 mensagem
 
-  # DEPENDE DE: #280 (alterações de dados do assistente com «Confirmar?»)
   @backend
   Cenário: Reverter uma mensagem com «Confirmar?» pendente apaga a alteração pendente sem alterar dados
     Dado que são 10:00 de 02/12/2026, hora de Lisboa
@@ -105,7 +100,6 @@ Funcionalidade: Reverter uma mensagem, começar uma «Nova conversa» e ver a co
     Quando a Ana envia o pedido «compara só a Escola»
     Então o painel do assistente mostra o pedido «compara só a Escola» depois do pedido «o que há hoje até 30 km?»
 
-  # DEPENDE DE: #279 (envio de um comentário com a opção «Enviar ao assistente»)
   Cenário: Reverter um comentário enviado com a opção devolve-o ao contexto por enviar e deixa o campo do pedido vazio
     Dado que o Prumod tem concursos publicados hoje:
       | concurso                  | quando | distrito | concelho | freguesia                                 |
@@ -122,7 +116,6 @@ Funcionalidade: Reverter uma mensagem, começar uma «Nova conversa» e ver a co
     E o campo do pedido está vazio
     E o painel do assistente não mostra a mensagem «Comentário sobre “Escola Básica de Marrazes, Pavilhão Desportivo”»
 
-  # DEPENDE DE: #273 (o assistente altera a vista da tabela)
   Cenário: Reverter não repõe o que a página mostrava depois de o assistente filtrar
     Dado que o Prumod tem concursos publicados hoje:
       | concurso                  | quando | distrito | concelho | freguesia                                 |
@@ -151,7 +144,6 @@ Funcionalidade: Reverter uma mensagem, começar uma «Nova conversa» e ver a co
     Quando a Ana carrega em «Cancelar»
     Então o painel do assistente mostra o pedido «o que há hoje até 30 km?»
 
-  # DEPENDE DE: #277 (comentários por enviar)
   Cenário: Nova conversa apaga a conversa e mantém o contexto por enviar
     Dado que o Prumod tem concursos publicados hoje:
       | concurso                  | quando | distrito | concelho | freguesia                                 |
@@ -178,7 +170,6 @@ Funcionalidade: Reverter uma mensagem, começar uma «Nova conversa» e ver a co
     Então a Ana vê «a trabalhar…» no painel do assistente com «Reverter» e «Nova conversa» desativados
     E assim que a resposta chega, «Reverter» e «Nova conversa» ficam ativos
 
-  # DEPENDE DE: #279 (o assistente escreve comentários como itens do contexto)
   @backend
   Cenário: Nova conversa mantém o comentário do assistente que ainda não foi enviado, com o autor «Assistente»
     Dado que são 10:00 de 02/12/2026, hora de Lisboa

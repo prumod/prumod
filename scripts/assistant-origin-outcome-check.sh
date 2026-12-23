@@ -1,20 +1,4 @@
 #!/usr/bin/env bash
-# Outcome check for the assistant origin tunnel (goal 337-assistant-origin-e2e).
-#
-# The service tokens are read from Alchemy's local state of the tunnel stack (git-ignored), unless the
-# environment already sets them. Values are held in shell variables only and never printed:
-#   ASSISTANT_ORIGIN_TESTING_CLIENT_ID, ASSISTANT_ORIGIN_TESTING_CLIENT_SECRET
-#   ASSISTANT_ORIGIN_PRODUCTION_CLIENT_ID, ASSISTANT_ORIGIN_PRODUCTION_CLIENT_SECRET
-# The state directory defaults to the stack's state in this checkout (the one that deployed the stack holds it);
-# override with ASSISTANT_ORIGIN_STATE_DIR.
-#
-# Positive check, per stage: a request with that stage's service token, sent to its hostname with no
-# assertion, must get the listener's own refusal: status 401 and the JSON body {"error":"unauthorized"}.
-# Access also answers 401 to an invalid token, so the body is what proves the listener answered.
-#
-# Negative checks: no token gets Access's 403; each stage's token is refused on the other hostname (403).
-#
-# Exit status: 0 when every check passes, 1 otherwise.
 
 set -uo pipefail
 
@@ -22,7 +6,6 @@ probe_path="/v1/conversations/00000000-0000-4000-8000-000000000000"
 state_dir="${ASSISTANT_ORIGIN_STATE_DIR:-$(cd "$(dirname "$0")/.." && pwd)/packages/infra/.alchemy/state/assistant-origin/assistant-origin}"
 failures=0
 
-# Reads one stage's token from its state file into the named variables, without echoing them.
 load_stage_token() {
   local stage="$1" id_var="$2" secret_var="$3"
   local file="${state_dir}/worker-token-${stage}.json"
@@ -47,9 +30,6 @@ for stage in testing production; do
   fi
 done
 
-# Sets FETCH_STATUS, FETCH_BODY, FETCH_ACCESS_DOMAIN for one request. Headers go through a curl config on
-# stdin, so token values never appear in the process list.
-# Usage: fetch <host> [<client-id> <client-secret>]
 fetch() {
   local host="$1" client_id="${2-}" client_secret="${3-}"
   local tmp_body tmp_headers

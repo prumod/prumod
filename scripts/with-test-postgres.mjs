@@ -52,9 +52,7 @@ async function waitForNeon(port, signal) {
 
         if (result?.rows?.[0]?.ready === 1 || result?.rows?.[0]?.ready === "1") return;
       }
-    } catch {
-      // The proxy may accept connections before its backend is ready.
-    }
+    } catch {}
 
     await new Promise((resolve) => setTimeout(resolve, 250));
   }
@@ -89,7 +87,6 @@ try {
     TEST_TEMPLATE_DATABASE: "prumod_test_template",
   };
 
-  // Every disposable database clones this one, instead of running the migrations again.
   const template = spawnSync(
     process.execPath,
     ["--import", "tsx", "apps/web/tests/support/createTestTemplate.ts"],

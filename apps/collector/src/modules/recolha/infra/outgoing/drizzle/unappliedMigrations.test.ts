@@ -8,10 +8,6 @@ import {
 import type { DisposableDatabase } from "../../../../../../tests/support/disposableDatabase";
 import { unappliedMigrations } from "./unappliedMigrations";
 
-// Typical tests: the schemaBehind check, as cairn_collector, when one of the two migration journals
-// exists but the role was never granted it (a journal created after the roles migration ran).
-// Each test migrates its own database, which takes longer than a test's default time.
-
 const migrating = { timeout: 120_000 };
 
 const folders = readdirSync(migrationsFolder, { withFileTypes: true })

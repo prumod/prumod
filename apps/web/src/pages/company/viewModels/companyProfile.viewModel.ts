@@ -1,7 +1,6 @@
 import type { AlvaraEntry } from "../../../shared/modules/company/company.js";
 import type { CompanyProfileOutputDto } from "../../../shared/modules/company/useCases/updateCompanyProfile/updateCompanyProfile.controller.js";
 
-/** The editable and fixed fields that the company profile page shows. */
 export type CompanyProfileViewModel = {
   readonly name: string;
   readonly morada: string;

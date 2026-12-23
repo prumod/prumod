@@ -10,7 +10,6 @@ const SHOW = { timeout: 30_000 };
 
 const { Given, When, Then } = createBdd();
 
-/** The Gherkin name of each citable field, as the consulta marks it with data-citable. */
 const CAMPO = new Map([
   ["título", "titulo"],
   ["entidade adjudicante", "entidade"],
@@ -39,10 +38,8 @@ function citeButton(page: Page) {
   return page.getByRole("button", { name: "Citar excerto", exact: true });
 }
 
-/** The freguesia name the places catalogue uses, for the short names the scenarios write. */
 const FREGUESIA = new Map([["Marrazes e Barosa", "União das freguesias de Marrazes e Barosa"]]);
 
-/** Creates a concurso with its current anúncio, its entidade, its plataforma and its lote 1. */
 async function createConcurso(input: {
   titulo: string;
   distrito: string;
@@ -76,7 +73,6 @@ async function createConcurso(input: {
   });
 }
 
-/** Prepares a citation of the person in the database, as an earlier visit would have left it, then reloads. */
 async function seedCitation(page: Page, person: string, campo: string, excerpt: string, note = "") {
   const { rows: users } = await database().query<{ id: string }>(
     'SELECT id FROM "user" WHERE name = $1',
@@ -91,7 +87,6 @@ async function seedCitation(page: Page, person: string, campo: string, excerpt: 
 
   const { id: concurso, titulo } = concursos[0]!;
 
-  // A citation names the current anúncio of its concurso. A Given that names no anúncio gets the default one.
   await database().query(
     `INSERT INTO anuncio (id, concurso_id, fonte, identificacao, numero, publication_date,
                           link, alters_anuncio_id, motivo, descricao_alteracoes, is_current)
@@ -125,7 +120,6 @@ async function seedCitation(page: Page, person: string, campo: string, excerpt: 
   await expect(contextList(page)).toBeVisible(SHOW);
 }
 
-/** Selects the text inside one citable field of the consulta, as a person's drag would. */
 async function selectInField(page: Page, field: string, text: string) {
   const selected = await page
     .locator(`[data-citable="${campoOf(field)}"]`)
@@ -154,7 +148,6 @@ async function selectInField(page: Page, field: string, text: string) {
   expect(selected, `The «${field}» field holds «${text}».`).toBe(true);
 }
 
-/** Selects from the first text of one citable field to the last text of another. */
 async function selectAcross(page: Page, first: string, last: string) {
   await page.evaluate(
     ([firstField, lastField]) => {
@@ -252,7 +245,6 @@ When(
 Then(/^(?:a|o) (\p{L}+) não vê o botão «Citar excerto»$/u, async ({ browser }, name) => {
   const { page } = await actorFor(browser, name);
 
-  // The selection must really cross two fields, or the absence proves nothing.
   const selection = await page.evaluate(() => window.getSelection()?.toString() ?? "");
 
   expect(selection).not.toBe("");

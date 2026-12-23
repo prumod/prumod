@@ -15,10 +15,6 @@ import type { ContextItemRepository } from "../../repos/contextItem/contextItem.
 import type { ContextActionContext } from "../requestContextItems.js";
 import type { CiteInputDto } from "./cite.schema.js";
 
-/**
- * Returned when the concurso does not exist, or the lote or the alteração the input names is not
- * one of its own. Its message never repeats what was typed.
- */
 export class CitationTargetNotFound extends Exception("CitationTargetNotFound")<{
   message: string;
 }> {
@@ -32,10 +28,6 @@ const OUTSIDE_RADIUS_MESSAGES = {
   lote: "O lote está fora do raio de pesquisa da empresa.",
 } as const;
 
-/**
- * Returned when the concurso, or the lote of it, is outside the company's radius. It names no data of
- * the concurso, and says which of the two the radius leaves outside.
- */
 export class CitationOutsideRadius extends Exception("CitationOutsideRadius")<{ message: string }> {
   constructor(target: keyof typeof OUTSIDE_RADIUS_MESSAGES) {
     super({ message: OUTSIDE_RADIUS_MESSAGES[target] });
@@ -50,7 +42,6 @@ export type CiteException =
   | InvalidCitationTarget
   | InvalidContextText;
 
-/** Where a field's text and its anúncio and lote come from, once the input names them. */
 type Target = {
   readonly anuncioId: string;
   readonly loteId: string | null;
@@ -60,7 +51,6 @@ type Target = {
 function targetOf(concurso: CitableConcurso, input: CiteInputDto): Target | undefined {
   const current = concurso.anuncios.find((anuncio) => anuncio.isCurrent);
 
-  // Concurso fields record the current anúncio, the one the consulta shows (design «Concurso and its lotes»).
   const ofConcurso = (fieldText: string | null): Target | undefined =>
     current === undefined ? undefined : { anuncioId: current.id, loteId: null, fieldText };
 
@@ -82,7 +72,6 @@ function targetOf(concurso: CitableConcurso, input: CiteInputDto): Target | unde
     }
 
     case "descricaoAlteracoes": {
-      // Only an alteração gives a descrição das alterações; an original anúncio gives none.
       const anuncio = concurso.anuncios.find((each) => each.id === input.anuncioId && each.altera);
 
       return anuncio === undefined
@@ -92,12 +81,6 @@ function targetOf(concurso: CitableConcurso, input: CiteInputDto): Target | unde
   }
 }
 
-/**
- * Keeps an excerpt of a concurso's data as context for the assistant, with a note and its origin.
- * The company's radius is the only limit: the concurso must be inside it. The excerpt must be part
- * of the field's text, which the server reads itself. Nothing reaches the assistant until the
- * person sends it.
- */
 export class CiteUseCase {
   constructor(
     private readonly dependencies: {
@@ -107,7 +90,6 @@ export class CiteUseCase {
     },
   ) {}
 
-  /** Stores the citation: in the request's sink when the assistant wrote it, else in the repository. */
   async execute(
     context: ContextActionContext<Company>,
     input: CiteInputDto,
@@ -121,7 +103,6 @@ export class CiteUseCase {
     return item;
   }
 
-  /** The citation as it would be stored, after the same checks, with nothing written. */
   async prepare(
     context: ActionContext<Company>,
     input: CiteInputDto,
@@ -139,7 +120,6 @@ export class CiteUseCase {
 
     const concurso = read.value;
 
-    // A lote of this concurso that the radius leaves outside is refused as outside, not as unknown.
     if (concurso.outsideLotes.some((lote) => lote.id === input.loteId))
       return err(new CitationOutsideRadius("lote"));
 

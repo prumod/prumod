@@ -42,7 +42,7 @@ The code uses plain object-oriented forms and only the pattern names a junior de
 
 ### Naming rule index
 
-Each check below enforces a decision in [#339](https://github.com/prumod/prumod/issues/339). Its message names the decision, and its source states its scope and exceptions.
+Each check below enforces a decision in [#339](https://github.com/prumod/prumod/issues/339). Its message names the decision, and the decision states the rule's scope and exceptions; the rule's fixtures show them.
 
 - Decision 1: [`pattern-naming/dto-view-model-data-only`](tools/oxlint/pattern-naming/rules/dto-view-model-data-only.ts), [`pattern-naming/no-row-or-result-type-suffix`](tools/oxlint/pattern-naming/rules/no-row-or-result-type-suffix.ts)
 - Decision 2: [`pattern-naming/no-presenter`](tools/oxlint/pattern-naming/rules/no-presenter.ts)
@@ -93,7 +93,7 @@ Production starts from `apps/web/references/initial-visual/` and changes its loo
 
 ## Comments
 
-A comment records what the code cannot express; delete any comment a reader could write from the code next to it. Follow [Code comments](docs/reference/code-comments.md) for interface, data-structure, implementation, and cross-module comments, and for writing interface comments before the implementation.
+Code has no comments, apart from the ones a tool reads and the restore scripts' instructions ([ADR 0012](docs/adr/0012-no-code-comments.md)). [Code comments](docs/reference/code-comments.md) says where the knowledge goes instead: names and types, an ADR, an issue, or the commit message.
 
 ## Documentation
 

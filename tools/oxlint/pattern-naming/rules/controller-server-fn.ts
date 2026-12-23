@@ -12,7 +12,6 @@ function importedName(specifier: ESTree.ImportSpecifier): string {
     : String(specifier.imported.value);
 }
 
-/** Local names bound to `createServerFn` by `import { createServerFn as x }`. */
 function serverFnAliases(program: ESTree.Program): Set<string> {
   return new Set(
     program.body
@@ -26,7 +25,6 @@ function serverFnAliases(program: ESTree.Program): Set<string> {
   );
 }
 
-/** Local names bound to the TanStack Start module by `import * as Start` or `import Start`. */
 function startNamespaces(program: ESTree.Program): Set<string> {
   return new Set(
     program.body
@@ -44,7 +42,6 @@ function startNamespaces(program: ESTree.Program): Set<string> {
   );
 }
 
-/** `Start.createServerFn` or `Start["createServerFn"]`, where `Start` is the TanStack Start module. */
 function isServerFnMember(callee: ESTree.Expression, namespaces: Set<string>): boolean {
   if (callee.type !== "MemberExpression") return false;
 
@@ -56,7 +53,6 @@ function isServerFnMember(callee: ESTree.Expression, namespaces: Set<string>): b
   return callee.property.type === "Literal" && callee.property.value === SERVER_FN;
 }
 
-/** Decision 3: No *.functions.ts files; createServerFn is called only in *.controller.ts. */
 export const controllerServerFnRule = defineRule({
   meta: {
     type: "problem",

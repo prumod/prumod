@@ -3,11 +3,8 @@ import { createServer } from "node:net";
 import { defineConfig, devices } from "@playwright/test";
 import { defineBddConfig } from "playwright-bdd";
 
-// One disposable database for the whole run. Workers inherit it, so the steps can seed rows.
 process.env.PRUMOD_E2E_DATABASE ??= "prumod_e2e_" + randomUUID().replaceAll("-", "");
 
-// One free port for the whole run, so worktrees can run the browser tests at the same time.
-// Workers load this file again and inherit the value.
 async function freePort() {
   const server = createServer();
 
@@ -35,10 +32,8 @@ export default defineConfig({
     steps: "apps/web/tests/acceptance/e2e/**/*.steps.ts",
     outputDir: ".features-gen",
     missingSteps: "fail-on-gen",
-    // @backend scenarios run in Vitest (apps/*/tests); the browser suite binds only the others.
     tags: "not @backend",
   }),
-  // Runs in the same worktree share nothing: each has its own port, database and artifacts.
   outputDir: "test-results/" + process.env.PRUMOD_E2E_PORT,
   forbidOnly: true,
   retries: 0,

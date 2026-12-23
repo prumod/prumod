@@ -18,9 +18,6 @@ import {
   type Unreadable,
 } from "./anuncioText";
 
-// Typical tests: the Diário da República's text, as unpdf extracts it from real public anúncios
-// (apps/collector/tests/fixtures/diarioDaRepublica/README.md), read into a parsed anúncio.
-
 function fixture(identificacao: string): string {
   return readFileSync(
     new URL(
@@ -31,7 +28,6 @@ function fixture(identificacao: string): string {
   );
 }
 
-/** One fixture's text with each `[printed, changed]` pair replaced once; each must be found. */
 function edited(identificacao: string, ...changes: readonly [string, string][]): string {
   let text = fixture(identificacao);
 
@@ -207,7 +203,6 @@ describe("parseAnuncioText", () => {
   });
 
   it("reads the motivo and the description of an alteração, joining a description that wraps", () => {
-    // result verification
     const anuncio = empreitada("419966402");
 
     expect(anuncio.motivo).toBe("Correção pelo eSender");
@@ -223,7 +218,6 @@ describe("parseAnuncioText", () => {
   it.each(["419964514", "419974319"])(
     "reads the original anúncio %s without a motivo or a description",
     (id) => {
-      // result verification
       const anuncio = empreitada(id);
 
       expect(anuncio.alters).toBeNull();
@@ -444,7 +438,6 @@ describe("parseAnuncioText", () => {
   });
 
   it("refuses, as unreadable, an alteração that names itself as the anúncio it alters", () => {
-    // result verification
     const text = edited("419966402", ["com o ID 419964514", "com o ID 419966402"]);
 
     expectUnreadable(readText(text, "419966402"), SelfAlteration, "selfAlteration");

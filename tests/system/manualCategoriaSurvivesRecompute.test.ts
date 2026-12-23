@@ -1,16 +1,9 @@
-// This folder sits outside the workspaces, so it reaches the packages by path.
 import { createDb } from "../../packages/db/src/index";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { anuncioText } from "../../apps/collector/tests/support/controlledDiarioDaRepublica";
 import { SystemWorld } from "../../apps/collector/tests/support/systemWorld";
 import { DrizzleLoteCategoriaRepository } from "../../apps/web/src/shared/modules/discovery/discovery.server";
 import { seedCompany } from "../../apps/web/src/shared/modules/company/company.server";
-
-// Typical test (risk decision, PRD rule 11 of the manual categoria, design #205): the collector's
-// recompute of the lotes' categorias from the CPV table never touches a company's manual choice.
-// The protection is structural (the collector has no grant on `lote_categoria_manual`), so only a
-// run on the real database, as cairn_collector, shows that both stay as they should. It lives at
-// the repository root, outside both apps, with the other system tests.
 
 let system: SystemWorld;
 
@@ -58,7 +51,6 @@ describe("The collector's categoria recompute", () => {
 
     expect(fromCpv).not.toBeNull();
 
-    // The company chooses another categoria than the CPV's.
     const manual = fromCpv === "1" ? "2" : "1";
 
     await admin.query(
@@ -71,14 +63,11 @@ describe("The collector's categoria recompute", () => {
       await admin.query<{ set_at: Date }>("SELECT set_at FROM lote_categoria_manual")
     ).rows[0]!.set_at;
 
-    // The table the stored categorias come from is no longer the applied one: the next run reads
-    // every categoria again, and the stored one is wrong until then.
     await admin.query("UPDATE lote SET categoria_cpv = NULL");
     await admin.query("DELETE FROM cpv_table_state");
 
     expect(await system.collect()).toBe(0);
 
-    // result verification
     const recomputed = await admin.query<{ categoria_cpv: string | null }>(
       "SELECT categoria_cpv FROM lote",
     );

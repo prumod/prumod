@@ -1,7 +1,3 @@
-// Wire types and Anthropic Messages API response bodies shared by the AI SDK learning tests.
-// Every case runs against a scripted server that answers with a Response built here.
-
-// The fields the cases read. The rest of each body is kept as sent and read through JSON.stringify.
 export type WireBody = { model?: string; output_config?: unknown };
 
 export type WireRequest = { path: string; body: WireBody };

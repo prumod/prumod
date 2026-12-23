@@ -4,7 +4,6 @@ import { box, primaryButton, secondaryButton } from "./accessStyles.js";
 
 const statusLabels = { pending: "pendente", approved: "aprovado", revoked: "revogado" } as const;
 
-// Mirrors the controller's input enum; pages may import only controllers (lint:boundaries).
 type AccessAction = "approve" | "revoke";
 
 type ListPeople = () => Promise<readonly PersonOutputDto[]>;
@@ -16,7 +15,6 @@ type ChangeAccess = (input: {
 const peopleQueryKey = ["listPeople"] as const;
 const changeMutationKey = ["changeAccess"] as const;
 
-/** The alert to show, if any. */
 function failureMessage(changeFailed: boolean, loadFailed: boolean) {
   if (changeFailed && loadFailed)
     return "Não foi possível alterar o acesso nem carregar a lista atualizada.";
@@ -50,14 +48,12 @@ export function ManageAccess({
   const change = useMutation({
     mutationKey: changeMutationKey,
     mutationFn: (data: { userId: string; action: AccessAction }) => changeAccessFn({ data }),
-    // Refresh either way: a refused change (409) means the list on screen is stale.
     onSettled() {
       void queryClient.invalidateQueries({ queryKey: peopleQueryKey });
     },
   });
 
   function startChange(userId: string, action: AccessAction) {
-    // `change.isPending` is only true after a render; the cache already knows of a first click.
     if (queryClient.isMutating({ mutationKey: changeMutationKey }) > 0) return;
 
     change.mutate({ userId, action });

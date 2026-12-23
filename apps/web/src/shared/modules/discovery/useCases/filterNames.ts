@@ -14,13 +14,8 @@ import { placeTreeOf } from "../domain/placeTree.js";
 import { RadiusFilter } from "../domain/RadiusFilter.js";
 import type { ListingCompany, SearchArea } from "../domain/searchArea.js";
 
-// How the assistant's names become the ids the listing filters by: the one resolution that
-// `searchLotes` and the view actions share. A name that cannot be used is a refusal the model reads.
-
-/** A name that cannot be used: the three ways a filter name is refused. */
 export type FilterNameException = UnknownFilterName | AmbiguousFilterName | FilterNameOutsideRadius;
 
-/** The reason and the Portuguese text a refused filter name records. */
 export type FilterRefusal = { readonly reason: RefusalReason; readonly effect: string };
 
 export function filterNameRefusal(exception: FilterNameException): FilterRefusal {
@@ -31,10 +26,6 @@ export function filterNameRefusal(exception: FilterNameException): FilterRefusal
   });
 }
 
-/**
- * The place ids that the assistant's place names or codes stand for, inside the radius, or the
- * refusal of the first one it cannot use.
- */
 export function resolvePlaces(
   names: readonly string[],
   places: PlaceCatalogue,

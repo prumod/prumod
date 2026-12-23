@@ -29,7 +29,6 @@ function targetsOf(rows: readonly StoredContextTarget[]): ContextTargets {
     : { kind: "places", ids: rows.flatMap((row) => (row.placeId === null ? [] : [row.placeId])) };
 }
 
-/** The content a row holds. A citation row was checked by its table's check, so its origin is complete. */
 function contentOf(
   row: StoredContextItem,
   targets: readonly StoredContextTarget[],
@@ -66,10 +65,6 @@ function toItem(row: StoredContextItem, targets: readonly StoredContextTarget[])
   );
 }
 
-/**
- * The statements that store a new item with its targets (or its citation). `add` runs them alone;
- * a request's batch runs them with its message, so the item is written only if the turn is.
- */
 export function contextItemInserts(
   db: Database,
   item: ContextItem,
@@ -116,7 +111,6 @@ export function contextItemInserts(
   ];
 }
 
-/** Reads and writes the items as cairn_web, one `db.batch` for each write. */
 export class DrizzleContextItemRepository implements ContextItemRepository {
   constructor(private readonly db: Database) {}
 
@@ -191,7 +185,6 @@ export class DrizzleContextItemRepository implements ContextItemRepository {
     return deleted.length > 0 ? ok(undefined) : this.refusalIfSent(companyId, ownerUserId, id);
   }
 
-  /** Removes the person's unsent items; the items sent with a message stay. */
   async clearUnsent(companyId: string, ownerUserId: string) {
     await this.db.batch([
       this.db.delete(contextItemTable).where(this.unsentBy(companyId, ownerUserId)),
@@ -240,10 +233,6 @@ export class DrizzleContextItemRepository implements ContextItemRepository {
     return and(this.owned(companyId, ownerUserId, id), isNull(contextItemTable.sentWithMessageId));
   }
 
-  /**
-   * Why an unsent write changed no row: the person's item was sent meanwhile, which refuses it. An
-   * item that is not the person's, or is gone, is no refusal: nothing of theirs changed.
-   */
   private async refusalIfSent(
     companyId: string,
     ownerUserId: string,

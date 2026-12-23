@@ -3,9 +3,6 @@ import type { Estado } from "./estado.js";
 import { lisbonDateTime } from "./lisbon.js";
 import type { ListedLote, LoteWarning } from "./loteList.js";
 
-// The words that the discovery screen and the assistant both use for a lote and its concurso.
-
-/** The text for a value that the anúncio does not give. */
 export const EMPTY = "—";
 
 export const estadoLabels = {
@@ -30,12 +27,10 @@ const euroFormat = new Intl.NumberFormat("pt-PT", {
   trailingZeroDisplay: "stripIfInteger",
 });
 
-/** 412000_00 → «412 000 €»; with cents, «412 000,50 €». */
 export function formatEuros(cents: number) {
   return euroFormat.format(cents / 100);
 }
 
-/** A count with its noun: «1 lote», «3 lotes». */
 export function plural(count: number, singular: string, pluralWord: string) {
   return `${count} ${count === 1 ? singular : pluralWord}`;
 }
@@ -50,7 +45,6 @@ export function categoriaName(categoria: string) {
   return categorias.find((each) => each.id === categoria)?.name ?? "Por classificar";
 }
 
-/** «1.ª Edifícios e património construído», or «Por classificar»: the label the categoria filter shows. */
 export function categoriaFilterLabel(categoria: CategoriaOfCpv): string {
   if (categoria === POR_CLASSIFICAR) return "Por classificar";
 
@@ -59,14 +53,12 @@ export function categoriaFilterLabel(categoria: CategoriaOfCpv): string {
   return found === undefined ? "Por classificar" : `${found.id}.ª ${found.name}`;
 }
 
-/** «2026-12-02» → «02/12/2026». */
 export function portugueseDate(date: string) {
   const [year, month, day] = date.split("-");
 
   return `${day}/${month}/${year}`;
 }
 
-/** The delivery deadline of a concurso in the listing, on Lisbon's clocks. */
 export function prazoText(deadline: string | null) {
   return (
     "Prazo de entrega: " +
@@ -74,7 +66,6 @@ export function prazoText(deadline: string | null) {
   );
 }
 
-/** «4 km», or «≈ 23 km» when the lote's point is the concelho's; the dash when it has no point. */
 export function distanceText(lote: Pick<ListedLote, "distanceKm" | "pointApproximate">) {
   if (lote.distanceKm === null) return EMPTY;
 

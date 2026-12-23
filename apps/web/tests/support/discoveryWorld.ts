@@ -53,23 +53,15 @@ const places = PlaceCatalogue.caop2025();
 
 export type { AnuncioSeed, ConcursoSeed, LoteSeed, PlaceSeed };
 
-/** The person who acts in the scenarios: the manual categoria records who set it. */
 export const ANA = { kind: "person", userId: "ana-user" } as const;
 
-/** Where the lotes and the recolha rows live: the in-memory repositories, or the disposable database read as cairn_web. */
 export interface LoteStore {
-  /**
-   * Replaces what the store holds with these lotes, concursos and recolha rows. The companies'
-   * manual categorias go with the lotes they were set on.
-   */
   save(
     lotes: readonly PublicLoteReadModel[],
     concursos: readonly ConcursoReadModel[],
     recolhas: readonly RecolhaReadModel[],
   ): Promise<void>;
-  /** Makes the store know this company and Ana, as a row each, before the company writes. */
   ensureCompany(company: Company): Promise<void>;
-  /** What the collector's recompute does: the lote's CPV categoria changes; no company's choice does. */
   updateCategoriaCpv(loteId: string, categoria: CategoriaId | null): Promise<void>;
   repository(): LoteRepository;
   categoriaRepository(): LoteCategoriaRepository;
@@ -194,7 +186,6 @@ export class DatabaseLoteStore implements LoteStore {
   }
 }
 
-/** The installation's company in Leiria, which the scenarios' Background describes. */
 export function companyInLeiria(radiusKm: number, name = "Prumod de teste") {
   return new Company(
     randomUUID(),
@@ -206,7 +197,6 @@ export function companyInLeiria(radiusKm: number, name = "Prumod de teste") {
   );
 }
 
-/** Lisbon wall time on 2026-12 and 2026-11 dates, which is UTC: no daylight saving in winter. */
 export function winterInstant(day: number, month: number, hour: number, minute: number) {
   return new Date(Date.UTC(2026, month - 1, day, hour, minute));
 }
@@ -221,11 +211,6 @@ const ORDINARY_CONCURSO: ConcursoSeed = {
   anuncios: [],
 };
 
-/**
- * The discovery as the scenarios use it: the lotes and concursos the Given steps describe are
- * saved in the store, then the listing or the consulta reads them, for the view and the company
- * on 2026-12-02 at 10:00.
- */
 export class DiscoveryWorld {
   now = winterInstant(2, 12, 10, 0);
   private readonly lotes: LoteSeed[] = [];
@@ -235,10 +220,8 @@ export class DiscoveryWorld {
   private readonly loteIds = new Map<string, string>();
   private readonly anuncioIds = new Map<string, string>();
   private readonly entidadeIds = new Map<string, string>();
-  /** What the store holds now: the world saves again only when a Given changed it. */
   private saved: string | undefined;
 
-  /** What the person has chosen to see; the Given steps that name a filter or a sort change it. */
   view = DiscoveryView.initial();
 
   constructor(
@@ -265,7 +248,6 @@ export class DiscoveryWorld {
     return found;
   }
 
-  /** The recolha of a publication date, by its latest run. A date never set has no run. */
   recolha(publicationDate: string, run: RecolhaRun) {
     this.recolhas.set(publicationDate, run);
   }
@@ -299,7 +281,6 @@ export class DiscoveryWorld {
     return found;
   }
 
-  /** A concurso without lotes has one implicit lote, numbered 1 (design «Concurso and its lotes»). */
   ensureLote(concurso: string, place: PlaceSeed) {
     if (!this.lotes.some((each) => each.concurso === concurso))
       this.addLote({ concurso, numero: 1, place });
@@ -313,7 +294,6 @@ export class DiscoveryWorld {
     return found;
   }
 
-  /** Stable UUID for one seeded lote, shared between Given setup and persisted queries. */
   loteIdOf(concurso: string, numero = 1): string {
     const key = `${concurso}#${numero}`;
     const found = this.loteIds.get(key) ?? randomUUID();
@@ -323,7 +303,6 @@ export class DiscoveryWorld {
     return found;
   }
 
-  /** Stable UUID for one seeded anúncio, shared between Given setup and persisted queries. */
   anuncioIdOf(concurso: string, numero: string | null): string {
     const key = `${concurso}#${numero ?? ""}`;
     const found = this.anuncioIds.get(key) ?? randomUUID();
@@ -333,7 +312,6 @@ export class DiscoveryWorld {
     return found;
   }
 
-  /** What the Given steps describe, as the store would hold it. */
   private snapshot() {
     const {
       lotes: candidates,
@@ -362,7 +340,6 @@ export class DiscoveryWorld {
     };
   }
 
-  /** Saves what the Given steps describe, unless it is saved already, and returns the repository that reads it. */
   private async persist(): Promise<LoteRepository> {
     const { candidates, concursos, recolhas, signature } = this.snapshot();
 
@@ -374,7 +351,6 @@ export class DiscoveryWorld {
     return this.store.repository();
   }
 
-  /** Saves what the Given steps describe and returns the repositories that read it. */
   async repositories() {
     return { lotes: await this.persist(), recolhas: this.store.recolhaRepository() };
   }
@@ -389,7 +365,6 @@ export class DiscoveryWorld {
     });
   }
 
-  /** The listing of the world's company, or of another company that also has these lotes. */
   async list(company: Company = this.company): Promise<LoteList> {
     const listLotes = await this.listLotesUseCase();
 
@@ -398,7 +373,6 @@ export class DiscoveryWorld {
     ).getOrThrow();
   }
 
-  /** The company's lote in the listing, with the categoria it sees and the origin of it. */
   async listedLote(concurso: string, numero: number, company: Company = this.company) {
     const list = await this.list(company);
 
@@ -407,7 +381,6 @@ export class DiscoveryWorld {
       ?.lotes.find((lote) => lote.numero === numero);
   }
 
-  /** The company sets the categoria of a lote, or removes it with null, through the use case. */
   async setLoteCategoria(
     concurso: string,
     numero: number,
@@ -432,12 +405,10 @@ export class DiscoveryWorld {
     });
   }
 
-  /** The categoria the company chose for a lote, read from the repository; null when it chose none. */
   async chosenCategoria(concurso: string, numero: number, company: Company = this.company) {
     return this.store.categoriaRepository().find(company.id, this.loteIdOf(concurso, numero));
   }
 
-  /** The CPV table changes: the lote's categoria of the CPV is now this one, and no company's choice moves. */
   async recomputeCategoriaCpv(concurso: string, numero: number, categoria: CategoriaId | null) {
     await this.persist();
 
@@ -445,18 +416,15 @@ export class DiscoveryWorld {
 
     seed.categoria = categoria;
     await this.store.updateCategoriaCpv(this.loteIdOf(concurso, numero), categoria);
-    // The store now holds what the seeds say, so the next read does not save over it.
     this.saved = this.snapshot().signature;
   }
 
-  /** The comparison read of the lotes the Given steps describe, as the server answers it. */
   async getComparisonUseCase(): Promise<GetComparisonUseCase> {
     const lotes = await this.persist();
 
     return new GetComparisonUseCase({ lotes, places });
   }
 
-  /** The use case that runs the view actions, over the lotes the Given steps describe. */
   async changeViewUseCase(): Promise<ChangeViewUseCase> {
     const lotes = await this.persist();
 
@@ -468,7 +436,6 @@ export class DiscoveryWorld {
     });
   }
 
-  /** The consulta of a concurso, as the server answers it. */
   async consulta(titulo: string): Promise<ConcursoOutcome> {
     const lotes = await this.persist();
 
@@ -495,10 +462,6 @@ export class DiscoveryWorld {
     });
   }
 
-  /**
-   * The person opens a concurso: the view names it, the consulta answers, and a refusal drops it
-   * from the view, as the page does.
-   */
   async open(titulo: string): Promise<ConcursoOutcome> {
     this.view = DiscoveryView.openConcurso(this.view, this.idOf(titulo));
 

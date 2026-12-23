@@ -1,14 +1,3 @@
-#!/usr/bin/env node
-
-/**
- * Inventory the repository's agent-facing and documentation text: every tracked Markdown, skill,
- * rule and factory file, its size, and a first-pass count of its lines by kind.
- *
- *   node scripts/audit-agent-text.mjs   (writes docs/audits/agent-text-inventory.md)
- *
- * The line counts come from keyword patterns, so they are a triage signal, not a classification:
- * the claim-level classification of the text agents load is in docs/audits/agent-text-ablation.md.
- */
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 
@@ -24,22 +13,18 @@ const tracked = execFileSync("git", ["ls-files", "-z"], { encoding: "utf8" })
   .filter((file) => !file.startsWith("docs/audits/") && isAgentText(file) && existsSync(file))
   .sort();
 
-/** A line that names code, paths or commands. */
 const namesCode =
   /`[^`]+`|(?:apps|packages|scripts|tools|\.github)\/|\b(?:bun|git|node) run\b|\.(?:ts|tsx|mjs)\b/;
 
-/** A line that states a rule a check could verify. */
 const statesRule =
   /\b(?:must|never|always|only|do not|don't|fails?|forbid(?:den)?|requires?|enforces?)\b/i;
 
-/** `restates` names code without a rule, `enforceable` a rule about code, `judgment` the rest. */
 function kindOf(line) {
   if (namesCode.test(line)) return statesRule.test(line) ? "enforceable" : "restates";
 
   return "judgment";
 }
 
-/** Prose lines: not blank, not a heading, not inside a fenced block. */
 function proseLines(text) {
   return text
     .split(/\r?\n/)

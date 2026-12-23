@@ -21,10 +21,7 @@ import {
   EVERY_CONCURSO,
 } from "./assistantWorld.js";
 
-// The world of the assistant's data-change scenarios (features/assistant/assistant-data-changes.feature):
-// the assistant world, and what the person does with a pending change.
 export type DataWorld = World & {
-  /** The answers of the confirmation the person already made, to repeat it. */
   answered?: { stepIds: readonly string[]; position: number };
 };
 
@@ -56,7 +53,6 @@ export function stepOf(message: ConversationMessageView, action: string): Conver
   return step;
 }
 
-/** The lote of a concurso by its title, as the assistant finds it: the words folded. */
 export async function loteOf(world: World, titulo: string, numero: number) {
   const words = titulo.normalize("NFD").replaceAll(/\p{M}/gu, "").toLowerCase().split(" ");
 
@@ -85,7 +81,6 @@ export async function askForNewName(world: World) {
   await askAna(world, `muda o nome da empresa para ${NEW_NAME}`);
 }
 
-/** The person answers every pending data change of the last message. */
 export async function answerPending(world: DataWorld, confirmed: boolean) {
   const message = await lastMessageOf(world);
 
@@ -141,7 +136,6 @@ function awaiting(
   };
 }
 
-/** A model that gives one lote a categoria (or resets it), and then, once answered, says it is done. */
 export function categoriaModel(
   world: World,
   titulo: string,
@@ -169,7 +163,6 @@ export function categoriaModel(
   });
 }
 
-/** A model that searches `searches` times, then asks to change the name, and searches once more when answered. */
 export function searchesThenRenameModel(searches: number) {
   return new ScriptedAssistantRuntime(async (request) => {
     if (isResumed(request)) {

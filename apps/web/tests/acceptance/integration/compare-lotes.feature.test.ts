@@ -37,10 +37,6 @@ const MARRAZES = {
 
 const POMBAL = { distrito: "Leiria", concelho: "Pombal", freguesia: "Todas" };
 
-// High-value unit tests: GetComparison and the compareLotes and closeComparison view actions
-// through the ActionCatalogue, on both adapters of LoteRepository (in-memory and Drizzle). The
-// browser suite binds the scenarios without the @backend tag.
-
 type World = {
   world: DiscoveryWorld;
   step?: Step;
@@ -48,13 +44,10 @@ type World = {
 
 type Rows = readonly Readonly<Record<string, string>>[];
 
-/** The concursos of each scenario, in the order the Given table lists them. */
 const titulosOf = new WeakMap<DiscoveryWorld, string[]>();
 
-/** The two concursos that a scenario compares, as its Given names them. */
 const comparadosOf = new WeakMap<DiscoveryWorld, [string, string]>();
 
-/** «14/12/2026 17:00» → the instant Lisbon shows, which in winter is UTC. */
 function deadlineOf(text: string) {
   const match = /^(\d{2})\/(\d{2})\/(\d{4}) (\d{2}):(\d{2})$/.exec(text);
 
@@ -65,7 +58,6 @@ function deadlineOf(text: string) {
   return winterInstant(Number(day), Number(month), Number(hour), Number(minute));
 }
 
-/** A text with every space, such as the no-break space in «412 000 €», as a plain space. */
 function plain(text: string | undefined) {
   return text?.replace(/\s/g, " ");
 }
@@ -88,7 +80,6 @@ function addConcursosWithPlaces(world: DiscoveryWorld, table: Rows) {
   );
 }
 
-/** The lote 1 of each concurso in the table, with the fields the comparison shows. */
 function addLotesFromTable(world: DiscoveryWorld, table: Rows) {
   for (const row of table) {
     const concurso = row["concurso"]!;
@@ -112,7 +103,6 @@ function addLotesFromTable(world: DiscoveryWorld, table: Rows) {
   }
 }
 
-/** The comparison the world's view shows, read the way the page reads it, against the scenario's table. */
 async function expectComparison(world: DiscoveryWorld, table: Rows) {
   const comparison = await (
     await world.getComparisonUseCase()
@@ -123,7 +113,6 @@ async function expectComparison(world: DiscoveryWorld, table: Rows) {
 
   if (!comparison.isOk) throw new Error("The comparison did not open.");
 
-  // state verification
   const model = ComparisonViewModel.fromDomain(comparison.value);
 
   expect(model.columns.map((column) => column.titulo)).toEqual([
@@ -147,7 +136,6 @@ async function expectComparison(world: DiscoveryWorld, table: Rows) {
   }
 }
 
-/** Runs one view action the way the assistant does: through GuardedTools and the catalogue. */
 async function runAssistantAction(
   world: DiscoveryWorld,
   name: string,
@@ -209,7 +197,6 @@ function bind(createStore: () => Promise<LoteStore>) {
       "Comparar dois lotes mostra para cada um o local e a distância, a categoria, o valor, a execução, a entrega e a plataforma",
     )
     .given("que são 10:00 de 02/12/2026, hora de Lisboa")(({ world }: World) => {
-      // state verification
       expect(world.now).toEqual(winterInstant(2, 12, 10, 0));
     })
     .and("que o Prumod tem os lotes:")(({ world }: World, { table }: { table: Rows }) => {
@@ -223,7 +210,6 @@ function bind(createStore: () => Promise<LoteStore>) {
       }),
     }))
     .then("o passo termina com o resultado «applied»")(({ step }: World) => {
-      // result verification
       expect(step?.outcome).toBe("applied");
     })
     .and("a comparação tem os 2 lotes com:")(({ world }: World, { table }: { table: Rows }) =>
@@ -233,7 +219,6 @@ function bind(createStore: () => Promise<LoteStore>) {
       "A comparação marca o concurso cujo prazo de entrega terminou e o lote sem valor anunciado",
     )
     .given("que são 10:00 de 02/12/2026, hora de Lisboa")(({ world }: World) => {
-      // state verification
       expect(world.now).toEqual(winterInstant(2, 12, 10, 0));
     })
     .and("que o Prumod tem os lotes:")(({ world }: World, { table }: { table: Rows }) => {
@@ -247,7 +232,6 @@ function bind(createStore: () => Promise<LoteStore>) {
       }),
     }))
     .then("o passo termina com o resultado «applied»")(({ step }: World) => {
-      // result verification
       expect(step?.outcome).toBe("applied");
     })
     .and("a comparação tem os 2 lotes com:")(({ world }: World, { table }: { table: Rows }) =>
@@ -266,11 +250,9 @@ function bind(createStore: () => Promise<LoteStore>) {
       },
     )
     .then("o passo é recusado com o motivo «comparisonSize»")(({ step }: World) => {
-      // result verification
       expect(step).toMatchObject({ outcome: "refused", reason: "comparisonSize" });
     })
     .and("nenhuma comparação fica aberta")(({ world }: World) => {
-      // state verification
       expect(world.view.search.comparisonLoteIds).toBeUndefined();
     })
     .scenario("Um lote fora do raio não se compara")
@@ -296,11 +278,9 @@ function bind(createStore: () => Promise<LoteStore>) {
       },
     )
     .then("o passo é recusado com o motivo «outsideRadius»")(({ step }: World) => {
-      // result verification
       expect(step).toMatchObject({ outcome: "refused", reason: "outsideRadius" });
     })
     .and("nenhuma comparação fica aberta")(({ world }: World) => {
-      // state verification
       expect(world.view.search.comparisonLoteIds).toBeUndefined();
     })
     .scenario(
@@ -328,13 +308,11 @@ function bind(createStore: () => Promise<LoteStore>) {
       },
     )
     .then("o passo termina com o resultado «applied»")(({ step }: World) => {
-      // result verification
       expect(step?.outcome).toBe("applied");
     })
     .and("a tabela lista só o concurso «Escola Básica de Marrazes»")(async ({ world }: World) => {
       const list = await world.list();
 
-      // state verification
       expect(list.groups.map((group) => group.titulo)).toEqual(["Escola Básica de Marrazes"]);
     })
     .scenario("O assistente fecha a comparação aberta")
@@ -350,11 +328,9 @@ function bind(createStore: () => Promise<LoteStore>) {
       step: await runAssistantAction(world, "closeComparison", {}),
     }))
     .then("o passo termina com o resultado «applied»")(({ step }: World) => {
-      // result verification
       expect(step?.outcome).toBe("applied");
     })
     .and("nenhuma comparação fica aberta")(({ world }: World) => {
-      // state verification
       expect(world.view.search.comparisonLoteIds).toBeUndefined();
     })
     .run({ includeTags: ["@backend"] });

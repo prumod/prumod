@@ -54,8 +54,6 @@ const stepOutcomeLabel = {
   awaitingConfirmation: "",
 } as const satisfies Record<StepOutcome, string>;
 
-// What a data change that is no longer waiting says about itself. A change still `applying` was
-// confirmed, and the request that wrote it failed before it could tell: the next request settles it.
 const confirmationLabel = {
   applying: " (por verificar)",
   confirmed: "",
@@ -67,7 +65,6 @@ function valueText({ text, origin }: DataChangeView["from"]) {
   return origin === undefined ? text : `${text} (${origin})`;
 }
 
-/** «nome: de Prumod de teste para Prumod Leiria»: each field a data step changed, old and new value. */
 function DataChangeList({ changes }: { readonly changes: readonly DataChangeView[] }) {
   if (changes.length === 0) return null;
 
@@ -130,7 +127,6 @@ function StepList({
   onAnswer,
 }: {
   readonly steps: readonly ConversationStepView[];
-  /** The answers the person already gave to this message's pending changes, by step. */
   readonly answers: ReadonlyMap<string, boolean>;
   readonly disabled: boolean;
   readonly onAnswer: ((stepId: string, confirmed: boolean) => void) | undefined;
@@ -172,7 +168,6 @@ function StepList({
   );
 }
 
-/** Marks where the conversation's summary ends: the messages above it reach the model only as the summary. */
 function SummaryNote() {
   return (
     <p className="m-0 border-t border-line pt-1.5 text-center text-xs text-muted">
@@ -181,7 +176,6 @@ function SummaryNote() {
   );
 }
 
-/** The comment message opened on the page: its text and the lotes or places it refers to. */
 function CommentViewer({
   comment,
   onClose,
@@ -223,7 +217,6 @@ function MessageTurn({
   onRevert,
 }: {
   readonly message: ConversationMessageView;
-  /** The context items that went with this message. */
   readonly sent: readonly ContextItemView[];
   readonly answers: ReadonlyMap<string, boolean>;
   readonly disabled: boolean;
@@ -231,7 +224,6 @@ function MessageTurn({
   readonly onOpenComment: (comment: CommentItemView) => void;
   readonly onRevert: (() => void) | undefined;
 }) {
-  // While changes wait for the person, the question is drawn with them, not as the reply.
   const waiting = message.outcome === "awaitingConfirmation";
 
   const comment =
@@ -271,24 +263,15 @@ function MessageTurn({
   );
 }
 
-/** The question the person answers before the conversation is reverted to a message, or restarted. */
 type Asking =
   | { readonly kind: "revert"; readonly message: ConversationMessageView }
   | { readonly kind: "new" };
 
-/** What a reply asks the page to show: the view the assistant ended with, and the screen it opened. */
 export type AssistantViewChange = {
   readonly view: DiscoveryView;
   readonly screen: Screen | null;
 };
 
-/**
- * Assistant panel starting from initial-visual's `.pa` / `.chat` / `.steps` / `.comp` layout
- * (PRD stories 33, 36 and 38): shows each message, its executed steps before the reply, and «a
- * trabalhar…» while the server runs. A request carries the view the page shows; a reply's view
- * goes to `onShow` when the person has not changed theirs meanwhile (PRD story 37). Otherwise the
- * person keeps theirs and the panel offers «Mostrar o resultado do assistente».
- */
 export function AssistantPanel({
   demo,
   view,
@@ -302,7 +285,6 @@ export function AssistantPanel({
   const shown = useRef(view);
   const mounted = useRef(true);
   const [offered, setOffered] = useState<AssistantViewChange | null>(null);
-  // The offer a click takes: a second click before the banner is gone finds none.
   const offer = useRef<AssistantViewChange | null>(null);
 
   function setOfferedResult(result: AssistantViewChange | null) {
@@ -310,13 +292,10 @@ export function AssistantPanel({
     setOffered(result);
   }
 
-  // What the page shows when a reply arrives, not what it showed when the request left. Set before
-  // the browser paints, so a reply that lands right after a change of the page reads that change.
   useLayoutEffect(() => {
     shown.current = view;
   }, [view]);
 
-  // A reply that arrives after the person left the discovery has no page to show its view on.
   useEffect(() => {
     mounted.current = true;
 
@@ -329,13 +308,9 @@ export function AssistantPanel({
   const [notice, setNotice] = useState<string | null>(null);
   const [pendingText, setPendingText] = useState<string | null>(null);
   const [answers, setAnswers] = useState<ReadonlyMap<string, boolean>>(new Map());
-  // The comment message the person opened on the page; it changes nothing else.
   const [opened, setOpened] = useState<CommentItemView | null>(null);
-  // The question open now: a Reverter of a message, or a «Nova conversa». One at a time.
   const [asking, setAsking] = useState<Asking | null>(null);
 
-  // Demo guests share one identity. Each send starts an independent turn on the server.
-  // Only this panel holds the transcript, which goes away when the guest leaves the page.
   const [demoMessages, setDemoMessages] = useState<readonly ConversationMessageView[]>([]);
   const demoLog = useRef<HTMLDivElement>(null);
 
@@ -351,15 +326,12 @@ export function AssistantPanel({
     queryFn: () => getConversation(),
   });
 
-  // The unsent list a request sends with it: until it has loaded, the page does not send without it.
   const context = useQuery({
     enabled: !demo,
     queryKey: contextQueryKey,
     queryFn: () => contextOperations.load(),
   });
 
-  // A reply's view goes to the page when the person's view is still the one the request carried;
-  // otherwise the person keeps theirs and the panel offers the result (PRD story 37).
   function showReply(
     reply: { readonly view: DiscoveryViewDto; readonly screen: Screen | null },
     sent: DiscoveryView,
@@ -369,7 +341,6 @@ export function AssistantPanel({
       screen: reply.screen,
     };
 
-    // A reply that changed neither the view nor the screen has nothing to show or to offer.
     if (!changesWhatIsShown(result, sent) || !mounted.current) return;
 
     if (DiscoveryView.same(shown.current, sent)) void onShow(result);
@@ -406,11 +377,9 @@ export function AssistantPanel({
           return;
         }
 
-        // A request that settled an earlier change may have changed the data the page shows.
         for (const queryKey of dataKeysOf(staleAfterSend(response)))
           void queryClient.invalidateQueries({ queryKey });
 
-        // The earlier changes that waited are now «Não confirmada», and answers given to them are void.
         setAnswers(new Map());
         queryClient.setQueryData<ConversationView>(["assistantConversation"], (previous) => ({
           messages: [...supersededPending(previous?.messages ?? []), response.message],
@@ -428,12 +397,9 @@ export function AssistantPanel({
 
       if (demo) return;
 
-      // The request may have settled an earlier change before it refused the message.
       for (const queryKey of dataKeysOf(staleAfterSend(response)))
         void queryClient.invalidateQueries({ queryKey });
     },
-    // Whatever the reply, the unsent list and the conversation are read again: the reply's cache
-    // entry does not carry the items the request sent with it, so the server's copy is the one kept.
     onSettled: () => {
       if (demo) return;
 
@@ -444,7 +410,6 @@ export function AssistantPanel({
       setPendingText(null);
       setDraft(variables.text);
 
-      // A refused send may have settled an earlier change first: the page shows what the server kept.
       if (!demo) {
         for (const queryKey of dataKeysOf(staleAfterFailedRequest()))
           void queryClient.invalidateQueries({ queryKey });
@@ -460,7 +425,6 @@ export function AssistantPanel({
     },
   });
 
-  // The person's answers to a message's pending changes go together, once every one is answered.
   const confirm = useMutation({
     mutationFn: async (payload: {
       answers: ReadonlyMap<string, boolean>;
@@ -478,11 +442,8 @@ export function AssistantPanel({
       setAnswers(new Map());
       setNotice(null);
 
-      // The resumed request may have changed the view or opened a screen, as a send's reply does.
       showReply(response, variables.sent);
 
-      // A confirmed change alters what the page shows, and the resumed request may write comments and
-      // citations: the queries it makes stale are read again.
       for (const queryKey of staleAfterConfirm(response.message))
         void queryClient.invalidateQueries({ queryKey });
 
@@ -499,7 +460,6 @@ export function AssistantPanel({
     onError: (error) => {
       setAnswers(new Map());
 
-      // The page shows what the server kept, whatever the error.
       for (const queryKey of staleAfterFailedRequest())
         void queryClient.invalidateQueries({ queryKey });
 
@@ -511,8 +471,6 @@ export function AssistantPanel({
     },
   });
 
-  // Both reads of the conversation: the next position, and the context the page offers.
-  // Returned from onSuccess, the mutation stays pending until both are fresh.
   function refreshConversation() {
     return Promise.all([
       queryClient.invalidateQueries({ queryKey: contextQueryKey }),
@@ -520,7 +478,6 @@ export function AssistantPanel({
     ]);
   }
 
-  // A reverted message's text goes back to the request field, so the person can send it again.
   const reverting = useMutation({
     mutationFn: (payload: { position: number }) => revert({ data: { position: payload.position } }),
     onSuccess: ({ text }) => {
@@ -574,15 +531,12 @@ export function AssistantPanel({
   const isWorking =
     send.isPending || confirm.isPending || reverting.isPending || starting.isPending;
 
-  // Until the conversation is read, its next position is unknown: sending now would claim
-  // position 1 and be refused with a conflict.
   const cannotSend = isWorking || (!demo && (conversation.isPending || context.isPending));
   const saved = demo ? undefined : conversation.data;
   const messages = demo ? demoMessages : (saved?.messages ?? []);
   const nextPosition = saved?.nextPosition ?? 1;
   const summarizedThrough = saved?.summarizedThrough ?? null;
 
-  // The items each message carried, by message: a request's attached context, or a comment message's comment.
   const sentByMessage = new Map(
     (saved?.sent ?? []).map((group) => [group.messageId, group.items] as const),
   );
@@ -608,7 +562,6 @@ export function AssistantPanel({
       return;
     }
 
-    // The request carries the unsent items the person sees in the list above the conversation.
     const itemIds = demo ? [] : attachedItemIds(context.data);
 
     if (itemIds === undefined) {
@@ -619,7 +572,6 @@ export function AssistantPanel({
 
     const refusal = tooManyItemsRefusal(itemIds.length);
 
-    // Refused before it is sent: the text stays in the field, for the person to shorten the list.
     if (refusal !== null) {
       setNotice(refusal);
 
@@ -644,8 +596,6 @@ export function AssistantPanel({
     submit(draft);
   }
 
-  // What choosing a suggested request does (decision #267-2, as initial-visual does): it is sent at
-  // once. To fill the request field instead, call `setDraft(text)` here.
   function chooseSuggestion(text: string) {
     submit(text);
   }

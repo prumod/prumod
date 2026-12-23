@@ -1,4 +1,3 @@
-// The company module's server side: its tables, the Drizzle repository and the seed.
 export { companyAlvaraTable, companyTable } from "./infra/outgoing/drizzle/companyTable.server.js";
 
 export { DrizzleCompanyRepository } from "./repos/company/DrizzleCompanyRepository.server.js";

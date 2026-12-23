@@ -64,7 +64,6 @@ describe("#270 daily dump of the collection tables", () => {
   test("the dump's table of contents holds the data of the seven tables and no other entry", async () => {
     const listing = await runTool("pg_restore", ["--list", join(outFolder, dumpFileName)]);
 
-    // The header lines (';') and the encoding, string and search-path entries are not table entries.
     const entries = listing
       .split("\n")
       .filter(

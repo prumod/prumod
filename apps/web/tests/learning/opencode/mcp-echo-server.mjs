@@ -1,5 +1,3 @@
-// Minimal stdio MCP server (newline-delimited JSON-RPC 2.0), no dependencies.
-// Exposes one tool that returns a token the learning test looks for in the model's run.
 import { createInterface } from "node:readline";
 
 const TOKEN = process.env.LEARNING_ECHO_TOKEN ?? "LEARNING-ECHO-TOKEN";
@@ -15,7 +13,7 @@ createInterface({ input: process.stdin }).on("line", (line) => {
     return;
   }
 
-  if (msg.id === undefined) return; // notifications get no reply
+  if (msg.id === undefined) return;
 
   switch (msg.method) {
     case "initialize":

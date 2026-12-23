@@ -41,7 +41,6 @@ function wkbMultiPolygon(polygons: Ring[][]): Buffer {
   return Buffer.concat([header, ...polygons.map(wkbPolygon)]);
 }
 
-/** A GeoPackage geometry blob: «GP», version, flags, srs id, optional envelope, then WKB. */
 function geoPackageBlob(wkb: Buffer, envelopeBytes: 0 | 32): Buffer {
   const header = Buffer.alloc(8 + envelopeBytes);
 
@@ -115,7 +114,6 @@ function contains(polygon: Polygon, x: number, y: number): boolean {
 }
 
 describe("the representative point", () => {
-  // A «C»: its centroid (about 3.4, 5) falls in the notch, outside the polygon.
   const notchedPlace: Polygon = [
     [
       [0, 0],
@@ -153,8 +151,6 @@ describe("the representative point", () => {
   });
 
   describe("of a place with a part far from where the place is", () => {
-    // Like the Ilhas Selvagens, 270 km from the Funchal (Sé) that CAOP2025 counts them in: bigger
-    // than the part on Madeira, but not where the freguesia is.
     const remote: Polygon = [
       [
         [1000, 1000],

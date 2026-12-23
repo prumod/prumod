@@ -1,26 +1,17 @@
 import type { RegionCode } from "./catalogueData.ts";
 
-/** A GeoPackage inside a DGT download, and the names of its tables. */
 export type CaopLayer = {
-  /** File name inside the zip. */
   gpkg: string;
-  /** The tables are `<tablePrefix>_distritos`, `_municipios` and `_freguesias`. */
   tablePrefix: string;
-  /** The region the file covers; null for Continente. */
   region: RegionCode | null;
 };
 
 export type CaopDownload = {
   url: string;
-  /** SHA-256 of the zip as DGT served it on 2026-12-02. The import refuses any other bytes. */
   sha256: string;
   layers: CaopLayer[];
 };
 
-/**
- * The CAOP2025 edition, from DGT's public downloads (CC BY 4.0). The Açores have two files, one
- * per group of islands, each in its own projection. Page: https://www.dgterritorio.gov.pt/cartografia/cartografia-tematica/caop
- */
 export const caopDownloads: readonly CaopDownload[] = [
   {
     url: "https://geo2.dgterritorio.gov.pt/caop/CAOP_Continente_2025-gpkg.zip",

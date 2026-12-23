@@ -5,7 +5,6 @@ export type CategoriaResolution =
   | { readonly kind: "found"; readonly id: CategoriaOfCpv }
   | { readonly kind: "unknown"; readonly offered: readonly string[] };
 
-/** Lowercase, without accents, with single spaces; NFKD folds ordinal «ª» to «a». */
 function fold(name: string): string {
   return name.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase().replace(/\s+/g, " ").trim();
 }
@@ -32,11 +31,6 @@ function keysOf(id: CategoriaOfCpv): string[] {
   ];
 }
 
-/**
- * Resolves a categoria name or id against the options offered by the company's alvará plus
- * «Por classificar». Accepts ids («1», «porClassificar»), full filter labels («1.ª Edifícios…»),
- * bare names («Edifícios…»), or ordinal forms («1.ª»). Anything outside the offered set is unknown.
- */
 export function resolveCategoria(
   text: string,
   offered: readonly CategoriaOfCpv[],

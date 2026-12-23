@@ -8,9 +8,6 @@ import { Concurso } from "./Concurso.entity";
 import { CpvTable } from "./cpvTable";
 import { entidadeKey } from "./entidadeAdjudicante";
 
-// Typical tests: joining anúncios to a concurso. The pairs of an original and its alteração are
-// real public anúncios of the Diário da República (tests/fixtures/diarioDaRepublica/README.md).
-
 const context = {
   places: PlaceCatalogue.caop2025(),
   cpvTable: CpvTable.current(),
@@ -42,7 +39,6 @@ describe("Concurso.applyAnuncio", () => {
     const alteracao = parsedReal(realAnuncios.moldeDeMeãsAlterado);
 
     it("takes the data of the alteração, keeps the date of the original and marks the concurso «Alterado»", () => {
-      // result verification
       const concurso = opened(original).applyAnuncio(alteracao, context).getOrThrow();
 
       expect(numerosOf(concurso)).toEqual(["15608/2026", "17369/2026"]);
@@ -53,7 +49,6 @@ describe("Concurso.applyAnuncio", () => {
     });
 
     it("keeps the id of each lote, and marks no lote change when the lote numbers are the same", () => {
-      // state verification
       const before = opened(original);
       const after = before.applyAnuncio(alteracao, context).getOrThrow();
 
@@ -64,7 +59,6 @@ describe("Concurso.applyAnuncio", () => {
     });
 
     it("stores the motivo and the description of the alteração on its anúncio, never on the original", () => {
-      // state verification
       const [first, second] = opened(original).applyAnuncio(alteracao, context).getOrThrow()
         .props.anuncios;
 
@@ -81,7 +75,6 @@ describe("Concurso.applyAnuncio", () => {
     });
 
     it("changes nothing when the same alteração is applied again", () => {
-      // state verification
       const once = opened(original).applyAnuncio(alteracao, context).getOrThrow();
 
       expect(once.applyAnuncio(alteracao, context).getOrThrow()).toBe(once);
@@ -94,7 +87,6 @@ describe("Concurso.applyAnuncio", () => {
     const alteracao = parsedReal(realAnuncios.moldeDeMeãsAlterado);
 
     it("opens the concurso from the alteração, with the original as an entry of number and date only", () => {
-      // result verification
       const concurso = opened(alteracao);
       const [header, current] = concurso.props.anuncios;
 
@@ -112,7 +104,6 @@ describe("Concurso.applyAnuncio", () => {
     });
 
     it("gives the entry its link when the original arrives, and replaces nothing", () => {
-      // state verification
       const before = opened(alteracao);
       const after = before.applyAnuncio(original, context).getOrThrow();
 
@@ -131,7 +122,6 @@ describe("Concurso.applyAnuncio", () => {
 
   describe("a second pair without lotes, both real", () => {
     it("matches the implicit lote 1 of the original, which keeps its id, and moves the prazo", () => {
-      // state verification
       const before = opened(parsedReal(realAnuncios.saneamento));
 
       const after = before
@@ -172,7 +162,6 @@ describe("Concurso.applyAnuncio", () => {
     });
 
     it("takes the data of the chain head and lists the anúncios oldest first", () => {
-      // result verification
       const concurso = opened(first)
         .applyAnuncio(second, context)
         .getOrThrow()
@@ -185,7 +174,6 @@ describe("Concurso.applyAnuncio", () => {
     });
 
     it("replaces nothing when an older alteração arrives after a newer one", () => {
-      // state verification
       const concurso = opened(first)
         .applyAnuncio(third, context)
         .getOrThrow()
@@ -215,7 +203,6 @@ describe("Concurso.applyAnuncio", () => {
     }
 
     it("matches by number whatever the order, and takes the new data", () => {
-      // state verification
       const before = opened(first);
 
       const after = before
@@ -240,7 +227,6 @@ describe("Concurso.applyAnuncio", () => {
       ["a missing number", [1], [1, 2]],
       ["a renumbering that keeps the count", [1, 3], [1, 2, 3]],
     ])("sets «lotes alterados» for %s, and keeps every lote it had", (_, printed, expected) => {
-      // result verification
       const before = opened(first);
 
       const after = before
@@ -255,7 +241,6 @@ describe("Concurso.applyAnuncio", () => {
     });
 
     it("keeps the last data of a lote the head lacks", () => {
-      // state verification
       const after = opened(first)
         .applyAnuncio(alteredWith(lote({ numero: 1 })), context)
         .getOrThrow();
@@ -264,7 +249,6 @@ describe("Concurso.applyAnuncio", () => {
     });
 
     it("keeps «lotes alterados» once set, even when a later anúncio prints the same numbers", () => {
-      // state verification
       const flagged = opened(first)
         .applyAnuncio(alteredWith(lote({ numero: 1 })), context)
         .getOrThrow();
@@ -278,7 +262,6 @@ describe("Concurso.applyAnuncio", () => {
     });
 
     it("recomputes the categoria of the CPV of a matched lote", () => {
-      // state verification
       const after = opened(first)
         .applyAnuncio(
           alteredWith(lote({ numero: 1, cpv: "45000000" }), lote({ numero: 2 })),
@@ -308,7 +291,6 @@ describe("Concurso.applyAnuncio", () => {
     it.each(["Intenção de cancelamento", " intenção DE cancelamento "])(
       "is set by the alteração motivo «%s», and no ⚠ is set with it",
       (motivo) => {
-        // result verification
         const concurso = opened(first).applyAnuncio(cancelling(motivo), context).getOrThrow();
 
         expect(concurso.props.intencaoCancelamento).toBe(true);
@@ -317,7 +299,6 @@ describe("Concurso.applyAnuncio", () => {
     );
 
     it("is not set by another motivo, and stays once set", () => {
-      // state verification
       const other = opened(first)
         .applyAnuncio(cancelling("Prorrogação do prazo"), context)
         .getOrThrow();
@@ -347,7 +328,6 @@ describe("Concurso.applyAnuncio", () => {
     }
 
     it("refuses to open a concurso from an anúncio that alters itself", () => {
-      // result verification
       const result = Concurso.fromFirstAnuncio(altering("2002/2026", "2002/2026"), {
         ...context,
         entidade: { ...entidadeKey("Município", null), id: randomUUID() },
@@ -358,7 +338,6 @@ describe("Concurso.applyAnuncio", () => {
     });
 
     it("refuses an anúncio that alters itself, and changes nothing", () => {
-      // result verification
       const concurso = opened(first);
       const result = concurso.applyAnuncio(altering("2002/2026", "2002/2026"), context);
 
@@ -367,8 +346,6 @@ describe("Concurso.applyAnuncio", () => {
     });
 
     it("refuses a header-only anúncio that arrives claiming to alter the anúncio that alters it", () => {
-      // result verification
-      // 2002 alters 1001 (header-only); then 1001 arrives claiming to alter 2002.
       const concurso = opened(altering("2002/2026", "1001/2026"));
 
       const result = concurso.applyAnuncio(
@@ -381,8 +358,6 @@ describe("Concurso.applyAnuncio", () => {
     });
 
     it("refuses a longer loop: the anúncio claims to alter one that alters one that alters it", () => {
-      // result verification
-      // 1001 <- 2002 <- 2003 (2003 opens it, 2002 header-only, 1001 header-only is not held)
       const concurso = opened(altering("2003/2026", "2002/2026"))
         .applyAnuncio(altering("2002/2026", "1001/2026"), context)
         .getOrThrow();
@@ -418,7 +393,6 @@ describe("Concurso.applyAnuncio", () => {
       ["the earlier first", [earlier, later]],
       ["the later first", [later, earlier]],
     ])("makes the latest published the head, whichever arrives first (%s)", (_, order) => {
-      // result verification
       const concurso = order.reduce(
         (joined, anuncio) => joined.applyAnuncio(anuncio, context).getOrThrow(),
         opened(first),
@@ -434,7 +408,6 @@ describe("Concurso.applyAnuncio", () => {
       ["2002 first", ["2002/2026", "2003/2026"]],
       ["2003 first", ["2003/2026", "2002/2026"]],
     ])("breaks a tie of the day by the larger IdIncm, whichever arrives first (%s)", (_, order) => {
-      // result verification
       const sameDay = new Map(
         ["2002/2026", "2003/2026"].map((numero) => [
           numero,
@@ -456,7 +429,6 @@ describe("Concurso.applyAnuncio", () => {
     });
 
     it("compares the IdIncm as a number: 99999 comes before 100000, as the Diário numbers them", () => {
-      // result verification
       const shorter = fork("99999/2026", "2026-12-01", "2026-12-20T17:00:00Z");
       const longer = fork("100000/2026", "2026-12-01", "2026-12-30T17:00:00Z");
 
@@ -497,7 +469,6 @@ describe("Concurso.applyAnuncio", () => {
     }
 
     it("is nothing right after the concurso is restored", () => {
-      // result verification
       expect(stored().changes()).toEqual({
         newAnuncios: [],
         updatedAnuncios: [],
@@ -507,7 +478,6 @@ describe("Concurso.applyAnuncio", () => {
     });
 
     it("is the new anúncio, the original that stops being current and the lotes whose data changed", () => {
-      // result verification
       const changes = stored()
         .applyAnuncio(
           altering([
@@ -526,7 +496,6 @@ describe("Concurso.applyAnuncio", () => {
     });
 
     it("leaves out a lote that the head lacks, and counts a lote it adds as new", () => {
-      // result verification
       const changes = stored()
         .applyAnuncio(
           altering([lote({ numero: 1, obra: "Escola Norte" }), lote({ numero: 3 })]),
@@ -540,7 +509,6 @@ describe("Concurso.applyAnuncio", () => {
     });
 
     it("is only the entry that a late original completes", () => {
-      // result verification
       const concurso = opened(altering([lote({ numero: 1 })]));
 
       const changes = Concurso.restore(concurso.id, concurso.props)
@@ -557,7 +525,6 @@ describe("Concurso.applyAnuncio", () => {
     });
 
     it("is everything for a concurso that was never saved, and nothing once committed", () => {
-      // state verification
       const concurso = opened(first);
 
       expect(concurso.changes().newLotes).toHaveLength(2);

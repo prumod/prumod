@@ -6,8 +6,6 @@ function place(id: string, kind: PlaceNode["kind"], children: PlaceNode[] = []):
   return { id, kind, name: id, lotes: 0, children, marker: null };
 }
 
-// «Todo o país» → distrito 10 (its «Todo o distrito», concelho 1009 with two freguesias) and
-// distrito 08 (concelho 0801 with one freguesia).
 const tree = place("pais:todo", "todoPais", [
   place("10", "distrito", [
     place("10:todo", "todoDistrito"),
@@ -22,7 +20,6 @@ const tree = place("pais:todo", "todoPais", [
 
 describe("the place selection of the location filter", () => {
   it("checks every place below a ticked place, and no other", () => {
-    // result verification
     const selection = togglePlace(tree, [], "1009");
 
     expect(selection).toEqual(["1009"]);
@@ -31,7 +28,6 @@ describe("the place selection of the location filter", () => {
   });
 
   it("chooses the places beside a place when one below a chosen place is unticked", () => {
-    // result verification
     const selection = togglePlace(tree, ["1009"], "100901");
 
     expect(selection.toSorted()).toEqual(["100902", "1009:todo"]);
@@ -40,17 +36,14 @@ describe("the place selection of the location filter", () => {
   });
 
   it("unticks a chosen place", () => {
-    // result verification
     expect(togglePlace(tree, ["1009"], "1009")).toEqual([]);
   });
 
   it("keeps only the highest-level place when a place above the ones chosen is ticked", () => {
-    // result verification
     expect(togglePlace(tree, ["100901", "080101"], "1009")).toEqual(["080101", "1009"]);
   });
 
   it("chooses «Todo o país» alone, covering no distrito under it", () => {
-    // result verification
     const selection = togglePlace(tree, [], "pais:todo");
 
     expect(selection).toEqual(["pais:todo"]);
@@ -60,7 +53,6 @@ describe("the place selection of the location filter", () => {
   });
 
   it("keeps the places chosen below when «Todo o país» is ticked, and unticks a place below it on its own", () => {
-    // result verification
     const selection = togglePlace(tree, ["1009"], "pais:todo");
 
     expect(selection.toSorted()).toEqual(["1009", "pais:todo"]);
@@ -68,12 +60,10 @@ describe("the place selection of the location filter", () => {
   });
 
   it("ignores a place that is not in the tree", () => {
-    // result verification
     expect(togglePlace(tree, ["1009"], "999999")).toEqual(["1009"]);
   });
 
   it("drops the chosen places that the tree no longer has", () => {
-    // result verification
     expect(prunePlaces(tree, ["1009", "999999", "0801"])).toEqual(["1009", "0801"]);
     expect(containsPlace(tree, "999999")).toBe(false);
   });

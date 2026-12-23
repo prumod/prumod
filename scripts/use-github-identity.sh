@@ -1,13 +1,4 @@
 #!/usr/bin/env bash
-# Attribute this worktree's commits to a repository collaborator.
-#
-# Agents in the shared T3 host run under one GitHub login. This sets the commit
-# author for the current linked worktree only, using the collaborator's GitHub
-# noreply email, so GitHub links each commit to their profile. Pushes and pull
-# requests still use the host's GitHub login.
-#
-# Usage: scripts/use-github-identity.sh             (list collaborator logins)
-#        scripts/use-github-identity.sh <github-login>
 set -euo pipefail
 
 repo="$(gh repo view --json nameWithOwner --jq .nameWithOwner)"

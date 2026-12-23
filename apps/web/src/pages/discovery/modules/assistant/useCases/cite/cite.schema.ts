@@ -6,12 +6,6 @@ import {
   MAX_CONTEXT_TEXT_LENGTH,
 } from "../../domain/ContextItem.entity.js";
 
-/**
- * Input of the `cite` action: the concurso, the field the excerpt comes from, the excerpt (1 to
- * 1 000 characters, and not only whitespace) and an optional note (up to 2 000). The obra needs its
- * lote, and the descrição das alterações needs the alteração that gave it; no other field takes
- * either.
- */
 export const citeInputSchema = z
   .object({
     concursoId: z.uuid(),

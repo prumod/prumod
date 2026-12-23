@@ -21,9 +21,6 @@ import { fields } from "../../support/tables.js";
 import { createTestApplication, testCompany } from "../../support/testSupport.js";
 import type { TestApplication } from "../../support/testSupport.js";
 
-// High-value tests of the installation's company: the seed against the disposable database, and the
-// readiness check through the compiled Worker's /healthz.
-
 type Database = { database: DisposableDatabase };
 
 type Running = { application: TestApplication };
@@ -64,7 +61,6 @@ feature
     database,
   }))
   .when("a instalação cria a empresa")(async ({ database, seed }) => {
-    // state verification
     await seedCompany(database.db, seed);
   })
   .then(
@@ -117,20 +113,17 @@ feature
     database,
   }))
   .when("a instalação cria a empresa")(async ({ database, seed }) => {
-    // state verification
     await seedCompany(database.db, seed);
   })
   .then("a instalação tem uma só empresa")(async ({ database }) => {
     const { rows } = await database.admin.query("SELECT 1 FROM company");
 
-    // state verification
     expect(rows).toHaveLength(1);
   })
   .and("a empresa é «Prumod de teste» em «Leiria» com o raio de pesquisa de 30 km")(
     async ({ database }) => {
       const company = await onlyCompany(database);
 
-      // state verification
       expect(company?.profile()).toMatchObject({
         name: "Prumod de teste",
         locationLabel: "Leiria",
@@ -141,7 +134,6 @@ feature
   )
   .scenario("A aplicação só fica pronta quando a instalação tem uma empresa")
   .given("que a instalação <empresa>")(async (_context, { rawExample }) => {
-    // One Worker serves both examples: /healthz reads the company on every request.
     application ??= await createTestApplication();
 
     await application.db.execute(sql`DELETE FROM company`);
@@ -154,7 +146,6 @@ feature
     health: await application.request("/healthz"),
   }))
   .then("a aplicação <resultado>")(async ({ health }, { rawExample }) => {
-    // result verification
     if (rawExample["resultado"] === "está pronta") {
       expect(health.status).toBe(200);
       expect(await health.json()).toMatchObject({ status: "ready" });
@@ -163,7 +154,6 @@ feature
       expect(await health.json()).toEqual({ status: "notReady", reason: "company" });
     }
   })
-  // Creating a database, and starting the compiled Worker, take longer than a unit test's default.
   .run({ timeout: 240_000 });
 
 let application: TestApplication | undefined;

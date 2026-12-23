@@ -1,10 +1,6 @@
 import assert from "node:assert/strict";
 import { contractReport, orphanProblems } from "./check-test-guards.mjs";
 
-// Proves the rules of scripts/check-test-guards.mjs on in-memory fixtures, like
-// scripts/prove-boundaries.mjs does for the boundary rules. Each case is a state the guard must
-// accept or refuse; nothing touches the disk, Git or Vitest.
-
 const dir = "apps/web/src/proof/repos/widget";
 const port = `export interface WidgetRepository { find(): Promise<string> }\n`;
 
@@ -36,7 +32,6 @@ const contract = (source, extra = {}) => ({
 
 const failures = [];
 
-/** Runs one case; a failure (including a crash of the guard) is recorded, so one run shows them all. */
 const check = (name, run) => {
   try {
     run();
@@ -62,7 +57,6 @@ const refuses = (name, sources, fragment, allowed) =>
 
 const both = `import { InMemoryWidgetSpy } from "./InMemoryWidgetSpy.js";\nimport { DrizzleWidget } from "./DrizzleWidget.js";\n`;
 
-// Finding 1: only runtime imports of the adapters' own classes count.
 refuses("no contract test at all", base, "port WidgetRepository");
 
 refuses(
@@ -140,7 +134,6 @@ refuses(
   "port WidgetRepository",
 );
 
-// Finding 2: every adapter of every port must be reached.
 const other = {
   [`${dir}/other.repository.ts`]: `export interface OtherRepository { read(): void }\n`,
   [`${dir}/InMemoryOtherSpy.ts`]: spy("InMemoryOtherSpy", "OtherRepository").replace(
@@ -185,7 +178,6 @@ refuses(
   "DrizzleWidgetReplica",
 );
 
-// Finding 3: legitimate states must pass.
 accepts(
   "namespace imports",
   contract(
@@ -210,7 +202,6 @@ accepts("a test file that only looks like an adapter", {
   [`${dir}/DrizzleWidget.server.test.ts`]: `export class DrizzleWidgetFake implements WidgetRepository {}\n`,
 });
 
-// Finding 4: adapters are found by what they are, at any depth and under any file name.
 const nested = `${dir}/nested`;
 
 const nestedBase = {
@@ -267,8 +258,6 @@ accepts("code outside a repos folder is not a repository pair", {
   "apps/web/src/proof/DrizzleWidget.ts": drizzle(),
 });
 
-// Re-check finding 1: under repos/, a class with an implements clause fails closed unless it is a
-// named exported class declaration.
 const convention = "named exported class declaration";
 const importsPort = `import type { WidgetRepository } from "./widget.repository.js";\n`;
 
@@ -324,7 +313,6 @@ accepts(
   }),
 );
 
-// Re-check finding 2: the port is named by its own interface, imported without an alias.
 refuses(
   "a port imported under an alias",
   {
@@ -363,7 +351,6 @@ refuses(
   "implements no port",
 );
 
-// Re-check finding 3: a qualified name is a reported error, not a crash.
 refuses(
   "a namespace-qualified implements clause",
   {
@@ -373,7 +360,6 @@ refuses(
   "qualified",
 );
 
-// Re-check finding 4: ports are told apart by their declaration, not their name.
 const twoRepositories = {
   [`${dir}/a.repository.ts`]: `export interface Repository { a(): void }\n`,
   [`${dir}/b.repository.ts`]: `export interface Repository { b(): void }\n`,
@@ -398,7 +384,6 @@ refuses(
   "b.repository.ts",
 );
 
-// The allow-list names ports, as `<repos folder>#<port>`.
 const widgetPort = `${dir}#WidgetRepository`;
 
 accepts("an allow-listed port with a gap", base, new Map([[widgetPort, "issue"]]));
@@ -430,14 +415,12 @@ check("the report names the excepted ports", () =>
   ]),
 );
 
-// Re-check finding 6: a TSX index barrel resolves like a TS one.
 accepts("a barrel that is an index.tsx", {
   ...base,
   [`${dir}/barrel/index.tsx`]: `export { InMemoryWidgetSpy } from "../InMemoryWidgetSpy.js";\nexport { DrizzleWidget } from "../DrizzleWidget.js";\n`,
   [`${dir}/widget.repository.contract.test.ts`]: `import { InMemoryWidgetSpy, DrizzleWidget } from "./barrel";\n`,
 });
 
-// Orphan test files.
 const files = ["a/x.test.ts", "a/y.spec.tsx", "a/z.test.tsx", "a/helper.ts", "a/x.test.ts.snap"];
 
 check("orphan test files", () => {

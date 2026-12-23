@@ -2,11 +2,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { PrivacyPage } from "./privacy.page.js";
 
-// Design audit A14: the privacy page names the provider that receives the assistant's requests,
-// the one the composition root really uses (spec review A MED 3).
 describe("the privacy page", () => {
   it("names Cloudflare Workers AI, and only it, when that provider answers", () => {
-    // result verification
     const text = renderToStaticMarkup(<PrivacyPage demoAssistant={false} provider="workers-ai" />);
 
     expect(text).toContain("Cloudflare Workers AI");
@@ -18,7 +15,6 @@ describe("the privacy page", () => {
   });
 
   it("names Anthropic, and only it, when that provider answers", () => {
-    // result verification
     const text = renderToStaticMarkup(<PrivacyPage demoAssistant={false} provider="anthropic" />);
 
     expect(text).toContain("Anthropic");
@@ -32,7 +28,6 @@ describe("the privacy page", () => {
   it.each(["scripted", "unconfigured"] as const)(
     "names no provider when the stage's assistant is %s, and says nothing leaves the Prumod",
     (provider) => {
-      // result verification
       const text = renderToStaticMarkup(<PrivacyPage demoAssistant={false} provider={provider} />);
 
       expect(text).not.toContain("Workers AI");
@@ -42,13 +37,11 @@ describe("the privacy page", () => {
     },
   );
 
-  // Risk gate 3, should-fix 8: what the person attaches to a request goes to the provider too.
   it.each(["workers-ai", "anthropic", "anthropic-compatible"] as const)(
     "names the sent comments, citation notes and excerpts as inputs sent to the provider (%s)",
     (provider) => {
       const text = renderToStaticMarkup(<PrivacyPage demoAssistant={false} provider={provider} />);
 
-      // result verification
       expect(text).toContain("os comentários");
       expect(text).toContain("as notas e os excertos das citações");
       expect(text).toContain("que a pessoa envia com o pedido");
@@ -56,7 +49,6 @@ describe("the privacy page", () => {
   );
 
   it("names a configured Anthropic-compatible service generically, with no address", () => {
-    // result verification
     const text = renderToStaticMarkup(
       <PrivacyPage demoAssistant={false} provider="anthropic-compatible" />,
     );
@@ -69,7 +61,6 @@ describe("the privacy page", () => {
 });
 
 it("explains that demo uses independent requests without saving conversations", () => {
-  // result verification
   const text = renderToStaticMarkup(<PrivacyPage demoAssistant provider="scripted" />);
 
   expect(text).toContain("não guarda a conversa na base de dados");

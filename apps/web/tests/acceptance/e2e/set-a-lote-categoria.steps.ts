@@ -13,10 +13,6 @@ const { Given, When, Then } = createBdd();
 
 const RESET = "Repor categoria do CPV";
 
-/**
- * The concurso whose lote «o lote 1» names: the one that the Given steps created last, by the
- * step that #275's browser steps share («que o Prumod tem o concurso … com o lote 1 em …»).
- */
 async function currentConcurso(): Promise<string> {
   const { rows } = await database().query<{ titulo: string }>(
     "SELECT titulo FROM concurso ORDER BY created_at DESC, titulo LIMIT 1",
@@ -29,7 +25,6 @@ async function currentConcurso(): Promise<string> {
   return row.titulo;
 }
 
-/** «1.ª Edifícios e património construído» → its annex I id; «Por classificar» → null. */
 function categoriaIdOf(label: string): string | null {
   if (label === "Por classificar") return null;
 
@@ -40,7 +35,6 @@ function categoriaIdOf(label: string): string | null {
   return found.id;
 }
 
-/** The name that the page shows for a categoria, without its ordinal. */
 function nameOf(label: string): string {
   const id = categoriaIdOf(label);
 
@@ -53,7 +47,6 @@ function originOf(origin: string): string {
   return origin;
 }
 
-/** The row of a lote: the one with the button that edits its categoria. */
 function loteRow(scope: Locator, page: Page, numero: number | string) {
   return scope.getByRole("row").filter({
     has: page.getByRole("button", { name: editorButton(numero) }),
@@ -64,17 +57,14 @@ function editorButton(numero: number | string) {
   return `Alterar a categoria do lote ${numero}`;
 }
 
-/** The lote's row in the table, inside its concurso's group. */
 function categoriaInTable(page: Page, titulo: string, numero: number | string) {
   return loteRow(page.getByRole("rowgroup", { name: titulo }), page, numero);
 }
 
-/** The lote's row in the consulta of its concurso. */
 function categoriaInConsulta(page: Page, titulo: string, numero: number | string) {
   return loteRow(page.getByRole("region", { name: titulo }), page, numero);
 }
 
-/** The lote's row wherever the page shows it. */
 function loteAnywhere(page: Page, numero: number | string) {
   return loteRow(page.locator("body"), page, numero);
 }
@@ -88,10 +78,6 @@ async function expectCategoria(
   await expect(cell.getByText(originOf(origin), { exact: true })).toBeVisible(SHOW);
 }
 
-// Preconditions
-
-// playwright-bdd reads the fixtures from a destructured first argument, so the steps that need
-// none name the auto-injected «$testInfo» instead of destructuring an empty object.
 Given(
   /^que a categoria do CPV do lote (\d+) é «([^»]+)»$/,
   async ({ $testInfo: _testInfo }, numero, label) => {
@@ -113,7 +99,6 @@ Given(
       [await concursoId(await currentConcurso()), Number(numero), categoriaIdOf(label)],
     );
 
-    // The page was opened before the company's choice existed: it shows the choice after a reload.
     const { page } = await actorFor(browser, "Ana");
 
     await page.reload();
@@ -122,7 +107,6 @@ Given(
   },
 );
 
-// The page still shows the manual categoria: only the database changes, and the page is not reloaded.
 Given(
   /^que outra pessoa da empresa repôs entretanto a categoria do CPV do lote (\d+)$/,
   async ({ $testInfo: _testInfo }, numero) => {
@@ -133,8 +117,6 @@ Given(
     );
   },
 );
-
-// Actions
 
 When(/^(?:a|o) (\p{L}+) abre o concurso «([^»]+)»$/u, async ({ browser }, name, titulo) => {
   const { page } = await actorFor(browser, name);
@@ -163,7 +145,6 @@ When(
     const cell = categoriaInTable(page, titulo, numero);
     const option = cell.getByRole("button", { name: label, exact: true });
 
-    // The editor is open when the person opened it before; otherwise this opens it.
     if (!(await option.isVisible()))
       await cell.getByRole("button", { name: editorButton(numero) }).click();
 
@@ -171,7 +152,6 @@ When(
   },
 );
 
-// The native dialogs that the page opened while the reset ran, such as a confirm().
 const nativeDialogs: string[] = [];
 
 When(
@@ -189,15 +169,12 @@ When(
   },
 );
 
-// Observations
-
 Then(
   /^o editor oferece as (\d+) categorias do anexo I e nenhuma subcategoria$/,
   async ({ browser }, count) => {
     const { page } = await actorFor(browser, "Ana");
     const options = page.getByRole("list", { name: /^Categorias do anexo I/ }).getByRole("button");
 
-    // Only the annex I categorias: «1.ª …» to «5.ª …», never a subcategoria such as «1.1».
     await expect(options).toHaveCount(Number(count), SHOW);
     await expect(options).toHaveText(
       categorias.map((categoria) => `${categoria.id}.ª ${categoria.name}`),
@@ -239,7 +216,6 @@ Then(
   async ({ browser }, name, numero) => {
     const { page } = await actorFor(browser, name);
 
-    // The lote is on the page, so the missing button is not a missing page.
     await expect(loteAnywhere(page, numero).first()).toBeVisible(SHOW);
     await expect(
       loteAnywhere(page, numero).getByRole("button", { name: RESET, exact: true }),

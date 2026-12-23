@@ -1,4 +1,3 @@
-// Server-only assistant adapters and Drizzle tables.
 export {
   AiSdkAssistantRuntime,
   type AiSdkModelSettings,

@@ -1,5 +1,3 @@
-// The discovery feature's public entry, framework-free: the listing, the radius rule and the words
-// of its lotes. The Drizzle repository is in discovery.server.ts.
 import type { PlaceCatalogue } from "@prumod/shared/places";
 import type { ActionContext, ActionEntry, Step } from "../../actions/actions.js";
 import type { z } from "zod";
@@ -141,7 +139,6 @@ export {
   type Screen,
 } from "./useCases/changeView/changeView.schema.js";
 
-/** Context accepted by discovery catalogue entries: read actions ignore view, view actions read it. */
 export type DiscoveryActionContext<TCompany extends CompanyArea = CompanyArea> =
   ActionContext<TCompany> & {
     readonly view?: DiscoveryView;
@@ -281,7 +278,6 @@ export { presentListingSummary, presentSearchLotesStep, searchLotesInputSchema }
 
 export type { SearchLotesInputDto };
 
-/** A view action changes the view it is given; a caller that offers view actions must give one. */
 function viewContextOf<TCompany extends CompanyArea>(
   context: DiscoveryActionContext<TCompany>,
 ): ViewActionContext<TCompany> {
@@ -292,10 +288,6 @@ function viewContextOf<TCompany extends CompanyArea>(
   return { ...context, view };
 }
 
-/**
- * Runs a view action: an applied call gives its output; a refusal gives the step and result the
- * person and the model read.
- */
 async function callView<TCompany extends CompanyArea>(
   changeView: ChangeViewUseCase,
   context: DiscoveryActionContext<TCompany>,
@@ -310,10 +302,6 @@ async function callView<TCompany extends CompanyArea>(
   });
 }
 
-/**
- * One catalogue entry of a view action that runs through `ChangeViewUseCase`: it keeps its own
- * name, description and Zod input, and tags the input with its name (design «View actions: one use case»).
- */
 function viewEntry<TCompany extends ListingCompany, TInput>(
   changeView: ChangeViewUseCase,
   spec: {
@@ -351,7 +339,6 @@ function refusalCallResult(input: SearchLotesInputDto, exception: FilterNameExce
   return { step, result: { outcome: "refused", reason, effect } };
 }
 
-/** Registers the discovery module's read and view actions for the shared ActionCatalogue. */
 export function discoveryActions<TCompany extends ListingCompany = ListingCompany>(
   listLotes: ListLotesUseCase,
   places: PlaceCatalogue,
@@ -523,7 +510,6 @@ export function discoveryActions<TCompany extends ListingCompany = ListingCompan
       description:
         "Altera os filtros da tabela, como a pessoa os altera: só os filtros indicados mudam. Aceita distanceKm (limitado ao raio da empresa), publicationDate e deadline (intervalos AAAA-MM-DD), estado, valor (min e max em euros inteiros sem IVA), entidades (nomes de entidades adjudicantes entre as oferecidas) e categorias (nomes ou números das categorias do alvará, ou 'Por classificar'). Um nome ambíguo ou fora das opções oferecidas é recusado. Alterar um filtro fecha a comparação e retira da seleção os lotes que deixam de estar listados.",
       inputSchema: setFiltersInputSchema,
-      // A chosen entidade name reads the entidades on offer first: one listing more.
       queries: (input) => (input.entidades === undefined || input.entidades.length === 0 ? 3 : 6),
       action: (input) => ({ name: "setFilters", input }),
     }),
@@ -577,10 +563,6 @@ export function discoveryActions<TCompany extends ListingCompany = ListingCompan
   ];
 }
 
-/**
- * Registers the two read actions on a single concurso: `getConcurso` reads one by id, `findConcurso`
- * finds concursos by name. The radius is their only limit (design «Action catalogue», radius guard).
- */
 export function concursoActions<TCompany extends ListingCompany = ListingCompany>(
   getConcurso: GetConcursoUseCase,
   findConcurso: FindConcursoUseCase,
@@ -625,7 +607,6 @@ export function concursoActions<TCompany extends ListingCompany = ListingCompany
       return step;
     },
     async call(context, input) {
-      // «Listado» is read against the view the person sees, when the caller has one.
       const found = (
         await findConcurso.execute(
           context,
@@ -653,10 +634,6 @@ export function concursoActions<TCompany extends ListingCompany = ListingCompany
   ];
 }
 
-/**
- * Registers `setLoteCategoria`, the data action that gives a lote the company's own categoria or
- * removes it («Repor categoria do CPV»). The person's form and the assistant share its use case.
- */
 export function loteCategoriaActions<TCompany extends CompanyArea = CompanyArea>(
   setLoteCategoria: SetLoteCategoriaUseCase,
 ): readonly ActionEntry<DiscoveryActionContext<TCompany>, unknown, DiscoveryView>[] {

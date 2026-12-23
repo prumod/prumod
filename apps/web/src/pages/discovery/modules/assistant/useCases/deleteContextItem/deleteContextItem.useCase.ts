@@ -6,11 +6,6 @@ import { ContextItemSent } from "../../domain/exceptions/contextItemSent.excepti
 import type { ContextItemRepository } from "../../repos/contextItem/contextItem.repository.js";
 import type { DeleteContextItemInputDto } from "./deleteContextItem.schema.js";
 
-/**
- * Deletes one of the person's unsent items. An item of another person is not found, as if it did
- * not exist. A comment that went with a message is refused (decision #200). Only the person
- * deletes; the page asks for confirmation when the item has text.
- */
 export class DeleteContextItemUseCase {
   constructor(private readonly contexts: ContextItemRepository) {}
 

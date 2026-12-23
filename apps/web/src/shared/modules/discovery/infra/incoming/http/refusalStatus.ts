@@ -5,7 +5,6 @@ import type { ConcursoNotFound } from "../../../domain/exceptions/concursoNotFou
 import type { ConcursoOutsideRadius } from "../../../domain/exceptions/concursoOutsideRadius.exception.js";
 import type { SetLoteCategoriaException } from "../../../useCases/setLoteCategoria/setLoteCategoria.useCase.js";
 
-/** The HTTP status of a refused consulta: an unknown concurso is 404, one outside the radius 403. */
 export function consultaStatusOf(
   refusal: ConcursoNotFound | ConcursoOutsideRadius,
 ): HttpStatusCode {
@@ -15,7 +14,6 @@ export function consultaStatusOf(
   });
 }
 
-/** The HTTP status of a refused comparison: an unknown lote is 404, one outside the radius 403. */
 export function comparisonStatusOf(
   refusal: ComparisonLoteNotFound | ComparisonLoteOutsideRadius,
 ): HttpStatusCode {
@@ -25,7 +23,6 @@ export function comparisonStatusOf(
   });
 }
 
-/** The HTTP status of a refused categoria: unknown 404, outside the radius 403, nothing to change 422. */
 export function categoriaStatusOf(refusal: SetLoteCategoriaException): HttpStatusCode {
   return refusal.match({
     LoteNotFound: () => HttpStatus.NotFound,

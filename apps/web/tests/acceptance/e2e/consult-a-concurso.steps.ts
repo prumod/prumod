@@ -8,20 +8,16 @@ const SHOW = { timeout: 30_000 };
 
 const { Given, When, Then } = createBdd();
 
-// The freguesia names that the scenarios write in short form, as the CAOP prints them.
 const freguesias = new Map([
   ["Marrazes e Barosa", "União das freguesias de Marrazes e Barosa"],
   ["Todas", "Todas"],
 ]);
 
-// The concurso that a scenario names by an id which no concurso has.
 let missingConcursoId = randomUUID();
 
 function consultaRegion(page: import("@playwright/test").Page, titulo: string) {
   return page.getByRole("region", { name: titulo });
 }
-
-// Preconditions
 
 Given(
   /^que o Prumod (?:tem|passa a ter) o lote (\d+) do concurso «([^»]+)» em ([^,]+), ([^,]+), (.+)$/,
@@ -72,8 +68,6 @@ Given(/^que o endereço da descoberta leva um concurso que não existe$/, async 
   missingConcursoId = randomUUID();
 });
 
-// Actions
-
 When(/^(?:a|o) (\p{L}+) abre a descoberta com esse endereço$/u, async ({ browser }, name) => {
   const { page } = await actorFor(browser, name);
 
@@ -98,8 +92,6 @@ When(
   },
 );
 
-// Observations
-
 Then(/^a consulta não está aberta$/, async ({ browser }) => {
   const { page } = await actorFor(browser, "Ana");
 
@@ -118,8 +110,6 @@ Then(/^a consulta continua a mostrar o concurso «([^»]+)»$/, async ({ browser
   await expect(consultaRegion(page, titulo)).toBeVisible(SHOW);
 });
 
-// The HTTP status that each refusal the page shows answers with (#342). The server sets it and still
-// returns the refusal as data, so the page shows the message from a query that resolves.
 const refusalStatus = new Map([
   ["O concurso já não existe", 404],
   ["O concurso está fora do raio de pesquisa de 50 km", 403],
@@ -136,7 +126,6 @@ Then(/^a descoberta mostra a recusa «([^»]+)»$/, async ({ browser }, message)
   if (status === undefined)
     throw new Error(`No HTTP status is known for the refusal «${message}».`);
 
-  // One refused request with that status: the query did not retry it.
   const refused = actor.serverFnResponses.filter((response) => response.status >= 400);
 
   expect(refused.map((response) => response.status)).toEqual([status]);

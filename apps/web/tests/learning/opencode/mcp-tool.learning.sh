@@ -1,8 +1,4 @@
 #!/usr/bin/env bash
-# Learning test for #272: can OpenCode call a local MCP tool in --standalone mode with a free model, in an empty
-# working directory, and report it in --format json? Moved from the spike for issue #337. One trivial prompt on a
-# free model. The token is generated per run, so the reply cannot be guessed.
-# Exits 0 when verified or skipped (opencode is not installed, or is not the pinned version), and 1 when the tool output did not reach the run.
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 MODEL="${LEARNING_OC_MODEL:-opencode/deepseek-v4.1-flash-free}"
@@ -12,7 +8,6 @@ if ! command -v opencode >/dev/null 2>&1; then
   exit 0
 fi
 
-# The findings hold for the version the spike tested; another version may behave differently.
 PINNED_VERSION="2.4.5"
 FOUND_VERSION="$(opencode --version 2>&1 | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -n 1)"
 if [ "$FOUND_VERSION" != "$PINNED_VERSION" ]; then

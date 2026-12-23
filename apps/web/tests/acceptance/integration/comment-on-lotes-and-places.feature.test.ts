@@ -38,11 +38,6 @@ import {
 } from "../../support/assistantWorld.js";
 import { ScriptedAssistantRuntime } from "../../../src/pages/discovery/modules/assistant/assistant.js";
 
-// High-value acceptance tests binding the @backend scenarios of
-// features/assistant/comment-on-lotes-and-places.feature on both ContextItemRepository adapters:
-// in-memory, and Drizzle on disposable Postgres accessed as cairn_web. The browser suite binds the
-// scenarios without the @backend tag.
-
 const MARRAZES = {
   distrito: "Leiria",
   concelho: "Leiria",
@@ -88,14 +83,12 @@ function services(world: CommentWorld) {
   };
 }
 
-/** A comment's targets: only a comment has them, and this file's scenarios read comments. */
 function targetsOfItem(item: ContextItem) {
   if (item.content.kind !== "comment") throw new Error("A citation has no targets.");
 
   return item.content.targets;
 }
 
-/** The id of a lote of a seeded concurso, read as the page reads it: through the listing. */
 async function loteIdOf(world: CommentWorld, titulo: string, numero = 1) {
   await ensureSeeded(world);
 
@@ -220,7 +213,6 @@ function bind(createStore: () => Promise<AssistantStore>) {
       );
     })
     .then("a Ana tem 1 comentário por enviar")(async (world: CommentWorld) => {
-      // result verification
       expect(world.step?.outcome).toBe("applied");
       expect(await unsentOf(world)).toHaveLength(1);
     })
@@ -229,7 +221,6 @@ function bind(createStore: () => Promise<AssistantStore>) {
     )(async (world: CommentWorld) => {
       const item = await onlyCommentOf(world);
 
-      // state verification
       expect(targetsOfItem(item).kind).toBe("lotes");
       expect([...targetsOfItem(item).ids].sort()).toEqual(
         [await loteIdOf(world, ESCOLA), await loteIdOf(world, PAVILHAO)].sort(),
@@ -238,7 +229,6 @@ function bind(createStore: () => Promise<AssistantStore>) {
     .and("o comentário guarda a hora de 02/12/2026 às 10:00")(async (world: CommentWorld) => {
       const item = await onlyCommentOf(world);
 
-      // state verification
       expect(item.createdAt.toISOString()).toBe("2026-12-02T10:00:00.000Z");
     })
     .and("o comentário não guarda os dados dos lotes, só as referências a eles")(
@@ -247,7 +237,6 @@ function bind(createStore: () => Promise<AssistantStore>) {
         const stored = JSON.stringify(item);
         const targets = targetsOfItem(item);
 
-        // state verification: the targets are the two lote ids and nothing else
         expect({ ...targets, ids: [...targets.ids].sort() }).toStrictEqual({
           kind: "lotes",
           ids: [await loteIdOf(world, ESCOLA), await loteIdOf(world, PAVILHAO)].sort(),
@@ -260,7 +249,6 @@ function bind(createStore: () => Promise<AssistantStore>) {
     .and("o modelo do assistente não é chamado")(async (world: CommentWorld) => {
       const conversation = await world.store.conversations().history(world.company.id, ANA_ID);
 
-      // communication verification
       expect(world.runtime.calls).toHaveLength(0);
       expect(conversation.messages).toHaveLength(0);
     })
@@ -275,7 +263,6 @@ function bind(createStore: () => Promise<AssistantStore>) {
       await commentAs(world, ANA_ID, [ESCOLA], "Vale a pena ver");
     })
     .then("a Ana tem 2 comentários por enviar")(async (world: CommentWorld) => {
-      // state verification
       expect(await unsentOf(world)).toHaveLength(2);
     })
     .scenario("Os comentários de uma pessoa não aparecem a outra pessoa da mesma empresa")
@@ -298,7 +285,6 @@ function bind(createStore: () => Promise<AssistantStore>) {
       },
     )
     .then("o Bruno não tem comentários")((world: CommentWorld) => {
-      // result verification
       expect(world.brunoContext?.items).toEqual([]);
     })
     .and("o lote 1 de «Escola Básica de Marrazes» não tem marca de comentado para o Bruno")(
@@ -307,7 +293,6 @@ function bind(createStore: () => Promise<AssistantStore>) {
 
         if (bruno === undefined) throw new Error("Bruno's context was not read.");
 
-        // result verification: the lote is listed, and unmarked
         expect(bruno.marks.loteIds).not.toContain(await loteIdOf(world, ESCOLA));
       },
     )
@@ -327,12 +312,10 @@ function bind(createStore: () => Promise<AssistantStore>) {
       },
     )
     .then("o servidor responde com o código 404")((world: CommentWorld) => {
-      // result verification
       expect(world.status).toBe(404);
     })
     .and("o comentário da Ana continua com o texto «Vale a pena ver»")(
       async (world: CommentWorld) => {
-        // state verification
         expect((await onlyCommentOf(world)).text).toBe("Vale a pena ver");
       },
     )
@@ -363,7 +346,6 @@ function bind(createStore: () => Promise<AssistantStore>) {
     )
     .then("o comentário tem o texto «Esta interessa, mas só depois de dezembro»")(
       async (world: CommentWorld) => {
-        // state verification
         expect((await onlyCommentOf(world)).text).toBe("Esta interessa, mas só depois de dezembro");
       },
     )
@@ -372,7 +354,6 @@ function bind(createStore: () => Promise<AssistantStore>) {
     )(async (world: CommentWorld) => {
       const item = await onlyCommentOf(world);
 
-      // state verification
       expect([...targetsOfItem(item).ids].sort()).toEqual(
         [await loteIdOf(world, ESCOLA), await loteIdOf(world, PAVILHAO)].sort(),
       );
@@ -381,7 +362,6 @@ function bind(createStore: () => Promise<AssistantStore>) {
       async (world: CommentWorld) => {
         const item = await onlyCommentOf(world);
 
-        // state verification
         expect(item.createdAt.toISOString()).toBe("2026-12-02T10:00:00.000Z");
         expect(item.updatedAt.toISOString()).toBe("2026-12-02T10:15:00.000Z");
       },
@@ -396,11 +376,9 @@ function bind(createStore: () => Promise<AssistantStore>) {
       await commentAs(world, ANA_ID, [ESCOLA], "a".repeat(2001));
     })
     .then("o pedido é recusado com o motivo «invalidInput»")((world: CommentWorld) => {
-      // result verification
       expect(world.step).toMatchObject({ outcome: "refused", reason: "invalidInput" });
     })
     .and("a Ana não tem comentários por enviar")(async (world: CommentWorld) => {
-      // state verification
       expect(await unsentOf(world)).toEqual([]);
     })
     .run({ includeTags: ["@backend"] });

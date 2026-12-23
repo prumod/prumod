@@ -44,7 +44,6 @@ const answering = (response: () => Response | Promise<Response>) => {
 
 const refusal = (error: string, status: number) => Response.json({ error }, { status });
 
-// What an operator may read must never carry a secret, however the transport fails.
 const secrets = [
   privateKeyPem,
   settings.accessClientSecret,
@@ -62,7 +61,6 @@ describe("the client of the assistant origin", () => {
 
     const result = await client.readConversationHeader(call);
 
-    // result verification
     expect(result.isOk && result.value).toEqual(header);
     expect(received).toHaveLength(1);
     expect(received[0]?.url).toBe(
@@ -75,7 +73,6 @@ describe("the client of the assistant origin", () => {
 
     await client.readConversationHeader(call);
 
-    // communication verification
     expect(received[0]?.headers.get("CF-Access-Client-Id")).toBe(settings.accessClientId);
     expect(received[0]?.headers.get("CF-Access-Client-Secret")).toBe(settings.accessClientSecret);
     expect(received[0]?.headers.get("x-assistant-assertion")).toMatch(/^[\w-]+\.[\w-]+$/);
@@ -86,7 +83,6 @@ describe("the client of the assistant origin", () => {
       refusal("unauthorized", 401),
     ).client.readConversationHeader(call);
 
-    // result verification
     expect(!result.isOk && result.error).toBeInstanceOf(OriginUnauthorized);
   });
 
@@ -95,7 +91,6 @@ describe("the client of the assistant origin", () => {
       call,
     );
 
-    // result verification
     expect(!result.isOk && result.error).toBeInstanceOf(OriginConversationNotFound);
   });
 
@@ -114,21 +109,18 @@ describe("the client of the assistant origin", () => {
 
     const result = await answering(response).client.readConversationHeader(call);
 
-    // result verification
     expect(!result.isOk && result.error).toBeInstanceOf(OriginUnavailable);
   });
 
   it("maps a network failure to OriginUnavailable and logs one line that names no secret", async () => {
     const logged = vi.spyOn(console, "error").mockImplementation(() => {});
 
-    // A transport error can quote the request it failed on, headers included.
     const leaky = answering(() => {
       throw new TypeError(`fetch failed for ${secrets.join(" ")}`);
     });
 
     const result = await leaky.client.readConversationHeader(call);
 
-    // result verification
     expect(!result.isOk && result.error).toBeInstanceOf(OriginUnavailable);
     expect(logged.mock.calls).toEqual([
       [JSON.stringify({ event: "assistant_origin_unavailable", reason: "network" })],
@@ -146,7 +138,6 @@ describe("the client of the assistant origin", () => {
       () => new Response(secrets.join(" "), { status: 502 }),
     ).client.readConversationHeader(call);
 
-    // result verification
     expect(logged.mock.calls).toEqual([
       [JSON.stringify({ event: "assistant_origin_unavailable", reason: "status", status: 502 })],
     ]);
@@ -157,7 +148,6 @@ describe("the client of the assistant origin", () => {
       Response.json(header),
     );
 
-    // result verification
     await expect(client.readConversationHeader(call)).rejects.toThrow(
       "ASSISTANT_ORIGIN_PRIVATE_KEY must be a PKCS8 PEM Ed25519 private key.",
     );

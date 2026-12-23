@@ -9,11 +9,8 @@ import type { ProviderResolver } from "../registry";
 import type { ProviderId, SemanticEvaluation, SemanticProvider, SemanticVerdict } from "../types";
 
 export interface ResilienceSettings {
-  /** Retries after the first attempt. Only retryable failures are retried. */
   readonly retries: number;
-  /** The wait before the first retry. Each later retry waits twice as long as the one before. */
   readonly retryDelayMs: number;
-  /** Provider calls allowed in flight at once, for each provider. */
   readonly concurrency: number;
 }
 
@@ -23,7 +20,6 @@ export const DEFAULT_RESILIENCE: ResilienceSettings = {
   concurrency: 4,
 };
 
-/** One provider call, retried on retryable failures. A caller's abort stops the waits between retries. */
 const attemptWithRetries = (
   inner: SemanticProvider,
   input: SemanticEvaluation,
@@ -37,10 +33,6 @@ const attemptWithRetries = (
     }),
   );
 
-/**
- * Runs one call once it holds a slot. An abort rejects with `cancelled`, as the decision
- * provider does; any other failure rejects with the error that caused it.
- */
 const evaluateInSlot = async (
   id: ProviderId,
   inner: SemanticProvider,
@@ -64,11 +56,6 @@ const evaluateInSlot = async (
   throw Cause.squash(exit.cause);
 };
 
-/**
- * Wraps a resolver so every provider it returns retries retryable failures and limits its
- * calls in flight. Waiting calls take a slot in arrival order. Alint's own cache reuses
- * answers, so this wrapper keeps none.
- */
 export const createResilientResolver = (
   resolve: ProviderResolver,
   settings: ResilienceSettings = DEFAULT_RESILIENCE,

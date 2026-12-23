@@ -7,8 +7,6 @@ const SHOW = { timeout: 30_000 };
 
 const { When, Then } = createBdd();
 
-// Actions
-
 When(/^(?:a|o) (\p{L}+) abre o filtro de locais$/u, async ({ browser }, name) => {
   const { page } = await actorFor(browser, name);
 
@@ -35,8 +33,6 @@ When(/^(?:a|o) (\p{L}+) retira o filtro de locais$/u, async ({ browser }, name) 
 
   await page.getByRole("button", { name: "Retirar o filtro de locais", exact: true }).click();
 });
-
-// Observations
 
 Then(
   /^(?:a|o) (\p{L}+) vê a árvore de locais começar por «([^»]+)»$/u,

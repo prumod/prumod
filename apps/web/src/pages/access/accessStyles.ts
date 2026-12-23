@@ -1,4 +1,3 @@
-// Token-coloured boxes and buttons shared by the access gate and the administrator's table.
 export const box = "mb-4 max-w-3xl rounded-lg border border-line bg-panel p-5";
 
 export const panel = `${box} grid justify-items-start gap-4`;

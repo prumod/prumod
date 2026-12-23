@@ -17,12 +17,6 @@ import {
 } from "../../support/guidanceWorld.js";
 import { centsOf, fields } from "../../support/tables.js";
 
-// High-value tests of the assistant's guidance rules: each scenario is a tool call through
-// GuardedTools or a request through SendMessageUseCase with the scripted runtime, over real use
-// cases and a real RadiusFilter. Every scenario runs on both adapters of LoteRepository: the
-// in-memory one, and the Drizzle one on the disposable database, read as cairn_web. The browser
-// suite binds the scenarios that have no @backend tag.
-
 type Rows = readonly Readonly<Record<string, string>>[];
 
 type Context = { world: GuidanceWorld };
@@ -93,7 +87,6 @@ function replyOf(world: GuidanceWorld) {
   return plain(messageOf(world).reply);
 }
 
-/** The steps as GuardedTools recorded them, with the input of each call. */
 function recordedStepsOf(world: GuidanceWorld) {
   const tools = world.runtime.calls[0]?.tools;
 
@@ -102,7 +95,6 @@ function recordedStepsOf(world: GuidanceWorld) {
   return tools.steps();
 }
 
-/** A concurso of the Given tables, with the optional entidade and valor columns. */
 function addConcursos(world: GuidanceWorld, table: Rows) {
   for (const row of table) {
     const titulo = row["concurso"]!;
@@ -185,7 +177,6 @@ function bind(createStore: () => Promise<LoteStore>) {
     })
     .then("o passo «getConcurso» tem o tipo «read» e termina com o resultado «applied»")(
       ({ world }: Context) => {
-        // result verification
         expect(stepOf(world).action).toBe("getConcurso");
         expect(stepOf(world).kind).toBe("read");
         expect(stepOf(world).outcome).toBe("applied");
@@ -194,7 +185,6 @@ function bind(createStore: () => Promise<LoteStore>) {
     .and(
       "o resultado inclui a entidade «Município de Leiria», o prazo de entrega «28/10/2026 17:00», a plataforma «AcinGov» e o valor «412 000 €»",
     )(({ world }: Context) => {
-      // result verification
       for (const fact of ["Município de Leiria", "28/10/2026 17:00", "AcinGov", "412 000 €"])
         expect(resultText(world)).toContain(fact);
     })
@@ -219,20 +209,17 @@ function bind(createStore: () => Promise<LoteStore>) {
       },
     )
     .then("o passo «getConcurso» é recusado com o motivo «outsideRadius»")(({ world }: Context) => {
-      // result verification
       expect(stepOf(world).outcome).toBe("refused");
       expect(stepOf(world).reason).toBe("outsideRadius");
     })
     .and("o resultado diz que o concurso está a 62 km, fora do raio de pesquisa de 50 km")(
       ({ world }: Context) => {
-        // result verification
         expect(resultText(world)).toContain(
           "O concurso está a 62 km, fora do raio de pesquisa de 50 km.",
         );
       },
     )
     .and("o resultado não inclui «Município de Coimbra» nem «950 000 €»")(({ world }: Context) => {
-      // result verification
       expect(resultText(world)).not.toContain("Município de Coimbra");
       expect(resultText(world)).not.toContain("950 000 €");
     })
@@ -254,7 +241,6 @@ function bind(createStore: () => Promise<LoteStore>) {
     })
     .then("o passo «findConcurso» tem o tipo «read» e termina com o resultado «applied»")(
       ({ world }: Context) => {
-        // result verification
         expect(stepOf(world).action).toBe("findConcurso");
         expect(stepOf(world).kind).toBe("read");
         expect(stepOf(world).outcome).toBe("applied");
@@ -263,7 +249,6 @@ function bind(createStore: () => Promise<LoteStore>) {
     .and(
       "o resultado devolve o candidato «Mercado Municipal de Pombal» a 23 km, indicando se está listado",
     )(({ world }: Context) => {
-      // result verification
       expect(candidatesOf(world).inside).toMatchObject([
         { titulo: "Mercado Municipal de Pombal", distancia: "23 km", listado: true },
       ]);
@@ -281,7 +266,6 @@ function bind(createStore: () => Promise<LoteStore>) {
     .then(
       "o passo «findConcurso» termina com o resultado «applied» e devolve os dois candidatos «Remodelação do Mercado Municipal de Pombal» e «Cobertura do Mercado de Pombal»",
     )(({ world }: Context) => {
-      // result verification
       const [step] = messageOf(world).steps;
 
       expect(step?.action).toBe("findConcurso");
@@ -292,7 +276,6 @@ function bind(createStore: () => Promise<LoteStore>) {
     .and(
       "a resposta do assistente apresenta os dois concursos e pergunta qual deles a Ana pretende",
     )(({ world }: Context) => {
-      // result verification
       expect(replyOf(world)).toContain("Remodelação do Mercado Municipal de Pombal");
       expect(replyOf(world)).toContain("Cobertura do Mercado de Pombal");
       expect(replyOf(world)).toMatch(/qual deles .*\?/i);
@@ -320,7 +303,6 @@ function bind(createStore: () => Promise<LoteStore>) {
     .then(
       "o passo «findConcurso» devolve apenas o título «Biblioteca Municipal de Coimbra», a distância «62 km» e o raio «50 km»",
     )(({ world }: Context) => {
-      // result verification
       const [step] = messageOf(world).steps;
 
       expect(step?.action).toBe("findConcurso");
@@ -333,14 +315,12 @@ function bind(createStore: () => Promise<LoteStore>) {
     .and(
       "a resposta do assistente informa que «Biblioteca Municipal de Coimbra» está a 62 km e que o raio da empresa é 50 km",
     )(({ world }: Context) => {
-      // result verification
       expect(replyOf(world)).toContain("Biblioteca Municipal de Coimbra");
       expect(replyOf(world)).toContain("a 62 km");
       expect(replyOf(world)).toContain("raio da empresa é 50 km");
     })
     .but("a resposta do assistente não refere «Município de Coimbra» nem «950 000 €»")(
       ({ world }: Context) => {
-        // result verification
         expect(replyOf(world)).not.toContain("Município de Coimbra");
         expect(replyOf(world)).not.toContain("950 000 €");
       },
@@ -358,14 +338,12 @@ function bind(createStore: () => Promise<LoteStore>) {
       await world.callTool("findConcurso", { name: "Mercado Municipal" });
     })
     .then("o passo «findConcurso» termina com o resultado «applied»")(({ world }: Context) => {
-      // result verification
       expect(stepOf(world).action).toBe("findConcurso");
       expect(stepOf(world).outcome).toBe("applied");
     })
     .and(
       "o resultado devolve dentro do raio o candidato «Mercado Municipal de Pombal» com identificador, distância «23 km» e indicação se está listado",
     )(({ world }: Context) => {
-      // result verification
       expect(candidatesOf(world).inside).toMatchObject([
         {
           concursoId: world.discovery.idOf("Mercado Municipal de Pombal"),
@@ -378,14 +356,12 @@ function bind(createStore: () => Promise<LoteStore>) {
     .and(
       "o resultado devolve fora do raio apenas o título «Mercado Municipal de Coimbra», a distância «61 km» e o raio «50 km»",
     )(({ world }: Context) => {
-      // result verification
       expect(candidatesOf(world).outside).toEqual([
         { titulo: "Mercado Municipal de Coimbra", distancia: "61 km", raio: "50 km" },
       ]);
     })
     .but("o resultado não inclui o identificador, «Município de Coimbra» nem «950 000 €»")(
       ({ world }: Context) => {
-        // result verification
         expect(resultText(world)).not.toContain(
           world.discovery.idOf("Mercado Municipal de Coimbra"),
         );
@@ -413,7 +389,6 @@ function bind(createStore: () => Promise<LoteStore>) {
     })
     .then("o passo «findConcurso» termina com o resultado «applied» e não devolve candidatos")(
       ({ world }: Context) => {
-        // result verification
         expect(stepOf(world).outcome).toBe("applied");
         expect(candidatesOf(world)).toEqual({ inside: [], outside: [] });
       },
@@ -440,7 +415,6 @@ function bind(createStore: () => Promise<LoteStore>) {
     .then(
       "o resultado lista os concursos «Requalificação do Moinho», «Requalificação da Escola Básica de Marrazes», «Pavilhão Desportivo» e «Mercado Municipal de Pombal», por esta ordem",
     )(({ world }: Context) => {
-      // result verification
       expect(searchedConcursosOf(world).map((concurso) => concurso.titulo)).toEqual([
         "Requalificação do Moinho",
         "Requalificação da Escola Básica de Marrazes",
@@ -451,7 +425,6 @@ function bind(createStore: () => Promise<LoteStore>) {
     .and(
       "o prazo de «Requalificação do Moinho» é 24/10/2026 12:00 e o de «Requalificação da Escola Básica de Marrazes» é 28/10/2026 17:00",
     )(({ world }: Context) => {
-      // result verification
       expect(deadlineOf(world, "Requalificação do Moinho")).toBe("24/10/2026 12:00");
 
       expect(deadlineOf(world, "Requalificação da Escola Básica de Marrazes")).toBe(
@@ -459,11 +432,9 @@ function bind(createStore: () => Promise<LoteStore>) {
       );
     })
     .and("o prazo de «Mercado Municipal de Pombal» não está indicado")(({ world }: Context) => {
-      // result verification
       expect(deadlineOf(world, "Mercado Municipal de Pombal")).toBeNull();
     })
     .but("o resultado não inclui «Estrada Municipal Antiga»")(({ world }: Context) => {
-      // result verification
       expect(searchedConcursosOf(world).map((concurso) => concurso.titulo)).not.toContain(
         "Estrada Municipal Antiga",
       );
@@ -488,14 +459,12 @@ function bind(createStore: () => Promise<LoteStore>) {
     .then(
       "o resultado lista os concursos «Requalificação do Moinho» e «Mercado Municipal de Pombal», por esta ordem",
     )(({ world }: Context) => {
-      // result verification
       expect(searchedConcursosOf(world).map((concurso) => concurso.titulo)).toEqual([
         "Requalificação do Moinho",
         "Mercado Municipal de Pombal",
       ]);
     })
     .and("o prazo de «Mercado Municipal de Pombal» não está indicado")(({ world }: Context) => {
-      // result verification
       expect(deadlineOf(world, "Mercado Municipal de Pombal")).toBeNull();
     })
     .scenario(
@@ -508,13 +477,11 @@ function bind(createStore: () => Promise<LoteStore>) {
       },
     )
     .then("a resposta do assistente diz que não sabe fazer isso")(({ world }: Context) => {
-      // result verification
       expect(replyOf(world)).toContain("Não sei fazer isso");
     })
     .and(
       "a resposta do assistente lista o que sabe fazer (pesquisar lotes, encontrar concursos pelo nome, consultar concursos dentro do raio de pesquisa, filtrar, incluindo por locais e por datas, ordenar, abrir e fechar concursos, comparar e selecionar lotes, comentar lotes ou locais, citar excertos, abrir os ecrãs e alterar o perfil da empresa e a categoria de um lote)",
     )(({ world }: Context) => {
-      // result verification
       expect(replyOf(world)).toContain(
         "pesquisar lotes, encontrar concursos pelo nome, consultar concursos dentro do raio de pesquisa, filtrar, incluindo por locais e por datas, ordenar, abrir e fechar concursos, comparar e selecionar lotes, comentar lotes ou locais, citar excertos, abrir os ecrãs e alterar o perfil da empresa e a categoria de um lote",
       );
@@ -532,7 +499,6 @@ function bind(createStore: () => Promise<LoteStore>) {
       await world.ask("mostra os concursos até 30 km e diz-me qual dá mais lucro");
     })
     .then("o assistente executa a pesquisa até 30 km")(({ world }: Context) => {
-      // result verification
       const [search] = recordedStepsOf(world);
 
       expect(search?.action).toBe("searchLotes");
@@ -541,20 +507,17 @@ function bind(createStore: () => Promise<LoteStore>) {
     })
     .and("a resposta do assistente apresenta o concurso «Escola Básica de Marrazes»")(
       ({ world }: Context) => {
-        // result verification
         expect(replyOf(world)).toContain("Escola Básica de Marrazes");
       },
     )
     .and("a resposta do assistente diz que não consegue calcular qual dá mais lucro")(
       ({ world }: Context) => {
-        // result verification
         expect(replyOf(world)).toContain("Não consigo calcular qual dá mais lucro");
       },
     )
     .run({ includeTags: ["@backend"] });
 }
 
-// Each adapter has its own store, so the scenarios run on both.
 describe("Assistant guidance: in-memory LoteRepository", () => {
   bind(async () => new MemoryLoteStore());
 });

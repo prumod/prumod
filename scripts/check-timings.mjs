@@ -1,5 +1,3 @@
-// Show recorded Git gate runs as job/step durations, newest first.
-// Usage: bun run checks:timings [count]
 import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";

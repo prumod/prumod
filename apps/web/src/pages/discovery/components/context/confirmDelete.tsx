@@ -16,10 +16,6 @@ const cancelClass =
 const confirmClass =
   "m-0 cursor-pointer rounded-[7px] border border-danger bg-danger px-3 py-1 text-xs font-medium text-on-danger";
 
-/**
- * The question before something the person prepared is lost (PRD rule 8): «Tem a certeza?», what
- * is lost, and two answers. «Cancelar» has the focus, so Enter does not delete.
- */
 export function ConfirmDelete({
   message,
   confirmLabel,

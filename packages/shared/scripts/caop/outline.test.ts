@@ -5,7 +5,6 @@ import type { ConcelhoOutline } from "./outline.ts";
 
 type Ring = [number, number][];
 
-/** A unit square with its lower corner at (x, y), as the single polygon of a MultiPolygon. */
 function squareAt(code: string, distrito: string, x: number, y: number): ConcelhoOutline {
   const ring: Ring = [
     [x, y],
@@ -18,14 +17,12 @@ function squareAt(code: string, distrito: string, x: number, y: number): Concelh
   return { code, distrito, coordinates: [[ring]] };
 }
 
-/** The concelhos of an outline, decoded back to GeoJSON features, in the order they were built. */
 function decodedFeatures(outline: ReturnType<typeof outlineOf>) {
   const decoded = feature(outline, outline.objects["concelhos"]!);
 
   return decoded.type === "FeatureCollection" ? decoded.features : [];
 }
 
-/** The first ring of the first polygon of a decoded concelho. */
 function outerRingOf(index: number, outline: ReturnType<typeof outlineOf>): Ring {
   const geometry = decodedFeatures(outline)[index]?.geometry;
 
@@ -37,7 +34,6 @@ function outerRingOf(index: number, outline: ReturnType<typeof outlineOf>): Ring
 
 describe("the CAOP outline topology", () => {
   it("draws the border between two distritos, and no border inside one distrito", () => {
-    // result verification
     const west = squareAt("0101", "01", 0, 0);
     const east = squareAt("0201", "02", 1, 0);
     const north = squareAt("0102", "01", 0, 1);
@@ -51,9 +47,6 @@ describe("the CAOP outline topology", () => {
       return distritoOf(a) !== distritoOf(b);
     });
 
-    // Every point of the distrito border lies on the line x = 1: the shared edge with the east
-    // distrito. The edge that the two concelhos of distrito 01 share, and the outer edges, are not
-    // in it.
     const points = border.coordinates.flat();
 
     expect(points.length).toBeGreaterThan(0);
@@ -61,7 +54,6 @@ describe("the CAOP outline topology", () => {
   });
 
   it("keeps each coordinate to about 1e-4 degrees, with each concelho's code and distrito", () => {
-    // result verification
     const concelho: ConcelhoOutline = {
       code: "1009",
       distrito: "10",
@@ -93,7 +85,6 @@ describe("the CAOP outline topology", () => {
   });
 
   it("drops a vertex on a straight edge and keeps the corners", () => {
-    // result verification
     const straight: ConcelhoOutline = {
       code: "0101",
       distrito: "01",

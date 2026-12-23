@@ -9,8 +9,6 @@ export class DrizzleRecolhaRepository implements RecolhaRepository {
 
   constructor(private readonly db: Database) {}
 
-  // The date is read as text: the driver returns a date column as a Date in some runtimes, and the
-  // listing matches rows to dates by their YYYY-MM-DD text (as the lote repository does).
   async findRange(from: string, to: string): Promise<RecolhaReadModel[]> {
     const key = `${from}|${to}`;
     const cached = this.cache.get(key);

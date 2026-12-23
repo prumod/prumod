@@ -13,11 +13,6 @@ import type { ConcursoRepository } from "../../repos/concurso/concurso.repositor
 import type { RecolhaItemReadModel, RecolhaItemStatus } from "../../domain/recolha.readModel";
 import type { RecolhaRepository } from "../../repos/recolha/recolha.repository";
 
-/**
- * An anúncio whose own concurso and the concurso of the anúncio it alters are two: joining them
- * would need a concurso deleted, which the repository cannot do. The item stays «por ler» until an
- * operator decides what to do with it, and the run goes on with the other items.
- */
 export class AnuncioBridgesConcursos extends Exception("AnuncioBridgesConcursos")<{
   message: string;
 }> {
@@ -26,11 +21,6 @@ export class AnuncioBridgesConcursos extends Exception("AnuncioBridgesConcursos"
   }
 }
 
-/**
- * Stores what the source read of one feed item: a concurso opened or joined by an empreitada
- * anúncio, with the item's record in the same batch, or the record alone. The hourly run and the
- * replay of the «por ler» items both store through it.
- */
 export class AnuncioStore {
   constructor(
     private readonly dependencies: {
@@ -44,11 +34,6 @@ export class AnuncioStore {
     },
   ) {}
 
-  /**
-   * Stores one read; "unavailable" when the source could not fetch the item this time, which
-   * stores nothing. `previous` is the item's earlier record: the new record keeps its first
-   * sighting and counts one more attempt.
-   */
   async store(
     item: FeedItem,
     read: AnuncioRead,
@@ -77,7 +62,6 @@ export class AnuncioStore {
     return { places, cpvTable, collectedAt: clock.now(), newId };
   }
 
-  /** Joins the anúncio to its concurso, or opens one: every empreitada anúncio is merged. */
   private async merge(item: FeedItem, anuncio: ParsedAnuncio, previous?: RecolhaItemReadModel) {
     const { concursos } = this.dependencies;
     const bySelf = await concursos.findByAnuncio("dr", anuncio.identificacao);
@@ -117,8 +101,6 @@ export class AnuncioStore {
     concursos.save(joined, batch);
     recolhas.saveItem(this.itemRecord(item, "empreitada", null, previous), batch);
 
-    // A conflict here means another run changed the concurso: it fails this run, which reads the
-    // item again next time.
     try {
       await batch.commit();
     } catch (error) {
@@ -152,8 +134,6 @@ export class AnuncioStore {
 
       if (!(error instanceof WriteConflict)) throw error;
 
-      // Another run stored this anúncio first: it is collected. Any other conflict fails the run,
-      // and the next run reads the item again.
       const stored = await concursos.findByAnuncio("dr", anuncio.identificacao);
       const again = stored?.applyAnuncio(anuncio, this.joiningContext());
 
@@ -163,7 +143,6 @@ export class AnuncioStore {
     }
   }
 
-  /** The domain refuses the anúncio: it stays «por ler» with the refusal's reason. */
   private refuse(
     item: FeedItem,
     exception: AnuncioBridgesConcursos | AlteracaoCycle,
@@ -180,9 +159,7 @@ export class AnuncioStore {
     );
   }
 
-  /** The database refused the anúncio's data: it stays «por ler» and the run goes on. */
   private setAside(item: FeedItem, error: WriteRejected, previous?: RecolhaItemReadModel) {
-    // Only the SQLSTATE: the stored reason never quotes the anúncio.
     return this.record(item, "porLer", "writeRejected " + error.sqlState, previous);
   }
 

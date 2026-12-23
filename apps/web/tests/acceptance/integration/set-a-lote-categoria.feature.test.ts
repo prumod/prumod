@@ -15,19 +15,12 @@ import {
 } from "../../support/discoveryWorld.js";
 import type { LoteStore } from "../../support/discoveryWorld.js";
 
-// High-value unit tests: SetLoteCategoriaUseCase, ListLotesUseCase and the company's manual
-// categoria through their entry points, with real filters and both adapter pairs: the in-memory
-// LoteRepository and LoteCategoriaRepository, and the Drizzle ones on the disposable database read
-// as cairn_web. The browser suite binds the scenarios that have no @backend tag.
-
-// A name, a place or a label between «», a comma or the end of the text.
 const Text = Bdd.parameter(/[^»,]+/, (value) => value);
 
 const Number_ = Bdd.int();
 
 type Scenario = { world: DiscoveryWorld; concurso: string };
 
-/** «1.ª Edifícios e património construído» → «1»; «Por classificar» → «porClassificar». */
 function categoriaOfLabel(label: string): CategoriaOfCpv {
   if (label === categoriaFilterLabel(POR_CLASSIFICAR)) return POR_CLASSIFICAR;
 
@@ -47,14 +40,12 @@ function categoriaIdOfLabel(label: string): CategoriaId {
   return categoria;
 }
 
-/** The CPV categoria of a lote as the world seeds it: null is «Por classificar». */
 function cpvOfLabel(label: string): CategoriaId | null {
   const categoria = categoriaOfLabel(label);
 
   return categoria === POR_CLASSIFICAR ? null : categoria;
 }
 
-/** «manual» and «CPV», as the scenarios and the page write the origin. */
 function originOfLabel(label: string): CategoriaOrigin {
   if (label === "manual") return "manual";
 
@@ -133,15 +124,12 @@ function bind(createStore: () => Promise<LoteStore>) {
   ) {
     const lote = await world.listedLote(concurso, numero, company);
 
-    // result verification
     expect(lote).toMatchObject({
       categoria: categoriaOfLabel(label),
       categoriaOrigem: originOfLabel(origin),
     });
   }
 
-  // A stored builder: `oxfmt` and the tagged-chain lint rule lay out a tagged chain differently, and the
-  // rule skips chains that start from a stored builder.
   const background = feature.background();
 
   background.given`que a empresa «${Text}» fica em Leiria e tem o raio de pesquisa de ${Number_} km`(
@@ -151,7 +139,6 @@ function bind(createStore: () => Promise<LoteStore>) {
   ).scenario("Definir uma categoria à mão faz a empresa ver essa categoria, marcada como manual")
     .given`que são ${Number_}:${Number_} de ${Number_}/${Number_}/${Number_}, hora de Lisboa`(
     ({ world }, hour, minute, day, month, year) => {
-      // Lisbon keeps UTC+0 in winter, as in December.
       world.now = new Date(Date.UTC(year, month - 1, day, hour, minute));
     },
   ).and`que o Prumod tem o concurso «${Text}» com o lote ${Number_} em ${Text}, ${Text}, ${Text}`(
@@ -159,7 +146,6 @@ function bind(createStore: () => Promise<LoteStore>) {
       addConcurso(scenario, titulo, numero, distrito, concelho, freguesia),
   ).and`que o lote ${Number_} tem o CPV ${Text}, cuja categoria do CPV é «${Text}»`(
     (scenario, numero, cpv, label) => {
-      // The example's own claim: the CPV table gives this CPV the stated categoria.
       expect(categoriaOfCpv(cpv)).toBe(categoriaOfLabel(label));
       setCpvCategoria(scenario, numero, label);
     },
@@ -239,11 +225,9 @@ function bind(createStore: () => Promise<LoteStore>) {
     world.company = companyInLeiria(radiusKm, world.company.name);
   }).when`a Ana define a categoria do lote ${Number_} de «${Text}» como «${Text}»`(define)
     .then`a alteração é recusada com o motivo «${Text}»`(({ step }, reason) => {
-    // result verification
     expect(step).toMatchObject({ outcome: "refused", reason });
   }).and`a categoria do lote ${Number_} de «${Text}» não muda`(
     async ({ world }, numero, titulo) => {
-      // state verification
       expect(await world.chosenCategoria(titulo, numero)).toBeNull();
     },
   ).scenario("A alteração de categoria guarda a categoria anterior, a nova e a origem de cada uma")
@@ -260,7 +244,6 @@ function bind(createStore: () => Promise<LoteStore>) {
       after,
       afterOrigin,
     ) => {
-      // result verification
       expect(step.dataChanges).toEqual([
         expect.objectContaining({
           entity: "lote",

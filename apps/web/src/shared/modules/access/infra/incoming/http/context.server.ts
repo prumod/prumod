@@ -29,7 +29,6 @@ export class AccessNotApproved extends Exception("AccessNotApproved")<{ message:
   }
 }
 
-/** A write on a read-only stage (testing, demo): nothing is written there, whoever asks. */
 export class StageReadOnly extends Exception("StageReadOnly")<{ message: string }> {
   constructor() {
     super({ message: "Esta instalação é só de leitura." });
@@ -53,7 +52,6 @@ export type SignedInContext = {
 
 export type ApprovedContext = {
   readonly user: SignedInPerson;
-  /** The id of the session that signed the request in: the assistant origin judges the session by it. */
   readonly sessionId: string;
   readonly access: Access;
   readonly repository: AccessRepository;
@@ -61,7 +59,6 @@ export type ApprovedContext = {
   readonly database: Database;
 };
 
-/** Maps a context refusal exception to the HTTP Response that TanStack Start returns when thrown. */
 export function accessRefusalResponse(refusal: ApprovedRefusal): Response {
   const status = refusal.match({
     Unauthenticated: () => HttpStatus.Unauthorized,
@@ -77,9 +74,6 @@ export function accessRefusalResponse(refusal: ApprovedRefusal): Response {
   );
 }
 
-// Checks the origin of a write (403) and the session (401). It does not check approval, because
-// the caller may be pending or revoked. Used by the server function that finds or creates the
-// caller's row.
 export async function signedInContext(
   runtime: RequestRuntime,
   repository: AccessRepository,
@@ -104,11 +98,6 @@ export async function signedInContext(
   });
 }
 
-// Checks in order: the origin of a write (403), a write on a read-only stage (403), the session
-// (401), then approval (403). Every server function that writes passes `write: true`, so this is
-// the one gate that keeps testing and demo read-only; the read-only stage test posts every write
-// server function of the build and expects this refusal. It only reads the access row, then the
-// person's company; GetMyAccess is the one place that creates rows.
 export async function approvedContext(
   runtime: RequestRuntime,
   repositories: { readonly access: AccessRepository; readonly company: CompanyRepository },

@@ -1,4 +1,3 @@
-// The access module's server side: the request context and the Drizzle repository.
 export {
   AccessNotApproved,
   accessRefusalResponse,

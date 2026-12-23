@@ -10,12 +10,10 @@ const { Given, When, Then } = createBdd();
 
 declare global {
   interface Window {
-    // Set by recordFirstBodyTheme in each loaded document.
     prumodFirstBodyTheme?: string;
   }
 }
 
-// Runs before the page's own markup. Records the theme on <html> at the moment <body> first exists, which is before the page's content is painted.
 const recordFirstBodyTheme = `
 new MutationObserver(function (_mutations, observer) {
   if (!document.body) return;
@@ -24,7 +22,6 @@ new MutationObserver(function (_mutations, observer) {
 }).observe(document, { childList: true, subtree: true });
 `;
 
-// Each person's second tab, opened in the same browser as their first, by name.
 const secondTabs = new Map<string, Page>();
 
 function secondTabOf(name: string): Page {
@@ -48,8 +45,6 @@ function schemeOf(theme: string): Scheme {
   throw new Error("Unknown theme: " + theme);
 }
 
-// The colour scheme the page shows: the stylesheet's, under data-color-scheme or the system preference.
-// "light dark" lets the browser pick, and it picks the system preference.
 async function shownScheme(page: Page): Promise<Scheme> {
   const scheme = await page.evaluate(() => {
     const declared = getComputedStyle(document.documentElement).colorScheme;
@@ -64,7 +59,6 @@ async function shownScheme(page: Page): Promise<Scheme> {
   throw new Error("The page shows no light or dark colour scheme: " + scheme);
 }
 
-// The choice the visitor saved, as data-color-scheme on <html>: light, dark, or system when none is saved.
 function savedChoice(page: Page): Promise<string | undefined> {
   return page.evaluate(() => document.documentElement.dataset.colorScheme);
 }
@@ -73,7 +67,6 @@ function themeToggle(page: Page) {
   return page.getByRole("button", { name: "Modo escuro", exact: true });
 }
 
-// The toggle acts only once React has hydrated the page, so a click that lands earlier is retried.
 async function chooseTheme(page: Page, scheme: Scheme) {
   await expect(async () => {
     if ((await savedChoice(page)) !== scheme) await themeToggle(page).click();
@@ -98,8 +91,6 @@ function legalLink(page: Page, label: string) {
     .getByRole("link", { name: label, exact: true });
 }
 
-// Preconditions
-
 Given(
   /^que o sistema d(?:a|o) (\p{L}+) prefere o tema (claro|escuro)$/u,
   async ({ browser }, name, theme) => {
@@ -108,7 +99,6 @@ Given(
 );
 
 Given(/^(?:a|o) (\p{L}+) ainda não escolheu um tema$/u, async ({ browser }, name) => {
-  // A new browser has no saved choice.
   await actorFor(browser, name);
 });
 
@@ -126,7 +116,6 @@ Given(/^que o navegador d(?:a|o) (\p{L}+) não corre JavaScript$/u, async ({ bro
 Given(/^(?:a|o) (\p{L}+) tem a aplicação aberta em duas abas$/u, async ({ browser }, name) => {
   const { context, page } = await actorFor(browser, name);
 
-  // Media emulation belongs to one page, so the second tab copies the first one's system scheme.
   const scheme = await page.evaluate(() =>
     window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light",
   );
@@ -146,11 +135,8 @@ Given(/^(?:a|o) (\p{L}+) está na página inicial$/u, async ({ browser }, name) 
 });
 
 Given(/^(?:que )?(?:a|o) (\p{L}+) não tem sessão iniciada$/u, async ({ browser }, name) => {
-  // A new browser has no session.
   await actorFor(browser, name);
 });
-
-// Actions
 
 When(
   /^o sistema d(?:a|o) (\p{L}+) passa a preferir o tema (claro|escuro)$/u,
@@ -174,7 +160,6 @@ When(/^(?:a|o) (\p{L}+) muda o tema na primeira aba$/u, async ({ browser }, name
 When(/^(?:a|o) (\p{L}+) recarrega a aplicação$/u, async ({ browser }, name) => {
   const { context, page } = await actorFor(browser, name);
 
-  // Applies to the reload, which is the document the first-paint check reads.
   await context.addInitScript(recordFirstBodyTheme);
   await page.reload();
 });
@@ -196,8 +181,6 @@ When(/^(?:a|o) (\p{L}+) segue «([^»]+)» no rodapé$/u, async ({ browser }, na
 
   await legalLink(page, label).click();
 });
-
-// Observations
 
 Then(/^(?:a|o) (\p{L}+) vê o tema (claro|escuro)$/u, async ({ browser }, name, theme) => {
   const { page } = await actorFor(browser, name);

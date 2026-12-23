@@ -19,11 +19,6 @@ const failure = (
   </p>
 );
 
-/**
- * «Entrar como convidado», without Google. In local development a developer chooses to be the
- * administrator or an approved person; on a read-only stage (testing, demo) there is one guest,
- * an approved person who only reads. The server refuses any guest the stage does not let in.
- */
 export function GuestSignIn({
   roles,
   readOnly,
@@ -40,7 +35,6 @@ export function GuestSignIn({
 
     try {
       await signInAsGuest({ data: { role } });
-      // A full load shows the guest the page a signed-in person of that access level lands on.
       window.location.assign("/");
     } catch {
       setFailed(true);

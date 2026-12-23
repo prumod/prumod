@@ -2,11 +2,6 @@ import { describe, expect, it } from "vitest";
 import type { CommentItemView } from "../domain/contextView.js";
 import { renderSentContext } from "./sentContext.js";
 
-// Typical tests of the sent context as the model reads it. Two concursos can share a title, so a
-// lote's label alone does not tell the model which lote a comment refers to; the lote's id does,
-// and it is the id the lote actions take (spec review B LOW 8). A lote outside the radius shows
-// only the concurso title, the distance and the radius (design «Model input»).
-
 const ESCOLA = "Escola Básica de Marrazes";
 
 function commentOn(targets: CommentItemView["targets"]): CommentItemView {
@@ -31,7 +26,6 @@ describe("the sent context", () => {
       ]),
     ]);
 
-    // result verification
     expect(sent).toContain(`Lote 1 de «${ESCOLA}» (loteId lote-a)`);
     expect(sent).toContain(`Lote 1 de «${ESCOLA}» (loteId lote-b)`);
   });
@@ -43,7 +37,6 @@ describe("the sent context", () => {
       commentOn([{ id: "lote-out", name: "Mercado", label, outsideRadius: true }]),
     ]);
 
-    // result verification
     expect(sent).toContain(label);
     expect(sent).not.toContain("lote-out");
   });

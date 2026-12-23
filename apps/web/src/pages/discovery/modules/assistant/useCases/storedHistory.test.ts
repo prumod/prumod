@@ -1,10 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { storedInput, storedModelMessages, storedSteps } from "./storedHistory.js";
 
-// Typical tests of what a run keeps of a context action's input (design «History stored as sent»,
-// #200): the references stay, the text, the excerpt and the note do not, so an item the person
-// never sends, edits or deletes never reaches a later turn or a compaction.
-
 describe("a context action's input as the history keeps it", () => {
   it("keeps the lotes or the places of a comment, and drops its text", () => {
     expect(storedInput("comment", { loteIds: ["lote-a"], text: "Texto por enviar" })).toEqual({

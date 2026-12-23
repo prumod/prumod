@@ -4,10 +4,8 @@ import { MemoryAssistantStore, defaultCompany, listingOf, type World } from "./a
 import { winterInstant } from "./discoveryWorld.js";
 import { isoDate } from "./tables.js";
 
-/** The concurso the context tests comment on and cite. */
 export const ESCOLA = "Escola Básica de Marrazes";
 
-/** A world at 10:00 on 02/12/2026 with the Escola concurso (lote 1 in Leiria), and no model yet. */
 export function worldWithEscola(): World {
   return {
     store: new MemoryAssistantStore(),
@@ -32,7 +30,6 @@ export function worldWithEscola(): World {
   };
 }
 
-/** The ids of the Escola concurso and its lote 1, as the listing gives them. */
 export async function escolaIds(world: World) {
   const list = await listingOf(world);
 
@@ -45,7 +42,6 @@ export async function escolaIds(world: World) {
   return { concursoId: group.concursoId, loteId: lote.id };
 }
 
-/** The turn input of a model call: the last user message, with the turn block, sent context and request. */
 export function turnInputOf(request: AssistantRunRequest | undefined): string {
   const turn = request?.messages.findLast((message) => message.role === "user");
 

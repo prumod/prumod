@@ -4,7 +4,6 @@ import { editContextItem } from "../../modules/assistant/useCases/editContextIte
 import { getContext } from "../../modules/assistant/useCases/getContext/getContext.controller.js";
 import type { ContextOperations } from "./contextList.js";
 
-/** The server functions that the context list calls. */
 export const contextOperations: ContextOperations = {
   load: () => getContext(),
   remove: async (id) => {

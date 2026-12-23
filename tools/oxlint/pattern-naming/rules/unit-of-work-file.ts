@@ -5,7 +5,6 @@ const UNIT_OF_WORK_FILE = /\.unitOfWork\.[cm]?[jt]sx?$/;
 const UNIT_OF_WORK_NAME = /(?:UnitOfWork$|^WriteBatches?$)/;
 const TEST_FILE = /\.(?:test|spec)\.[cm]?[jt]sx?$/;
 
-/** Decision 6: The unit-of-work interface lives in *.unitOfWork.ts. */
 export const unitOfWorkFileRule = defineRule({
   meta: {
     type: "problem",

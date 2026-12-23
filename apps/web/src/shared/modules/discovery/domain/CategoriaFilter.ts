@@ -3,10 +3,6 @@ import type { CandidateLoteReadModel } from "./candidateLote.readModel.js";
 import { categoriaOfLote } from "./loteCategoria.js";
 import type { LoteFilter } from "./lote.filter.js";
 
-/**
- * The categoria the company sees on the lote (its manual one, else the CPV one, else «Por classificar») among the chosen ones; none chosen
- * applies no filter.
- */
 export class CategoriaFilter implements LoteFilter {
   private readonly chosen: ReadonlySet<CategoriaOfCpv>;
 

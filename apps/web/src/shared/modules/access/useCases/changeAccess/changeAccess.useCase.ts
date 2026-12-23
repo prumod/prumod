@@ -20,8 +20,6 @@ export class AccessChangedConcurrently extends Exception("AccessChangedConcurren
 
 export type ChangeAccessRefusal = PersonNotFound | AccessChangedConcurrently | AccessChangeRefusal;
 
-// Approves or revokes another person's access. The domain refuses self-changes and changes by a
-// non-administrator; this use case only loads and saves.
 export class ChangeAccessUseCase {
   constructor(
     private readonly dependencies: {

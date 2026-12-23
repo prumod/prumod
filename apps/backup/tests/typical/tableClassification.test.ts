@@ -9,8 +9,6 @@ import {
   unclassifiedTables,
 } from "../support/tables";
 
-// Design «Backup»: a new public collection table must reach the backup, and a table that is not one
-// must not. A migration that adds a table without naming it in the backup's lists makes both checks fail.
 describe("#270 a new public table cannot leave the backup silently", () => {
   let database: TestDatabase;
 

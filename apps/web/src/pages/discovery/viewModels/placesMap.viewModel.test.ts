@@ -19,7 +19,6 @@ function freguesia(id: string, name: string, lotes: number): PlaceNode {
   return { id, kind: "freguesia", name, lotes, children: [], marker: null };
 }
 
-/** «Todo o país» over Leiria's distrito, with Leiria and Pombal and Figueira da Foz's point outside. */
 const tree: PlaceNode = {
   id: "pais:todo",
   kind: "todoPais",
@@ -73,7 +72,6 @@ const tree: PlaceNode = {
 
 describe("the places map view model", () => {
   it("has one marker per concelho of the tree, in tree order, and none for the other places", () => {
-    // result verification
     const map = PlacesMapViewModel.fromDomain({
       tree,
       location: leiria,
@@ -85,7 +83,6 @@ describe("the places map view model", () => {
   });
 
   it("paints the larger markers first so a smaller one is never covered, and keeps the tree order for ties", () => {
-    // result verification
     const map = PlacesMapViewModel.fromDomain({
       tree,
       location: leiria,
@@ -102,7 +99,6 @@ describe("the places map view model", () => {
   });
 
   it("gives each marker its lotes, and marks one with no lotes as empty", () => {
-    // result verification
     const map = PlacesMapViewModel.fromDomain({
       tree,
       location: leiria,
@@ -118,7 +114,6 @@ describe("the places map view model", () => {
   });
 
   it("says why a concelho with its point outside the radius is at its edge, in the singular for one freguesia", () => {
-    // result verification
     const map = PlacesMapViewModel.fromDomain({
       tree,
       location: leiria,
@@ -136,14 +131,12 @@ describe("the places map view model", () => {
   });
 
   it("uses the plural for two or more freguesias inside the radius", () => {
-    // result verification
     expect(edgeLabelOf(1)).toBe("ponto do concelho fora do raio; 1 freguesia dentro");
     expect(edgeLabelOf(2)).toBe("ponto do concelho fora do raio; 2 freguesias dentro");
     expect(edgeLabelOf(0)).toBe("ponto do concelho fora do raio; 0 freguesias dentro");
   });
 
   it("marks a concelho selected when it is ticked or a place above it is", () => {
-    // result verification
     const byConcelho = PlacesMapViewModel.fromDomain({
       tree,
       location: leiria,
@@ -163,7 +156,6 @@ describe("the places map view model", () => {
   });
 
   it("names the attribution as the places catalogue does", () => {
-    // result verification
     const map = PlacesMapViewModel.fromDomain({
       tree,
       location: leiria,

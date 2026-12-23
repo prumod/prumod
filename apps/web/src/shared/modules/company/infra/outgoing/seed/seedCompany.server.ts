@@ -2,7 +2,6 @@ import { sql } from "drizzle-orm";
 import type { Database } from "@prumod/db";
 import { CompanyLocation } from "../../../domain/CompanyLocation.value.js";
 
-/** The deploy configuration that names the installation's company. */
 export type CompanySeed = {
   name: string;
   morada: string;
@@ -11,12 +10,6 @@ export type CompanySeed = {
   longitude: number;
 };
 
-/**
- * Creates the installation's company from the deploy configuration, with the default radius and
- * an empty alvará, unless the installation already has one. It never updates an existing company,
- * so a redeploy with other configuration neither duplicates nor moves it. It also gives every
- * access row without a company the installation's company (design #197).
- */
 export async function seedCompany(db: Database, seed: CompanySeed) {
   const location = CompanyLocation.make({
     label: seed.locationLabel,

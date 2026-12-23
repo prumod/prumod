@@ -5,7 +5,6 @@ function extendsSpy(superClass: ESTree.Expression | null | undefined): boolean {
   return superClass?.type === "Identifier" && superClass.name === "Spy";
 }
 
-/** Decision 4: A class named InMemory* extends Spy and ends in Spy. */
 export const inMemorySpyRule = defineRule({
   meta: {
     type: "problem",

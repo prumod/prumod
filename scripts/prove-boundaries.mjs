@@ -8,7 +8,6 @@ import { fileURLToPath } from "node:url";
 const repository = fileURLToPath(new URL("../", import.meta.url));
 const sandbox = mkdtempSync(join(tmpdir(), "prumod-boundaries-"));
 
-// One concrete folder per module root in .dependency-cruiser.cjs, with the root's rule name.
 const roots = [
   { path: "apps/collector/src/modules", name: "apps-collector-src-modules" },
   { path: "apps/web/src/pages", name: "apps-web-src-pages" },
@@ -39,7 +38,6 @@ function cruise(expectedRule) {
       join(repository, "node_modules/dependency-cruiser/bin/dependency-cruiser.mjs"),
       "--config",
       join(repository, ".dependency-cruiser.cjs"),
-      // The sandbox holds only the folders the proofs wrote.
       ...["apps/backup", "apps/collector", "apps/web", "packages"].filter((path) =>
         existsSync(join(sandbox, path)),
       ),
@@ -84,7 +82,6 @@ try {
     write(`${root}/two/entry.ts`, "export const value = 1;\n");
   }
 
-  // A shared module (shared/modules/<m>/) and a page module (pages/<page>/modules/<m>/).
   const shared = "apps/web/src/shared/modules/one";
   const pageModule = "apps/web/src/pages/one/modules/one";
 
@@ -138,7 +135,6 @@ try {
     "app-cannot-import-module-tests",
   );
 
-  // Server-only code is marked by the .server suffix, in any folder.
   write(`${shared}/one.server.ts`, "export const value = 1;\n");
   prove(
     "apps/web/src/pages/two/probe.ts",
@@ -166,18 +162,15 @@ try {
   const useCaseHelper = `${shared}/useCases/helper.ts`;
   write(otherUseCase, "export type Other = number; export const value = 1;\n");
   write(useCaseHelper, "export const value = 1;\n");
-  // Same-module use case → use-case helper (allowed), type-only → other use case (allowed), value → other use case (rejected).
   write(useCase, importing(useCase, useCaseHelper));
   cruise();
   write(useCase, 'import type { Other } from "../other/other"; export type T = Other;\n');
   cruise();
   write(useCase, "export const value = 1;\n");
   prove(useCase, otherUseCase, "feature-usecase-is-independent");
-  // Use-case helper gets the same isolation as a use case: no infra or server/RPC adapters.
   prove(useCaseHelper, adapter, "feature-usecase-cannot-import-adapters");
   prove(useCaseHelper, rpc, "feature-usecase-cannot-import-adapters");
   prove(useCaseHelper, "packages/db/src/index.ts", "feature-usecase-helper-is-independent");
-  // Cross-module: another module's framework-free root is allowed, its use case is not.
   write("apps/web/src/shared/modules/two/two.ts", "export const value = 1;\n");
   write("apps/web/src/shared/modules/two/useCases/secret/secret.ts", "export const value = 1;\n");
   write(useCase, importing(useCase, "apps/web/src/shared/modules/two/two.ts"));
@@ -204,7 +197,6 @@ try {
   prove(domainRule, useCase, "module-domain-is-independent");
   prove(domainRule, adapter, "module-domain-is-independent");
   prove(domainException, useCase, "module-domain-is-independent");
-  // Only <name>.exception.ts files in domain/exceptions/ count as the domain's own.
   const exceptionFolderHelper = `${shared}/domain/exceptions/lookup.ts`;
   write(exceptionFolderHelper, "export const value = 1;\n");
   prove(domainRule, exceptionFolderHelper, "module-domain-is-independent");
@@ -241,7 +233,6 @@ try {
     prove("packages/shared/src/one/pure.ts", target, "cross-application-shared-is-independent");
   }
 
-  // Indirect UI imports cannot hide server-only dependencies in a generic app helper.
   write("apps/web/src/bridge.ts", "export const value = 1;\n");
   write(page, importing(page, "apps/web/src/bridge.ts"));
   prove("apps/web/src/bridge.ts", "packages/db/src/index.ts", "client-cannot-import-server");
@@ -257,7 +248,6 @@ try {
     prove("packages/ui/src/probe.ts", target, "client-cannot-import-server");
   }
 
-  // The composition file (src/*.server.ts) wires module roots, shared or page-owned; never page UI.
   const composition = "apps/web/src/compositionRoot.server.ts";
   write(`${shared}/one.ts`, "export const value = 1;\n");
   write(`${pageModule}/one.ts`, "export const value = 1;\n");
@@ -272,7 +262,6 @@ try {
   prove(composition, "apps/web/src/pages/one/view.tsx", "server-cannot-import-client");
   prove(adapter, page, "server-cannot-import-client");
 
-  // A page module belongs to its page: that page's UI uses its root, other pages cannot.
   write(page, importing(page, `${pageModule}/one.ts`));
   cruise();
   write(page, "export const value = 1;\n");
@@ -283,7 +272,6 @@ try {
     `${pageModule}/one.ts`,
     "entrypoint-boundary-apps-web-src-pages",
   );
-  // A page's view models are public to app code and tests, not to other pages.
   const viewModel = "apps/web/src/pages/one/viewModels/loteTable.viewModel.ts";
   const viewModelTest = "apps/web/tests/acceptance/integration/viewModel.spec.ts";
   write(viewModel, "export const value = 1;\n");
@@ -293,7 +281,6 @@ try {
   console.log("PASS: app code and tests import a page's view model.");
   prove("apps/web/src/pages/two/probe.ts", viewModel, "entrypoint-boundary-apps-web-src-pages");
   prove(`${shared}/entry.ts`, viewModel, "shared-cannot-import-view-models");
-  // Decision 9: *.viewModel.ts files live only under apps/web/src/pages/ (orphan and imported).
   const misplacedViewModel = `${shared}/domain/bad.viewModel.ts`;
   write(misplacedViewModel, "export const value = 1;\n");
   cruise("view-models-only-under-pages-orphan");
@@ -308,8 +295,6 @@ try {
   prove(`${pageModule}/entry.ts`, page, "page-module-cannot-import-pages");
   prove(`${shared}/entry.ts`, page, "shared-cannot-import-pages");
 
-  // A module's repos/<name>/ folder: the root may export the repository interface and the in-memory
-  // adapter; neither may reach the Drizzle adapter, which ends in .server.ts.
   write("apps/web/src/shared/actions/actions.ts", "export const value = 1;\n");
   write(`${shared}/domain/entity.ts`, "export const value = 1;\n");
   const webRepo = `${shared}/repos/one/one.repository.ts`;
@@ -323,7 +308,6 @@ try {
   cruise();
   write(useCase, importing(useCase, "apps/web/src/shared/actions/actions.ts"));
   cruise();
-  // A Client is an adapter pattern like a Source (CODING_STANDARDS): its abstraction sits in infra/outgoing/<name>/.
   const webClient = `${shared}/infra/outgoing/alerts/alert.client.ts`;
   write(webClient, "export const value = 1;\n");
   write(useCase, importing(useCase, webClient));
@@ -348,8 +332,6 @@ try {
     `${shared}/entry.ts`,
     "cross-application-shared-is-independent",
   );
-  // The collector: use case → domain, abstractions → packages/shared; adapters and main.ts may use
-  // the database. An abstraction (repos/<name>/<name>.repository.ts) sits next to its adapters.
   const collectorUseCase = "apps/collector/src/modules/one/useCases/collect/collect.useCase.ts";
   const collectorDomain = "apps/collector/src/modules/one/domain/rule.ts";
   const collectorInfra = "apps/collector/src/modules/one/infra/outgoing/data/data.ts";
@@ -399,8 +381,6 @@ try {
     "apps-are-independent",
   );
 
-  // The backup app (apps/backup, #270) is a deployment of its own: it imports no other app, no app
-  // imports it, and packages/shared never imports it.
   write("apps/backup/src/probe.ts", "export const value = 1;\n");
   write("apps/collector/src/probe.ts", "export const value = 1;\n");
   write("apps/web/src/probe.ts", "export const value = 1;\n");
@@ -432,6 +412,5 @@ try {
     "no-unresolved-imports",
   );
 } finally {
-  // Remove only the isolated temporary project created by this process.
   rmSync(sandbox, { recursive: true, force: true });
 }

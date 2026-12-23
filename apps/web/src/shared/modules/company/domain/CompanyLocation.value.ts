@@ -24,7 +24,6 @@ export class MissingLocationLabel extends Exception("MissingLocationLabel")<{ me
   }
 }
 
-/** The point the search measures from. Its value is the place name, for example «Leiria». */
 export type CompanyLocation = Value<
   "CompanyLocation",
   string,

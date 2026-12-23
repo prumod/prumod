@@ -1,24 +1,8 @@
-// The `irreversible-changes` check (docs/agents/checks.md, «Irreversible changes»).
-//
-//   node scripts/check-irreversible-changes.mjs <base> [<head>] [--label-present]
-//
-// Lists what a pull request changes between <base> and <head> (default HEAD) that cannot be undone from
-// the repository: destructive SQL in a migration the pull request adds, an edit to a migration the base
-// already holds, and the files that keep the production database and its backup safe. It exits 1 and
-// names each finding, unless --label-present says the pull request carries the label
-// `irreversible-reviewed`; it then names them and exits 0. The script only knows that the label is
-// there, not that a review of this head happened: the workflow passes the flag only on the `labeled`
-// event of that label. Exit 2 means the check itself could not run (a bad
-// ref), never a pass.
-
 import { execFileSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 
 export const migrationsDirectory = "packages/db/migrations/";
 
-// The backup's pruning and count guards: `countsDropped` (manifest.ts) and the restore check that applies
-// it (restoreCheck.ts) with the row counts (collectionCounts.ts). The workflow is the publish-then-prune
-// order, and where pruning will live, since it is not built yet. The last two are this gate itself.
 export const guardedPaths = [
   "packages/infra/alchemy.run.ts",
   "apps/backup/src/manifest.ts",
@@ -29,10 +13,6 @@ export const guardedPaths = [
   ".github/workflows/irreversible-changes.yml",
 ];
 
-// Each pattern runs on one statement with comments, string literals and quoted names blanked, so a word
-// in a default value or in a table called "drop" does not match. `ON DELETE` is a foreign key's action,
-// and `GRANT ... DELETE` a privilege: only `DELETE FROM` removes rows. `ALTER TYPE ... ADD VALUE` only
-// adds an enum value.
 const destructive = [
   ["DROP", /\bDROP\b/i],
   ["RENAME", /\bRENAME\b/i],
@@ -45,19 +25,10 @@ const destructive = [
 
 const uninspectable = "uninspectable executable body";
 
-// A dollar-quoted body is read as SQL when the statement runs it, and masked as data when the statement
-// only stores it. Any other body is flagged: it may run, and the check cannot tell.
 const executableStatement = /^\s*(?:DO|CREATE\s+(?:OR\s+REPLACE\s+)?(?:FUNCTION|PROCEDURE))\b/i;
 const dataStatement = /^\s*(?:COMMENT\s+ON|INSERT\s+INTO|CREATE\s+TABLE|ALTER\s+TABLE)\b/i;
 const identifierCharacter = /[A-Za-z0-9_$\u0080-\uffff]/;
 
-/**
- * Reads the SQL once and returns `code`, `masked` and `opaque`. `code` and `masked` are strings of the
- * SQL's own length, indexed by UTF-16 unit throughout, so an index in one is the same place in the other
- * and in the SQL. `code` has no comments. `masked` also has no text of string literals, quoted names and
- * data bodies, which keep their quotes. Comments become spaces and quoted text becomes `_`. `opaque`
- * lists where a dollar-quoted body could not be classified.
- */
 function scan(sql) {
   const code = sql.split("");
   const masked = sql.split("");
@@ -70,7 +41,6 @@ function scan(sql) {
   };
 
   const blankComment = (from, to) => (blank(code, from, to, " "), blank(masked, from, to, " "));
-  // `_` keeps a quoted name one token for the patterns, and is no keyword.
   const blankText = (from, to) => blank(masked, from, to, "_");
 
   const closing = (from, close) => {
@@ -79,8 +49,6 @@ function scan(sql) {
     return end === -1 ? sql.length : end + close.length;
   };
 
-  // A quoted run ends at the first closing quote that is not doubled ('it''s'). In an E'' literal a
-  // backslash also escapes the next character.
   const quoted = (from, quote, escapes) => {
     for (let i = from + 1; i < sql.length; i += 1) {
       if (escapes && sql[i] === "\\") i += 1;
@@ -119,7 +87,6 @@ function scan(sql) {
       end = end === -1 ? sql.length : end;
       blankComment(i, end);
     } else if (rest === "/*") {
-      // PostgreSQL block comments nest.
       let depth = 0;
 
       end = i;
@@ -140,7 +107,6 @@ function scan(sql) {
       end = quoted(i, sql[i], escapeLiteral(i));
       blankText(i + 1, end - 1);
     } else if (dollar !== undefined && executableTags.at(-1) === dollar) {
-      // The end of an executable body: what follows it is the statement's own text again.
       executableTags.pop();
       end = i + dollar.length;
     } else if (dollar !== undefined) {
@@ -149,7 +115,6 @@ function scan(sql) {
       end = i + dollar.length;
 
       if (executableStatement.test(statement)) {
-        // Read the body as SQL: its `;` end statements, so the next one starts there.
         executableTags.push(dollar);
       } else {
         end = closing(i + dollar.length, dollar);
@@ -158,7 +123,6 @@ function scan(sql) {
         if (!dataStatement.test(statement)) opaque.push(i);
       }
     } else if (executableTags.length > 0 && startsWord(i, "EXECUTE")) {
-      // Dynamic SQL inside a scanned body: whatever it runs is built at run time, so fail closed.
       opaque.push(i);
       end = i + "EXECUTE".length;
     } else if (sql[i] === ";") {
@@ -171,7 +135,6 @@ function scan(sql) {
   return { code: code.join(""), masked: masked.join(""), opaque };
 }
 
-/** Each destructive statement of the SQL, with the kind that matched: `{ kind, statement }[]`. */
 export function findDestructiveSql(sql) {
   const { code, masked, opaque } = scan(sql);
   const starts = [-1, ...masked.split("").flatMap((char, index) => (char === ";" ? [index] : []))];
@@ -197,7 +160,6 @@ export function findDestructiveSql(sql) {
     );
 }
 
-/** The changed paths that are guarded. */
 export function findGuardedPaths(paths) {
   return paths.filter((path) => guardedPaths.includes(path));
 }
@@ -207,10 +169,6 @@ const git = (...args) =>
 
 const isMigration = (path) => path.startsWith(migrationsDirectory) && path.endsWith(".sql");
 
-/**
- * Paths changed between base and head as `{ changed, added, edited }`: `added` are the migration files
- * the pull request adds, `edited` the ones the base already holds that it changes in any way.
- */
 function changesOf(base, head) {
   const entries = git("diff", "--name-status", "--no-renames", "-z", `${base}...${head}`)
     .split("\0")
