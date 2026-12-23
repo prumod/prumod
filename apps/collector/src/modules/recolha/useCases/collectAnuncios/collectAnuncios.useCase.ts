@@ -134,15 +134,7 @@ export class CollectAnunciosUseCase {
 
     // The feed still lists another day: today's row reads again as the earlier run left it.
     if (publicationDate !== today && before !== undefined)
-      recolhas.recordRun(
-        {
-          publicationDate: today,
-          lastOutcome: before.lastOutcome,
-          lastRunAt: before.lastRunAt,
-          empreitadaAnuncios: before.empreitadaAnuncios,
-        },
-        opening,
-      );
+      recolhas.undoStart(before, startedAt, opening);
 
     await opening.commit();
 
@@ -185,15 +177,7 @@ export class CollectAnunciosUseCase {
     const { recolhas, batches } = this.dependencies;
     const batch = batches.open();
 
-    recolhas.recordRun(
-      {
-        publicationDate,
-        lastOutcome,
-        lastRunAt: at,
-        empreitadaAnuncios: await recolhas.countItems(publicationDate, "empreitada"),
-      },
-      batch,
-    );
+    recolhas.recordRun({ publicationDate, lastOutcome, lastRunAt: at }, batch);
     await batch.commit();
   }
 

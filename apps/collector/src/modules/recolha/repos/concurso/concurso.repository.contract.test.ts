@@ -10,7 +10,7 @@ import { CpvTable } from "../../domain/cpvTable";
 import type { ConcursoRepository } from "./concurso.repository";
 import { entidadeKey } from "../../domain/entidadeAdjudicante";
 import type { ParsedAnuncio, ParsedLote } from "../../domain/anuncio";
-import { WriteConflict, WriteRejected } from "../../domain/writeBatch.unitOfWork";
+import { WriteConflict, WriteRejected, WriteStale } from "../../domain/writeBatch.unitOfWork";
 import type { WriteBatches } from "../../domain/writeBatch.unitOfWork";
 import { InMemoryConcursoRepositorySpy } from "./InMemoryConcursoRepositorySpy";
 import { DrizzleConcursoRepository } from "./DrizzleConcursoRepository";
@@ -70,11 +70,16 @@ function refusedConcurso(change: { texto?: string; lotes?: readonly ParsedLote[]
   }).getOrThrow();
 }
 
+/** Saves a new concurso and returns it as stored: only a concurso that was read can be changed. */
 async function save(harness: Harness, concurso: Concurso) {
   const batch = harness.batches.open();
 
   harness.repository.saveNew(concurso, batch);
   await batch.commit();
+
+  const [anuncio] = concurso.props.anuncios;
+
+  return (await harness.repository.findByAnuncio("dr", anuncio!.identificacao))!;
 }
 
 async function saveChanges(harness: Harness, concurso: Concurso) {
@@ -144,9 +149,9 @@ function contract(name: string, createHarness: () => Promise<Harness>) {
     it("saves the alteração that joins a stored concurso: the new anúncio, the new head and the new data", async () => {
       const original = openedFrom(parsedReal(realAnuncios.moldeDeMeãs));
 
-      await save(harness, original);
+      const stored = await save(harness, original);
 
-      const altered = original
+      const altered = stored
         .applyAnuncio(parsedReal(realAnuncios.moldeDeMeãsAlterado), context)
         .getOrThrow();
 
@@ -199,12 +204,41 @@ function contract(name: string, createHarness: () => Promise<Harness>) {
       expect(after.get(2)).toBe(before.get(2));
     });
 
+    it("refuses a change worked out from a state that another run has replaced, and stores nothing of the batch", async () => {
+      const read = await save(harness, openedFrom(empreitada("1001/2026")));
+
+      const altering = (numero: string) =>
+        read
+          .applyAnuncio(
+            empreitada(numero, {
+              titulo: "Título de " + numero,
+              lotes: [lote({ numero: 1 }), lote({ numero: 2 })],
+              alters: {
+                identificacao: "419901001",
+                numero: "1001/2026",
+                publicationDate: "2026-12-02",
+              },
+            }),
+            context,
+          )
+          .getOrThrow();
+
+      const first = altering("2002/2026");
+
+      await saveChanges(harness, first);
+      await expect(saveChanges(harness, altering("2003/2026"))).rejects.toBeInstanceOf(WriteStale);
+
+      const found = await harness.repository.findByAnuncio("dr", "419901001");
+
+      expect(found?.props).toEqual(first.props);
+    });
+
     it("saves a lote the alteração adds, and keeps the id of the lotes it had", async () => {
       const original = openedFrom(empreitada("1001/2026", { lotes: [lote({ numero: 1 })] }));
 
-      await save(harness, original);
+      const stored = await save(harness, original);
 
-      const altered = original
+      const altered = stored
         .applyAnuncio(
           empreitada("2002/2026", {
             alters: {
@@ -231,9 +265,9 @@ function contract(name: string, createHarness: () => Promise<Harness>) {
     it("saves the link that a late original gives its header-only entry", async () => {
       const opened = openedFrom(parsedReal(realAnuncios.moldeDeMeãsAlterado));
 
-      await save(harness, opened);
+      const stored = await save(harness, opened);
 
-      const completed = opened
+      const completed = stored
         .applyAnuncio(parsedReal(realAnuncios.moldeDeMeãs), context)
         .getOrThrow();
 
@@ -301,8 +335,9 @@ function contract(name: string, createHarness: () => Promise<Harness>) {
     it("reads the anúncios oldest first, with the IdIncm compared as a number", async () => {
       // 99999/2026 has a 9-digit IdIncm and 100000/2026 a 10-digit one: as text, the longer sorts first.
       const original = openedFrom(empreitada("99999/2026", { publicationDate: "2026-12-01" }));
+      const stored = await save(harness, original);
 
-      const altered = original
+      const altered = stored
         .applyAnuncio(
           empreitada("100000/2026", {
             publicationDate: "2026-12-01",
@@ -316,7 +351,6 @@ function contract(name: string, createHarness: () => Promise<Harness>) {
         )
         .getOrThrow();
 
-      await save(harness, original);
       await saveChanges(harness, altered);
 
       const found = await harness.repository.findByAnuncio("dr", idIncmOf("99999/2026"));

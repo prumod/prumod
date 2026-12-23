@@ -66,14 +66,12 @@ export class ReplayUnreadUseCase {
     // The items come oldest first, so a date's items are together: count each date as soon as its
     // items are stored, and a later failure leaves the earlier dates right.
     for (const date of [...new Set(items.map((item) => item.publicationDate))]) {
-      for (const previous of items.filter((item) => item.publicationDate === date)) {
-        const item = {
-          identificacao: previous.identificacao,
-          link: previous.link,
-          publicationDate: previous.publicationDate,
-        };
+      for (const { identificacao, link, publicationDate } of items.filter(
+        (item) => item.publicationDate === date,
+      )) {
+        const item = { identificacao, link, publicationDate };
 
-        if ((await this.store.store(item, await source.read(item), previous)) === "unavailable")
+        if ((await this.store.store(item, await source.read(item))) === "unavailable")
           unavailable += 1;
       }
 
@@ -92,21 +90,9 @@ export class ReplayUnreadUseCase {
     const { recolhas, batches } = this.dependencies;
 
     for (const date of dates) {
-      const recolha = await recolhas.find(date);
-
-      if (recolha === undefined) continue;
-
       const batch = batches.open();
 
-      recolhas.recordRun(
-        {
-          publicationDate: date,
-          lastOutcome: recolha.lastOutcome,
-          lastRunAt: recolha.lastRunAt,
-          empreitadaAnuncios: await recolhas.countItems(date, "empreitada"),
-        },
-        batch,
-      );
+      recolhas.refreshCount(date, batch);
       await batch.commit();
     }
   }

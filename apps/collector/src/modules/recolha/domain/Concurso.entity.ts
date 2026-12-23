@@ -223,24 +223,39 @@ export class Concurso extends Entity {
     readonly props: ConcursoProps,
     /** The anúncios and the lotes as stored, and what changed in them since. */
     private readonly watched: Watched,
+    /**
+     * Names the stored state this concurso was read from, or null when it was never read. Only the
+     * repository gives it a meaning: it saves a concurso only over the state it was read from.
+     */
+    readonly version: string | null,
   ) {
     super(id);
   }
 
   /** A concurso as stored: nothing in it has changed yet. */
-  static restore(id: string, props: ConcursoProps) {
-    return new Concurso(id, props, {
-      anuncios: WatchedList.restore(props.anuncios, anuncioKind),
-      lotes: WatchedList.restore(props.lotes, loteKind),
-    });
+  static restore(id: string, props: ConcursoProps, version: string) {
+    return new Concurso(
+      id,
+      props,
+      {
+        anuncios: WatchedList.restore(props.anuncios, anuncioKind),
+        lotes: WatchedList.restore(props.lotes, loteKind),
+      },
+      version,
+    );
   }
 
   /** The same concurso with other data, keeping what it knows about what was stored. */
   private changedTo(props: ConcursoProps) {
-    return new Concurso(this.id, props, {
-      anuncios: this.watched.anuncios.with(props.anuncios),
-      lotes: this.watched.lotes.with(props.lotes),
-    });
+    return new Concurso(
+      this.id,
+      props,
+      {
+        anuncios: this.watched.anuncios.with(props.anuncios),
+        lotes: this.watched.lotes.with(props.lotes),
+      },
+      this.version,
+    );
   }
 
   /** What changed in the anúncios and the lotes since the concurso was restored or committed. */
@@ -253,12 +268,14 @@ export class Concurso extends Entity {
     };
   }
 
-  /** The same concurso with its current anúncios and lotes as the stored ones: what was just saved. */
-  committed() {
-    return new Concurso(this.id, this.props, {
-      anuncios: this.watched.anuncios.committed(),
-      lotes: this.watched.lotes.committed(),
-    });
+  /** The same concurso as the stored one, under the version of the save that stored it. */
+  committed(version: string) {
+    return new Concurso(
+      this.id,
+      this.props,
+      { anuncios: this.watched.anuncios.committed(), lotes: this.watched.lotes.committed() },
+      version,
+    );
   }
 
   /**
@@ -311,6 +328,7 @@ export class Concurso extends Entity {
           anuncios: WatchedList.restore<Anuncio>([], anuncioKind).with(anuncios),
           lotes: WatchedList.restore<Lote>([], loteKind).with(lotes),
         },
+        null,
       ),
     );
   }

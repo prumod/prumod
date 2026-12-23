@@ -4,7 +4,7 @@ import type { CpvTable } from "../../domain/cpvTable";
 import type { ConcursoRepository } from "./concurso.repository";
 import type { EntidadeAdjudicanteReadModel } from "../../domain/entidadeAdjudicante.readModel";
 import type { EntidadeKey } from "../../domain/entidadeAdjudicante";
-import { WriteConflict, WriteRejected } from "../../domain/writeBatch.unitOfWork";
+import { WriteConflict, WriteRejected, WriteStale } from "../../domain/writeBatch.unitOfWork";
 import type { WriteBatch } from "../../domain/writeBatch.unitOfWork";
 import { inMemoryBatch } from "../../infra/outgoing/writeBatch/InMemoryWriteBatchesSpy";
 import type { Restorable } from "../../infra/outgoing/writeBatch/InMemoryWriteBatchesSpy";
@@ -30,6 +30,8 @@ export class InMemoryConcursoRepositorySpy
   private readonly stored = new Map<string, Concurso>();
   private readonly entidades = new Map<string, EntidadeAdjudicanteReadModel>();
   private lostConnection: Error | null = null;
+  /** Counts the saves: the version of a stored concurso is the number of the save that stored it. */
+  private saves = 0;
 
   /** Test control: from now on, saving a concurso fails with `error`, as a lost connection does. */
   failSavesWith(error: Error) {
@@ -98,7 +100,7 @@ export class InMemoryConcursoRepositorySpy
               designacao: entidade.designacao,
             },
       );
-      this.stored.set(concurso.id, concurso.committed());
+      this.keep(concurso);
     });
   }
 
@@ -111,6 +113,13 @@ export class InMemoryConcursoRepositorySpy
       const rejected = rejectedBy(concurso);
 
       if (rejected !== null) throw new WriteRejected(rejected);
+
+      const current = this.stored.get(concurso.id);
+
+      if (current === undefined || concurso.version === null)
+        throw new Error("A concurso that was never saved cannot be updated.");
+
+      if (current.version !== concurso.version) throw new WriteStale();
 
       const numeros = concurso.props.lotes.map((lote) => lote.numero);
 
@@ -125,10 +134,7 @@ export class InMemoryConcursoRepositorySpy
           if (other.id !== concurso.id && other.hasAnuncio(anuncio.fonte, anuncio.identificacao))
             throw new WriteConflict("23505");
 
-      if (!this.stored.has(concurso.id))
-        throw new Error("A concurso that was never saved cannot be updated.");
-
-      this.stored.set(concurso.id, concurso.committed());
+      this.keep(concurso);
     });
   }
 
@@ -136,14 +142,20 @@ export class InMemoryConcursoRepositorySpy
     this.record("recomputeCategoriasCpv", table, batch);
 
     inMemoryBatch(batch).add(this, () => {
+      // The concurso's own row does not change, so neither does its version.
       for (const [id, concurso] of this.stored)
-        this.stored.set(id, concurso.withCategoriasOfCpv(table).committed());
+        this.stored.set(id, concurso.withCategoriasOfCpv(table).committed(concurso.version!));
     });
   }
 
   /** Every stored concurso, for tests that count them. */
   all(): readonly Concurso[] {
     return [...this.stored.values()];
+  }
+
+  private keep(concurso: Concurso) {
+    this.saves += 1;
+    this.stored.set(concurso.id, concurso.committed(String(this.saves)));
   }
 
   private findByAnuncioNow(fonte: "dr", identificacao: string) {

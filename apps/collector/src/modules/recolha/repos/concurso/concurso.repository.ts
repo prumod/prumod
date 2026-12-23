@@ -14,7 +14,9 @@ export interface ConcursoRepository {
   saveNew(concurso: Concurso, batch: WriteBatch): void;
   /**
    * Queues the changes of a stored concurso: its data, and its anúncios and lotes, inserted when
-   * new and updated when known by id. The entidade does not change.
+   * new and updated when known by id. The entidade does not change. The concurso must come from
+   * `findByAnuncio`: the batch fails with `WriteStale` when another run saved it since then, because
+   * its data were worked out from what was read.
    */
   save(concurso: Concurso, batch: WriteBatch): void;
   /**

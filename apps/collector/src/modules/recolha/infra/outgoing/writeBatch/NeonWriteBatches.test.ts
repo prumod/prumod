@@ -57,7 +57,6 @@ describe("NeonWriteBatch", () => {
           publicationDate: "2026-12-02",
           link: "https://files.diariodarepublica.pt/cp_hora/2026/12/233/419928442.pdf",
           status: "empreitada",
-          attempts: 1,
           lastError: null,
           firstSeenAt: new Date("2026-12-02T10:25:00Z"),
           lastAttemptAt: new Date("2026-12-02T10:25:00Z"),

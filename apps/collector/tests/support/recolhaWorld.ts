@@ -94,10 +94,7 @@ export class RecolhaWorld {
     const at = new Date(publicationDate + "T10:00:00Z");
     const batch = this.batches.open();
 
-    this.recolhas.recordRun(
-      { publicationDate, lastOutcome: "ok", lastRunAt: at, empreitadaAnuncios: 0 },
-      batch,
-    );
+    this.recolhas.recordRun({ publicationDate, lastOutcome: "ok", lastRunAt: at }, batch);
     this.recolhas.saveItem(
       {
         fonte: "dr",
@@ -105,7 +102,6 @@ export class RecolhaWorld {
         publicationDate,
         link: `https://files.diariodarepublica.pt/cp_hora/fixture/${identificacao}.pdf`,
         status: "porLer",
-        attempts: 1,
         lastError: reason,
         firstSeenAt: at,
         lastAttemptAt: at,
@@ -117,12 +113,25 @@ export class RecolhaWorld {
     return batch.commit();
   }
 
-  /** Puts a date's count of empreitadas back to 0, as an interrupted replay leaves it. */
-  async forgetCount(publicationDate: string) {
-    const recolha = (await this.recolhas.find(publicationDate))!;
+  /** Stores one more empreitada of a date without counting it, as an interrupted replay leaves it. */
+  async storeUncounted(numero: string, publicationDate: string) {
+    const identificacao = idIncmOf(numero);
+    const at = this.clock.now();
     const batch = this.batches.open();
 
-    this.recolhas.recordRun({ ...recolha, empreitadaAnuncios: 0 }, batch);
+    this.recolhas.saveItem(
+      {
+        fonte: "dr",
+        identificacao,
+        publicationDate,
+        link: `https://files.diariodarepublica.pt/cp_hora/fixture/${identificacao}.pdf`,
+        status: "empreitada",
+        lastError: null,
+        firstSeenAt: at,
+        lastAttemptAt: at,
+      },
+      batch,
+    );
     await batch.commit();
   }
 

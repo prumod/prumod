@@ -493,7 +493,7 @@ describe("Concurso.applyAnuncio", () => {
     function stored() {
       const concurso = opened(first);
 
-      return Concurso.restore(concurso.id, concurso.props);
+      return Concurso.restore(concurso.id, concurso.props, "1");
     }
 
     it("is nothing right after the concurso is restored", () => {
@@ -543,7 +543,7 @@ describe("Concurso.applyAnuncio", () => {
       // result verification
       const concurso = opened(altering([lote({ numero: 1 })]));
 
-      const changes = Concurso.restore(concurso.id, concurso.props)
+      const changes = Concurso.restore(concurso.id, concurso.props, "1")
         .applyAnuncio(first, context)
         .getOrThrow()
         .changes();
@@ -561,8 +561,8 @@ describe("Concurso.applyAnuncio", () => {
       const concurso = opened(first);
 
       expect(concurso.changes().newLotes).toHaveLength(2);
-      expect(concurso.committed().changes().newLotes).toEqual([]);
-      expect(concurso.committed().props).toEqual(concurso.props);
+      expect(concurso.committed("1").changes().newLotes).toEqual([]);
+      expect(concurso.committed("1").props).toEqual(concurso.props);
     });
   });
 });

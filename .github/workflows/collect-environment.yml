@@ -1,11 +1,13 @@
-# One environment's recolha, called by collect.yml.
+# One environment's recolha: the hourly run (collect.yml) or the replay of the «por ler» items
+# (replay.yml). Both take the same concurrency group, so they take turns.
 #
 # The job's secrets live in its own GitHub environment (collector-testing, collector-production):
 # the production environment requires a reviewer, which an hourly job cannot wait for, and a job
 # in the testing or production environment would record a deployment of its own.
 #   COLLECTOR_DATABASE_URL  the cairn_collector role's pooled Neon URL (never the owner's), with the
 #                           password the deploy's CAIRN_COLLECTOR_PASSWORD gives it
-#   HEALTHCHECKS_PING_URL   optional; pinged after a successful run, /fail after a failed one
+#   HEALTHCHECKS_PING_URL   optional; pinged after a successful hourly run, /fail after a failed one.
+#                           A replay pings neither: it says nothing about the schedule
 
 name: Collect anúncios in one environment
 
@@ -24,19 +26,26 @@ on:
         description: The environment that holds the collector's secrets.
         required: true
         type: string
+      job:
+        description: The apps/collector script to run, collect or replay.
+        required: true
+        type: string
 
 permissions:
   contents: read
 
 jobs:
   collect:
-    name: Collect
+    name: Run ${{ inputs.job }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    # A replay reads every «por ler» item again. One that is cut off is safe to repeat.
+    timeout-minutes: ${{ inputs.job == 'replay' && 120 || 30 }}
     environment: ${{ inputs.collector-environment }}
     concurrency:
       group: collect-${{ inputs.deployed-environment }}
       cancel-in-progress: false
+      # With the default, a newer hourly run would cancel a replay that waits for its turn.
+      queue: max
     steps:
       # Not the GitHub deployment's sha: deploy.yml runs on workflow_run, whose deployment records
       # main's newest commit, while it deploys the checked commit (workflow_run.head_sha). The
@@ -73,17 +82,18 @@ jobs:
           bun-version: "1.3.14"
       - name: Install locked dependencies
         run: bun install --frozen-lockfile --ignore-scripts
-      - name: Collect
+      - name: Run ${{ inputs.job }}
         env:
           DATABASE_URL: ${{ secrets.COLLECTOR_DATABASE_URL }}
-        run: bun run --cwd apps/collector collect
+          JOB: ${{ inputs.job }}
+        run: bun run --cwd apps/collector "$JOB"
       - name: Ping Healthchecks.io
-        if: success()
+        if: success() && inputs.job == 'collect'
         env:
           PING_URL: ${{ secrets.HEALTHCHECKS_PING_URL }}
         run: if [[ -n "$PING_URL" ]]; then curl -fsS -m 10 --retry 3 "$PING_URL" > /dev/null; fi
       - name: Report the failure to Healthchecks.io
-        if: failure()
+        if: failure() && inputs.job == 'collect'
         env:
           PING_URL: ${{ secrets.HEALTHCHECKS_PING_URL }}
         run: if [[ -n "$PING_URL" ]]; then curl -fsS -m 10 --retry 3 "${PING_URL%/}/fail" > /dev/null; fi

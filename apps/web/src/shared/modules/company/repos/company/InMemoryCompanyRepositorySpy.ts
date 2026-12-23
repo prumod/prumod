@@ -1,4 +1,5 @@
 import { Spy } from "@prumod/shared/model";
+import { Alvara } from "../../domain/Alvara.value.js";
 import { Company, type CompanyProfileUpdate } from "../../domain/Company.entity.js";
 import type { CompanyRepository } from "./company.repository.js";
 
@@ -43,6 +44,7 @@ export class InMemoryCompanyRepositorySpy
     if (existing === undefined) return;
 
     const changed = new Set(changes.map((change) => change.field));
+    const alvaraChange = changes.find((change) => change.field === "alvara");
 
     this.companies.set(
       company.id,
@@ -52,7 +54,12 @@ export class InMemoryCompanyRepositorySpy
         changed.has("morada") ? company.morada : existing.morada,
         existing.location,
         changed.has("radiusKm") ? company.radius : existing.radius,
-        changed.has("alvara") ? company.alvara : existing.alvara,
+        alvaraChange === undefined
+          ? existing.alvara
+          : Alvara.edited(existing.alvara, {
+              before: alvaraChange.oldValue,
+              after: alvaraChange.newValue,
+            }),
       ),
     );
   }

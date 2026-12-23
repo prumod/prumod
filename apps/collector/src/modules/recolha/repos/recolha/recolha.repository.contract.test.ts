@@ -18,15 +18,14 @@ const noon = new Date("2026-12-02T12:25:00Z");
 
 function item(
   identificacao: string,
-  overrides: Partial<RecolhaItemReadModel> = {},
-): RecolhaItemReadModel {
+  overrides: Partial<Omit<RecolhaItemReadModel, "attempts">> = {},
+): Omit<RecolhaItemReadModel, "attempts"> {
   return {
     fonte: "dr",
     identificacao,
     publicationDate: "2026-12-02",
     link: `https://files.diariodarepublica.pt/cp_hora/2026/12/233/${identificacao}.pdf`,
     status: "outroContrato",
-    attempts: 1,
     lastError: null,
     firstSeenAt: morning,
     lastAttemptAt: morning,
@@ -57,7 +56,7 @@ function contract(name: string, createHarness: () => Promise<Harness>) {
       await inBatch(harness, (batch) => {
         for (const date of ["2026-12-01", "2026-12-02"])
           harness.repository.recordRun(
-            { publicationDate: date, lastOutcome: "ok", lastRunAt: morning, empreitadaAnuncios: 0 },
+            { publicationDate: date, lastOutcome: "ok", lastRunAt: morning },
             batch,
           );
 
@@ -84,22 +83,11 @@ function contract(name: string, createHarness: () => Promise<Harness>) {
       ]);
     });
 
-    it("lists the dates whose count of empreitadas differs from their empreitada items", async () => {
+    it("lists the dates whose count of empreitadas differs from their empreitada items, until they are counted", async () => {
+      const dates = ["2026-12-01", "2026-12-02", "2026-12-03"];
+
       await inBatch(harness, (batch) => {
-        for (const [date, count] of [
-          ["2026-12-01", 1],
-          ["2026-12-02", 0],
-          ["2026-12-03", 2],
-        ] as const)
-          harness.repository.recordRun(
-            {
-              publicationDate: date,
-              lastOutcome: "ok",
-              lastRunAt: morning,
-              empreitadaAnuncios: count,
-            },
-            batch,
-          );
+        for (const date of dates) harness.repository.start(date, morning, batch);
 
         harness.repository.saveItem(
           item("419901001", { status: "empreitada", publicationDate: "2026-12-01" }),
@@ -110,9 +98,50 @@ function contract(name: string, createHarness: () => Promise<Harness>) {
           batch,
         );
         harness.repository.saveItem(item("419902001", { publicationDate: "2026-12-02" }), batch);
+        harness.repository.refreshCount("2026-12-01", batch);
       });
 
       expect(await harness.repository.staleCountDates()).toEqual(["2026-12-03"]);
+
+      await inBatch(harness, (batch) => harness.repository.refreshCount("2026-12-03", batch));
+
+      expect(await harness.repository.staleCountDates()).toEqual([]);
+      expect(await harness.repository.find("2026-12-03")).toEqual({
+        publicationDate: "2026-12-03",
+        lastOutcome: "failed",
+        lastRunAt: morning,
+        empreitadaAnuncios: 1,
+        closedAt: null,
+      });
+    });
+
+    it("creates no row for a date it counts without one", async () => {
+      await inBatch(harness, (batch) => harness.repository.refreshCount("2026-12-02", batch));
+
+      expect(await harness.repository.find("2026-12-02")).toBeUndefined();
+    });
+
+    it("puts back what a start replaced, and leaves what another run wrote since", async () => {
+      const before = {
+        publicationDate: "2026-12-02",
+        lastOutcome: "ok",
+        lastRunAt: new Date("2026-12-02T07:25:00Z"),
+      } as const;
+
+      await inBatch(harness, (batch) => harness.repository.recordRun(before, batch));
+      await inBatch(harness, (batch) => harness.repository.start("2026-12-02", morning, batch));
+      await inBatch(harness, (batch) => harness.repository.undoStart(before, morning, batch));
+
+      expect(await harness.repository.find("2026-12-02")).toMatchObject(before);
+
+      await inBatch(harness, (batch) => harness.repository.start("2026-12-02", morning, batch));
+      await inBatch(harness, (batch) => harness.repository.start("2026-12-02", noon, batch));
+      await inBatch(harness, (batch) => harness.repository.undoStart(before, morning, batch));
+
+      expect(await harness.repository.find("2026-12-02")).toMatchObject({
+        lastOutcome: "failed",
+        lastRunAt: noon,
+      });
     });
 
     it("starts a date as a failed run, and marks an existing run failed until it records its outcome, keeping its count", async () => {
@@ -126,17 +155,15 @@ function contract(name: string, createHarness: () => Promise<Harness>) {
         closedAt: null,
       });
 
-      await inBatch(harness, (batch) =>
+      await inBatch(harness, (batch) => {
+        for (const identificacao of ["419900001", "419900002", "419900003"])
+          harness.repository.saveItem(item(identificacao, { status: "empreitada" }), batch);
+
         harness.repository.recordRun(
-          {
-            publicationDate: "2026-12-02",
-            lastOutcome: "ok",
-            lastRunAt: noon,
-            empreitadaAnuncios: 3,
-          },
+          { publicationDate: "2026-12-02", lastOutcome: "ok", lastRunAt: noon },
           batch,
-        ),
-      );
+        );
+      });
       await inBatch(harness, (batch) => harness.repository.start("2026-12-02", noon, batch));
 
       // A run that stops before it records its outcome must read «falhou», not the earlier «ok».
@@ -149,7 +176,7 @@ function contract(name: string, createHarness: () => Promise<Harness>) {
       });
     });
 
-    it("saves, replaces and counts the items of a date", async () => {
+    it("counts the attempts at an item and keeps its first sighting", async () => {
       await inBatch(harness, (batch) => {
         harness.repository.start("2026-12-02", morning, batch);
         harness.repository.saveItem(item("419900001"), batch);
@@ -163,20 +190,40 @@ function contract(name: string, createHarness: () => Promise<Harness>) {
           item("419900002", {
             status: "empreitada",
             lastError: null,
-            attempts: 2,
+            firstSeenAt: noon,
             lastAttemptAt: noon,
           }),
           batch,
         ),
       );
 
-      expect(await harness.repository.findItem("dr", "419900002")).toEqual(
-        item("419900002", { status: "empreitada", attempts: 2, lastAttemptAt: noon }),
-      );
+      expect(await harness.repository.findItem("dr", "419900001")).toEqual({
+        ...item("419900001"),
+        attempts: 1,
+      });
+      expect(await harness.repository.findItem("dr", "419900002")).toEqual({
+        ...item("419900002", { status: "empreitada", lastAttemptAt: noon }),
+        attempts: 2,
+      });
       expect(await harness.repository.findItem("dr", "419900003")).toBeUndefined();
-      expect(await harness.repository.countItems("2026-12-02", "outroContrato")).toBe(1);
-      expect(await harness.repository.countItems("2026-12-02", "empreitada")).toBe(1);
-      expect(await harness.repository.countItems("2026-12-02", "porLer")).toBe(0);
+    });
+
+    it("keeps an item's empreitada when a later attempt cannot read it, and counts that attempt", async () => {
+      await inBatch(harness, (batch) => {
+        harness.repository.start("2026-12-02", morning, batch);
+        harness.repository.saveItem(item("419900001", { status: "empreitada" }), batch);
+      });
+      await inBatch(harness, (batch) =>
+        harness.repository.saveItem(
+          item("419900001", { status: "porLer", lastError: "noLotes", lastAttemptAt: noon }),
+          batch,
+        ),
+      );
+
+      expect(await harness.repository.findItem("dr", "419900001")).toEqual({
+        ...item("419900001", { status: "empreitada", lastAttemptAt: noon }),
+        attempts: 2,
+      });
     });
 
     it("lists the distinct reasons of a date's «por ler» items, and only that date's", async () => {
@@ -221,7 +268,6 @@ function contract(name: string, createHarness: () => Promise<Harness>) {
               publicationDate: "2026-12-01",
               lastOutcome: "ok",
               lastRunAt: morning,
-              empreitadaAnuncios: 0,
             },
             batch,
           );
@@ -244,7 +290,6 @@ function contract(name: string, createHarness: () => Promise<Harness>) {
             publicationDate: "2026-12-01",
             lastOutcome: "ok",
             lastRunAt: noon,
-            empreitadaAnuncios: 1,
           },
           batch,
         ),

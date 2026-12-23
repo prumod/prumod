@@ -199,6 +199,33 @@ function contract(name: string, createHarness: () => Promise<Harness>) {
       expect(reloaded?.radius).toBe(80);
       expect(reloaded?.alvara.entries).toEqual([{ subcategoria: "5.1", classe: 4 }]);
     });
+
+    it("keeps both edits when two stale snapshots change different subcategorias of the alvará", async () => {
+      const company = aCompany();
+
+      await harness.add(company);
+
+      const adding = company.updateProfile({
+        alvara: Alvara.make([...company.alvara.entries, { subcategoria: "5.1", classe: 4 }]),
+      });
+
+      const removing = company.updateProfile({
+        alvara: Alvara.make([
+          { subcategoria: "1.4", classe: 4 },
+          { subcategoria: "2.1", classe: 9 },
+        ]),
+      });
+
+      await harness.repository.save(adding.getOrThrow());
+      await harness.repository.save(removing.getOrThrow());
+
+      // state verification
+      expect((await harness.repository.get(company.id))?.alvara.entries).toEqual([
+        { subcategoria: "1.4", classe: 4 },
+        { subcategoria: "2.1", classe: 9 },
+        { subcategoria: "5.1", classe: 4 },
+      ]);
+    });
   });
 }
 

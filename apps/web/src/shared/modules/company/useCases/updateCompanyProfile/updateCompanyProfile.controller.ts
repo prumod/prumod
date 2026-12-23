@@ -5,9 +5,10 @@ import { accessRefusalResponse, approvedContext } from "../../../access/access.s
 import type { RefusalReason, StepOutcome } from "../../../../actions/actions.js";
 import { HttpStatus, type HttpStatusCode } from "../../../../api/httpStatus.js";
 import { updateCompanyProfileStatusOf } from "../../infra/incoming/http/refusalStatus.js";
+import { profileInputOf } from "./updateCompanyProfile.mapper.js";
 import {
-  updateCompanyProfileInputSchema,
-  type UpdateCompanyProfileInputDto,
+  companyProfileFormSchema,
+  type CompanyProfileFormInputDto,
 } from "./updateCompanyProfile.schema.js";
 import {
   createAccessContextRepositories,
@@ -58,7 +59,7 @@ export const getCompanyProfile = createServerFn({ method: "GET" }).handler(
 );
 
 export const updateCompanyProfile = createServerFn({ method: "POST" })
-  .validator((raw: UpdateCompanyProfileInputDto) => raw)
+  .validator((raw: CompanyProfileFormInputDto) => raw)
   .handler(async ({ data }): Promise<UpdateCompanyProfileOutputDto> => {
     const runtime = getRuntime();
 
@@ -68,7 +69,7 @@ export const updateCompanyProfile = createServerFn({ method: "POST" })
 
     if (!context.isOk) throw accessRefusalResponse(context.error);
 
-    const parsed = updateCompanyProfileInputSchema.safeParse(data);
+    const parsed = companyProfileFormSchema.safeParse(data);
 
     if (!parsed.success) {
       throw refused(HttpStatus.BadRequest, "Os dados do perfil da empresa são inválidos.");
@@ -80,7 +81,7 @@ export const updateCompanyProfile = createServerFn({ method: "POST" })
         actor: { kind: "person", userId: context.value.user.id },
         now: new Date(),
       },
-      parsed.data,
+      profileInputOf(context.value.company, parsed.data),
     );
 
     return result.match({

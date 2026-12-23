@@ -36,3 +36,13 @@ export const updateCompanyProfileInputSchema = z
   .strict();
 
 export type UpdateCompanyProfileInputDto = z.infer<typeof updateCompanyProfileInputSchema>;
+
+/**
+ * What the profile page sends. The page edits the alvará as a whole and may have been open for a
+ * while, so it sends the alvará it showed next to the new one: the difference is the person's edit.
+ */
+export const companyProfileFormSchema = updateCompanyProfileInputSchema.extend({
+  alvara: z.object({ before: alvaraListSchema, after: alvaraListSchema }).strict().optional(),
+});
+
+export type CompanyProfileFormInputDto = z.infer<typeof companyProfileFormSchema>;

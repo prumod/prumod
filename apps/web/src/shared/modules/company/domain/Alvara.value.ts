@@ -31,6 +31,12 @@ export class UnknownSubcategoria extends Exception("UnknownSubcategoria")<{
 
 export type AlvaraEntry = { subcategoria: SubcategoriaId; classe: number };
 
+/** One person's edit of an alvará: the entries they were shown, and the entries they want. */
+export type AlvaraEdit = {
+  readonly before: readonly AlvaraEntry[];
+  readonly after: readonly AlvaraEntry[];
+};
+
 /** The company's alvará. Its value is the canonical text, such as «1.2:4 2.1:3». */
 export type Alvara = Value<"Alvara", string, { entries: readonly AlvaraEntry[] }>;
 
@@ -74,6 +80,31 @@ export const Alvara = {
   }),
 
   empty: () => Alvara.make([]),
+
+  /** What an edit changes: the subcategorias it takes out, and the entries it adds or reclassifies. */
+  changesOf({ before, after }: AlvaraEdit) {
+    const wanted = new Set(after.map((entry) => entry.subcategoria));
+    const shown = new Map(before.map((entry) => [entry.subcategoria, entry.classe]));
+
+    return {
+      removed: before.map((entry) => entry.subcategoria).filter((id) => !wanted.has(id)),
+      set: after.filter((entry) => shown.get(entry.subcategoria) !== entry.classe),
+    };
+  },
+
+  /**
+   * The alvará with only what the edit changes. The entries that another person changed since the
+   * edit's author was shown the alvará stay, unless the edit changes the same subcategoria.
+   */
+  edited(alvara: Alvara, edit: AlvaraEdit): Alvara {
+    const { removed, set } = Alvara.changesOf(edit);
+    const touched = new Set([...removed, ...set.map((entry) => entry.subcategoria)]);
+
+    return Alvara.make([
+      ...alvara.entries.filter((entry) => !touched.has(entry.subcategoria)),
+      ...set,
+    ]);
+  },
 
   /** The categorias in which the alvará has subcategorias, in annex I order. */
   categorias(alvara: Alvara): CategoriaId[] {
