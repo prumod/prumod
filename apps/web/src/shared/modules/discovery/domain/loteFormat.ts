@@ -30,9 +30,10 @@ const euroFormat = new Intl.NumberFormat("pt-PT", {
   trailingZeroDisplay: "stripIfInteger",
 });
 
-/** 412000_00 → «412 000 €»; with cents, «412 000,50 €». */
+/** 412000_00 → «412 000 €»; with cents, «412 000,50 €». The decimal text keeps every cent exact. */
 export function formatEuros(cents: number) {
-  return euroFormat.format(cents / 100);
+  // SAFETY: a whole number followed by «e-2» is a decimal number in text.
+  return euroFormat.format(`${cents}e-2` as Intl.StringNumericLiteral);
 }
 
 /** A count with its noun: «1 lote», «3 lotes». */

@@ -62,9 +62,11 @@ export function isoDate(portuguese: string) {
 
 /** «220.000,00 EUR» or «220 000,00 €» → 22000000 cents. */
 export function cents(amount: string) {
-  const digits = amount.replace(/[^\d,]/g, "").replace(",", ".");
+  const match = /^(\d+)(?:,(\d{1,2}))?$/.exec(amount.replace(/[^\d,]/g, ""));
 
-  return Math.round(Number(digits) * 100);
+  if (!match) throw new Error(`«${amount}» is not an amount in euros.`);
+
+  return Number(match[1]! + (match[2] ?? "").padEnd(2, "0"));
 }
 
 /** Two-column tables list a field and its value; the first row arrives as the header. */

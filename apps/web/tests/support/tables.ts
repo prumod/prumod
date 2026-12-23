@@ -36,7 +36,11 @@ export function kilometres(text: string) {
 export function centsOf(text: string) {
   if (text === "não indicado") return null;
 
-  return Math.round(Number(text.replace(/[^\d,]/g, "").replace(",", ".")) * 100);
+  const match = /^(\d+)(?:,(\d{1,2}))?$/.exec(text.replace(/[^\d,]/g, ""));
+
+  if (!match) throw new Error(`«${text}» is not an amount in euros.`);
+
+  return Number(match[1]! + (match[2] ?? "").padEnd(2, "0"));
 }
 
 /** «02/12/2026» → «2026-12-02». */
