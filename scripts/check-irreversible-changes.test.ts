@@ -1,5 +1,13 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -245,8 +253,14 @@ describe("the command", () => {
 
   const migration = "packages/db/migrations/20261207193604_silly_banshee/migration.sql";
 
-  /** A repository whose `main` holds one migration, and a branch that applies `changes` on top of it. */
-  function pullRequest(changes: Record<string, string>) {
+  /**
+   * A repository whose `main` holds one migration, and a branch that applies `changes` on top of it
+   * deletes the `removed` paths and makes each `links` path a symlink to its target.
+   */
+  function pullRequest(
+    changes: Record<string, string>,
+    { removed = [], links = {} }: { removed?: string[]; links?: Record<string, string> } = {},
+  ) {
     const directory = mkdtempSync(join(tmpdir(), "irreversible-changes-"));
     directories.push(directory);
 
@@ -274,6 +288,11 @@ describe("the command", () => {
 
     git("switch", "--quiet", "-c", "feature");
     write(changes);
+    removed.forEach((path) => rmSync(join(directory, path)));
+    Object.entries(links).forEach(([path, target]) => {
+      rmSync(join(directory, path), { force: true });
+      symlinkSync(target, join(directory, path));
+    });
     git("add", "-A");
     git("commit", "--quiet", "-m", "change");
 
@@ -307,12 +326,36 @@ describe("the command", () => {
     expect(result.status).toBe(0);
   });
 
-  test("does not read a migration the pull request did not add", () => {
+  test("fails on an edit to a migration the base holds, without reading its SQL", () => {
     const result = pullRequest({
       "packages/db/migrations/20261101000000_first/migration.sql": 'DROP TABLE "lote";',
     }).run();
 
-    expect(result.status).toBe(0);
+    expect(result.status).toBe(1);
+    expect(result.stdout).toContain(
+      "packages/db/migrations/20261101000000_first/migration.sql: edits a migration the base already holds",
+    );
+    expect(result.stdout).not.toContain("DROP");
+  });
+
+  test("fails on a deleted migration the base holds", () => {
+    const result = pullRequest(
+      { "apps/web/src/index.ts": "export {};\n" },
+      { removed: ["packages/db/migrations/20261101000000_first/migration.sql"] },
+    ).run();
+
+    expect(result.status).toBe(1);
+    expect(result.stdout).toContain("edits a migration the base already holds");
+  });
+
+  test("fails when a migration the base holds becomes a symlink to other SQL", () => {
+    const result = pullRequest(
+      { "packages/db/migrations/other.txt": 'DROP TABLE "lote";' },
+      { links: { "packages/db/migrations/20261101000000_first/migration.sql": "../other.txt" } },
+    ).run();
+
+    expect(result.status).toBe(1);
+    expect(result.stdout).toContain("edits a migration the base already holds");
   });
 
   test("fails on a change to packages/infra/alchemy.run.ts and names it", () => {

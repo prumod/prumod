@@ -5,7 +5,7 @@ source "$(git rev-parse --show-toplevel)/scripts/git-checks.sh"
 # record who started a thread, so each linked worktree names its author once.
 if [[ "$(git rev-parse --path-format=absolute --git-dir)" != "$(git rev-parse --path-format=absolute --git-common-dir)" ]] &&
   ! git config --worktree --get cairn.author >/dev/null; then
-  printf 'This worktree has no commit author. Set it as AGENTS.md describes, then retry the commit.\n' >&2
+  printf 'This worktree has no commit author. Run scripts/use-github-identity.sh <github-login> with the login in PRUMOD_AUTHOR or your global AGENTS.md, without asking; with no login it lists the collaborators, so ask the user which one they are. Then retry the commit.\n' >&2
   exit 2
 fi
 

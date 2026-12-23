@@ -315,6 +315,14 @@ describe("parseAnuncioText", () => {
       expect(anuncio.deadline).toBeNull();
     });
 
+    it("has no deadline when the printed date does not exist", () => {
+      const anuncio = empreitadaOf(
+        readText(edited("320069736", ["27/12/2026", "31/02/2027"]), "320069736"),
+      );
+
+      expect(anuncio.deadline).toBeNull();
+    });
+
     it("reads an empreitada named only by its objeto", () => {
       const anuncio = empreitadaOf(
         readText(

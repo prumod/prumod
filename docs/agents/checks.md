@@ -4,7 +4,7 @@
 
 The installed hooks run the worktree's pinned `node_modules/.bin/lefthook`, never a global copy, and `min_version` rejects an older one. In a worktree without `bun install`, they fail with `node_modules/.bin/lefthook: not found`; run `bun install` and retry.
 
-The pre-commit hook scans the actual staged diff for secrets and, for agent sessions that need code checks, validates a disposable snapshot. This supports Git's normal content selection, including `commit -a` and path arguments. Linked worktrees still require the author configured as described in `AGENTS.md`.
+The pre-commit hook scans the actual staged diff for secrets and, for agent sessions that need code checks, validates a disposable snapshot. This supports Git's normal content selection, including `commit -a` and path arguments. Linked worktrees still require a commit author; without one the hook stops and names the command that sets it. A failed hook points to this document.
 
 Both hooks scan for secrets and check that relative Markdown links in the commit or pushed tree point to tracked files (`scripts/check-doc-links.mjs`; anchors are not checked). When `AGENT_SESSION` is unset or has a value other than `1`, these are the only content checks: the hooks skip diff classification, snapshot creation, dependency installation, formatting, lint, boundaries, transcriptions, typecheck, and build. Linked-worktree author configuration is still required for commits. Human commits and pushes target five seconds, but large outgoing histories or first-time scanner installation can take longer.
 
@@ -63,6 +63,7 @@ A pull request with a migration regenerates it after each rebase onto `main`: de
 The check `irreversible-changes` ([`.github/workflows/irreversible-changes.yml`](../../.github/workflows/irreversible-changes.yml), running [`scripts/check-irreversible-changes.mjs`](../../scripts/check-irreversible-changes.mjs)) fails a pull request until the label `irreversible-reviewed` is applied to its current head, when the pull request:
 
 - adds a migration under `packages/db/migrations` that holds destructive SQL: `DROP`, `RENAME`, `ALTER … TYPE` (a column's type, or any `ALTER TYPE` except `ADD VALUE`), `SET NOT NULL`, `DELETE FROM` or `TRUNCATE`. Matching ignores case, comments, string literals (including `E'…'` with backslash escapes and `U&'…'`) and quoted names; `ON DELETE` in a foreign key and `GRANT … DELETE` do not match. The bodies of `DO` blocks and of `CREATE [OR REPLACE] FUNCTION` and `PROCEDURE` are read as SQL, and an `EXECUTE` inside one is reported as an «uninspectable executable body» whatever it runs. A dollar-quoted body in any other statement, except a value stored by `COMMENT ON`, `INSERT`, `CREATE TABLE` or `ALTER TABLE`, is reported as an «uninspectable executable body» and fails the same way;
+- changes in any way a migration `.sql` file that the base already holds (an edit, a deletion, a move or a symlink in its place): databases that applied it never run the edit;
 - changes `packages/infra/alchemy.run.ts`;
 - changes the backup's count guard: `apps/backup/src/manifest.ts` (`countsDropped`), `restoreCheck.ts` and `collectionCounts.ts`, or `apps/backup/workflow/daily-backup.yml`, where pruning will live. Pruning is not built yet; a change that moves the guard elsewhere must add that file to `guardedPaths` in the script, and its test fails when a guarded path no longer exists;
 - changes the check itself (the script or the workflow).
@@ -74,7 +75,7 @@ Approval is bound to the reviewed head. Only the `labeled` event of `irreversibl
 What the check does not do:
 
 - A pull request can rewrite the workflow, because a `pull_request` workflow runs from the pull request's own merge commit. It could run a no-op under the name `irreversible-changes`. The workflow runs the base's copy of the script, which protects against an accidental edit of the script, not against that. The gap closes only when the check is a required workflow sourced from `main` (see below).
-- An edit to an existing migration is not scanned; the migration-drift rule forbids editing a migration that `main` holds. A moved destructive migration is flagged, because the move adds it.
+- An edited existing migration is not scanned for destructive SQL; the edit itself is the finding. A moved destructive migration is flagged, because the move adds it.
 - A function body written as a single-quoted string (`CREATE FUNCTION … AS '…'`) is not read as SQL; write the body dollar-quoted.
 
 What stays manual:

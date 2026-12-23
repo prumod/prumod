@@ -23,7 +23,7 @@ export function CommentMessage({
       className="m-0 max-w-[85%] cursor-pointer self-end rounded-[10px] rounded-br-[3px] bg-accent px-2.5 py-2 text-left text-xs break-words text-onaccent"
       onClick={onOpen}
     >
-      <span className="block text-[11px] font-semibold opacity-80">{commentLabel(comment)}</span>
+      <span className="block text-caption font-semibold opacity-80">{commentLabel(comment)}</span>
       {/* A space between the label and the text, so the bubble's name reads label, then text. The
           button collapses it on the line, and the text keeps its own line breaks. */}{" "}
       <span className="whitespace-pre-wrap">{text}</span>

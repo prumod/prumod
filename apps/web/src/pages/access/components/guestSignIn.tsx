@@ -70,7 +70,7 @@ export function GuestSignIn({
         sideOffset={6}
         className="grid w-[240px] gap-2 rounded-[10px] border border-line bg-panel p-3 text-fg shadow-[0_4px_16px_var(--shadow)]"
       >
-        <PopoverTitle className="m-0 text-[13px]">Entrar como convidado</PopoverTitle>
+        <PopoverTitle className="m-0 text-popover-title">Entrar como convidado</PopoverTitle>
         {roles.map((role) => (
           <button
             key={role}

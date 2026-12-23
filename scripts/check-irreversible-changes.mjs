@@ -3,11 +3,12 @@
 //   node scripts/check-irreversible-changes.mjs <base> [<head>] [--label-present]
 //
 // Lists what a pull request changes between <base> and <head> (default HEAD) that cannot be undone from
-// the repository: destructive SQL in a migration the pull request adds, and the files that keep the
-// production database and its backup safe. It exits 1 and names each finding, unless --label-present says
-// the pull request carries the label `irreversible-reviewed`; it then names them and exits 0. The script
-// only knows that the label is there, not that a review of this head happened: the workflow passes the
-// flag only on the `labeled` event of that label. Exit 2 means the check itself could not run (a bad
+// the repository: destructive SQL in a migration the pull request adds, an edit to a migration the base
+// already holds, and the files that keep the production database and its backup safe. It exits 1 and
+// names each finding, unless --label-present says the pull request carries the label
+// `irreversible-reviewed`; it then names them and exits 0. The script only knows that the label is
+// there, not that a review of this head happened: the workflow passes the flag only on the `labeled`
+// event of that label. Exit 2 means the check itself could not run (a bad
 // ref), never a pass.
 
 import { execFileSync } from "node:child_process";
@@ -204,7 +205,12 @@ export function findGuardedPaths(paths) {
 const git = (...args) =>
   execFileSync("git", args, { encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
 
-/** Paths changed between base and head, with the migration files added, as `{ changed, added }`. */
+const isMigration = (path) => path.startsWith(migrationsDirectory) && path.endsWith(".sql");
+
+/**
+ * Paths changed between base and head as `{ changed, added, edited }`: `added` are the migration files
+ * the pull request adds, `edited` the ones the base already holds that it changes in any way.
+ */
 function changesOf(base, head) {
   const entries = git("diff", "--name-status", "--no-renames", "-z", `${base}...${head}`)
     .split("\0")
@@ -217,10 +223,10 @@ function changesOf(base, head) {
   return {
     changed: pairs.map(([, path]) => path),
     added: pairs
-      .filter(
-        ([status, path]) =>
-          status === "A" && path.startsWith(migrationsDirectory) && path.endsWith(".sql"),
-      )
+      .filter(([status, path]) => status === "A" && isMigration(path))
+      .map(([, path]) => path),
+    edited: pairs
+      .filter(([status, path]) => status !== "A" && isMigration(path))
       .map(([, path]) => path),
   };
 }
@@ -259,11 +265,16 @@ function main(args) {
     (path) => `${path}: changed; it guards the database or its backup`,
   );
 
-  const findings = [...sqlFindings, ...pathFindings];
+  const editFindings = changes.edited.map(
+    (path) =>
+      `${path}: edits a migration the base already holds; databases that applied it never run the edit`,
+  );
+
+  const findings = [...sqlFindings, ...editFindings, ...pathFindings];
 
   if (findings.length === 0) {
     console.log(
-      "No irreversible change: no destructive SQL in an added migration and no guarded file changed.",
+      "No irreversible change: no destructive SQL in an added migration, no existing migration edited and no guarded file changed.",
     );
 
     return 0;
