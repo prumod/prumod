@@ -11,7 +11,7 @@ import {
   prazoText,
   warningLabels,
 } from "../domain/loteFormat.js";
-import { lisbonDateTime } from "../domain/lisbon.js";
+import { lisbonDateTime } from "@prumod/shared/lisbon";
 import { isValorInverted } from "../domain/ValorFilter.js";
 import type { SearchLotesInputDto } from "./searchLotes/searchLotes.schema.js";
 

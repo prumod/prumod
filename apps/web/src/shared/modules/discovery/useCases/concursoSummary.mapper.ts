@@ -3,7 +3,7 @@ import type { ActionInputPayload } from "../../../actions/actions.js";
 import type { ConcursoDetail, ConcursoLote } from "../domain/concurso.js";
 import type { ConcursoNotFound } from "../domain/exceptions/concursoNotFound.exception.js";
 import type { ConcursoOutsideRadius } from "../domain/exceptions/concursoOutsideRadius.exception.js";
-import { lisbonDateTime } from "../domain/lisbon.js";
+import { lisbonDateTime } from "@prumod/shared/lisbon";
 import {
   EMPTY,
   categoriaName,

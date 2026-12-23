@@ -149,7 +149,7 @@ export type DiscoveryActionContext<TCompany extends CompanyArea = CompanyArea> =
 
 export type { Estado } from "./domain/estado.js";
 
-export { lisbonDate, lisbonDateTime } from "./domain/lisbon.js";
+export { lisbonDate, lisbonDateTime } from "@prumod/shared/lisbon";
 
 export type {
   ConcursoGroup,

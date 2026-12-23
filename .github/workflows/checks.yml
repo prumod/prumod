@@ -83,3 +83,49 @@ jobs:
         run: scripts/check.sh full
       - name: Ensure validation leaves tracked files unchanged
         run: git diff --exit-code && git diff --cached --exit-code
+
+  # The same tests on machines in other time zones, with a clock that crosses a daylight-saving
+  # change (scripts/run-tests.mjs). A job of its own, so it runs beside the checks.
+  timezones:
+    name: Tests in ${{ matrix.zone }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        zone: [Asia/Kolkata, America/Los_Angeles]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "24.22.0"
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: "1.3.14"
+      - name: Install locked dependencies
+        run: bun install --frozen-lockfile --ignore-scripts
+      - name: Install the PostgreSQL 18 client for the backup tests
+        # apps/backup's tests run the real pg_dump and pg_restore against the PostgreSQL 18.6 test server.
+        # ubuntu-24.04 preinstalls PostgreSQL 16, and its pg_wrapper picks that version, so the 18
+        # binaries go first on the PATH of the later steps.
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y postgresql-client-18
+          echo "/usr/lib/postgresql/18/bin" >> "$GITHUB_PATH"
+      - name: Check that pg_dump and pg_restore are version 18
+        run: |
+          for tool in pg_dump pg_restore; do
+            version=$("$tool" --version)
+            if [[ "$version" != *" 18."* ]]; then
+              echo "::error::$tool is not version 18: $version"
+              exit 1
+            fi
+          done
+      - name: Build the application the tests start
+        run: bun run env:generate && bun run build
+      - name: Run the fast suite in the time zone
+        run: bun run test:timezones:run ${{ matrix.zone }}

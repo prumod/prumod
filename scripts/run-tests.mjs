@@ -1,7 +1,17 @@
 import { globSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 
-function run(binary, args) {
+/**
+ * The time zones that the time zone suite gives the machine, each with a clock that starts one
+ * second before a daylight-saving change: Lisbon's autumn one, the product's own zone, and Los
+ * Angeles's spring one, the machine's own zone. Kolkata has no change, and its offset has a half hour.
+ */
+const timeZoneRuns = [
+  { TZ: "Asia/Kolkata", TEST_CLOCK_START: "2027-10-31T00:59:59Z" },
+  { TZ: "America/Los_Angeles", TEST_CLOCK_START: "2027-03-14T09:59:59Z" },
+];
+
+function run(binary, args, env = {}) {
   const entrypoints = {
     vitest: "node_modules/vitest/vitest.mjs",
     bddgen: "node_modules/playwright-bdd/dist/cli/index.js",
@@ -10,6 +20,7 @@ function run(binary, args) {
 
   const result = spawnSync(process.execPath, [entrypoints[binary], ...args], {
     stdio: "inherit",
+    env: { ...process.env, ...env },
   });
 
   if (result.error) throw result.error;
@@ -31,6 +42,16 @@ if (suite === "fast") {
   run("vitest", ["run", ...(tests.length === 0 ? ["--passWithNoTests"] : [])]);
 
   if (tests.length === 0) console.log("SKIPPED: no Vitest tests yet; no behavior verified.");
+} else if (suite === "timezones") {
+  const zone = process.argv[3];
+  const chosen = timeZoneRuns.filter(({ TZ }) => zone === undefined || TZ === zone);
+
+  if (chosen.length === 0) throw new Error(`No time zone run for ${zone}.`);
+
+  for (const env of chosen) {
+    console.log(`\nTime zone ${env.TZ}, clock from ${env.TEST_CLOCK_START}`);
+    run("vitest", ["run"], env);
+  }
 } else if (suite === "browser") {
   run("bddgen", []);
 
@@ -42,5 +63,5 @@ if (suite === "fast") {
     run("playwright", ["test"]);
   }
 } else {
-  throw new Error("Expected fast or browser suite.");
+  throw new Error("Expected fast, timezones or browser suite.");
 }

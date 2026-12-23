@@ -57,7 +57,7 @@ type Person = { sessionId: string; conversationId: string };
 const seedPerson = async (
   options: { approved?: boolean; sessionExpiresAt?: string } = {},
 ): Promise<Person> => {
-  const { approved = true, sessionExpiresAt = "2026-12-10 13:00:00" } = options;
+  const { approved = true, sessionExpiresAt = "2026-12-10 13:00:00+00" } = options;
   const { admin } = database;
   const userId = randomUUID();
   const companyId = randomUUID();
@@ -177,7 +177,7 @@ describe("the Worker's origin client against the real assistant origin handler",
   });
 
   it.each([
-    ["an expired session", { sessionExpiresAt: "2026-12-10 11:00:00" }],
+    ["an expired session", { sessionExpiresAt: "2026-12-10 11:00:00+00" }],
     ["a person whose access is not approved", { approved: false }],
   ])("is told it is unauthorized for %s", async (_name, options) => {
     const person = await seedPerson(options);

@@ -46,6 +46,8 @@
     "test": "bash scripts/test.sh",
     "test:fast": "bun run build && bun run test:fast:run",
     "test:fast:run": "node scripts/with-test-postgres.mjs node scripts/run-tests.mjs fast",
+    "test:timezones": "bun run build && bun run test:timezones:run",
+    "test:timezones:run": "node scripts/with-test-postgres.mjs node scripts/run-tests.mjs timezones",
     "test:browser": "bun run build && bun run test:browser:run",
     "test:browser:run": "node scripts/with-test-postgres.mjs node scripts/run-tests.mjs browser",
     "test:learning": "bash apps/web/tests/learning/run.sh",

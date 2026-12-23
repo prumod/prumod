@@ -1,3 +1,4 @@
+import { secondsUntilNextLisbonDay } from "@prumod/shared/lisbon";
 import { createServerFn } from "@tanstack/react-start";
 import { getRequest, setResponseHeader, setResponseStatus } from "@tanstack/react-start/server";
 import { ENV } from "../../../../../../env.server.js";
@@ -25,11 +26,7 @@ import {
   parseSendMessageInput,
   type SendMessageWireBody,
 } from "./sendMessage.schema.js";
-import {
-  DailyRequestLimitReached,
-  InvalidMessageInput,
-  type SendMessageException,
-} from "./sendMessage.useCase.js";
+import { InvalidMessageInput, type SendMessageException } from "./sendMessage.useCase.js";
 import { enforceRateLimit } from "../../../../../../shared/api/rateLimit.server.js";
 
 export type SendMessageOutputDto =
@@ -59,8 +56,6 @@ function answered(
   body: SendMessageOutputDto,
 ): SendMessageOutputDto {
   setResponseStatus(sendMessageStatusOf(exception));
-
-  if (exception instanceof DailyRequestLimitReached) setResponseHeader("Retry-After", "86400");
 
   return body;
 }
@@ -126,8 +121,12 @@ export const sendMessage = createServerFn({ method: "POST" })
           ConversationPositionConflict: (e): SendMessageOutputDto => {
             throw httpError(sendMessageStatusOf(e), e.message);
           },
-          DailyRequestLimitReached: (e) =>
-            answered(e, { kind: "refused", reason: "dailyLimit", message: e.message }),
+          DailyRequestLimitReached: (e) => {
+            // The count starts again when the Lisbon day does.
+            setResponseHeader("Retry-After", String(secondsUntilNextLisbonDay(actorContext.now)));
+
+            return answered(e, { kind: "refused", reason: "dailyLimit", message: e.message });
+          },
           ConversationTooLarge: (e) =>
             answered(e, { kind: "refused", reason: "tooLarge", message: e.message }),
           AssistantUnavailable: (e) => answered(e, { kind: "unavailable", message: e.message }),

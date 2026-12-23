@@ -313,6 +313,12 @@ describe("DiarioDaRepublicaSource", () => {
       ["seconds on a 429", { "retry-after": "7" }, 429, 7_000],
       ["seconds on a 503", { "retry-after": "3" }, 503, 3_000],
       ["an HTTP date", { "retry-after": "Wed, 02 Dec 2026 10:25:12 GMT" }, 503, 12_000],
+      [
+        "an asctime HTTP date, which names no zone",
+        { "retry-after": "Wed Dec  2 10:25:12 2026" },
+        503,
+        12_000,
+      ],
       ["a past HTTP date", { "retry-after": "Wed, 02 Dec 2026 10:24:00 GMT" }, 503, 0],
       ["more than 30 seconds", { "retry-after": "3600" }, 429, 30_000],
       ["a date beyond 30 seconds", { "retry-after": "Thu, 03 Dec 2026 10:25:00 GMT" }, 503, 30_000],

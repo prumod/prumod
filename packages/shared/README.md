@@ -6,6 +6,7 @@ Plain TypeScript that the web browser, the web Worker and the collector all read
 | ----------------- | --------------------------- | ---------------------------------------------------------------------------------------------------------------- |
 | `src/places/`     | `@prumod/shared/places`     | `PlaceCatalogue`: CAOP2025 distritos, concelhos and freguesias with one point each, and the special leaves       |
 | `src/categorias/` | `@prumod/shared/categorias` | Annex I categorias and subcategorias, and the fixed CPV prefix table (`categoriaOfCpv`: the longest prefix wins) |
+| `src/lisbon/`     | `@prumod/shared/lisbon`     | Conversions between instants and Lisbon's calendar and clocks, and calendar-day arithmetic                       |
 
 ## Places
 
