@@ -44,4 +44,16 @@ describe("concursoFacts", () => {
     expect(facts.totalCents).toBeNull();
     expect(facts.values).toEqual({ min: 100_000, max: 100_000 });
   });
+
+  it("lists categorias and places by lote number, whatever order the lotes arrive in", () => {
+    const carnide = { distrito: "Leiria", concelho: "Pombal", freguesia: "Carnide" };
+    const redinha = { distrito: "Leiria", concelho: "Pombal", freguesia: "Redinha" };
+    const first = lote({ numero: 1, categoria: "1", place: carnide });
+    const second = lote({ id: "lote-2", numero: 2, categoria: "2", place: redinha });
+
+    const facts = concursoFacts([second, first]);
+
+    expect(facts.categories).toEqual(["1", "2"]);
+    expect(facts.places).toEqual([carnide, redinha]);
+  });
 });

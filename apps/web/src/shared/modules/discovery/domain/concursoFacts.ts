@@ -11,7 +11,9 @@ function distinctPlaces(lotes: readonly ListedLote[]) {
 }
 
 /** All siblings, before the search filters. An obra description alone cannot identify a shared obra. */
-export function concursoFacts(lotes: readonly ListedLote[]) {
+export function concursoFacts(siblings: readonly ListedLote[]) {
+  // The database returns the siblings in no fixed order.
+  const lotes = siblings.toSorted((one, other) => one.numero - other.numero);
   const values = lotes.flatMap((lote) => (lote.valorCents === null ? [] : [lote.valorCents]));
   const distances = lotes.filter((lote) => lote.distanceKm !== null);
   const categories = [...new Set(lotes.map((lote) => lote.categoria))];
