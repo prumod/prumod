@@ -4,8 +4,12 @@ import * as schema from "@prumod/db/schema/auth";
 import { betterAuth } from "better-auth";
 import { tanstackStartCookies } from "better-auth/tanstack-start";
 import { guestSignIn, type GuestRole } from "./guestSignIn.js";
+import { providerTimeout } from "./providerTimeout.js";
 
 export { guestIdentities, guestRoles, type GuestRole } from "./guestSignIn.js";
+
+/** How long a sign-in waits for each answer from Google. */
+const PROVIDER_TIMEOUT_MS = 10_000;
 
 export type AuthConfig = {
   APP_ORIGIN: string;
@@ -109,6 +113,7 @@ export function authOptions(env: AuthConfig, database: Database) {
     session: { cookieCache: { enabled: false } },
     // The cookie plugin stays last, so it sees the cookies the other plugins set.
     plugins: [
+      providerTimeout(PROVIDER_TIMEOUT_MS),
       guestSignIn({ roles: env.GUEST_ROLES, onlyGuests: env.READ_ONLY }),
       tanstackStartCookies(),
     ],

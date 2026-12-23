@@ -5,6 +5,19 @@
  * or that the backup does not support, is refused with a message that never quotes any part of it.
  */
 
+/** How long a client waits to connect, in seconds, as libpq's PGCONNECT_TIMEOUT takes it. */
+export const connectTimeoutSeconds = 10;
+
+/** The longest one statement may take: the counts and the migrations read or write whole tables. */
+const queryTimeoutMs = 5 * 60_000;
+
+/** The settings of a `pg` client on `databaseUrl` that gives up on a server that does not answer. */
+export const clientSettings = (databaseUrl: string) => ({
+  connectionString: databaseUrl,
+  connectionTimeoutMillis: connectTimeoutSeconds * 1_000,
+  query_timeout: queryTimeoutMs,
+});
+
 export type Connection = {
   /** The database name, which the tool takes as --dbname. */
   readonly database: string;

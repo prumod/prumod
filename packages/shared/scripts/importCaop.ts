@@ -38,13 +38,16 @@ const regionNuts1 = {
   RAM: "Região Autónoma da Madeira",
 } satisfies Record<RegionCode, string>;
 
+/** One zip, body included. */
+const DOWNLOAD_TIMEOUT_MS = 10 * 60_000;
+
 async function downloadChecked(url: string, sha256: string): Promise<Buffer> {
   const path = `${cacheDirectory}/${url.slice(url.lastIndexOf("/") + 1)}`;
 
   if (!existsSync(path)) {
     console.log(`Downloading ${url}`);
 
-    const response = await fetch(url);
+    const response = await fetch(url, { signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS) });
 
     if (!response.ok) throw new Error(`${url} answered ${response.status}.`);
 

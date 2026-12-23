@@ -3,6 +3,7 @@ import {
   generateText,
   stepCountIs,
   tool,
+  wrapLanguageModel,
   type LanguageModel,
   type LanguageModelUsage,
   type ModelMessage,
@@ -10,6 +11,7 @@ import {
   type SystemModelMessage,
   type ToolSet,
 } from "ai";
+import { untilAborted } from "@prumod/shared/deadline";
 import { z } from "zod";
 import type { ActionInputPayload } from "../../../../../../../shared/actions/actions.js";
 import type {
@@ -31,6 +33,53 @@ const MAX_OUTPUT_TOKENS = 4_096;
 
 /** The summary is at most 300 words (about 600 tokens in Portuguese): this leaves room and no more. */
 const SUMMARY_MAX_OUTPUT_TOKENS = 1_024;
+
+/**
+ * How long the runtime waits for the model. A run and the compaction before it take at most 150 s
+ * together, inside the 3 minutes that a request's claim holds the conversation (requestClaim.ts).
+ */
+export type ModelTimeouts = {
+  /** One model call. */
+  readonly callMs: number;
+  /** A whole run: every step, the tools between them and the retry. */
+  readonly runMs: number;
+  /** A whole summary, its retry included. */
+  readonly summarizeMs: number;
+};
+
+const DEFAULT_TIMEOUTS: ModelTimeouts = { callMs: 60_000, runMs: 120_000, summarizeMs: 30_000 };
+
+/** The wait before the one retry is random between half of this and one and a half times it. */
+const RETRY_DELAY_MS = 1_000;
+
+const waitBeforeRetry = () =>
+  new Promise<void>((resolve) => setTimeout(resolve, RETRY_DELAY_MS * (0.5 + Math.random())));
+
+/** A signal that aborts with `signal`, when there is one, or after `ms`. */
+function withTimeout(signal: AbortSignal | undefined, ms: number): AbortSignal {
+  const timeout = AbortSignal.timeout(ms);
+
+  return signal === undefined ? timeout : AbortSignal.any([signal, timeout]);
+}
+
+type ProviderModel = Exclude<LanguageModel, string>;
+
+/**
+ * The model with each call ended after `callMs` or when the caller aborts. The AI SDK's own
+ * `timeout` only signals the provider, so a provider that ignores the signal would still hang.
+ */
+function withCallTimeout(model: ProviderModel, callMs: number): ProviderModel {
+  return wrapLanguageModel({
+    model,
+    middleware: {
+      wrapGenerate: ({ model: provider, params }) => {
+        const signal = withTimeout(params.abortSignal, callMs);
+
+        return untilAborted(provider.doGenerate({ ...params, abortSignal: signal }), signal);
+      },
+    },
+  });
+}
 
 const jsonValueSchema: z.ZodType<ActionInputPayload[string]> = z.lazy(() =>
   z.union([
@@ -252,11 +301,16 @@ function logModelCall(call: "run" | "summarize", usage: LanguageModelUsage) {
  * with its settings, and log each model call's tokens.
  */
 export class AiSdkAssistantRuntime implements AssistantRuntime {
+  private readonly model: ProviderModel;
+
   constructor(
-    private readonly model: LanguageModel,
+    model: ProviderModel,
     private readonly settings: AiSdkModelSettings = {},
     private readonly now: () => Date = () => new Date(),
-  ) {}
+    private readonly timeouts: ModelTimeouts = DEFAULT_TIMEOUTS,
+  ) {
+    this.model = withCallTimeout(model, timeouts.callMs);
+  }
 
   /** The instructions as a system message that ends the cached prefix of tools and instructions. */
   private instructions(text: string): SystemModelMessage {
@@ -309,6 +363,7 @@ export class AiSdkAssistantRuntime implements AssistantRuntime {
     }
 
     const mappedMessages = this.messages(request.messages);
+    const signal = withTimeout(request.signal, this.timeouts.runMs);
 
     const stopIfToolFailed = () => {
       if (failedTool !== null) throw toolCallFailed(failedTool);
@@ -360,7 +415,7 @@ export class AiSdkAssistantRuntime implements AssistantRuntime {
           // The one retry is withOneRetry's: it restarts only while no tool has run.
           maxRetries: 0,
           providerOptions: this.settings.callOptions,
-          abortSignal: request.signal,
+          abortSignal: signal,
           onStepEnd: (step) => logModelCall("run", step.usage),
         });
 
@@ -388,6 +443,7 @@ export class AiSdkAssistantRuntime implements AssistantRuntime {
   /** One call with no tools: the model gets the instructions and the messages and writes text. */
   async summarize(request: AssistantSummarizeRequest): Promise<AssistantSummarizeOutput> {
     const mappedMessages = toModelMessages(request.messages);
+    const signal = withTimeout(request.signal, this.timeouts.summarizeMs);
 
     const attempted = await this.withOneRetry(
       request.signal,
@@ -400,7 +456,7 @@ export class AiSdkAssistantRuntime implements AssistantRuntime {
           maxOutputTokens: SUMMARY_MAX_OUTPUT_TOKENS,
           maxRetries: 0,
           providerOptions: this.settings.callOptions,
-          abortSignal: request.signal,
+          abortSignal: signal,
           onStepEnd: (step) => logModelCall("summarize", step.usage),
         });
 
@@ -420,8 +476,9 @@ export class AiSdkAssistantRuntime implements AssistantRuntime {
   }
 
   /**
-   * Runs one model call; a transient provider error gets one retry while `canRestart` holds, any
-   * other error is classified.
+   * Runs one model call; a transient provider error gets one retry, after a short wait, while
+   * `canRestart` holds; any other error, a timeout included, is classified. `signal` is the
+   * caller's own: its abort is thrown on.
    */
   private async withOneRetry<T>(
     signal: AbortSignal | undefined,
@@ -439,7 +496,10 @@ export class AiSdkAssistantRuntime implements AssistantRuntime {
         const err = error instanceof Error ? error : new Error(String(error));
         const classified = classifyProviderError(err);
 
-        if (classified.retryable && attempt < maxAttempts && canRestart()) continue;
+        if (classified.retryable && attempt < maxAttempts && canRestart()) {
+          await waitBeforeRetry();
+          continue;
+        }
 
         // Content-free: the status, the error class and the reason, never the prompt or the reply.
         console.error(

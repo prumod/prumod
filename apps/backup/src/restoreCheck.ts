@@ -8,7 +8,7 @@ import { migrate } from "drizzle-orm/node-postgres/migrator";
 import pg from "pg";
 import { countCollection } from "./collectionCounts";
 import { defaultMigrationsFolder, exitWithError, requireEnv, requireOption } from "./cli";
-import { parseConnection } from "./connection";
+import { clientSettings, parseConnection } from "./connection";
 import {
   collectionTables,
   countsDropped,
@@ -61,7 +61,7 @@ export async function restoreCheck(options: RestoreCheckOptions): Promise<Restor
 
   assertCollectionDump(await runTool(pgRestore, ["--list", dumpPath]));
 
-  const admin = new pg.Client({ connectionString: adminUrl });
+  const admin = new pg.Client(clientSettings(adminUrl));
 
   await admin.connect();
 
@@ -136,7 +136,7 @@ function databaseUrl(base: string, database: string): string {
 }
 
 async function migrateTo(url: string, migrationsFolder: string): Promise<void> {
-  const db = drizzle({ connection: url });
+  const db = drizzle({ connection: clientSettings(url) });
 
   try {
     await migrate(db, { migrationsFolder });
@@ -146,7 +146,7 @@ async function migrateTo(url: string, migrationsFolder: string): Promise<void> {
 }
 
 async function countTables(url: string): Promise<RowCounts> {
-  const client = new pg.Client({ connectionString: url });
+  const client = new pg.Client(clientSettings(url));
 
   await client.connect();
 

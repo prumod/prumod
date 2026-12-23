@@ -1,7 +1,11 @@
+import { untilAborted } from "@prumod/shared/deadline";
 import { HttpStatus } from "./httpStatus.js";
 
 // Cloudflare does not say when the caller may try again, so a refusal names the whole window.
 const WINDOW_SECONDS = 60;
+
+/** The binding takes no signal. A count that takes longer fails the request, as a binding error does. */
+const LIMITER_TIMEOUT_MS = 2_000;
 
 export type RequestLimit = {
   /** What is being limited. Limits with different names never share a counter. */
@@ -30,7 +34,10 @@ export async function enforceRateLimit(
   limits: readonly RequestLimit[],
 ): Promise<void> {
   for (const { name, max, identity = clientIpOf(request) } of limits) {
-    const { success } = await limiters[`RATE_LIMIT_${max}`].limit({ key: `${name}:${identity}` });
+    const { success } = await untilAborted(
+      limiters[`RATE_LIMIT_${max}`].limit({ key: `${name}:${identity}` }),
+      AbortSignal.timeout(LIMITER_TIMEOUT_MS),
+    );
 
     if (!success) {
       throw Response.json(

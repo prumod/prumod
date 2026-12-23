@@ -4,7 +4,7 @@ import { parseArgs } from "node:util";
 import pg from "pg";
 import { countCollection } from "./collectionCounts";
 import { defaultMigrationsFolder, exitWithError, requireEnv, requireOption, todayUtc } from "./cli";
-import { parseConnection, type Connection } from "./connection";
+import { clientSettings, parseConnection, type Connection } from "./connection";
 import {
   collectionTables,
   dumpFileName,
@@ -74,7 +74,7 @@ async function dumpInSnapshot(
   dumpPath: string,
   limitBytes: number,
 ): Promise<RowCounts> {
-  const client = new pg.Client({ connectionString: databaseUrl });
+  const client = new pg.Client(clientSettings(databaseUrl));
 
   await client.connect();
 

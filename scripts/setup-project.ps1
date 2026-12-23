@@ -31,7 +31,7 @@ function Add-UserPath([string]$Directory) {
 
 function Download([string]$Url, [string]$Destination) {
     Write-Host "  A descarregar: $Url"
-    Invoke-WebRequest -Uri $Url -OutFile $Destination -UseBasicParsing
+    Invoke-WebRequest -Uri $Url -OutFile $Destination -UseBasicParsing -TimeoutSec 60
 }
 
 function Verify-Checksum([string]$Archive, [string]$Checksums) {
@@ -174,7 +174,7 @@ try {
     $env:DATABASE_URL = 'postgres://postgres:local-dev-only@127.0.0.1:54320/cairn'
     try { Run bun @('run', 'db:migrate') }
     finally { Remove-Item Env:DATABASE_URL -ErrorAction SilentlyContinue }
-    Invoke-RestMethod -Method Post -Uri 'http://127.0.0.1:54321/sql' -ContentType 'application/json' `
+    Invoke-RestMethod -Method Post -Uri 'http://127.0.0.1:54321/sql' -ContentType 'application/json' -TimeoutSec 10 `
         -Headers @{ 'Neon-Connection-String' = 'postgres://postgres:local-dev-only@db.localtest.me/cairn' } `
         -Body '{"query":"select 1","params":[]}' | Out-Null
     $envLocal = Join-Path $ProjectRoot 'packages\infra\.env.local'

@@ -2,6 +2,9 @@ import type { AlertClient, AssistantAlert } from "../../../domain/assistantAlert
 
 const CAPTURE_URL = "https://eu.i.posthog.com/i/v0/e/";
 
+/** How long an alert may hold the request that sends it, which waits for it. */
+const ALERT_TIMEOUT_MS = 3_000;
+
 /** The one distinct id of the server's events, so that no event names a person. */
 const SERVER_DISTINCT_ID = "prumod-server";
 
@@ -24,7 +27,7 @@ export class PostHogAlertClient implements AlertClient {
   constructor(
     private readonly token: string | undefined,
     private readonly post: (url: string, init: RequestInit) => Promise<Response> = (url, init) =>
-      fetch(url, init),
+      fetch(url, { ...init, signal: AbortSignal.timeout(ALERT_TIMEOUT_MS) }),
   ) {}
 
   async send(alert: AssistantAlert): Promise<void> {

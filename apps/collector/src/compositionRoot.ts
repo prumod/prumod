@@ -25,7 +25,8 @@ export type CollectorConfig = {
 
 /** Builds the collector once at start: the real database and the Diário da República. */
 export function composeCollector(config: CollectorConfig, clock: Clock) {
-  const db = createDb({ DATABASE_URL: config.databaseUrl });
+  // Longer than a web request's: a changed CPV table rewrites every lote's categoria in one batch.
+  const db = createDb({ DATABASE_URL: config.databaseUrl }, { queryTimeoutMs: 60_000 });
 
   const batches = new NeonWriteBatches(db);
   const concursos = new DrizzleConcursoRepository(db);
