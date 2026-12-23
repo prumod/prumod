@@ -9,6 +9,7 @@ describe("the text of the table", () => {
     [150_000, "1 500 €"],
     [99, "0,99 €"],
     [100_000_000, "1 000 000 €"],
+    [8_142_413_988_376_796, "81 424 139 883 767,96 €"],
   ])("writes %s cents as «%s»", (cents, text) => {
     // result verification
     expect(formatEuros(cents)).toBe(text);

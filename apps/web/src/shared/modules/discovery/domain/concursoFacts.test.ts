@@ -38,6 +38,15 @@ describe("concursoFacts", () => {
     expect(facts.places).toHaveLength(2);
   });
 
+  it("adds up 10,00 € split over three lotes to the cent, and again without one of them", () => {
+    const lotes = [334, 333, 333].map((valorCents, index) =>
+      lote({ id: `lote-${index + 1}`, numero: index + 1, valorCents }),
+    );
+
+    expect(concursoFacts(lotes).totalCents).toBe(1_000);
+    expect(concursoFacts(lotes.slice(1)).totalCents).toBe(666);
+  });
+
   it("leaves totals indeterminate when one lote lacks its value", () => {
     const facts = concursoFacts([lote(), lote({ id: "lote-2", valorCents: null })]);
 

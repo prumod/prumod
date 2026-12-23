@@ -28,7 +28,7 @@ type Opportunity = {
   title: string;
   buyer: string;
   place: string;
-  value: number;
+  valueCents: number;
   deadline: string;
   kind: "Anúncio" | "Convite";
   requirements: string;
@@ -47,7 +47,7 @@ const originalOpportunities: Opportunity[] = [
     title: "Reabilitação da Escola do Vale",
     buyer: "Município de Viseu",
     place: "Viseu",
-    value: 284000,
+    valueCents: 284_000_00,
     deadline: "2026-10-18",
     kind: "Anúncio",
     requirements: "Classe demonstrativa 3 · alvará de construção · experiência em reabilitação",
@@ -68,7 +68,7 @@ const originalOpportunities: Opportunity[] = [
     title: "Arranjo da Praça da Ribeira",
     buyer: "Junta de Freguesia da Ribeira",
     place: "Coimbra",
-    value: 91500,
+    valueCents: 91_500_00,
     deadline: "2026-09-20",
     kind: "Anúncio",
     requirements: "Classe demonstrativa 2 · licença de obras públicas",
@@ -83,7 +83,7 @@ const originalOpportunities: Opportunity[] = [
     title: "Substituição de cobertura do pavilhão",
     buyer: "Associação Desportiva do Centro",
     place: "Aveiro",
-    value: 126000,
+    valueCents: 126_000_00,
     deadline: "2026-10-24",
     kind: "Convite",
     requirements: "Classe demonstrativa 2 · habilitação por confirmar",
@@ -165,14 +165,14 @@ const pageTitles: Record<Page, string> = {
   "padroes-contratos": "Padrões em contratos públicos",
 };
 
-const initialPrices = {
+const initialPriceCents = {
   "Preparação e proteção": 0,
-  "Reparação de cobertura": 36,
+  "Reparação de cobertura": 36_00,
   "Pintura interior": 0,
-  "Pavimento em granito": 48,
-  "Mobiliário urbano": 790,
-  "Desmontagem da cobertura": 12,
-  "Painel sandwich": 52,
+  "Pavimento em granito": 48_00,
+  "Mobiliário urbano": 790_00,
+  "Desmontagem da cobertura": 12_00,
+  "Painel sandwich": 52_00,
 } satisfies Record<string, number>;
 
 const initialPreparedByOpportunity = {
@@ -181,12 +181,53 @@ const initialPreparedByOpportunity = {
   "obra-cobertura": ["Declaração de proposta", "Memória descritiva", "Lista de preços"],
 } satisfies Record<string, string[]>;
 
-function money(value: number) {
+/** Amounts are in cents; a subtotal or an average is rounded to the cent only here, when shown. */
+function money(cents: number) {
+  // SAFETY: a whole number followed by «e-2» is a decimal number in text.
+  const euros = `${Math.round(cents)}e-2` as Intl.StringNumericLiteral;
+
   return new Intl.NumberFormat("pt-PT", {
     style: "currency",
     currency: "EUR",
     maximumFractionDigits: 2,
-  }).format(value);
+  }).format(euros);
+}
+
+/** «8,40», «8.4» → 840; null when the text is not an amount with at most two decimals. */
+function centsOf(text: string): number | null {
+  const match = /^(-?)(?=[.,]?\d)(\d*)(?:[.,](\d{1,2}))?$/.exec(text.trim());
+
+  return match ? Number(match[1]! + match[2]! + (match[3] ?? "").padEnd(2, "0")) : null;
+}
+
+/** An amount in euros, kept in cents. A blank field is zero; a third decimal is not accepted. */
+function CentsInput(props: {
+  id: string;
+  min?: string;
+  cents: number;
+  onChange: (cents: number) => void;
+}) {
+  const [text, setText] = useState(String(props.cents / 100));
+  const read = (typed: string) => (typed === "" ? 0 : centsOf(typed));
+
+  return (
+    <input
+      id={props.id}
+      type="number"
+      min={props.min}
+      step="0.01"
+      // The text as typed, unless the amount changed elsewhere, as when the demonstration restarts.
+      value={read(text) === props.cents ? text : String(props.cents / 100)}
+      onChange={(event) => {
+        const cents = read(event.target.value);
+
+        if (cents === null) return;
+
+        setText(event.target.value);
+        props.onChange(cents);
+      }}
+    />
+  );
 }
 
 function date(value: string) {
@@ -224,7 +265,7 @@ export function InteractiveWireframe() {
     initialPreparedByOpportunity,
   );
 
-  const [prices, setPrices] = useState<Record<string, number>>(initialPrices);
+  const [priceCents, setPriceCents] = useState<Record<string, number>>(initialPriceCents);
 
   const [scheduleRequirements, setScheduleRequirements] = useState<Record<string, boolean>>({
     "obra-escola": true,
@@ -248,13 +289,13 @@ export function InteractiveWireframe() {
     {
       supplier: "Materiais do Mondego",
       material: "Cimento CEM II",
-      price: 8.4,
+      priceCents: 8_40,
       validUntil: "2026-10-30",
     },
     {
       supplier: "Depósito Central",
       material: "Cimento CEM II",
-      price: 8.9,
+      priceCents: 8_90,
       validUntil: "2026-09-15",
     },
   ]);
@@ -277,9 +318,9 @@ export function InteractiveWireframe() {
   const [competitor, setCompetitor] = useState("Construtora do Centro");
   const [demoImport, setDemoImport] = useState("Mapa de medições de demonstração.csv");
   const [selectedWork, setSelectedWork] = useState("Reabilitação da Escola do Vale");
-  const [costAmount, setCostAmount] = useState("42000");
-  const [billedAmount, setBilledAmount] = useState("78500");
-  const [receivedAmount, setReceivedAmount] = useState("52000");
+  const [costCents, setCostCents] = useState(42_000_00);
+  const [billedCents, setBilledCents] = useState(78_500_00);
+  const [receivedCents, setReceivedCents] = useState(52_000_00);
   const [consumption, setConsumption] = useState("18");
   const [materialStock, setMaterialStock] = useState("42");
   const [advancedQuantities, setAdvancedQuantities] = useState<Record<string, number>>({});
@@ -300,12 +341,16 @@ export function InteractiveWireframe() {
   const scheduleReady = readySchedules[selected.id] ?? false;
   const simulatedSubmitted = simulatedSubmittedId === selected.id;
 
-  const proposalTotal = selected.quantities.reduce(
-    (total, item) => total + item.quantity * (prices[item.item] ?? 0),
+  const proposalTotalCents = selected.quantities.reduce(
+    (total, item) => total + item.quantity * (priceCents[item.item] ?? 0),
     0,
   );
 
-  const missingPrices = selected.quantities.filter((item) => (prices[item.item] ?? 0) <= 0);
+  // The second period is the remainder, so the two always add up to the total.
+  const firstPeriodCents = Math.round((proposalTotalCents * 40) / 100);
+  const secondPeriodCents = proposalTotalCents - firstPeriodCents;
+
+  const missingPrices = selected.quantities.filter((item) => (priceCents[item.item] ?? 0) <= 0);
   const missingDocuments = selected.documents.filter((item) => !prepared.includes(item));
   const deadlinePassed = selected.deadline < referenceDate;
   const financialPercentageTotal = Number(periodOne) + Number(periodTwo);
@@ -354,7 +399,7 @@ export function InteractiveWireframe() {
       "obra-cobertura": "Submetida",
     });
     setPreparedDocuments(initialPreparedByOpportunity);
-    setPrices(initialPrices);
+    setPriceCents(initialPriceCents);
     setScheduleRequirements({
       "obra-escola": true,
       "obra-praca": false,
@@ -372,13 +417,13 @@ export function InteractiveWireframe() {
       {
         supplier: "Materiais do Mondego",
         material: "Cimento CEM II",
-        price: 8.4,
+        priceCents: 8_40,
         validUntil: "2026-10-30",
       },
       {
         supplier: "Depósito Central",
         material: "Cimento CEM II",
-        price: 8.9,
+        priceCents: 8_90,
         validUntil: "2026-09-15",
       },
     ]);
@@ -388,9 +433,9 @@ export function InteractiveWireframe() {
     setDemoImport("Mapa de medições de demonstração.csv");
     setSelectedDocument("Memória descritiva");
     setPreviewDocument("Memória descritiva de demonstração.pdf");
-    setCostAmount("42000");
-    setBilledAmount("78500");
-    setReceivedAmount("52000");
+    setCostCents(42_000_00);
+    setBilledCents(78_500_00);
+    setReceivedCents(52_000_00);
     setConsumption("18");
     setMaterialStock("42");
     setAdvancedQuantities({});
@@ -447,14 +492,9 @@ export function InteractiveWireframe() {
 
   function addQuote(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const parsedPrice = Number(quotePrice.replace(",", "."));
+    const quoteCents = centsOf(quotePrice);
 
-    if (
-      !supplierName.trim() ||
-      !Number.isFinite(parsedPrice) ||
-      parsedPrice <= 0 ||
-      !quoteValidUntil
-    ) {
+    if (!supplierName.trim() || quoteCents === null || quoteCents <= 0 || !quoteValidUntil) {
       setNotice(
         "Indique fornecedor, preço positivo e validade para registar a cotação demonstrativa.",
       );
@@ -467,7 +507,7 @@ export function InteractiveWireframe() {
       {
         supplier: supplierName,
         material: supplierQuery || "Material",
-        price: parsedPrice,
+        priceCents: quoteCents,
         validUntil: quoteValidUntil,
       },
     ]);
@@ -484,7 +524,7 @@ export function InteractiveWireframe() {
       question.includes("saldo")
     ) {
       setAssistantAnswer(
-        `Na demonstração da ${selectedWork}, foram registados ${money(Number(costAmount))} em despesas. O valor faturado é ${money(Number(billedAmount))} e o valor recebido é ${money(Number(receivedAmount))}. Estes totais são exemplos locais.`,
+        `Na demonstração da ${selectedWork}, foram registados ${money(costCents)} em despesas. O valor faturado é ${money(billedCents)} e o valor recebido é ${money(receivedCents)}. Estes totais são exemplos locais.`,
       );
     } else {
       setAssistantAnswer(
@@ -687,8 +727,8 @@ export function InteractiveWireframe() {
           ))}
         </select>
         <p>
-          Entidade: {selected.buyer} · Valor anunciado: {money(selected.value)} · Limite de entrega:{" "}
-          {date(selected.deadline)}.
+          Entidade: {selected.buyer} · Valor anunciado: {money(selected.valueCents)} · Limite de
+          entrega: {date(selected.deadline)}.
         </p>
         <p>
           Estado da proposta:{" "}
@@ -773,24 +813,17 @@ export function InteractiveWireframe() {
             </p>
             <label htmlFor={`price-${item.item}`}>Preço unitário (€)</label>
             <br />
-            <input
+            <CentsInput
               id={`price-${item.item}`}
-              type="number"
               min="0"
-              step="0.01"
-              value={prices[item.item] ?? 0}
-              onChange={(event) =>
-                setPrices((current) => ({
-                  ...current,
-                  [item.item]: Number(event.target.value),
-                }))
-              }
+              cents={priceCents[item.item] ?? 0}
+              onChange={(cents) => setPriceCents((current) => ({ ...current, [item.item]: cents }))}
             />
-            <p>Subtotal: {money(item.quantity * (prices[item.item] ?? 0))}</p>
+            <p>Subtotal: {money(item.quantity * (priceCents[item.item] ?? 0))}</p>
           </fieldset>
         ))}
         <p>
-          <strong>Total demonstrativo: {money(proposalTotal)}</strong>
+          <strong>Total demonstrativo: {money(proposalTotalCents)}</strong>
         </p>
         <p>
           Itens sem preço:{" "}
@@ -821,8 +854,8 @@ export function InteractiveWireframe() {
         {financialScheduleRequired && (
           <>
             <p>
-              Período 1: 40% · {money(proposalTotal * 0.4)}. Período 2: 60% ·{" "}
-              {money(proposalTotal * 0.6)}.
+              Período 1: 40% · {money(firstPeriodCents)}. Período 2: 60% ·{" "}
+              {money(secondPeriodCents)}.
             </p>
             <button
               onClick={() => {
@@ -857,7 +890,7 @@ export function InteractiveWireframe() {
                 : "por preparar"}
           </li>
           <li>Prazo: {deadlinePassed ? "ultrapassado" : "dentro da data fixa da demonstração"}</li>
-          <li>Total da proposta: {money(proposalTotal)}</li>
+          <li>Total da proposta: {money(proposalTotalCents)}</li>
         </ul>
         {!proposalReady && (
           <p>
@@ -902,8 +935,8 @@ export function InteractiveWireframe() {
           {opportunities.map((item) => (
             <li key={item.id}>
               <button onClick={() => setSelectedId(item.id)}>{item.title}</button> · estado:{" "}
-              {decisions[item.id]} · valor anunciado {money(item.value)}. O valor anunciado não é o
-              valor da proposta.
+              {decisions[item.id]} · valor anunciado {money(item.valueCents)}. O valor anunciado não
+              é o valor da proposta.
             </li>
           ))}
         </ul>
@@ -912,7 +945,7 @@ export function InteractiveWireframe() {
       <Section title="Resultado e concorrentes">
         <p>
           Resultado fictício: proposta classificada em 2.º lugar. Valores concorrentes
-          demonstrativos: {money(231000)} e {money(248500)}.
+          demonstrativos: {money(231_000_00)} e {money(248_500_00)}.
         </p>
         <p>
           Relatório: pré-visualização incluída. Reclamação: estado demonstrativo “por avaliar”.
@@ -1051,7 +1084,7 @@ export function InteractiveWireframe() {
               <tr key={`${row.supplier}-${index}`}>
                 <td>{row.supplier}</td>
                 <td>{row.material}</td>
-                <td>{money(row.price)}</td>
+                <td>{money(row.priceCents)}</td>
                 <td>
                   {date(row.validUntil)}
                   {row.validUntil < referenceDate ? " · validade ultrapassada no exemplo" : ""}
@@ -1138,7 +1171,8 @@ export function InteractiveWireframe() {
       </Section>
       <Section title="Resumo da obra">
         <p>
-          Estado: em execução · Responsável demonstrativo: Inês Martins · Contrato: {money(284000)}.
+          Estado: em execução · Responsável demonstrativo: Inês Martins · Contrato:{" "}
+          {money(284_000_00)}.
         </p>
         <p>
           Relações demonstradas: obra → cliente, itens de medição, pessoas, materiais, despesas,
@@ -1273,39 +1307,22 @@ export function InteractiveWireframe() {
         <p>
           <label htmlFor="cost">Despesas registadas (€)</label>
           <br />
-          <input
-            id="cost"
-            type="number"
-            value={costAmount}
-            onChange={(event) => setCostAmount(event.target.value)}
-          />
+          <CentsInput id="cost" cents={costCents} onChange={setCostCents} />
         </p>
         <p>
           <label htmlFor="billed">Valor faturado (€)</label>
           <br />
-          <input
-            id="billed"
-            type="number"
-            value={billedAmount}
-            onChange={(event) => setBilledAmount(event.target.value)}
-          />
+          <CentsInput id="billed" cents={billedCents} onChange={setBilledCents} />
         </p>
         <p>
           <label htmlFor="received">Valor recebido (€)</label>
           <br />
-          <input
-            id="received"
-            type="number"
-            value={receivedAmount}
-            onChange={(event) => setReceivedAmount(event.target.value)}
-          />
+          <CentsInput id="received" cents={receivedCents} onChange={setReceivedCents} />
         </p>
+        <p>Saldo demonstrativo sobre faturado: {money(billedCents - costCents)}.</p>
         <p>
-          Saldo demonstrativo sobre faturado: {money(Number(billedAmount) - Number(costAmount))}.
-        </p>
-        <p>
-          Por receber: {money(Number(billedAmount) - Number(receivedAmount))}. Faturado e recebido
-          são valores distintos.
+          Por receber: {money(billedCents - receivedCents)}. Faturado e recebido são valores
+          distintos.
         </p>
         <button
           onClick={() =>
@@ -1535,8 +1552,8 @@ export function InteractiveWireframe() {
       <Section title="Obra concluída sob garantia">
         <p>Reparação do Centro Comunitário · receção provisória: 1 de maio de 2026.</p>
         <p>
-          Garantia demonstrativa até 1 de maio de 2027 · vistoria pendente · retenção: {money(3400)}
-          .
+          Garantia demonstrativa até 1 de maio de 2027 · vistoria pendente · retenção:{" "}
+          {money(3_400_00)}.
         </p>
         <p>
           Este exemplo separado da obra em execução permite rever o percurso até à receção
@@ -1568,13 +1585,13 @@ export function InteractiveWireframe() {
               <td>2026-11-12</td>
               <td>Vistoria demonstrativa</td>
               <td>Agendada</td>
-              <td>{money(5680)}</td>
+              <td>{money(5_680_00)}</td>
             </tr>
             <tr>
               <td>2027-05-12</td>
               <td>Fim do prazo de garantia, exemplo</td>
               <td>Por confirmar</td>
-              <td>{money(5680)}</td>
+              <td>{money(5_680_00)}</td>
             </tr>
             <tr>
               <td>2027-06-01</td>
@@ -1627,7 +1644,7 @@ export function InteractiveWireframe() {
         </select>
         <p>
           {competitor}: 4 participações demonstrativas, 2 vitórias registadas neste conjunto
-          ilustrativo. Valores observados: {money(231000)} a {money(272000)}.
+          ilustrativo. Valores observados: {money(231_000_00)} a {money(272_000_00)}.
         </p>
         <table>
           <caption>Registos fictícios incluídos na demonstração</caption>
@@ -1642,12 +1659,12 @@ export function InteractiveWireframe() {
             <tr>
               <td>Reabilitação da Escola do Vale</td>
               <td>2.º lugar</td>
-              <td>{money(231000)}</td>
+              <td>{money(231_000_00)}</td>
             </tr>
             <tr>
               <td>Arranjo da Praça da Ribeira</td>
               <td>Vitória</td>
-              <td>{money(87600)}</td>
+              <td>{money(87_600_00)}</td>
             </tr>
           </tbody>
         </table>
@@ -1734,19 +1751,19 @@ export function InteractiveWireframe() {
           <tbody>
             <tr>
               <td>2026-08-01</td>
-              <td>{money(8.1)}</td>
+              <td>{money(8_10)}</td>
               <td>Depósito Central</td>
               <td>{date("2026-08-31")}</td>
             </tr>
             <tr>
               <td>2026-09-01</td>
-              <td>{money(8.4)}</td>
+              <td>{money(8_40)}</td>
               <td>Materiais do Mondego</td>
               <td>{date("2026-09-15")}</td>
             </tr>
             <tr>
               <td>2026-10-01</td>
-              <td>{money(8.9)}</td>
+              <td>{money(8_90)}</td>
               <td>Depósito Central</td>
               <td>{date("2026-10-30")}</td>
             </tr>
@@ -1769,12 +1786,12 @@ export function InteractiveWireframe() {
         <p>Material: Cimento CEM II · preços fictícios introduzidos manualmente.</p>
         <p>
           Média deste conjunto:{" "}
-          {money(quoteRows.reduce((sum, quote) => sum + quote.price, 0) / quoteRows.length)} por
-          saco. A média não é um preço de mercado.
+          {money(quoteRows.reduce((sum, quote) => sum + quote.priceCents, 0) / quoteRows.length)}{" "}
+          por saco. A média não é um preço de mercado.
         </p>
         <p>
-          Intervalo observado: {money(Math.min(...quoteRows.map((quote) => quote.price)))} a{" "}
-          {money(Math.max(...quoteRows.map((quote) => quote.price)))}.
+          Intervalo observado: {money(Math.min(...quoteRows.map((quote) => quote.priceCents)))} a{" "}
+          {money(Math.max(...quoteRows.map((quote) => quote.priceCents)))}.
         </p>
       </Section>
       <Section title="Simular uma margem">
@@ -1838,7 +1855,9 @@ export function InteractiveWireframe() {
   const waterfallPage = (
     <>
       <Section title="Composição ilustrativa do valor">
-        <p>Exemplo de contrato: {money(120000)}. Custos e valor restante são dados fictícios.</p>
+        <p>
+          Exemplo de contrato: {money(120_000_00)}. Custos e valor restante são dados fictícios.
+        </p>
         <svg
           role="img"
           aria-labelledby="waterfall-title waterfall-desc"
@@ -1899,23 +1918,23 @@ export function InteractiveWireframe() {
           <tbody>
             <tr>
               <th scope="row">Valor do contrato</th>
-              <td>{money(120000)}</td>
+              <td>{money(120_000_00)}</td>
             </tr>
             <tr>
               <th scope="row">Materiais</th>
-              <td>−{money(32000)}</td>
+              <td>−{money(32_000_00)}</td>
             </tr>
             <tr>
               <th scope="row">Mão de obra</th>
-              <td>−{money(28000)}</td>
+              <td>−{money(28_000_00)}</td>
             </tr>
             <tr>
               <th scope="row">Outros custos</th>
-              <td>−{money(18000)}</td>
+              <td>−{money(18_000_00)}</td>
             </tr>
             <tr>
               <th scope="row">Restante antes de outros fatores</th>
-              <td>{money(42000)}</td>
+              <td>{money(42_000_00)}</td>
             </tr>
           </tbody>
         </table>
@@ -1931,7 +1950,7 @@ export function InteractiveWireframe() {
           <fieldset key={item.item}>
             <legend>{item.item}</legend>
             <p>
-              Unidade: {item.unit} · Preço unitário: {money(prices[item.item] ?? 0)}
+              Unidade: {item.unit} · Preço unitário: {money(priceCents[item.item] ?? 0)}
             </p>
             <label htmlFor={`advanced-${item.item}`}>Quantidade</label>
             <br />
@@ -1949,7 +1968,9 @@ export function InteractiveWireframe() {
             />
             <p>
               Subtotal:{" "}
-              {money((advancedQuantities[item.item] ?? item.quantity) * (prices[item.item] ?? 0))}
+              {money(
+                (advancedQuantities[item.item] ?? item.quantity) * (priceCents[item.item] ?? 0),
+              )}
             </p>
           </fieldset>
         ))}
@@ -2194,7 +2215,7 @@ export function InteractiveWireframe() {
                     ...current,
                     [selected.id]: ["Declaração de proposta"],
                   }));
-                  setPrices({ ...initialPrices, "Reparação de cobertura": 0 });
+                  setPriceCents({ ...initialPriceCents, "Reparação de cobertura": 0 });
                   setReadySchedules((current) => ({ ...current, [selected.id]: false }));
                   navigate("proposta");
                   setNotice("Estado incompleto carregado: faltam documentos, preços e cronograma.");
