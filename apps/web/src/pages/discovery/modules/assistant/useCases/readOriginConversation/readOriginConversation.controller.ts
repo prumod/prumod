@@ -1,5 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
-import { setResponseStatus } from "@tanstack/react-start/server";
+import { getRequest, setResponseStatus } from "@tanstack/react-start/server";
 import { ENV } from "../../../../../../env.server.js";
 import {
   createAccessContextRepositories,
@@ -35,7 +35,11 @@ export const readOriginConversation = createServerFn({ method: "GET" })
 
     if (!context.isOk) throw accessRefusalResponse(context.error);
 
-    const result = await createServices(context.value.database, ENV).readOriginConversation.execute(
+    const result = await createServices(
+      context.value.database,
+      ENV,
+      getRequest(),
+    ).readOriginConversation.execute(
       {
         company: context.value.company,
         actor: { kind: "person", userId: context.value.user.id },

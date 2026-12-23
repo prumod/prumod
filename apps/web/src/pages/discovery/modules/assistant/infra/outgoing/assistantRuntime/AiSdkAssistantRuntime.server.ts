@@ -10,6 +10,7 @@ import {
   type SystemModelMessage,
   type ToolSet,
 } from "ai";
+import { describeError, Log } from "@prumod/shared/log";
 import { z } from "zod";
 import type { ActionInputPayload } from "../../../../../../../shared/actions/actions.js";
 import type {
@@ -115,15 +116,12 @@ const REJECTED_CALL_RESULT: ActionInputPayload = {
 
 /**
  * The error that stops a run whose tool threw: an unexpected failure (such as the database), never
- * shown to the model or the person. Its name is the error class the failure log reports.
+ * shown to the model or the person. The tool's own line, `assistant_tool_failed`, reports it.
  */
-function toolCallFailed(toolName: string): Error {
-  return Object.assign(new Error(`The tool call ${toolName} failed.`), { name: "ToolCallFailed" });
-}
-
-/** Content-free: the tool and the error class, never the message, which may hold internal details. */
-function logToolFailure(toolName: string, errorClass: string) {
-  console.error(JSON.stringify({ event: "assistant_tool_failed", toolName, errorClass }));
+class ToolCallFailed extends Error {
+  constructor(toolName: string) {
+    super(`The tool call ${toolName} failed.`);
+  }
 }
 
 /** A JSON object payload, or an empty one for anything else. */
@@ -230,20 +228,6 @@ export type AiSdkModelSettings = {
   readonly cacheBreakpoint?: ProviderOptions;
 };
 
-/** One `assistant_model_call` log line per model call: token counts only, never content. */
-function logModelCall(call: "run" | "summarize", usage: LanguageModelUsage) {
-  console.log(
-    JSON.stringify({
-      event: "assistant_model_call",
-      call,
-      inputTokens: usage.inputTokens ?? null,
-      cachedInputTokens: usage.inputTokenDetails.cacheReadTokens ?? null,
-      cacheWriteTokens: usage.inputTokenDetails.cacheWriteTokens ?? null,
-      outputTokens: usage.outputTokens ?? null,
-    }),
-  );
-}
-
 /**
  * Vercel AI SDK implementation of AssistantRuntime (design «Assistant loop»):
  * converts Prumod tool definitions into AI SDK tools backed by GuardedTools, maps Prumod messages
@@ -256,7 +240,19 @@ export class AiSdkAssistantRuntime implements AssistantRuntime {
     private readonly model: LanguageModel,
     private readonly settings: AiSdkModelSettings = {},
     private readonly now: () => Date = () => new Date(),
+    private readonly log = new Log(),
   ) {}
+
+  /** One `assistant_model_call` line per model call: token counts only, never content. */
+  private logModelCall(call: "run" | "summarize", usage: LanguageModelUsage) {
+    this.log.info("assistant_model_call", {
+      call,
+      inputTokens: usage.inputTokens ?? null,
+      cachedInputTokens: usage.inputTokenDetails.cacheReadTokens ?? null,
+      cacheWriteTokens: usage.inputTokenDetails.cacheWriteTokens ?? null,
+      outputTokens: usage.outputTokens ?? null,
+    });
+  }
 
   /** The instructions as a system message that ends the cached prefix of tools and instructions. */
   private instructions(text: string): SystemModelMessage {
@@ -300,7 +296,10 @@ export class AiSdkAssistantRuntime implements AssistantRuntime {
             return result;
           } catch (error) {
             failedTool = definition.name;
-            logToolFailure(definition.name, error instanceof Error ? error.name : "unknown");
+            this.log.error("assistant_tool_failed", {
+              toolName: definition.name,
+              ...describeError(error),
+            });
 
             return TOOL_FAILED_RESULT;
           }
@@ -311,7 +310,7 @@ export class AiSdkAssistantRuntime implements AssistantRuntime {
     const mappedMessages = this.messages(request.messages);
 
     const stopIfToolFailed = () => {
-      if (failedTool !== null) throw toolCallFailed(failedTool);
+      if (failedTool !== null) throw new ToolCallFailed(failedTool);
     };
 
     // A restart replays the whole multi-step call on the same tools: only while no tool has run,
@@ -361,7 +360,7 @@ export class AiSdkAssistantRuntime implements AssistantRuntime {
           maxRetries: 0,
           providerOptions: this.settings.callOptions,
           abortSignal: request.signal,
-          onStepEnd: (step) => logModelCall("run", step.usage),
+          onStepEnd: (step) => this.logModelCall("run", step.usage),
         });
 
         stopIfToolFailed();
@@ -401,7 +400,7 @@ export class AiSdkAssistantRuntime implements AssistantRuntime {
           maxRetries: 0,
           providerOptions: this.settings.callOptions,
           abortSignal: request.signal,
-          onStepEnd: (step) => logModelCall("summarize", step.usage),
+          onStepEnd: (step) => this.logModelCall("summarize", step.usage),
         });
 
         return result.text.trim();
@@ -441,16 +440,15 @@ export class AiSdkAssistantRuntime implements AssistantRuntime {
 
         if (classified.retryable && attempt < maxAttempts && canRestart()) continue;
 
-        // Content-free: the status, the error class and the reason, never the prompt or the reply.
-        console.error(
-          JSON.stringify({
-            event: "assistant_provider_failed",
+        // Content-free: the status, the error classes and the reason, never the prompt or the reply.
+        // A failed tool is not the provider's failure, and its own line already reports it.
+        if (!(err instanceof ToolCallFailed))
+          this.log.error("assistant_provider_failed", {
             statusCode: APICallError.isInstance(err) ? err.statusCode : undefined,
-            errorClass: err.name,
+            ...describeError(err),
             reason: classified.reason,
             attempt,
-          }),
-        );
+          });
 
         return { ok: false, classified };
       }

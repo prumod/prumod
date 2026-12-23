@@ -1,5 +1,6 @@
 import { createAnthropic } from "@ai-sdk/anthropic";
 import type { Database } from "@prumod/db";
+import { Log } from "@prumod/shared/log";
 import { PlaceCatalogue } from "@prumod/shared/places";
 import { createWorkersAI, type WorkersAISettings } from "workers-ai-provider";
 import { z } from "zod";
@@ -63,6 +64,7 @@ import {
 import { DrizzleAccessRepository } from "./shared/modules/access/access.server.js";
 import type { AccessRepository } from "./shared/modules/access/access.js";
 import { ActionCatalogue } from "./shared/actions/actions.js";
+import { requestIdOf, requestLog } from "./shared/observability/observability.js";
 import type { Company, CompanyRepository } from "./shared/modules/company/company.js";
 import { DrizzleCompanyRepository } from "./shared/modules/company/company.server.js";
 
@@ -326,6 +328,7 @@ export function assistantProviderOf(env: AssistantEnvironment): AssistantProvide
 export function createAssistantRuntime(
   env: AssistantEnvironment,
   request?: Request,
+  log = new Log(),
 ): ComposedAssistantRuntime {
   const { choice, ...limits } = resolveRuntimeChoice(env, request);
 
@@ -345,7 +348,10 @@ export function createAssistantRuntime(
     case "workers-ai": {
       const workersAi = createWorkersAI({ binding: choice.binding });
 
-      return { runtime: new AiSdkAssistantRuntime(workersAi(choice.modelId)), ...limits };
+      return {
+        runtime: new AiSdkAssistantRuntime(workersAi(choice.modelId), {}, undefined, log),
+        ...limits,
+      };
     }
 
     case "anthropic": {
@@ -355,7 +361,12 @@ export function createAssistantRuntime(
       });
 
       return {
-        runtime: new AiSdkAssistantRuntime(anthropic(choice.modelId), ANTHROPIC_SETTINGS),
+        runtime: new AiSdkAssistantRuntime(
+          anthropic(choice.modelId),
+          ANTHROPIC_SETTINGS,
+          undefined,
+          log,
+        ),
         ...limits,
       };
     }
@@ -399,7 +410,11 @@ function resolveOriginChoice(env: AssistantEnvironment): AssistantOriginChoice {
  * Access token and key, and otherwise an origin that refuses every read as not configured (local
  * development and the test stage leave it unset). A value that is set and malformed throws.
  */
-export function createAssistantOrigin(env: AssistantEnvironment): AssistantOrigin {
+export function createAssistantOrigin(
+  env: AssistantEnvironment,
+  log = new Log(),
+  requestId?: string,
+): AssistantOrigin {
   const choice = resolveOriginChoice(env);
 
   switch (choice.kind) {
@@ -407,7 +422,7 @@ export function createAssistantOrigin(env: AssistantEnvironment): AssistantOrigi
       return new UnconfiguredAssistantOrigin();
 
     case "client":
-      return new AssistantOriginClient(choice.settings);
+      return new AssistantOriginClient(choice.settings, undefined, log, requestId);
   }
 }
 
@@ -425,12 +440,14 @@ export type DiscoveryReads = {
  * The client of the assistant's alerts: it posts to PostHog only in production, where the project
  * token is set and the alerts e-mail the owner (design «Production monitoring»); elsewhere it logs.
  */
-export function createAlertClient(env: AssistantEnvironment) {
+export function createAlertClient(env: AssistantEnvironment, log = new Log()) {
   const parsed = assistantEnvSchema.parse(env);
   const token = parsed.POSTHOG_PROJECT_TOKEN;
 
   return new PostHogAlertClient(
     parsed.DEPLOYMENT_STAGE === "production" && token ? token : undefined,
+    undefined,
+    log,
   );
 }
 
@@ -499,6 +516,7 @@ export function createAccessContextRepositories(database: Database) {
  * other server functions.
  */
 export function createServices(database: Database, env: AssistantEnvironment, request?: Request) {
+  const log = requestLog(request);
   const places = PlaceCatalogue.caop2025();
   const companies = new DrizzleCompanyRepository(database);
   const lotes = new DrizzleLoteRepository(database);
@@ -574,10 +592,12 @@ export function createServices(database: Database, env: AssistantEnvironment, re
     revert: new RevertUseCase(conversations),
     newConversation: new NewConversationUseCase(conversations),
     get readOriginConversation() {
-      return new ReadOriginConversationUseCase(createAssistantOrigin(env));
+      return new ReadOriginConversationUseCase(
+        createAssistantOrigin(env, log, request && requestIdOf(request)),
+      );
     },
     get sendMessage() {
-      const { runtime, dailyLimit, historyTokenLimit } = createAssistantRuntime(env, request);
+      const { runtime, dailyLimit, historyTokenLimit } = createAssistantRuntime(env, request, log);
 
       return new SendMessageUseCase({
         conversations,
@@ -586,7 +606,8 @@ export function createServices(database: Database, env: AssistantEnvironment, re
         contexts,
         comment,
         contextViews: getContext,
-        alerts: createAlertClient(env),
+        alerts: createAlertClient(env, log),
+        log,
         listLotes,
         catalogue: assistantCatalogue(),
         runtime,
@@ -595,9 +616,10 @@ export function createServices(database: Database, env: AssistantEnvironment, re
       });
     },
     get confirmChanges() {
-      const { runtime, historyTokenLimit } = createAssistantRuntime(env);
+      const { runtime, historyTokenLimit } = createAssistantRuntime(env, undefined, log);
 
       return new ConfirmChangesUseCase({
+        log,
         conversations,
         preferences,
         companies,

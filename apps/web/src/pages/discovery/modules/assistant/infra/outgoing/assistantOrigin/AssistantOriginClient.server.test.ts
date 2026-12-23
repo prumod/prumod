@@ -81,6 +81,30 @@ describe("the client of the assistant origin", () => {
     expect(received[0]?.headers.get("x-assistant-assertion")).toMatch(/^[\w-]+\.[\w-]+$/);
   });
 
+  it("sends the request's id, which the origin's log lines carry", async () => {
+    const received: Request[] = [];
+
+    const send = async (request: Request) => {
+      received.push(request);
+
+      return Response.json(header);
+    };
+
+    await new AssistantOriginClient(
+      settings,
+      send,
+      undefined,
+      "2b0c6f0e-0c1b-4c63-9b0a-0b0b0b0b0b0b",
+    ).readConversationHeader(call);
+    await new AssistantOriginClient(settings, send).readConversationHeader(call);
+
+    // communication verification
+    expect(received.map((request) => request.headers.get("x-request-id"))).toEqual([
+      "2b0c6f0e-0c1b-4c63-9b0a-0b0b0b0b0b0b",
+      null,
+    ]);
+  });
+
   it("maps a 401 to OriginUnauthorized", async () => {
     const result = await answering(() =>
       refusal("unauthorized", 401),
@@ -131,7 +155,13 @@ describe("the client of the assistant origin", () => {
     // result verification
     expect(!result.isOk && result.error).toBeInstanceOf(OriginUnavailable);
     expect(logged.mock.calls).toEqual([
-      [JSON.stringify({ event: "assistant_origin_unavailable", reason: "network" })],
+      [
+        JSON.stringify({
+          event: "assistant_origin_unavailable",
+          reason: "network",
+          errorClass: "TypeError",
+        }),
+      ],
     ]);
 
     const text = JSON.stringify([result, logged.mock.calls, !result.isOk && result.error.message]);

@@ -1,6 +1,7 @@
 import { createHash, generateKeyPairSync, randomUUID, sign } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createDb } from "@prumod/db";
+import { Log } from "@prumod/shared/log";
 import { createDisposableDatabase } from "../support/disposableDatabase.ts";
 import type { DisposableDatabase } from "../support/disposableDatabase.ts";
 import { loadConfig } from "../../src/config/loadConfig.ts";
@@ -44,6 +45,7 @@ const handlerFor = (stage: AssistantStage) =>
   createHandler(configFor(stage), {
     now: () => now,
     db: createDb({ DATABASE_URL: database.urlAs("cairn_assistant") }),
+    log: new Log(),
   });
 
 const sha256Hex = (body: string) => createHash("sha256").update(body).digest("hex");
@@ -417,7 +419,8 @@ describe("the assistant origin handler", () => {
   });
 
   describe("answers without leaking what failed", () => {
-    it("answers 500 without the database's message when the read throws", async () => {
+    it("answers 500 without the database's message when the read throws, and logs its class", async () => {
+      const logged = vi.spyOn(console, "error").mockImplementation(() => {});
       const fixture = await seed();
       const db = createDb({ DATABASE_URL: database.urlAs("cairn_assistant") });
 
@@ -425,12 +428,46 @@ describe("the assistant origin handler", () => {
         throw new Error("select failed: SELECT session.id params: synthetic-sid");
       });
 
-      const handler = createHandler(configFor("testing"), { now: () => now, db });
+      const handler = createHandler(configFor("testing"), {
+        now: () => now,
+        db,
+        log: new Log({ stage: "testing" }),
+      });
 
-      const response = await handler(get(conversationPath(fixture), sign_(claimsFor(fixture))));
+      const requestId = randomUUID();
+
+      const askWith = (id: string) => {
+        const request = get(conversationPath(fixture), sign_(claimsFor(fixture)));
+
+        request.headers.set("x-request-id", id);
+
+        return handler(request);
+      };
+
+      const response = await askWith(requestId);
+
+      await askWith("not an id");
 
       expect(response.status).toBe(500);
       expect(await response.json()).toEqual({ error: "internal_error" });
+      expect(logged.mock.calls).toEqual([
+        [
+          JSON.stringify({
+            event: "conversation_read_failed",
+            stage: "testing",
+            requestId,
+            errorClass: "Error",
+          }),
+        ],
+        [
+          JSON.stringify({
+            event: "conversation_read_failed",
+            stage: "testing",
+            errorClass: "Error",
+          }),
+        ],
+      ]);
+      logged.mockRestore();
     });
 
     it("answers 413 when the body cannot be read in full", async () => {

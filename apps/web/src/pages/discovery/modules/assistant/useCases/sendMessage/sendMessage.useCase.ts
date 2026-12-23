@@ -1,3 +1,4 @@
+import { describeError, Log } from "@prumod/shared/log";
 import { err, Exception, ok, type Result } from "@prumod/shared/model";
 import type {
   Company,
@@ -117,6 +118,8 @@ export type SendMessageDependencies = {
   readonly catalogue: ActionCatalogue<DiscoveryActionContext<Company>, DiscoveryView>;
   readonly runtime: AssistantRuntime;
   readonly modelInput?: ModelInput;
+  /** The request's log; without one, the lines carry no request id. */
+  readonly log?: Log;
   readonly dailyLimit?: number;
   readonly maxActions?: number;
   /** The Worker's subrequest limit; only a test lowers it. */
@@ -173,6 +176,7 @@ export class SendMessageUseCase {
   private readonly loop: AssistantLoop;
   private readonly dailyLimit: number;
   private readonly maxActions: number;
+  private readonly log: Log;
 
   constructor(private readonly dependencies: SendMessageDependencies) {
     this.loop = new AssistantLoop(
@@ -181,6 +185,7 @@ export class SendMessageUseCase {
     );
     this.dailyLimit = dependencies.dailyLimit ?? DEFAULT_DAILY_REQUESTS;
     this.maxActions = dependencies.maxActions ?? DEFAULT_MAX_ACTIONS;
+    this.log = dependencies.log ?? new Log();
   }
 
   async execute(
@@ -354,13 +359,8 @@ export class SendMessageUseCase {
     } catch (error) {
       if (signal?.aborted) return err(new RequestAborted());
 
-      // Content-free: the error class only, as the runtime logs a provider failure.
-      console.error(
-        JSON.stringify({
-          event: "assistant_loop_failed",
-          errorClass: error instanceof Error ? error.name : "unknown",
-        }),
-      );
+      // Content-free: the error's classes only, as the runtime logs a provider failure.
+      this.log.error("assistant_loop_failed", { call: "send", ...describeError(error) });
       await this.dependencies.alerts.send("assistant_model_failed");
 
       return err(new AssistantUnavailable());

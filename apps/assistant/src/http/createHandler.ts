@@ -1,14 +1,18 @@
 import { createHash } from "node:crypto";
 import type { Database } from "@prumod/db";
+import { describeError, type Log } from "@prumod/shared/log";
 import { verifyAssertion } from "../assertion/verifyAssertion.ts";
 import type { AssistantConfig } from "../config/loadConfig.ts";
 import { readOwnedConversation } from "../database/assistantReads.ts";
 
 export const assertionHeader = "x-assistant-assertion";
 
+const requestIdHeader = "x-request-id";
+
 export type HandlerDeps = {
   readonly now: () => Date;
   readonly db: Database;
+  readonly log: Log;
 };
 
 type Refusal = "unauthorized" | "not_found" | "payload_too_large" | "internal_error";
@@ -27,6 +31,15 @@ const internalError = () => refuse("internal_error", 500);
 
 const conversationRoute =
   /^\/v1\/conversations\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
+
+const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+// The Worker's id for this request. The assertion does not cover it, so only a UUID reaches the log.
+const requestIdOf = (request: Request): string | undefined => {
+  const requestId = request.headers.get(requestIdHeader);
+
+  return requestId !== null && uuid.test(requestId) ? requestId : undefined;
+};
 
 const sha256Hex = (bytes: ArrayBuffer) =>
   createHash("sha256").update(new Uint8Array(bytes)).digest("hex");
@@ -54,7 +67,8 @@ const bodyAsDeclared = (request: Request, bytes: ArrayBuffer): boolean => {
  * refused before its body is read; otherwise the body is read whole, its declared length must match it,
  * and the assertion is verified. Nothing else (routing, database) happens for a request that fails these. Then the session, the person's approved access and the conversation's
  * ownership are checked against the database. Responses never say why a request was refused, and a
- * failed database read answers a bare 500.
+ * failed database read answers a bare 500; its log line adds only the Worker's request id, the error's
+ * class and the SQLSTATE.
  */
 export const createHandler =
   (config: AssistantConfig, deps: HandlerDeps) =>
@@ -90,7 +104,14 @@ export const createHandler =
       sessionId: verified.value.sid,
       conversationId,
       now: deps.now(),
-    }).catch(() => undefined);
+    }).catch((cause: unknown) => {
+      deps.log.error("conversation_read_failed", {
+        requestId: requestIdOf(request),
+        ...describeError(cause),
+      });
+
+      return undefined;
+    });
 
     if (read === undefined) return internalError();
 

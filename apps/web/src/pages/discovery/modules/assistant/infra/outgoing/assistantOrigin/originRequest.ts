@@ -13,6 +13,9 @@ export type OriginRequestSettings = {
 
 export const assertionHeader = "x-assistant-assertion";
 
+/** The Worker's request id, which the origin writes on its own log lines. The assertion does not cover it. */
+export const requestIdHeader = "x-request-id";
+
 /** How long an assertion lives. The listener refuses one at or past its expiry. */
 const ASSERTION_SECONDS = 60;
 
@@ -24,6 +27,7 @@ export async function conversationRequest(
   settings: OriginRequestSettings,
   key: CryptoKey,
   read: { readonly sessionId: string; readonly conversationId: string; readonly now: Date },
+  requestId?: string,
 ): Promise<Request> {
   const path = `/v1/conversations/${read.conversationId}`;
 
@@ -36,7 +40,7 @@ export async function conversationRequest(
     exp: read.now.getTime() / 1000 + ASSERTION_SECONDS,
   });
 
-  return new Request(`https://${settings.hostname}${path}`, {
+  const request = new Request(`https://${settings.hostname}${path}`, {
     method: "GET",
     redirect: "manual",
     headers: {
@@ -45,4 +49,8 @@ export async function conversationRequest(
       [assertionHeader]: assertion,
     },
   });
+
+  if (requestId !== undefined) request.headers.set(requestIdHeader, requestId);
+
+  return request;
 }

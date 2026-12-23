@@ -12,6 +12,7 @@
     "@better-auth/core": "1.7.16",
     "@better-auth/drizzle-adapter": "1.7.16",
     "@prumod/db": "workspace:*",
+    "@prumod/shared": "workspace:*",
     "better-auth": "catalog:",
     "drizzle-orm": "catalog:",
     "zod": "catalog:"

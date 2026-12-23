@@ -291,6 +291,8 @@ export async function createTestApplication(
       ownerURL: neonURL.toString(),
       origin,
       baseURL: origin,
+      /** The last output of the Worker's process, its log lines included. */
+      output,
       request<Body>(
         path: string,
         cookie = "",

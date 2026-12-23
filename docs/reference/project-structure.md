@@ -102,6 +102,7 @@ apps/web/
   src/shared/<support>/               # support below the modules: actions/, analytics/, api/, observability/, theme/
   src/style.css                       # the one stylesheet: Tailwind, Fontsource, initial-visual's tokens, @theme, base rules
   src/{compositionRoot,application,config,runtime}.server.ts  # the app's wiring; compositionRoot.server.ts builds the objects per request
+  src/start.ts                        # Start's middleware: CSRF protection, request ids, the report of failed server functions
   src/worker.ts                       # the Worker entry
   scripts/seedCompany.ts              # the CLI of `bun run seed:company`; every cloud deploy and `dev:db` run it
   scripts/seedLocalDiscovery.ts       # the CLI of `bun run seed:dev`: `dev:db` and the demo deploy (database prumod_demo) run it; it refuses any other database, and one with real data
@@ -122,7 +123,7 @@ packages/
   infra/src/assistantOrigin.ts        # its plain-data configuration: two hostnames, each with its own port, audience, key id, credential name and Access application; `publicKeyId` is declared, and `apps/assistant` does not read it
   infra/test/alchemy.run.ts           # local acceptance Worker stack
   config/                             # workspace configuration package
-packages/shared/src/<module>/        # runtime-independent cross-workspace code (places, categorias, model)
+packages/shared/src/<module>/        # runtime-independent cross-workspace code (places, categorias, log, model)
 packages/shared/scripts/             # the CAOP import, run by hand; not part of the package's public code
 tools/oxlint/anti-slop/               # vendored anti-slop Oxlint plugin (developer tooling)
 apps/backup/
