@@ -8,7 +8,6 @@
     "replay": "bun src/main.ts replay"
   },
   "dependencies": {
-    "@neondatabase/serverless": "^1.1.0",
     "@prumod/db": "workspace:*",
     "@prumod/shared": "workspace:*",
     "drizzle-orm": "catalog:",
