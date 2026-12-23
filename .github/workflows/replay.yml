@@ -1,0 +1,33 @@
+# The replay of the «por ler» items, started by hand: it reads each one again and stores it as the
+# hourly run does (docs/how-to/run-company-profile.md, «Replay the unread anúncios»). It takes the
+# hourly run's concurrency group, so the two take turns and the collector need not be paused.
+
+name: Replay unread anúncios
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: The environment whose «por ler» items are read again.
+        required: true
+        type: choice
+        options:
+          - testing
+          - production
+
+permissions:
+  contents: read
+
+jobs:
+  replay:
+    name: Replay (${{ inputs.environment }})
+    if: github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/collect-environment.yml
+    permissions:
+      contents: read
+    with:
+      deployed-environment: ${{ inputs.environment }}
+      healthz-url: ${{ inputs.environment == 'production' && 'https://prumod.eu/healthz' || 'https://testing.prumod.eu/healthz' }}
+      collector-environment: collector-${{ inputs.environment }}
+      job: replay
+    secrets: inherit

@@ -7,8 +7,9 @@ export default defineConfig({
   test: {
     environment: "node",
     fileParallelism: true,
-    // Every database-backed file holds several connections to the test Postgres, which allows 100.
-    // Vitest's default of one worker per core but one (35 here) exceeds that, so cap it at 8.
+    // Every database-backed file holds several connections to the test Postgres, and the files that
+    // fire 50 requests at once hold over 100 each, of the 400 it allows. Vitest's default of one
+    // worker per core but one (35 here) can exceed that, so cap it at 8.
     // Below 8 cores keep the default: more workers than cores slows tests past their timeout.
     // VITEST_MAX_WORKERS overrides.
     maxWorkers: Math.min(8, Math.max(1, availableParallelism() - 1)),

@@ -188,12 +188,12 @@ A run fails with `collection_failed` reason `anuncioUnreadable` while its date h
 
 ### Replay the unread anúncios
 
-Before the complete recolha ([#269](https://github.com/prumod/prumod/issues/269)), the collector stored every alteração and every anúncio with several or unknown places as «por ler». After the deploy that carries #269, replay them once per stage. The replay runs on your machine, not in the hourly workflow, and nothing locks the two against each other, so pause the hourly collector first. Do these steps for `testing` first, then for `production` with the names in brackets.
+Before the complete recolha ([#269](https://github.com/prumod/prumod/issues/269)), the collector stored every alteração and every anúncio with several or unknown places as «por ler». After the deploy that carries #269, replay them once per stage with the manual workflow **Replay unread anúncios** (`.github/workflows/replay.yml`). It reads each «por ler» item again from its stored link, oldest first, and merges it as the hourly run does. It runs the revision deployed to the stage and signs in with the secret that the stage's collector already has ([Configure the collector](#configure-the-collector)). Leave the hourly collector on: the two take turns, and whichever comes second waits. Do these steps for `testing` first, then for `production`.
 
-1. In GitHub, open **Settings → Secrets and variables → Actions → Variables** and set `COLLECTOR_TESTING_ENABLED` (`COLLECTOR_PRODUCTION_ENABLED`) to `false`. Open the **Actions** tab, choose the workflow **Collect anúncios** and confirm that no run is in progress; if one is, wait for it to end.
-2. Deploy the stage and confirm that `/healthz` answers `ready` with the deployed revision.
-3. Check out that revision and run `bun install`. Run `DATABASE_URL=<the collector's URL> bun run --cwd apps/collector replay`, with the same value as the secret `COLLECTOR_DATABASE_URL` ([Configure the collector](#configure-the-collector)). The replay reads each «por ler» item again from its stored link, oldest first, and merges it as the hourly run does. Run it again until its last log line is `{"event":"replay_done","replayed":N}` with exit code 0: that means no item is left «por ler». A run that stopped halfway is safe to repeat: it counts again every date that it left half-counted.
-4. Set the variable back to `true`.
+1. Deploy the stage and confirm that `/healthz` answers `ready` with the deployed revision.
+2. In GitHub, open the **Actions** tab, choose the workflow **Replay unread anúncios** and click **Run workflow**. Keep the branch `main` (from another branch the job is skipped), choose `testing` (`production`) as the environment, and click the green **Run workflow** button.
+3. Open the new run and its job **Replay (testing)** (**Replay (production)**). While an hourly run is in progress, the job waits for it to end. It may then take up to 120 minutes, and hourly runs wait meanwhile.
+4. When the job ends, open its step **Run replay** and read the last log line. `{"event":"replay_done","replayed":N}` in a successful job means that no item is left «por ler». After a `collection_failed` line, see the list below. If the job was cut off before either line, repeat step 2: a run that stopped halfway is safe to repeat.
 
 What a failure line means (exit code 1):
 

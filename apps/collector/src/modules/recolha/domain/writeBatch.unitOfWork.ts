@@ -23,6 +23,16 @@ export class WriteRejected extends Error {
 }
 
 /**
+ * The batch changes a concurso that another run changed since it was read. Nothing of the batch is
+ * stored: read the concurso again and apply the change to it.
+ */
+export class WriteStale extends Error {
+  constructor() {
+    super("The concurso changed since it was read.");
+  }
+}
+
+/**
  * The database refused a batch because a row with one of its keys already exists (SQLSTATE 23505):
  * another run stored the same anúncio first, or a defect wrote a key twice. Nothing of the batch is
  * stored. The message never quotes the data.

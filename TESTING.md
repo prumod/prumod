@@ -119,6 +119,11 @@ Slice 11 ([#265](https://github.com/prumod/prumod/issues/265)) adds the company 
 - `apps/web/tests/acceptance/integration/update-the-company-profile.feature.test.ts` binds the `@backend` scenarios of `features/company/update-the-company-profile.feature` on both `CompanyRepository` adapters (`InMemoryCompanyRepositorySpy` and `DrizzleCompanyRepository` as `cairn_web`), including `ActionCatalogue` registration and company scoping.
 - `apps/web/tests/acceptance/e2e/company.steps.ts` binds the browser scenarios of the same feature (form display without editable location, radius reduction/expansion updating discovery immediately, and 401/403/foreign-Origin refusals).
 
+Two typical tests of simultaneous writes stay because the user asked for them, with no scenario. Each sends 50 requests at once to the disposable PostgreSQL, which alone decides how they interleave, so the in-memory adapters have no counterpart:
+
+- `apps/collector/src/modules/recolha/useCases/collectAnuncios/concurrentRuns.test.ts`: overlapping collector runs count every attempt and every empreitada, keep a collected item collected, and join every alteração to its concurso. `apps/collector/tests/support/patientNeonFetch.ts` sends again the requests that the local Neon proxy refuses for lack of a connection.
+- `apps/web/src/shared/modules/company/repos/company/DrizzleCompanyRepository.alvara.test.ts`: 50 people each change another subcategoria of one company's alvará, and every change stays.
+
 Slice 06 ([#260](https://github.com/prumod/prumod/issues/260)) adds the filter and sort tests:
 
 - `apps/web/tests/acceptance/integration/filter-and-sort-lotes.feature.test.ts` binds the `@backend` scenarios of `features/discovery/filter-and-sort-lotes.feature` on both `LoteRepository` adapters, through `ListLotesUseCase` and `DiscoveryView` (`apps/web/tests/support/filters.ts` turns the scenarios' filter tables into a `FiltersPatch`).

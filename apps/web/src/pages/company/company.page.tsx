@@ -23,7 +23,7 @@ type CompanyProfilePatchPayload = {
   name?: string;
   morada?: string;
   radiusKm?: number;
-  alvara?: AlvaraEntry[];
+  alvara?: { before: AlvaraEntry[]; after: AlvaraEntry[] };
 };
 
 function sameAlvara(one: readonly AlvaraEntry[], other: readonly AlvaraEntry[]) {
@@ -159,7 +159,8 @@ function CompanyProfileForm({
 
     if (parsedRadius !== initial.radiusKm) payload.radiusKm = parsedRadius;
 
-    if (!sameAlvara(alvara, initial.alvara)) payload.alvara = alvara;
+    if (!sameAlvara(alvara, initial.alvara))
+      payload.alvara = { before: [...initial.alvara], after: alvara };
 
     saveMutation.mutate(payload);
   }

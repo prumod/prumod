@@ -1,6 +1,6 @@
 // The company module's public entry: the domain, framework-free. The Drizzle repository and the
 // seed are in company.server.ts.
-export type { AlvaraEntry } from "./domain/Alvara.value.js";
+export type { AlvaraEdit, AlvaraEntry } from "./domain/Alvara.value.js";
 
 export { Alvara } from "./domain/Alvara.value.js";
 
@@ -23,7 +23,10 @@ export { InMemoryCompanyRepositorySpy } from "./repos/company/InMemoryCompanyRep
 
 export { companyActions } from "./useCases/updateCompanyProfile/companyActions.js";
 
-export { presentUpdateCompanyProfileStep } from "./useCases/updateCompanyProfile/updateCompanyProfile.mapper.js";
+export {
+  presentUpdateCompanyProfileStep,
+  profileInputOf,
+} from "./useCases/updateCompanyProfile/updateCompanyProfile.mapper.js";
 
 export {
   updateCompanyProfileInputSchema,

@@ -1,4 +1,5 @@
-import { asc, eq } from "drizzle-orm";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import type { BatchItem } from "drizzle-orm/batch";
 import type { Database } from "@prumod/db";
 import { Alvara } from "../../domain/Alvara.value.js";
 import { Company, type CompanyProfileUpdate } from "../../domain/Company.entity.js";
@@ -72,30 +73,46 @@ export class DrizzleCompanyRepository implements CompanyRepository {
       .set(columns)
       .where(eq(companyTable.id, company.id));
 
-    if (!changed.has("alvara")) {
+    const alvaraChange = changes.find((change) => change.field === "alvara");
+
+    if (alvaraChange === undefined) {
       await this.db.batch([updateCompany]);
 
       return;
     }
 
-    const deleteAlvara = this.db
-      .delete(companyAlvaraTable)
-      .where(eq(companyAlvaraTable.companyId, company.id));
+    const { removed, set } = Alvara.changesOf({
+      before: alvaraChange.oldValue,
+      after: alvaraChange.newValue,
+    });
 
-    if (company.alvara.entries.length === 0) {
-      await this.db.batch([updateCompany, deleteAlvara]);
+    // The company's row is updated first, so saves of one company take turns and never deadlock on
+    // the alvará's rows.
+    const statements: [BatchItem<"pg">, ...BatchItem<"pg">[]] = [updateCompany];
 
-      return;
-    }
+    if (removed.length > 0)
+      statements.push(
+        this.db
+          .delete(companyAlvaraTable)
+          .where(
+            and(
+              eq(companyAlvaraTable.companyId, company.id),
+              inArray(companyAlvaraTable.subcategoria, removed),
+            ),
+          ),
+      );
 
-    const insertAlvara = this.db.insert(companyAlvaraTable).values(
-      company.alvara.entries.map((entry) => ({
-        companyId: company.id,
-        subcategoria: entry.subcategoria,
-        classe: entry.classe,
-      })),
-    );
+    if (set.length > 0)
+      statements.push(
+        this.db
+          .insert(companyAlvaraTable)
+          .values(set.map((entry) => ({ companyId: company.id, ...entry })))
+          .onConflictDoUpdate({
+            target: [companyAlvaraTable.companyId, companyAlvaraTable.subcategoria],
+            set: { classe: sql`excluded.classe` },
+          }),
+      );
 
-    await this.db.batch([updateCompany, deleteAlvara, insertAlvara]);
+    await this.db.batch(statements);
   }
 }

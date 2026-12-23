@@ -1,6 +1,10 @@
 import type { DataChange, DataChangeText } from "../../../../actions/actions.js";
-import type { AlvaraEntry } from "../../domain/Alvara.value.js";
-import type { CompanyFieldChange } from "../../domain/Company.entity.js";
+import { Alvara, type AlvaraEntry } from "../../domain/Alvara.value.js";
+import type { Company, CompanyFieldChange } from "../../domain/Company.entity.js";
+import type {
+  CompanyProfileFormInputDto,
+  UpdateCompanyProfileInputDto,
+} from "./updateCompanyProfile.schema.js";
 
 export const companyFieldLabels = new Map([
   ["name", "nome"],
@@ -8,6 +12,26 @@ export const companyFieldLabels = new Map([
   ["radiusKm", "raio"],
   ["alvara", "alvará"],
 ]);
+
+/** The page's form as an update of the company as it is now, with the person's alvará edit applied to it. */
+export function profileInputOf(
+  company: Company,
+  { alvara, ...fields }: CompanyProfileFormInputDto,
+): UpdateCompanyProfileInputDto {
+  if (alvara === undefined) return fields;
+
+  const { before, after } = alvara;
+
+  return {
+    ...fields,
+    alvara: [
+      ...Alvara.edited(company.alvara, {
+        before: Alvara.make(before).entries,
+        after: Alvara.make(after).entries,
+      }).entries,
+    ],
+  };
+}
 
 function joinLabels(labels: readonly string[]) {
   if (labels.length <= 1) return labels.join("");

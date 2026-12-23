@@ -272,11 +272,11 @@ describe("ReplayUnreadUseCase", () => {
       const world = await aWorld();
 
       await world.replay();
-      await world.forgetCount("2026-11-20");
+      await world.storeUncounted("1002/2026", "2026-11-20");
 
-      expect((await world.recolhas.find("2026-11-20"))?.empreitadaAnuncios).toBe(0);
-      expect(await world.replay()).toBe(0);
       expect((await world.recolhas.find("2026-11-20"))?.empreitadaAnuncios).toBe(1);
+      expect(await world.replay()).toBe(0);
+      expect((await world.recolhas.find("2026-11-20"))?.empreitadaAnuncios).toBe(2);
     });
   });
 });

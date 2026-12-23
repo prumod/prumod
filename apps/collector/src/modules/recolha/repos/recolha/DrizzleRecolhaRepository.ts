@@ -1,13 +1,9 @@
 import type { Database } from "@prumod/db";
 import { recolhaItemTable, recolhaTable } from "@prumod/db/schema/recolha";
-import { and, asc, count, eq, isNull, lt, sql } from "drizzle-orm";
+import { and, asc, eq, isNull, lt, sql } from "drizzle-orm";
 import type { RecolhaRepository } from "./recolha.repository";
 import { recolhaItemStatuses } from "../../domain/recolha.readModel";
-import type {
-  RecolhaItemReadModel,
-  RecolhaItemStatus,
-  RecolhaReadModel,
-} from "../../domain/recolha.readModel";
+import type { RecolhaItemReadModel, RecolhaReadModel } from "../../domain/recolha.readModel";
 import type { WriteBatch } from "../../domain/writeBatch.unitOfWork";
 import { neonBatch } from "../../infra/outgoing/writeBatch/NeonWriteBatches";
 
@@ -26,6 +22,10 @@ function toItem(row: typeof recolhaItemTable.$inferSelect): RecolhaItemReadModel
 
   return { ...row, fonte: row.fonte, status };
 }
+
+// Of two attempts at one item, the one that stored its empreitada wins, whatever their order:
+// its concurso is in the same batch. Any other result replaces only «por ler».
+const attemptWins = sql`(excluded.status = 'empreitada' or ${recolhaItemTable.status} = 'porLer')`;
 
 export class DrizzleRecolhaRepository implements RecolhaRepository {
   constructor(private readonly db: Database) {}
@@ -50,20 +50,6 @@ export class DrizzleRecolhaRepository implements RecolhaRepository {
       .limit(1);
 
     return row ? toItem(row) : undefined;
-  }
-
-  async countItems(publicationDate: string, status: RecolhaItemStatus) {
-    const [row] = await this.db
-      .select({ value: count() })
-      .from(recolhaItemTable)
-      .where(
-        and(
-          eq(recolhaItemTable.publicationDate, publicationDate),
-          eq(recolhaItemTable.status, status),
-        ),
-      );
-
-    return row?.value ?? 0;
   }
 
   async porLerReasons(publicationDate: string) {
@@ -121,37 +107,78 @@ export class DrizzleRecolhaRepository implements RecolhaRepository {
     );
   }
 
-  saveItem(item: RecolhaItemReadModel, batch: WriteBatch) {
+  saveItem(item: Omit<RecolhaItemReadModel, "attempts">, batch: WriteBatch) {
     neonBatch(batch).add(
       this.db
         .insert(recolhaItemTable)
-        .values(item)
+        .values({ ...item, attempts: 1 })
         .onConflictDoUpdate({
           target: [recolhaItemTable.fonte, recolhaItemTable.identificacao],
           set: {
             link: item.link,
-            status: item.status,
-            attempts: item.attempts,
-            lastError: item.lastError,
+            status: sql`case when ${attemptWins} then excluded.status else ${recolhaItemTable.status} end`,
+            attempts: sql`${recolhaItemTable.attempts} + 1`,
+            lastError: sql`case when ${attemptWins} then excluded.last_error else ${recolhaItemTable.lastError} end`,
             lastAttemptAt: item.lastAttemptAt,
           },
         }),
     );
   }
 
-  recordRun(recolha: Omit<RecolhaReadModel, "closedAt">, batch: WriteBatch) {
+  recordRun(recolha: Omit<RecolhaReadModel, "closedAt" | "empreitadaAnuncios">, batch: WriteBatch) {
     neonBatch(batch).add(
       this.db
         .insert(recolhaTable)
-        .values(recolha)
+        .values({ ...recolha, empreitadaAnuncios: 0 })
         .onConflictDoUpdate({
           target: recolhaTable.publicationDate,
-          set: {
-            lastOutcome: recolha.lastOutcome,
-            lastRunAt: recolha.lastRunAt,
-            empreitadaAnuncios: recolha.empreitadaAnuncios,
-          },
+          set: { lastOutcome: recolha.lastOutcome, lastRunAt: recolha.lastRunAt },
         }),
+    );
+    this.refreshCount(recolha.publicationDate, batch);
+  }
+
+  undoStart(
+    before: Pick<RecolhaReadModel, "publicationDate" | "lastOutcome" | "lastRunAt">,
+    startedAt: Date,
+    batch: WriteBatch,
+  ) {
+    neonBatch(batch).add(
+      this.db
+        .update(recolhaTable)
+        .set({ lastOutcome: before.lastOutcome, lastRunAt: before.lastRunAt })
+        .where(
+          and(
+            eq(recolhaTable.publicationDate, before.publicationDate),
+            eq(recolhaTable.lastOutcome, "failed"),
+            eq(recolhaTable.lastRunAt, startedAt),
+          ),
+        ),
+    );
+  }
+
+  refreshCount(publicationDate: string, batch: WriteBatch) {
+    const ofDate = eq(recolhaTable.publicationDate, publicationDate);
+
+    // The row is locked by a statement of its own. A statement counts the items committed before it
+    // starts: one that started and then waited for the lock would write the count from before the wait.
+    neonBatch(batch).add(
+      this.db
+        .select({ publicationDate: recolhaTable.publicationDate })
+        .from(recolhaTable)
+        .where(ofDate)
+        .for("no key update"),
+    );
+    neonBatch(batch).add(
+      this.db
+        .update(recolhaTable)
+        .set({
+          empreitadaAnuncios: sql`(
+            select count(*) from ${recolhaItemTable}
+            where ${recolhaItemTable.publicationDate} = ${publicationDate}
+              and ${recolhaItemTable.status} = 'empreitada')`,
+        })
+        .where(ofDate),
     );
   }
 

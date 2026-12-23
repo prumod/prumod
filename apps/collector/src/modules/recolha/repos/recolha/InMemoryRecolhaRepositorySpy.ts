@@ -1,10 +1,6 @@
 import { Spy } from "@prumod/shared/model";
 import type { RecolhaRepository } from "./recolha.repository";
-import type {
-  RecolhaItemReadModel,
-  RecolhaItemStatus,
-  RecolhaReadModel,
-} from "../../domain/recolha.readModel";
+import type { RecolhaItemReadModel, RecolhaReadModel } from "../../domain/recolha.readModel";
 import type { WriteBatch } from "../../domain/writeBatch.unitOfWork";
 import { inMemoryBatch } from "../../infra/outgoing/writeBatch/InMemoryWriteBatchesSpy";
 import type { Restorable } from "../../infra/outgoing/writeBatch/InMemoryWriteBatchesSpy";
@@ -28,14 +24,6 @@ export class InMemoryRecolhaRepositorySpy
     return this.items.get(`${fonte}|${identificacao}`);
   }
 
-  async countItems(publicationDate: string, status: RecolhaItemStatus) {
-    this.record("countItems", publicationDate, status);
-
-    return [...this.items.values()].filter(
-      (item) => item.publicationDate === publicationDate && item.status === status,
-    ).length;
-  }
-
   async porLerReasons(publicationDate: string) {
     this.record("porLerReasons", publicationDate);
 
@@ -51,14 +39,9 @@ export class InMemoryRecolhaRepositorySpy
   async staleCountDates() {
     this.record("staleCountDates");
 
-    const empreitadas = (date: string) =>
-      [...this.items.values()].filter(
-        (item) => item.publicationDate === date && item.status === "empreitada",
-      ).length;
-
     return [...this.recolhas.values()]
       .flatMap((recolha) =>
-        recolha.empreitadaAnuncios === empreitadas(recolha.publicationDate)
+        recolha.empreitadaAnuncios === this.empreitadasOf(recolha.publicationDate)
           ? []
           : [recolha.publicationDate],
       )
@@ -93,24 +76,81 @@ export class InMemoryRecolhaRepositorySpy
     });
   }
 
-  saveItem(item: RecolhaItemReadModel, batch: WriteBatch) {
+  saveItem(item: Omit<RecolhaItemReadModel, "attempts">, batch: WriteBatch) {
     this.record("saveItem", item, batch);
 
     inMemoryBatch(batch).add(this, () => {
       if (!this.recolhas.has(item.publicationDate))
         throw new Error("No recolha row for " + item.publicationDate + ".");
 
-      this.items.set(`${item.fonte}|${item.identificacao}`, item);
+      const key = `${item.fonte}|${item.identificacao}`;
+      const existing = this.items.get(key);
+
+      if (existing === undefined) {
+        this.items.set(key, { ...item, attempts: 1 });
+
+        return;
+      }
+
+      const { status, lastError } =
+        item.status === "empreitada" || existing.status === "porLer" ? item : existing;
+
+      this.items.set(key, {
+        ...existing,
+        link: item.link,
+        status,
+        lastError,
+        attempts: existing.attempts + 1,
+        lastAttemptAt: item.lastAttemptAt,
+      });
     });
   }
 
-  recordRun(recolha: Omit<RecolhaReadModel, "closedAt">, batch: WriteBatch) {
+  recordRun(recolha: Omit<RecolhaReadModel, "closedAt" | "empreitadaAnuncios">, batch: WriteBatch) {
     this.record("recordRun", recolha, batch);
 
     inMemoryBatch(batch).add(this, () => {
-      const closedAt = this.recolhas.get(recolha.publicationDate)?.closedAt ?? null;
+      this.recolhas.set(recolha.publicationDate, {
+        ...recolha,
+        empreitadaAnuncios: this.empreitadasOf(recolha.publicationDate),
+        closedAt: this.recolhas.get(recolha.publicationDate)?.closedAt ?? null,
+      });
+    });
+  }
 
-      this.recolhas.set(recolha.publicationDate, { ...recolha, closedAt });
+  undoStart(
+    before: Pick<RecolhaReadModel, "publicationDate" | "lastOutcome" | "lastRunAt">,
+    startedAt: Date,
+    batch: WriteBatch,
+  ) {
+    this.record("undoStart", before, startedAt, batch);
+
+    inMemoryBatch(batch).add(this, () => {
+      const existing = this.recolhas.get(before.publicationDate);
+
+      if (
+        existing?.lastOutcome === "failed" &&
+        existing.lastRunAt.getTime() === startedAt.getTime()
+      )
+        this.recolhas.set(before.publicationDate, {
+          ...existing,
+          lastOutcome: before.lastOutcome,
+          lastRunAt: before.lastRunAt,
+        });
+    });
+  }
+
+  refreshCount(publicationDate: string, batch: WriteBatch) {
+    this.record("refreshCount", publicationDate, batch);
+
+    inMemoryBatch(batch).add(this, () => {
+      const existing = this.recolhas.get(publicationDate);
+
+      if (existing !== undefined)
+        this.recolhas.set(publicationDate, {
+          ...existing,
+          empreitadaAnuncios: this.empreitadasOf(publicationDate),
+        });
     });
   }
 
@@ -122,6 +162,12 @@ export class InMemoryRecolhaRepositorySpy
         if (recolha.publicationDate < publicationDate && recolha.closedAt === null)
           this.recolhas.set(recolha.publicationDate, { ...recolha, closedAt: at });
     });
+  }
+
+  private empreitadasOf(publicationDate: string) {
+    return [...this.items.values()].filter(
+      (item) => item.publicationDate === publicationDate && item.status === "empreitada",
+    ).length;
   }
 
   snapshot() {

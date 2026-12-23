@@ -1,7 +1,8 @@
 import type { Database } from "@prumod/db";
 import type { BatchItem } from "drizzle-orm/batch";
+import { z } from "zod";
 import { sqlStateOf } from "../../../domain/collectionFailed";
-import { WriteConflict, WriteRejected } from "../../../domain/writeBatch.unitOfWork";
+import { WriteConflict, WriteRejected, WriteStale } from "../../../domain/writeBatch.unitOfWork";
 import type { WriteBatch, WriteBatches } from "../../../domain/writeBatch.unitOfWork";
 
 /**
@@ -29,6 +30,13 @@ const rejectedData = new Set([
 
 /** The duplicate key SQLSTATE: a row with the same unique key already exists. */
 const uniqueViolation = "23505";
+
+/** The NULL that `DrizzleConcursoRepository.save` sets when the row is not the one it read. */
+const staleConcurso = z.object({
+  code: z.literal("23502"),
+  table: z.literal("concurso"),
+  column: z.literal("updated_at"),
+});
 
 /** Queues Drizzle statements and sends them as one Neon HTTP batch: one transaction. */
 export class NeonWriteBatch implements WriteBatch {
@@ -61,6 +69,12 @@ export class NeonWriteBatch implements WriteBatch {
       // WriteConflict keep only the SQLSTATE. Any other error (connection, timeout, permission,
       // another constraint) is thrown on as it is.
       if (sqlState !== null && rejectedData.has(sqlState)) throw new WriteRejected(sqlState);
+
+      if (
+        error instanceof Error &&
+        [error, error.cause].some((each) => staleConcurso.safeParse(each).success)
+      )
+        throw new WriteStale();
 
       if (sqlState === uniqueViolation) throw new WriteConflict(sqlState);
 

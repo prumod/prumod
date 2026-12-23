@@ -116,7 +116,12 @@ export class DrizzleConcursoRepository implements ConcursoRepository {
 
   async findByAnuncio(fonte: "dr", identificacao: string) {
     const [found] = await this.db
-      .select({ concurso: concursoTable, entidade: entidadeAdjudicanteTable })
+      .select({
+        concurso: concursoTable,
+        // As text: a Date would lose the microseconds that tell two saves apart.
+        version: sql<string>`${concursoTable.updatedAt}::text`,
+        entidade: entidadeAdjudicanteTable,
+      })
       .from(anuncioTable)
       .innerJoin(concursoTable, eq(concursoTable.id, anuncioTable.concursoId))
       .innerJoin(
@@ -128,7 +133,7 @@ export class DrizzleConcursoRepository implements ConcursoRepository {
 
     if (found === undefined) return undefined;
 
-    const { concurso, entidade } = found;
+    const { concurso, version, entidade } = found;
 
     const anuncios = await this.db
       .select()
@@ -147,19 +152,23 @@ export class DrizzleConcursoRepository implements ConcursoRepository {
       .where(eq(loteTable.concursoId, concurso.id))
       .orderBy(asc(loteTable.numero));
 
-    return ConcursoEntity.restore(concurso.id, {
-      entidade: toEntidade(entidade),
-      titulo: concurso.titulo,
-      plataforma: concurso.plataforma,
-      texto: concurso.texto,
-      publicationDate: concurso.publicationDate,
-      deadline: concurso.deadline,
-      alterado: concurso.alterado,
-      intencaoCancelamento: concurso.intencaoCancelamento,
-      lotesAlterados: concurso.lotesAlterados,
-      anuncios: anuncios.map(toAnuncio),
-      lotes: lotes.map(toLote),
-    });
+    return ConcursoEntity.restore(
+      concurso.id,
+      {
+        entidade: toEntidade(entidade),
+        titulo: concurso.titulo,
+        plataforma: concurso.plataforma,
+        texto: concurso.texto,
+        publicationDate: concurso.publicationDate,
+        deadline: concurso.deadline,
+        alterado: concurso.alterado,
+        intencaoCancelamento: concurso.intencaoCancelamento,
+        lotesAlterados: concurso.lotesAlterados,
+        anuncios: anuncios.map(toAnuncio),
+        lotes: lotes.map(toLote),
+      },
+      version,
+    );
   }
 
   async recomputeCategoriasCpv(table: CpvTable, batch: WriteBatch) {
@@ -281,6 +290,12 @@ export class DrizzleConcursoRepository implements ConcursoRepository {
     const { entidade: _entidade, anuncios: _anuncios, lotes: _lotes, ...props } = concurso.props;
     const { newAnuncios, updatedAnuncios, newLotes, updatedLotes } = concurso.changes();
 
+    if (concurso.version === null)
+      throw new Error("A concurso that was never read cannot be updated: " + concurso.id);
+
+    // First, so it locks the concurso: a second save waits here, and then sees that the row is no
+    // longer the one it read. The NULL it then sets breaks the NOT NULL of `updated_at`, which fails
+    // the whole batch; a WHERE would skip this statement and still run the others.
     queue.add(
       this.db
         .update(concursoTable)
@@ -293,7 +308,7 @@ export class DrizzleConcursoRepository implements ConcursoRepository {
           alterado: props.alterado,
           intencaoCancelamento: props.intencaoCancelamento,
           lotesAlterados: props.lotesAlterados,
-          updatedAt: sql`now()`,
+          updatedAt: sql`case when ${concursoTable.updatedAt} = ${concurso.version}::timestamptz then clock_timestamp() end`,
         })
         .where(eq(concursoTable.id, concurso.id)),
     );
