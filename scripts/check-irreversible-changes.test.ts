@@ -245,8 +245,11 @@ describe("the command", () => {
 
   const migration = "packages/db/migrations/20261207193604_silly_banshee/migration.sql";
 
-  /** A repository whose `main` holds one migration, and a branch that applies `changes` on top of it. */
-  function pullRequest(changes: Record<string, string>) {
+  /**
+   * A repository whose `main` holds one migration, and a branch that applies `changes` on top of it
+   * and deletes the `removed` paths.
+   */
+  function pullRequest(changes: Record<string, string>, removed: readonly string[] = []) {
     const directory = mkdtempSync(join(tmpdir(), "irreversible-changes-"));
     directories.push(directory);
 
@@ -274,6 +277,7 @@ describe("the command", () => {
 
     git("switch", "--quiet", "-c", "feature");
     write(changes);
+    removed.forEach((path) => rmSync(join(directory, path)));
     git("add", "-A");
     git("commit", "--quiet", "-m", "change");
 
@@ -307,12 +311,25 @@ describe("the command", () => {
     expect(result.status).toBe(0);
   });
 
-  test("does not read a migration the pull request did not add", () => {
+  test("fails on an edit to a migration the base holds, without reading its SQL", () => {
     const result = pullRequest({
       "packages/db/migrations/20261101000000_first/migration.sql": 'DROP TABLE "lote";',
     }).run();
 
-    expect(result.status).toBe(0);
+    expect(result.status).toBe(1);
+    expect(result.stdout).toContain(
+      "packages/db/migrations/20261101000000_first/migration.sql: edits a migration the base already holds",
+    );
+    expect(result.stdout).not.toContain("DROP");
+  });
+
+  test("fails on a deleted migration the base holds", () => {
+    const result = pullRequest({ "apps/web/src/index.ts": "export {};\n" }, [
+      "packages/db/migrations/20261101000000_first/migration.sql",
+    ]).run();
+
+    expect(result.status).toBe(1);
+    expect(result.stdout).toContain("edits a migration the base already holds");
   });
 
   test("fails on a change to packages/infra/alchemy.run.ts and names it", () => {

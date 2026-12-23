@@ -6,7 +6,15 @@ root=$(git rev-parse --show-toplevel)
 runner_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 export GITLEAKS_BIN="${GITLEAKS_BIN:-$root/.tools/gitleaks}"
 temp=$(mktemp -d)
-trap 'rm -rf "$temp"' EXIT
+on_exit() {
+  local status=$?
+  rm -rf "$temp"
+  if ((status != 0)); then
+    printf '\nThe %s hook failed. For what each check needs and how to recover, read docs/agents/checks.md.\n' \
+      "$(basename "$0" .sh)" >&2
+  fi
+}
+trap on_exit EXIT
 source "$runner_dir/timing.sh"
 
 # Timing runs live in the shared Git directory, outside every working tree, so

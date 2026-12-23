@@ -96,7 +96,7 @@ export function AssistantOptions() {
           aria-label="Opções"
           className="absolute right-0 z-40 mt-1 w-[280px] rounded-[10px] border border-line bg-panel p-3 shadow-[0_4px_16px_var(--shadow)]"
         >
-          <h2 className="m-0 mb-2 text-[13px]">Opções</h2>
+          <h2 className="m-0 mb-2 text-popover-title">Opções</h2>
           <fieldset className="m-0 border-0 p-0">
             <legend className="mb-1 p-0 text-xs text-muted">
               Alterações de dados do assistente

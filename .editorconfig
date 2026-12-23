@@ -6,3 +6,5 @@ end_of_line = lf
 insert_final_newline = true
 indent_style = space
 indent_size = 2
+# oxfmt already wraps at 100. Prettier reads this too, so running it by mistake does not rewrap the code at 80.
+max_line_length = 100

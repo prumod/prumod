@@ -73,6 +73,8 @@
   --color-*: initial;
   --font-sans: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --text-popover-title: 13px;
+  --text-caption: 11px;
 }
 @theme inline {
   --color-canvas: var(--canvas);
