@@ -1,0 +1,11 @@
+[Unit]
+Description=Check the %i assistant origin listener against its deployed revision every 10 minutes
+
+[Timer]
+# Not OnBootSec with OnUnitActiveSec: when the timer starts later after boot than OnBootSec, and
+# Persistent kept a stamp of an earlier boot, systemd leaves it elapsed, with no next run.
+OnCalendar=*:0/10
+Persistent=true
+
+[Install]
+WantedBy=timers.target

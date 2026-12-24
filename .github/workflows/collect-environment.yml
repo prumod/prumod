@@ -5,7 +5,10 @@
 # in the testing or production environment would record a deployment of its own.
 #   COLLECTOR_DATABASE_URL  the cairn_collector role's pooled Neon URL (never the owner's), with the
 #                           password the deploy's CAIRN_COLLECTOR_PASSWORD gives it
-#   HEALTHCHECKS_PING_URL   optional; pinged after a successful run, /fail after a failed one
+#
+# HEALTHCHECKS_PING_URL, a repository secret, is the Healthchecks.io project's ping URL,
+# https://hc-ping.com/<ping key>. A good run pings its monitor (packages/infra/src/jobMonitors.ts),
+# and a failed or timed-out one pings /fail. Without the secret the run fails, after it collected.
 
 name: Collect anúncios in one environment
 
@@ -22,6 +25,10 @@ on:
         type: string
       collector-environment:
         description: The environment that holds the collector's secrets.
+        required: true
+        type: string
+      monitor:
+        description: The slug of the job's monitor in packages/infra/src/jobMonitors.ts.
         required: true
         type: string
 
@@ -74,16 +81,19 @@ jobs:
       - name: Install locked dependencies
         run: bun install --frozen-lockfile --ignore-scripts
       - name: Collect
+        # Less than the job's limit, so a run that hangs fails here and the last step reports it.
+        timeout-minutes: 25
         env:
           DATABASE_URL: ${{ secrets.COLLECTOR_DATABASE_URL }}
         run: bun run --cwd apps/collector collect
       - name: Ping Healthchecks.io
-        if: success()
         env:
           PING_URL: ${{ secrets.HEALTHCHECKS_PING_URL }}
-        run: if [[ -n "$PING_URL" ]]; then curl -fsS -m 10 --retry 3 "$PING_URL" > /dev/null; fi
+          MONITOR: ${{ inputs.monitor }}
+        run: curl -fsS -m 10 --retry 3 "${PING_URL:?HEALTHCHECKS_PING_URL is not set}/$MONITOR" > /dev/null
       - name: Report the failure to Healthchecks.io
-        if: failure()
+        if: failure() || cancelled()
         env:
           PING_URL: ${{ secrets.HEALTHCHECKS_PING_URL }}
-        run: if [[ -n "$PING_URL" ]]; then curl -fsS -m 10 --retry 3 "${PING_URL%/}/fail" > /dev/null; fi
+          MONITOR: ${{ inputs.monitor }}
+        run: curl -fsS -m 10 --retry 3 "${PING_URL:?HEALTHCHECKS_PING_URL is not set}/$MONITOR/fail" > /dev/null
