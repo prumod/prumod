@@ -8,7 +8,6 @@
     "restore-check": "bun src/restoreCheck.ts"
   },
   "dependencies": {
-    "drizzle-orm": "catalog:",
     "pg": "8.23.1",
     "zod": "catalog:"
   },

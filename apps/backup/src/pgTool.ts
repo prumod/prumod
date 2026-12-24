@@ -5,6 +5,8 @@ export type ToolOptions = {
   readonly environment?: Readonly<Record<string, string>>;
   /** The folder the tool runs in; the process's own folder by default. */
   readonly cwd?: string;
+  /** Leaves the tool's own message out of the error, for a tool whose messages can quote a row. */
+  readonly withholdMessage?: boolean;
 };
 
 /**
@@ -29,6 +31,10 @@ export function runTool(tool: string, args: string[], options: ToolOptions = {})
     child.on("error", reject);
     child.on("close", (code) => {
       if (code === 0) resolve(stdout.join(""));
+      else if (options.withholdMessage === true)
+        reject(
+          new Error(`${tool} exited with ${code}. Its message is withheld: it can quote a row.`),
+        );
       else reject(new Error(`${tool} exited with ${code}: ${stderr.join("").trim()}`));
     });
   });

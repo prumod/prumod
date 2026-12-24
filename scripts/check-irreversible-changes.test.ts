@@ -218,8 +218,9 @@ describe("findGuardedPaths", () => {
     "packages/infra/alchemy.run.ts",
     "apps/backup/src/manifest.ts",
     "apps/backup/src/restoreCheck.ts",
-    "apps/backup/src/collectionCounts.ts",
-    "apps/backup/workflow/daily-backup.yml",
+    "apps/backup/src/rowCounts.ts",
+    "apps/backup/store.sh",
+    ".github/workflows/daily-backup.yml",
     "scripts/check-irreversible-changes.mjs",
     ".github/workflows/irreversible-changes.yml",
   ])("flags a change to %s", (path) => {

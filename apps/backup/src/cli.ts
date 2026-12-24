@@ -1,10 +1,3 @@
-import { fileURLToPath } from "node:url";
-
-/** The repository's migration history: the folder the deploy applies, which the manifest's last migration names. */
-export const defaultMigrationsFolder = fileURLToPath(
-  new URL("../../../packages/db/migrations", import.meta.url),
-);
-
 /** A required environment variable. Its value is a secret, so the error never quotes it. */
 export function requireEnv(name: string): string {
   const value = process.env[name];

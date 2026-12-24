@@ -17,14 +17,15 @@ import { pathToFileURL } from "node:url";
 export const migrationsDirectory = "packages/db/migrations/";
 
 // The backup's pruning and count guards: `countsDropped` (manifest.ts) and the restore check that applies
-// it (restoreCheck.ts) with the row counts (collectionCounts.ts). The workflow is the publish-then-prune
-// order, and where pruning will live, since it is not built yet. The last two are this gate itself.
+// it (restoreCheck.ts) with the row counts (rowCounts.ts). store.sh uploads, then deletes the old copies,
+// and the workflow runs it only after the restore check. The last two are this gate itself.
 export const guardedPaths = [
   "packages/infra/alchemy.run.ts",
   "apps/backup/src/manifest.ts",
   "apps/backup/src/restoreCheck.ts",
-  "apps/backup/src/collectionCounts.ts",
-  "apps/backup/workflow/daily-backup.yml",
+  "apps/backup/src/rowCounts.ts",
+  "apps/backup/store.sh",
+  ".github/workflows/daily-backup.yml",
   "scripts/check-irreversible-changes.mjs",
   ".github/workflows/irreversible-changes.yml",
 ];

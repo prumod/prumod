@@ -80,7 +80,11 @@ const expected = {
     ...grants(collectorOnly, write),
     ...grants(["__drizzle_migrations"], read, "drizzle"),
   ].sort(),
-  cairn_backup: grants(publicCollection, read).sort(),
+  // The daily backup dumps every table, and pg_dump reads each sequence's value too.
+  cairn_backup: [
+    ...grants([...publicCollection, ...collectorOnly, ...web, ...webWriteOnly], read),
+    ...grants(["__drizzle_migrations", "__drizzle_migrations_id_seq"], read, "drizzle"),
+  ].sort(),
   cairn_assistant: columnGrants(assistantReads).sort(),
 } satisfies Record<string, string[]>;
 
@@ -258,12 +262,17 @@ describe("database roles on a database the deploy migrates", () => {
     await deployed?.close();
   });
 
-  it("lets the collector read the deploy's migration journal, and no other role", async () => {
+  it("lets the collector and the backup read the deploy's migration journal, and no other role", async () => {
     expect(await grantsOf(deployed, "cairn_collector")).toEqual(
       [...expected.cairn_collector, "public.__alchemy_migrations: SELECT"].sort(),
     );
     expect(await grantsOf(deployed, "cairn_web")).toEqual(expected.cairn_web);
-    expect(await grantsOf(deployed, "cairn_backup")).toEqual(expected.cairn_backup);
+    expect(await grantsOf(deployed, "cairn_backup")).toEqual(
+      [
+        ...expected.cairn_backup,
+        ...grants(["__alchemy_migrations", "__alchemy_migrations_id_seq"], read),
+      ].sort(),
+    );
     expect(await grantsOf(deployed, "cairn_assistant")).toEqual(expected.cairn_assistant);
   });
 });
