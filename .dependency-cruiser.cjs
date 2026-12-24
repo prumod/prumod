@@ -23,7 +23,7 @@ const featureController = `^${webModules}/[^/]+/useCases/[^/]+/[^/]+\\.controlle
 const pageViewModel = "^apps/web/src/pages/[^/]+/viewModels/[^/]+\\.viewModel\\.ts$";
 
 const serverSource =
-  "^(?:apps/web/src/(?:worker\\.ts$|env\\.server|services)|apps/web/src/.*\\.server\\.[jt]sx?$)";
+  "^(?:apps/web/src/(?:worker\\.ts$|start\\.ts$|env\\.server|services)|apps/web/src/.*\\.server\\.[jt]sx?$)";
 
 const serverTarget =
   "^(?:apps/web/src/(?:worker\\.ts$|env\\.server|services)|.*\\.server\\.[jt]sx?$|packages/(?:db|infra)/|@prumod/(?:db|infra)(?:/|$)|cloudflare:)";
