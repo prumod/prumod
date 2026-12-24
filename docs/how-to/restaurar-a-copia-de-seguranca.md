@@ -17,7 +17,7 @@ A reposição em produção é só do responsável do produto, à mão. Um agent
 
 ## 0. Preparar (uma vez)
 
-1. No Cloudflare R2, crie um bucket privado e uma chave de acesso com «Object Read & Write» só para esse bucket.
+1. No Cloudflare R2, crie um bucket privado, na jurisdição «European Union (EU)» e na classe «Standard» (a única com espaço gratuito), e uma chave de acesso com «Object Read & Write» só para esse bucket.
 2. Instale o `age` e gere o par de chaves com `age-keygen`. Guarde a linha `AGE-SECRET-KEY-…` no gestor de senhas. A chave pública começa por `age1`.
 3. Dê uma senha de entrada ao `cairn_backup`. Ligue-se com o `psql` como dono da base, no endpoint direto do Neon, e execute `\password cairn_backup`. O papel só lê.
 4. No GitHub, crie o ambiente `backup-production`, limitado ao branch `main`, com:
@@ -27,7 +27,7 @@ A reposição em produção é só do responsável do produto, à mão. Um agent
    | Segredo  | `BACKUP_DATABASE_URL`                      | A URL do `cairn_backup` no endpoint direto, com `?sslmode=require`                          |
    | Segredo  | `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | A chave de acesso do passo 1                                                                |
    | Segredo  | `HEALTHCHECKS_PING_URL`                    | Opcional: o endereço da verificação no Healthchecks.io (período de 24 h, tolerância de 2 h) |
-   | Variável | `R2_BUCKET`, `R2_ENDPOINT`                 | O nome do bucket e `https://<conta>.r2.cloudflarestorage.com`                               |
+   | Variável | `R2_BUCKET`, `R2_ENDPOINT`                 | O nome do bucket e `https://<conta>.eu.r2.cloudflarestorage.com`                            |
    | Variável | `BACKUP_AGE_RECIPIENT`                     | A chave pública `age1…`                                                                     |
 
 5. Execute o workflow «Daily backup» à mão, em **Actions**, e faça as secções 1 e 2 uma vez. Só isto prova que a chave privada abre as cópias.
