@@ -10,10 +10,11 @@ import {
 import { getRuntime } from "../../../../../runtime.server.js";
 import { ENV } from "../../../../../env.server.js";
 import { getConcursoInputSchema } from "./getConcurso.schema.js";
+import { validInput } from "../../../../api/validInput.js";
 
 /** The consulta of one concurso for an approved person, limited by the company's radius. */
 export const getConcurso = createServerFn({ method: "GET" })
-  .validator(getConcursoInputSchema)
+  .validator(validInput(getConcursoInputSchema))
   .handler(async ({ data }): Promise<ConcursoOutcome> => {
     const runtime = getRuntime();
     const context = await approvedContext(runtime, createAccessContextRepositories(runtime.db));

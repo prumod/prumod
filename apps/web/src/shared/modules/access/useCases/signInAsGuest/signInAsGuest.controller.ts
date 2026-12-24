@@ -9,6 +9,7 @@ import { ENV } from "../../../../../env.server.js";
 import { getRuntime } from "../../../../../runtime.server.js";
 import { SignInAsGuestUseCase } from "./signInAsGuest.useCase.js";
 import { enforceRateLimit } from "../../../../api/rateLimit.server.js";
+import { validInput } from "../../../../api/validInput.js";
 
 const SignInAsGuestInput = z.object({ role: z.enum(guestRoles) });
 
@@ -16,7 +17,7 @@ const SignInAsGuestInput = z.object({ role: z.enum(guestRoles) });
 // guestRolesOf): signs the browser in as the chosen guest and gives that guest the chosen access.
 // A guest the stage does not let in gets 404, as if the function did not exist.
 export const signInAsGuest = createServerFn({ method: "POST" })
-  .validator(SignInAsGuestInput)
+  .validator(validInput(SignInAsGuestInput))
   .handler(async ({ data }) => {
     const runtime = getRuntime();
 

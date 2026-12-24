@@ -82,6 +82,18 @@ describe("the provider that the privacy page names", () => {
     // result verification: the same choice that builds the runtime
     expect(assistantProviderOf(env)).toBe(provider);
   });
+
+  it("logs a configuration that cannot build a runtime, by its error class only", () => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    assistantProviderOf({ DEPLOYMENT_STAGE: "production", ASSISTANT_PROVIDER: "workers-ai" });
+
+    // communication verification
+    expect(logged.mock.calls).toEqual([
+      [JSON.stringify({ event: "assistant_misconfigured", errorClass: "Error" })],
+    ]);
+    logged.mockRestore();
+  });
 });
 
 describe("the assistant runtime of a stage", () => {

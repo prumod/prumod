@@ -101,11 +101,15 @@ export class ConfirmedChanges {
       await prepared.write();
     } catch (error) {
       // The step must not stay `applying` when this request can tell what the write did. When even
-      // that read fails, the next request settles it, and the write's own error is the one reported.
+      // that fails, the next request settles it, and the write's own error is the one thrown.
       await this.settle(
         { ...intent.value, id: step.id, action: step.action, input: step.input },
         "refuse",
-      ).catch(() => undefined);
+      ).catch((settleError: Error) => {
+        console.error(
+          JSON.stringify({ event: "assistant_settle_failed", errorClass: settleError.name }),
+        );
+      });
 
       throw error;
     }

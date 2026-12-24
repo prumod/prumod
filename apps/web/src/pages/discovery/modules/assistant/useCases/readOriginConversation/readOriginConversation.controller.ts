@@ -13,6 +13,7 @@ import {
 import type { OriginConversationHeader } from "../../domain/assistantOrigin.js";
 import { readOriginConversationStatusOf } from "../../infra/incoming/http/refusalStatus.js";
 import { readOriginConversationInputSchema } from "./readOriginConversation.schema.js";
+import { validInput } from "../../../../../../shared/api/validInput.js";
 
 /** What the page gets: the header the origin verified, or the reason the origin gave none. */
 export type ReadOriginConversationOutputDto =
@@ -28,7 +29,7 @@ const refused = (
 
 /** The person's own conversation, read through the assistant origin. A person with no session gets 401. */
 export const readOriginConversation = createServerFn({ method: "GET" })
-  .validator(readOriginConversationInputSchema)
+  .validator(validInput(readOriginConversationInputSchema))
   .handler(async ({ data }): Promise<ReadOriginConversationOutputDto> => {
     const runtime = getRuntime();
     const context = await approvedContext(runtime, createAccessContextRepositories(runtime.db));

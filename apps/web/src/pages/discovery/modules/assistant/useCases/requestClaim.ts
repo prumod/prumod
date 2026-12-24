@@ -37,15 +37,24 @@ export async function withRequestClaim<T, E>(
 
   if (!claimed) return err(new ConversationPositionConflict());
 
-  let result: Result<T, E> | undefined;
+  const release = () => conversations.releaseRequest(companyId, ownerUserId, until);
 
-  try {
-    result = await work(until);
+  const result = await work(until).catch(async (error: Error) => {
+    // The work's own error is the one reported: a release that fails too must not replace it, and
+    // the claim then ends by itself at `until`.
+    await release().catch((releaseError: Error) => {
+      console.error(
+        JSON.stringify({
+          event: "assistant_claim_release_failed",
+          errorClass: releaseError.name,
+        }),
+      );
+    });
 
-    return result;
-  } finally {
-    if (!(options.successEndsClaim && result?.isOk)) {
-      await conversations.releaseRequest(companyId, ownerUserId, until);
-    }
-  }
+    throw error;
+  });
+
+  if (!(options.successEndsClaim && result.isOk)) await release();
+
+  return result;
 }

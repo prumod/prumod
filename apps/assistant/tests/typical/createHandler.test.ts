@@ -417,8 +417,9 @@ describe("the assistant origin handler", () => {
   });
 
   describe("answers without leaking what failed", () => {
-    it("answers 500 without the database's message when the read throws", async () => {
+    it("answers 500 without the database's message when the read throws, and logs the error class only", async () => {
       const fixture = await seed();
+      const logged = vi.spyOn(console, "error").mockImplementation(() => {});
       const db = createDb({ DATABASE_URL: database.urlAs("cairn_assistant") });
 
       vi.spyOn(db, "select").mockImplementation(() => {
@@ -431,6 +432,10 @@ describe("the assistant origin handler", () => {
 
       expect(response.status).toBe(500);
       expect(await response.json()).toEqual({ error: "internal_error" });
+      expect(logged.mock.calls).toEqual([
+        [JSON.stringify({ event: "assistant_origin_read_failed", errorClass: "Error" })],
+      ]);
+      logged.mockRestore();
     });
 
     it("answers 413 when the body cannot be read in full", async () => {

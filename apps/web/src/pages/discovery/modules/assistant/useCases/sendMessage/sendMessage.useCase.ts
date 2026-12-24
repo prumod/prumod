@@ -13,11 +13,8 @@ import {
   type ListLotesUseCase,
   type Screen,
 } from "../../../../../../shared/modules/discovery/discovery.js";
-import type {
-  AssistantRuntime,
-  AssistantUnavailableReason,
-} from "../../infra/outgoing/assistantRuntime/assistant.runtime.js";
-import type { AlertClient, AssistantAlert } from "../../domain/assistantAlert.js";
+import type { AssistantRuntime } from "../../infra/outgoing/assistantRuntime/assistant.runtime.js";
+import type { AlertClient } from "../../domain/assistantAlert.js";
 import type { ContextItem } from "../../domain/ContextItem.entity.js";
 import type { AssistantMode } from "../../domain/assistantMode.js";
 import type { LoadedConversationReadModel } from "../../domain/loadedConversation.readModel.js";
@@ -36,6 +33,7 @@ import { withRequestClaim } from "../requestClaim.js";
 import { RequestContextItems } from "../requestContextItems.js";
 import { requestViewOf, screenOpenedBy, subrequestsBeforeLoop } from "../requestView.js";
 import { COMMENT_REQUEST_LINE, renderSentContext } from "../sentContext.js";
+import { logLoopFailure, sendUnavailableAlert } from "../unavailableAlert.js";
 import type { CommentUseCase, CommentException } from "../comment/comment.useCase.js";
 import type { GetContextUseCase } from "../getContext/getContext.useCase.js";
 import {
@@ -96,13 +94,6 @@ export type SendMessageException =
   | AssistantUnavailable
   | RequestAborted
   | CommentException;
-
-/** The alert each reason raises (design «Production monitoring»); the daily allocation raises none. */
-const ALERT_FOR: Readonly<Record<AssistantUnavailableReason, AssistantAlert | null>> = {
-  error: "assistant_model_failed",
-  spendLimit: "assistant_spend_limit_reached",
-  dailyLimit: null,
-};
 
 export type SendMessageDependencies = {
   readonly conversations: ConversationRepository;
@@ -354,14 +345,8 @@ export class SendMessageUseCase {
     } catch (error) {
       if (signal?.aborted) return err(new RequestAborted());
 
-      // Content-free: the error class only, as the runtime logs a provider failure.
-      console.error(
-        JSON.stringify({
-          event: "assistant_loop_failed",
-          errorClass: error instanceof Error ? error.name : "unknown",
-        }),
-      );
-      await this.dependencies.alerts.send("assistant_model_failed");
+      logLoopFailure(error instanceof Error ? error.name : "unknown");
+      await sendUnavailableAlert(this.dependencies.alerts, "error");
 
       return err(new AssistantUnavailable());
     }
@@ -372,10 +357,7 @@ export class SendMessageUseCase {
       return err(new ConversationTooLarge(loopResult.reply));
     }
 
-    const alert =
-      loopResult.unavailableReason === undefined ? null : ALERT_FOR[loopResult.unavailableReason];
-
-    if (alert !== null) await this.dependencies.alerts.send(alert);
+    await sendUnavailableAlert(this.dependencies.alerts, loopResult.unavailableReason);
 
     if (loopResult.outcome === "unavailable" && loopResult.steps.length === 0) {
       return err(new AssistantUnavailable(loopResult.reply));

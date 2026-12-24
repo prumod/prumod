@@ -25,6 +25,14 @@ const notFound = () => refuse("not_found", 404);
 const payloadTooLarge = () => refuse("payload_too_large", 413);
 const internalError = () => refuse("internal_error", 500);
 
+// Content-free: the error class only, because a database error's message holds the query and its
+// parameters. The driver's error is the cause of the one Drizzle throws, and names the failure better.
+const logReadFailure = (error: Error) => {
+  const { name } = error.cause instanceof Error ? error.cause : error;
+
+  console.error(JSON.stringify({ event: "assistant_origin_read_failed", errorClass: name }));
+};
+
 const conversationRoute =
   /^\/v1\/conversations\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
 
@@ -54,7 +62,7 @@ const bodyAsDeclared = (request: Request, bytes: ArrayBuffer): boolean => {
  * refused before its body is read; otherwise the body is read whole, its declared length must match it,
  * and the assertion is verified. Nothing else (routing, database) happens for a request that fails these. Then the session, the person's approved access and the conversation's
  * ownership are checked against the database. Responses never say why a request was refused, and a
- * failed database read answers a bare 500.
+ * failed database read is logged by its error class and answers a bare 500.
  */
 export const createHandler =
   (config: AssistantConfig, deps: HandlerDeps) =>
@@ -90,7 +98,7 @@ export const createHandler =
       sessionId: verified.value.sid,
       conversationId,
       now: deps.now(),
-    }).catch(() => undefined);
+    }).catch((error: Error) => logReadFailure(error));
 
     if (read === undefined) return internalError();
 

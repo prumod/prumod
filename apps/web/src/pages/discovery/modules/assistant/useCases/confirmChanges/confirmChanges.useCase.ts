@@ -16,6 +16,7 @@ import type {
   ConversationRepository,
   StepAnswer,
 } from "../../repos/conversation/conversation.repository.js";
+import type { AlertClient } from "../../domain/assistantAlert.js";
 import type { AssistantMode } from "../../domain/assistantMode.js";
 import type { StoredAssistantStep } from "../../domain/conversation.js";
 import { ConversationPositionConflict } from "../../domain/exceptions/conversationPositionConflict.exception.js";
@@ -29,6 +30,7 @@ import { withRequestClaim } from "../requestClaim.js";
 import { RequestContextItems } from "../requestContextItems.js";
 import { requestViewOf, screenOpenedBy, subrequestsBeforeLoop } from "../requestView.js";
 import { storedSteps } from "../storedHistory.js";
+import { logLoopFailure, sendUnavailableAlert } from "../unavailableAlert.js";
 import type { SendMessageReply } from "../sendMessage/sendMessage.useCase.js";
 import type { ConfirmChangesInputDto } from "./confirmChanges.schema.js";
 import { ASSISTANT_UNAVAILABLE_NOW } from "../../domain/assistantUnavailable.js";
@@ -53,6 +55,7 @@ export type ConfirmChangesDependencies = {
   readonly listLotes: ListLotesUseCase;
   readonly catalogue: ActionCatalogue<DiscoveryActionContext<Company>, DiscoveryView>;
   readonly runtime: AssistantRuntime;
+  readonly alerts: AlertClient;
   readonly modelInput?: ModelInput;
   readonly maxActions?: number;
   /** The Worker's subrequest limit; only a test lowers it. */
@@ -77,7 +80,7 @@ type Answered = StepAnswer;
  * comment and cite (the items wait unsent, written in this message). An answer to a step that is not
  * pending fails the whole call, so nothing applies twice. «Desligado» by now refuses a confirmed
  * change. The assistant's reply to the answers is stored even when the model is unavailable,
- * because the confirmed changes are already applied.
+ * because the confirmed changes are already applied; the model's failure raises its alert.
  */
 export class ConfirmChangesUseCase {
   private readonly loop: AssistantLoop;
@@ -211,12 +214,26 @@ export class ConfirmChangesUseCase {
 
     const finished = await this.loop
       .resume({ conversation: loaded, answers, tools, maxActions: this.maxActions, signal })
-      .catch(() => ({
-        outcome: "unavailable" as const,
-        reply: ASSISTANT_UNAVAILABLE_NOW,
-        steps: storedSteps(tools.steps()),
-        modelMessages: [],
-      }));
+      .catch((error: Error) => {
+        // The changes are applied, so the reply is stored whatever stopped the loop. A person who
+        // closed the request is not a failure of the model.
+        const aborted = signal?.aborted === true;
+
+        if (!aborted) logLoopFailure(error.name);
+
+        return {
+          outcome: "unavailable" as const,
+          unavailableReason: aborted ? undefined : ("error" as const),
+          reply: ASSISTANT_UNAVAILABLE_NOW,
+          steps: storedSteps(tools.steps()),
+          modelMessages: [],
+        };
+      });
+
+    await sendUnavailableAlert(
+      this.dependencies.alerts,
+      "unavailableReason" in finished ? finished.unavailableReason : undefined,
+    );
 
     const runSteps = finished.steps.map((step, index): StoredAssistantStep => ({
       id: crypto.randomUUID(),

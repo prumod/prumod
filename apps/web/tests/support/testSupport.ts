@@ -287,6 +287,8 @@ export async function createTestApplication(
 
     return {
       db,
+      /** What the Worker logged last, to check what a failure leaves in the log. */
+      serverOutput: output,
       /** The database's Neon HTTP URL as its owner, for a seed script run beside the Worker. */
       ownerURL: neonURL.toString(),
       origin,
