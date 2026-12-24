@@ -6,23 +6,9 @@ const SHOW = { timeout: 30_000 };
 
 const { Given, When, Then } = createBdd();
 
-/**
- * The cookie that makes the local test Worker's scripted model answer as unavailable for this
- * browser, with the given reason (`createServices` in apps/web/src/compositionRoot.server.ts).
- */
 const SCRIPTED_MODEL_UNAVAILABLE_COOKIE = "prumod-test-model-unavailable";
 
-/**
- * The reason the scripted model gives for each «motivo do modelo».
- *
- * RECORD (#268 production checkpoint, decisions.md #268-2): add «limite mensal de gastos com o
- * modelo esgotado» (spendLimit) and «limite diário de utilização do modelo esgotado» (dailyLimit)
- * once their recorded provider responses are recognised, then uncomment their rows in
- * features/assistant/assistant-limits.feature.
- */
 const unavailableReasons = new Map([["erro do modelo que não se reconhece", "error"]]);
-
-// Preconditions
 
 Given(
   /^que o modelo do assistente responde com «([^»]+)»$/u,
@@ -31,7 +17,6 @@ Given(
 
     if (reason === undefined) throw new Error(`No scripted model answer for «${motive}».`);
 
-    // The person of these scenarios; the cookie reaches only her browser.
     const { context } = await actorFor(browser, "Ana");
 
     await context.addCookies([
@@ -39,8 +24,6 @@ Given(
     ]);
   },
 );
-
-// Actions
 
 When(
   /^(?:a|o) (\p{L}+) pergunta ao assistente «([^»]+)»$/u,
@@ -59,10 +42,6 @@ When(/^(?:a|o) (\p{L}+) abre a página de privacidade$/u, async ({ browser }, na
   await page.goto("/privacy");
 });
 
-// Observations
-
-// The HTTP status that the assistant's refusals shown in the panel answer with (#342): the server sets
-// it and still returns the refusal as data, so the panel shows the message of a request that resolves.
 const refusalStatus = new Map([["O assistente não está disponível agora.", 503]]);
 
 Then(
@@ -83,7 +62,6 @@ Then(
   },
 );
 
-// The local test stage answers with the scripted model: the page names no provider, and says so.
 Then(
   /^a página de privacidade diz que o assistente não envia as mensagens a nenhum fornecedor externo$/,
   async ({ browser }) => {

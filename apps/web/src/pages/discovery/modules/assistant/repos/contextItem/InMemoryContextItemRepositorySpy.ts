@@ -3,21 +3,18 @@ import type { ContextItem } from "../../domain/ContextItem.entity.js";
 import { ContextItemSent } from "../../domain/exceptions/contextItemSent.exception.js";
 import type { ContextItemRepository } from "./contextItem.repository.js";
 
-/** Holds the items in memory, scoped by company and person as DrizzleContextItemRepository is. */
 export class InMemoryContextItemRepositorySpy
   extends Spy<ContextItemRepository>
   implements ContextItemRepository
 {
   private items: readonly ContextItem[] = [];
 
-  /** The items whose owner's account was removed: stored, and loadable by no one. */
   private orphaned: ReadonlySet<string> = new Set();
 
   private static ownedBy(companyId: string, ownerUserId: string) {
     return (item: ContextItem) => item.companyId === companyId && item.ownerUserId === ownerUserId;
   }
 
-  /** What removing the person's account does: their items stay and no one can load them. */
   anonymizeOwner(ownerUserId: string): void {
     this.orphaned = new Set([
       ...this.orphaned,
@@ -25,17 +22,14 @@ export class InMemoryContextItemRepositorySpy
     ]);
   }
 
-  /** What removing the company does: its items go with it. */
   removeCompany(companyId: string): void {
     this.items = this.items.filter((item) => item.companyId !== companyId);
   }
 
-  /** The items stored for every person, loadable or not. */
   storedCount() {
     return this.items.length;
   }
 
-  /** The stored items whose owner's account was removed: loadable by no one. */
   orphanedCount() {
     return this.items.filter((item) => this.orphaned.has(item.id)).length;
   }
@@ -52,11 +46,6 @@ export class InMemoryContextItemRepositorySpy
     this.items = [...this.items, item];
   }
 
-  /**
-   * The context items of one turn, written as its batch writes them: the new items, and the
-   * person's unsent items that the turn sends with its message (only those of that person).
-   * Called by the conversation store, not by a use case, so it is not a recorded call.
-   */
   attachTurn(turn: {
     readonly companyId: string;
     readonly ownerUserId: string;
@@ -75,11 +64,6 @@ export class InMemoryContextItemRepositorySpy
     ];
   }
 
-  /**
-   * Reverter's item rules, as the conversation store's batch applies them: the items sent with the
-   * reverted message return to unsent unless a discarded reply wrote them; the items written in a
-   * discarded reply, and the items sent with a later message, are deleted. Not a recorded call.
-   */
   applyRevert(turn: {
     readonly companyId: string;
     readonly ownerUserId: string;
@@ -104,10 +88,6 @@ export class InMemoryContextItemRepositorySpy
       .map((item) => (owned(item) && returning(item) ? item.returnToUnsent() : item));
   }
 
-  /**
-   * «Nova conversa»'s item rules: the items sent with the conversation's messages go; the unsent
-   * items stay, and the assistant's unsent ones are no longer written in a reply. Not a recorded call.
-   */
   applyNewConversation(companyId: string, ownerUserId: string): void {
     const owned = this.loadable(companyId, ownerUserId);
 
@@ -153,7 +133,6 @@ export class InMemoryContextItemRepositorySpy
     return this.listOf((item) => this.loadable(companyId, ownerUserId)(item) && !item.isUnsent);
   }
 
-  /** The stored items that match, oldest first, as the Drizzle adapter orders them. */
   private listOf(matches: (item: ContextItem) => boolean): ContextItem[] {
     return this.items
       .filter(matches)

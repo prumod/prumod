@@ -21,7 +21,6 @@ const environment = (overrides: Record<string, string | undefined> = {}) => ({
   ...overrides,
 });
 
-// What a thrown value shows when printed or serialized: its message and its own properties.
 const printedError = (action: () => void): string => {
   try {
     action();

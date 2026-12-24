@@ -14,27 +14,17 @@ import { RadiusFilter } from "../../domain/RadiusFilter.js";
 import type { LoteRepository } from "../../repos/lote/lote.repository.js";
 import type { ListLotesContext } from "../listLotes/listLotes.useCase.js";
 
-/** A lote in the comparison: its listed fields, and the concurso and the lote's own fields it compares. */
 export type ComparedLote = ListedLote & {
-  /** The kind of place, so the view model can name a «Todas» lote as its concelho. */
   readonly placeKind: LotePlaceKind;
-  /** Null is «Prazo de execução não indicado no anúncio». */
   readonly prazoExecucaoDias: number | null;
   readonly concurso: {
     readonly titulo: string;
-    /** «Prazo terminado» and the other estados of the concurso, as the consulta shows it (PRD rule 16). */
     readonly estado: Estado;
-    /** Null is «Plataforma» not named by the anúncio. */
     readonly plataforma: string | null;
-    /** An ISO 8601 instant; null is «Prazo de entrega não indicado no anúncio». */
     readonly deadline: string | null;
   };
 };
 
-/**
- * What the comparison answers: the lotes in the order the person chose them, or why they do not
- * compare. The radius is the only limit; the listing's filters do not apply.
- */
 export type ComparisonOutcome =
   | { readonly outcome: "shown"; readonly lotes: readonly ComparedLote[] }
   | {
@@ -62,7 +52,6 @@ function comparedLoteOf(
   };
 }
 
-/** Reads the lotes of a comparison; a lote outside the radius, or one that no longer exists, refuses it. */
 export class GetComparisonUseCase {
   constructor(private readonly dependencies: { lotes: LoteRepository; places: PlaceCatalogue }) {}
 

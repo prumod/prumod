@@ -10,7 +10,6 @@ import {
   DrizzleCompanyRepository,
 } from "../../company.server.js";
 
-// The kept contract test of the company repository pair: both adapters must behave the same.
 type Harness = {
   repository: CompanyRepository;
   add(company: Company): Promise<void>;
@@ -45,7 +44,6 @@ function contract(name: string, createHarness: () => Promise<Harness>) {
     });
 
     it("has no company, and finds none, before one is added", async () => {
-      // result verification
       expect(await harness.repository.exists()).toBe(false);
       expect(await harness.repository.get(randomUUID())).toBeUndefined();
     });
@@ -56,7 +54,6 @@ function contract(name: string, createHarness: () => Promise<Harness>) {
       await harness.add(company);
       const found = await harness.repository.get(company.id);
 
-      // result verification
       expect(await harness.repository.exists()).toBe(true);
       expect(found?.profile()).toEqual({
         name: "Prumod de teste",
@@ -76,7 +73,6 @@ function contract(name: string, createHarness: () => Promise<Harness>) {
     it("finds no company under another id", async () => {
       await harness.add(aCompany());
 
-      // result verification
       expect(await harness.repository.get(randomUUID())).toBeUndefined();
     });
 
@@ -107,7 +103,6 @@ function contract(name: string, createHarness: () => Promise<Harness>) {
       const reloaded = await harness.repository.get(company.id);
       const reloadedOther = await harness.repository.get(other.id);
 
-      // state verification
       expect(reloaded?.name).toBe("Construções Leiria, Lda.");
       expect(reloaded?.morada).toBe("Av. Marquês de Pombal, 12");
       expect(reloaded?.radius).toBe(25);
@@ -129,7 +124,6 @@ function contract(name: string, createHarness: () => Promise<Harness>) {
 
       const reloaded = await harness.repository.get(company.id);
 
-      // state verification
       expect(reloaded?.alvara.entries).toEqual([]);
     });
 
@@ -159,7 +153,6 @@ function contract(name: string, createHarness: () => Promise<Harness>) {
 
       const reloaded = await harness.repository.get(company.id);
 
-      // state verification
       expect(reloaded?.name).toBe("Construções Leiria, Lda.");
       expect(reloaded?.morada).toBe(company.morada);
       expect(reloaded?.radius).toBe(80);
@@ -193,7 +186,6 @@ function contract(name: string, createHarness: () => Promise<Harness>) {
 
       const reloaded = await harness.repository.get(company.id);
 
-      // state verification
       expect(reloaded?.name).toBe("Construções Leiria, Lda.");
       expect(reloaded?.morada).toBe("Av. Marquês de Pombal, 12");
       expect(reloaded?.radius).toBe(80);

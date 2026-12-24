@@ -1,11 +1,6 @@
 import pg from "pg";
 import { collectionTables } from "../../src/manifest";
 
-/**
- * The public tables the backup never dumps: the web app's, the assistant's, the collector's own
- * bookkeeping (feed_cursor, cpv_table_state). The collector's grants test lists every table's owner;
- * this list is the backup's side of that classification.
- */
 export const privateTables = [
   "account",
   "assistant_preference",
@@ -28,14 +23,12 @@ export const privateTables = [
   "verification",
 ] as const;
 
-/** The public tables that neither the collection tables nor the private tables name. */
 export function unclassifiedTables(publicTables: readonly string[]): string[] {
   const known = new Set<string>([...collectionTables, ...privateTables]);
 
   return publicTables.filter((table) => !known.has(table));
 }
 
-/** Runs one query on a fresh connection and returns its rows. */
 export async function queryRows<T extends pg.QueryResultRow>(
   url: string,
   sql: string,
@@ -53,7 +46,6 @@ export async function queryRows<T extends pg.QueryResultRow>(
   }
 }
 
-/** The names of the public tables, sorted. */
 export async function publicTablesOf(url: string): Promise<string[]> {
   const rows = await queryRows<{ table: string }>(
     url,
@@ -63,7 +55,6 @@ export async function publicTablesOf(url: string): Promise<string[]> {
   return rows.map((row) => row.table);
 }
 
-/** The public tables on which the role holds SELECT, sorted. */
 export async function tablesReadableBy(url: string, role: string): Promise<string[]> {
   const rows = await queryRows<{ table: string }>(
     url,

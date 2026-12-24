@@ -13,19 +13,10 @@ import { RadiusFilter } from "../../domain/RadiusFilter.js";
 import type { LoteRepository } from "../../repos/lote/lote.repository.js";
 import type { ListLotesContext, ListLotesUseCase } from "../listLotes/listLotes.useCase.js";
 
-/** The most candidates of each kind that one search returns. */
 export const MAX_CANDIDATES = 10;
 
-/**
- * The most concursos one search reads, the nearest to the company first. One more is asked for, so
- * a search can tell that a name matches more than it reads.
- */
 export const MAX_SEARCHED = 50;
 
-/**
- * The most lotes with a point that one search reads of a concurso, the nearest first, besides one
- * lote for each place without a point: a concurso can have thousands of lotes.
- */
 export const MAX_LOTES_PER_CONCURSO = 10;
 
 type Nearest = { readonly distanceKm: number; readonly pointApproximate: boolean };
@@ -43,11 +34,6 @@ function nearestOf(lotes: readonly PublicLoteReadModel[], radius: RadiusFilter) 
 const byDistance = (one: number | null, other: number | null) =>
   (one ?? Infinity) - (other ?? Infinity);
 
-/**
- * Finds a concurso by name (the assistant's one capability beyond the person's). The company's
- * radius is the only limit: a concurso is inside when one of its lotes is, and outside it only its
- * title and distance are returned. «Listed» tells whether the person's listing shows the concurso.
- */
 export class FindConcursoUseCase {
   constructor(
     private readonly dependencies: {
@@ -57,7 +43,6 @@ export class FindConcursoUseCase {
     },
   ) {}
 
-  /** `listing` is the search of the view the person sees; without one, the default listing. */
   async execute(
     context: ListLotesContext,
     name: string,
@@ -110,8 +95,6 @@ export class FindConcursoUseCase {
           byDistance(one.distanceKm, other.distanceKm) || one.titulo.localeCompare(other.titulo),
       );
 
-    // A concurso outside the radius has a point unless its place is a whole distrito; it is listed
-    // all the same, with no distance, so the model can say that it exists and is far.
     const outsideAll = concursos
       .flatMap((each): OutsideCandidate[] =>
         each.inside.length > 0

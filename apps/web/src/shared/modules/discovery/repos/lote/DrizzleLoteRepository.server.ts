@@ -37,9 +37,6 @@ function placeKindOf(value: string): LotePlaceKind {
   return kind;
 }
 
-// The lote and concurso columns both listings read, with the concurso's publication date as text
-// in a fixed format, so the Worker and Node both give «2026-12-02»: the driver returns a date
-// column as a string in Node and not in the Worker.
 const publicColumns = {
   id: loteTable.id,
   numero: loteTable.numero,
@@ -64,7 +61,6 @@ const publicColumns = {
   lotesAlterados: concursoTable.lotesAlterados,
 };
 
-// The same columns with the viewing company's manual categoria, null when it chose none.
 const candidateColumns = { ...publicColumns, categoriaManual: loteCategoriaManualTable.categoria };
 
 type PublicRecord = {
@@ -130,7 +126,6 @@ function candidateOf(row: CandidateRecord): CandidateLoteReadModel {
   };
 }
 
-/** A word as a LIKE pattern's literal text: «%», «_» and the escape character lose their meaning. */
 function escapeLike(word: string) {
   return word.replaceAll(/[\\%_]/g, (character) => `\\${character}`);
 }
@@ -144,12 +139,7 @@ function narrowingKey(companyId: string, { box, publicationDate, deadlineNotBefo
   });
 }
 
-/** Reads the lotes with one query that narrows by the box around the company, the publication dates and the prazo. */
 export class DrizzleLoteRepository implements LoteRepository {
-  /**
-   * The candidates of the latest narrowing only: a request that searches again with other dates
-   * reads again, and never holds one array of up to 10 000 lotes for each narrowing it has tried.
-   */
   private cached:
     | { readonly key: string; readonly candidates: readonly CandidateLoteReadModel[] }
     | undefined;
@@ -246,10 +236,8 @@ export class DrizzleLoteRepository implements LoteRepository {
   ): Promise<TitleMatchesReadModel> {
     if (words.length === 0) return { lotes: [], omittedLotes: 0 };
 
-    // The title is folded as `foldTitle` does: accents removed, then lower case.
     const folded = sql`lower(translate(${concursoTable.titulo}, ${accentedLetters}, ${plainLetters}))`;
 
-    // The parameters are cast, or the server types a whole number such as 38 as an integer.
     const fromLatitude = sql`cast(${nearest.to.latitude} as double precision)`;
     const fromLongitude = sql`cast(${nearest.to.longitude} as double precision)`;
     const earthRadius = sql`cast(${EARTH_RADIUS_KM} as double precision)`;
@@ -257,8 +245,6 @@ export class DrizzleLoteRepository implements LoteRepository {
 
     const hasPoint = sql`(${loteTable.latitude} is not null and ${loteTable.longitude} is not null)`;
 
-    // The haversine distance of `Distance.between`; a lote without a point has none (null), where
-    // `least(1, null)` would give it the distance to the far side of the Earth.
     const distanceKm = sql<
       number | null
     >`case when ${hasPoint} then 2 * ${earthRadius} * asin(sqrt(least(1,
@@ -273,7 +259,6 @@ export class DrizzleLoteRepository implements LoteRepository {
         ? sql`false`
         : inArray(distrito, [...nearest.insideDistritos]);
 
-    // 0 when the radius admits the lote and 1 when it does not, as `RadiusFilter` decides.
     const outsideTheRadius = sql<number>`case
       when ${loteTable.placeKind} in ('todoPais', 'variosLocais', 'localizacaoDesconhecida') then 0
       when ${loteTable.placeKind} = 'todoDistrito' then (case when ${distritoIsInside} then 0 else 1 end)
@@ -281,8 +266,6 @@ export class DrizzleLoteRepository implements LoteRepository {
       when floor(${distanceKm} + 0.5) <= ${radius} then 0
       else 1 end`;
 
-    // A concurso inside the radius first, then the nearest, one with no point last, so the query
-    // reads `limit` of them and a nearer one outside never displaces one inside.
     const nearestConcursos = this.db
       .select({ id: concursoTable.id })
       .from(concursoTable)
@@ -296,8 +279,6 @@ export class DrizzleLoteRepository implements LoteRepository {
       )
       .limit(nearest.limit);
 
-    // Of each concurso the nearest `lotesPerConcurso` lotes with a point, and one lote for each
-    // place without one; `total` is how many lotes the concurso has.
     const ranked = this.db
       .select({
         id: loteTable.id,
@@ -343,7 +324,6 @@ export class DrizzleLoteRepository implements LoteRepository {
       .where(inArray(entidadeAdjudicanteTable.id, [...ids]));
   }
 
-  /** One `db.batch`, so a concurso costs one subrequest, as a tool call of the assistant is budgeted. */
   async findConcurso(
     companyId: string,
     concursoId: string,
@@ -383,7 +363,6 @@ export class DrizzleLoteRepository implements LoteRepository {
         .where(eq(anuncioTable.concursoId, concursoId))
         .orderBy(
           asc(anuncioTable.publicationDate),
-          // The IdIncm is a number written as text: 99999 comes before 100000.
           asc(sql`length(${anuncioTable.identificacao})`),
           asc(anuncioTable.identificacao),
         ),
@@ -426,7 +405,6 @@ export class DrizzleLoteRepository implements LoteRepository {
     return { concurso, lotes: lotes.map(candidateOf) };
   }
 
-  /** One `db.batch` for all of them, so any number of concursos costs one subrequest, and no texto is read. */
   async findConcursoSummaries(ids: readonly string[]): Promise<ConcursoSummaryReadModel[]> {
     if (ids.length === 0) return [];
 

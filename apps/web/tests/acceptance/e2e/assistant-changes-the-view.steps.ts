@@ -9,7 +9,6 @@ const { Before, After, Given, When, Then } = createBdd();
 
 const RESULT_BUTTON = "Mostrar o resultado do assistente";
 
-/** Lets the server answer the request the page holds; null when none is held. */
 let releaseHeldRequest: (() => void) | undefined;
 
 Before(() => {
@@ -25,14 +24,12 @@ After(() => {
   releaseHeldListing = undefined;
 });
 
-/** How many entries the browser's history had when the scenario noted it. */
 let historyLengthBefore: number | undefined;
 
 function panelOf(page: Page) {
   return page.getByRole("region", { name: "Assistente" });
 }
 
-/** The server holds its answer to the assistant's request until the scenario lets it go. */
 async function holdTheServer(page: Page) {
   const released = new Promise<void>((resolve) => {
     releaseHeldRequest = resolve;
@@ -45,10 +42,8 @@ async function holdTheServer(page: Page) {
   });
 }
 
-/** Lets the server answer the listing read that the page holds; null when none is held. */
 let releaseHeldListing: (() => void) | undefined;
 
-/** The errors that the page left unhandled, by page. */
 const unhandledErrors = new WeakMap<Page, string[]>();
 
 function watchUnhandledErrors(page: Page) {
@@ -58,13 +53,11 @@ function watchUnhandledErrors(page: Page) {
   page.on("pageerror", (error) => errors.push(error.message));
 }
 
-/** A read of the lotes sorted by prazo de entrega: a GET of a server function that names it. */
 const isDeadlineListing = (request: { method(): string; url(): string }) =>
   request.method() === "GET" &&
   request.url().includes("_serverFn") &&
   request.url().includes("deadline");
 
-/** The server holds its answer to the listing sorted by prazo de entrega until the scenario lets it go. */
 async function holdTheDeadlineListing(page: Page) {
   const released = new Promise<void>((resolve) => {
     releaseHeldListing = resolve;
@@ -98,8 +91,6 @@ async function sortByDeadlineWhileTheServerHolds(page: Page) {
   releaseHeldRequest = undefined;
   await waitForTheReply(page);
 }
-
-// Preconditions
 
 Given(
   /^que o Prumod tem o concurso «([^»]+)» com o lote 1 em Leiria, Pombal, Todas$/,
@@ -207,8 +198,6 @@ Given(
   },
 );
 
-// Actions
-
 When(
   /^(?:a|o) (\p{L}+) ordena a descoberta por prazo de entrega antes de o servidor responder ao pedido$/u,
   async ({ browser }, name) => {
@@ -236,7 +225,6 @@ When(/^o servidor responde à leitura da lista$/, async ({ browser }) => {
   releaseHeldListing?.();
   releaseHeldListing = undefined;
   await answered;
-  // Two frames let the page act on the answer, if it is going to.
   await page.evaluate(
     () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
   );
@@ -253,7 +241,6 @@ When(/^o servidor responde ao pedido d(?:a|o) (\p{L}+)$/u, async ({ browser }, n
   releaseHeldRequest?.();
   releaseHeldRequest = undefined;
   await answered;
-  // Two frames let the page act on the reply, if it is going to.
   await page.evaluate(
     () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
   );
@@ -290,8 +277,6 @@ When(
     await panelOf(page).getByRole("button", { name: RESULT_BUTTON }).click();
   },
 );
-
-// Observations
 
 Then(
   /^(?:a|o) (\p{L}+) vê no painel do assistente o passo «([^»]+)»$/u,
@@ -336,7 +321,6 @@ Then(
 Then(/^a página não regista nenhum erro por tratar$/, async ({ browser }) => {
   const { page } = await actorFor(browser, "Ana");
 
-  // Two frames let a late rejection reach the page's error handler.
   await page.evaluate(
     () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
   );

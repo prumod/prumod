@@ -5,14 +5,11 @@ function range(values: number[]) {
   return values.length === 0 ? null : { min: Math.min(...values), max: Math.max(...values) };
 }
 
-// Include the parents in the identity: freguesias in different concelhos can share a name.
 function distinctPlaces(lotes: readonly ListedLote[]) {
   return [...new Map(lotes.map(({ place }) => [JSON.stringify(place), place])).values()];
 }
 
-/** All siblings, before the search filters. An obra description alone cannot identify a shared obra. */
 export function concursoFacts(siblings: readonly ListedLote[]) {
-  // The database returns the siblings in no fixed order.
   const lotes = siblings.toSorted((one, other) => one.numero - other.numero);
   const values = lotes.flatMap((lote) => (lote.valorCents === null ? [] : [lote.valorCents]));
   const distances = lotes.filter((lote) => lote.distanceKm !== null);

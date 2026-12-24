@@ -22,10 +22,6 @@ const alvaraListSchema = z.array(alvaraEntrySchema).refine((entries) => {
   return true;
 }, "O alvará tem subcategorias repetidas.");
 
-/**
- * Input of `updateCompanyProfile` (PRD story 3, design «Action catalogue»):
- * editable profile fields only; the installation's location is never accepted.
- */
 export const updateCompanyProfileInputSchema = z
   .object({
     name: z.string().trim().min(1).max(200).optional(),

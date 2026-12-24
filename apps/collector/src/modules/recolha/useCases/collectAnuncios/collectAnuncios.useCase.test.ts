@@ -18,11 +18,6 @@ import {
 } from "../../recolha";
 import { WriteConflict } from "../../domain/writeBatch.unitOfWork";
 
-// Typical tests: an anúncio whose concurso is stored but whose feed item has no record goes
-// through Concurso.applyAnuncio, twice over two runs, and is never stored again; and two runs that
-// race to store the same keys.
-
-/** Another run stores between this run's read and its write: the next read misses what it stored. */
 class RacedConcursoRepository extends InMemoryConcursoRepositorySpy {
   private missAnuncio = false;
   private missEntidade = false;
@@ -88,7 +83,6 @@ describe("CollectAnunciosUseCase", () => {
 
     const [stored] = concursos.all();
 
-    // Two later runs that have lost the item's record: each applies the same IdIncm again.
     for (const run of [1, 2]) {
       const { useCase, recolhas } = collector(source, concursos);
 
@@ -128,7 +122,6 @@ describe("CollectAnunciosUseCase", () => {
     const concursos = new RacedConcursoRepository();
     const recolhas = new InMemoryRecolhaRepositorySpy();
 
-    // Another anúncio of the same entidade, stored by a run that raced this one's entidade read.
     source.publish(idIncmOf("28443/2026"), {
       kind: "empreitada",
       anuncio: empreitada("28443/2026"),
@@ -154,7 +147,6 @@ describe("CollectAnunciosUseCase", () => {
   });
 
   describe("the date's state before the feed is listed", () => {
-    /** A run already went well today; this run's source lists `listing` (pending: never answers). */
     async function afterAnOkRun(listToday: AnuncioSource["listToday"]) {
       const recolhas = new InMemoryRecolhaRepositorySpy();
       const concursos = new InMemoryConcursoRepositorySpy();
@@ -216,7 +208,6 @@ describe("CollectAnunciosUseCase", () => {
   });
 
   it("sets aside an alteração that bridges two concursos, stores the items after it, and fails the run", async () => {
-    // state verification
     const world = new RecolhaWorld();
     const earlier = new Date("2026-11-25T10:00:00Z");
 
@@ -266,10 +257,8 @@ describe("CollectAnunciosUseCase", () => {
   });
 
   it("sets aside an anúncio that closes a loop of alterações, and stores the others", async () => {
-    // state verification
     const world = new RecolhaWorld();
 
-    // The alteração 2002 names 1001 as its original, and 1001 claims to alter 2002.
     world.publish("1001/2026", {
       kind: "empreitada",
       anuncio: empreitada("1001/2026", {

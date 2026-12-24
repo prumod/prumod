@@ -22,9 +22,6 @@ import {
 import { winterInstant } from "../../support/discoveryWorld.js";
 import { isoDate } from "../../support/tables.js";
 
-// Decision #279-7: «Desligado» refuses the data changes only. The context actions (a comment and a
-// citation) are still allowed, because they change nothing the person has not yet reviewed.
-
 const ESCOLA = "Escola Básica de Marrazes";
 
 function worldWithEscola(): World {
@@ -122,7 +119,6 @@ describe("«Desligado» still lets the assistant comment and cite, and refuses a
 
     const unsent = await world.store.contexts().unsentOf(world.company.id, ANA_ID);
 
-    // Both items share the clock's instant, so their order is not the point: their kind and author are.
     expect(unsent.map((item) => `${item.kind}:${item.author}`).sort()).toEqual([
       "citation:assistant",
       "comment:assistant",

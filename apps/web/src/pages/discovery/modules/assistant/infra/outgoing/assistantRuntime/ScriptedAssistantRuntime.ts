@@ -19,7 +19,6 @@ export type ScriptedSummarizeHandler = (
   request: AssistantSummarizeRequest,
 ) => Promise<AssistantSummarizeOutput>;
 
-/** What the scripted runtime answers when it is asked to summarise a conversation. */
 export const SCRIPTED_SUMMARY_TEXT = "Resumo fixo da conversa anterior.";
 
 async function defaultScriptedSummarizeHandler(): Promise<AssistantSummarizeOutput> {
@@ -67,10 +66,8 @@ const urgentSummarySchema = z.object({
   ),
 });
 
-/** The scripted runtime's reply to a request it cannot serve: PRD rule 10's list. */
 const UNKNOWN_REQUEST_REPLY = `Não sei fazer isso. Sei ${WHAT_THE_ASSISTANT_CAN_DO}.`;
 
-/** The parts of a request that the assistant cannot do, and what it says about each. */
 const unsupportedParts = [
   { marker: /lucro/, note: "Não consigo calcular qual dá mais lucro." },
   {
@@ -149,7 +146,6 @@ function formatReplyFromSummary(rawResult: ActionInputPayload): string {
   return `${limitNote}Encontrei ${totalConcursos} ${concursoWord} (${totalLotes} ${loteWord}) até ${effectiveDistanceKm} km:\n${lines.join("\n")}`;
 }
 
-/** The most urgent prazos, never one the anúncio leaves unknown: the search lists those last. */
 function formatUrgentReply(rawResult: ActionInputPayload, wanted: number): string {
   const parsed = summaryResultSchema.safeParse(rawResult);
 
@@ -188,7 +184,6 @@ function describeInside(
   ];
 }
 
-/** What the candidates say: who matches, who must be chosen, and who is out of the radius. */
 function formatFindReply(rawResult: ActionInputPayload, name: string): string {
   const parsed = candidatesResultSchema.safeParse(rawResult);
 
@@ -212,7 +207,6 @@ function formatFindReply(rawResult: ActionInputPayload, name: string): string {
   return [...insideReply, ...outsideLines].join("\n");
 }
 
-/** One tool call a plan made, with what the tool answered. */
 type ExecutedCall = {
   readonly toolName: string;
   readonly input: ActionInputPayload;
@@ -221,7 +215,6 @@ type ExecutedCall = {
 
 type Executed = { readonly calls: readonly ExecutedCall[]; readonly reply: string };
 
-/** The tool calls that one request needs, and the reply they make; it runs them in order. */
 type Plan = (
   run: (name: string, input: ActionInputPayload) => Promise<ActionInputPayload>,
 ) => Promise<string>;
@@ -241,14 +234,12 @@ const openIntent = /^(?:abre|abrir)\b/;
 const compareIntent =
   /^compar(?:a|ar)\s+(?:o|a|os|as)?\s*(.+?)\s+e\s+(?:o|a|os|as)?\s*(.+?)\s*\??$/i;
 
-/** The reply to a view action: the effect the guard recorded, which carries the size of the table. */
 function effectOf(result: ActionInputPayload): string {
   const parsed = effectResultSchema.safeParse(result);
 
   return parsed.success ? `${parsed.data.effect}.` : "Não foi possível ler o resultado.";
 }
 
-/** The one candidate inside the radius that a name finds, or null when it finds none or several. */
 function onlyInside(result: ActionInputPayload): { concursoId: string; titulo: string } | null {
   const parsed = candidatesResultSchema.safeParse(result);
 
@@ -272,7 +263,6 @@ function comparePlan(first: string, second: string): Plan {
 
     const loteIds: string[] = [];
 
-    // One after the other, so the steps keep the order of the request.
     for (const each of concursos) {
       const read = concursoResultSchema.safeParse(
         await run("getConcurso", { concursoId: each!.concursoId }),
@@ -298,8 +288,6 @@ function urgentPlan(wanted: number): Plan {
           .flatMap((concurso) => concurso.lotes.map((lote) => lote.loteId))
       : [];
 
-    // «Os prazos mais urgentes» is asked of the whole radius: the filters the person had would
-    // leave out lotes that the search above found, and selectLotes selects only listed lotes.
     await run("clearFilters", {});
     await run("setSort", { sort: "deadline" });
 
@@ -325,7 +313,6 @@ function searchPlan(question: string, today: string | undefined): Plan {
     formatReplyFromSummary(await run("searchLotes", buildSearchInput(question, today)));
 }
 
-/** The tool calls that this request needs, or null when the assistant does not know how to help. */
 function planFor(question: string, today: string | undefined): Plan | null {
   const lower = question.toLowerCase();
   const name = question.match(findIntent)?.[1];
@@ -384,15 +371,12 @@ async function execute(plan: Plan, tools: ToolExecutor): Promise<Executed> {
   return { calls, reply };
 }
 
-/** «muda o nome da empresa para X», and optionally «e mostra …» for after the confirmation. */
 const renameIntent = /^muda o nome da empresa para (.+?)(?: e (mostra .+))?$/i;
 
-/** What Prumod writes before the person's answers to the pending data changes (ModelInput.resume). */
 const ANSWERS_START = "--- Respostas da pessoa às alterações pedidas";
 const ANSWERS_END = "--- Fim das respostas ---";
 const ANSWERS_CLOSING = "Continue o pedido da pessoa com estas respostas.";
 
-/** The request's own question: the last user message that holds a turn's request marker. */
 function originalQuestion(messages: readonly AssistantModelMessage[]): string {
   const turn = messages
     .filter((message) => message.role === "user")
@@ -404,7 +388,6 @@ function originalQuestion(messages: readonly AssistantModelMessage[]): string {
 
 const REQUEST_MARKER = "\n\nPedido do utilizador:\n";
 
-/** A data change asked for in the request: one call, which then waits for the person or is refused. */
 async function renameRun(request: AssistantRunRequest, name: string): Promise<AssistantRunOutput> {
   const toolCallId = "call_scripted_rename";
   const input = { name };
@@ -432,7 +415,6 @@ async function renameRun(request: AssistantRunRequest, name: string): Promise<As
   };
 }
 
-/** After the person's answers: the rest of the request when it asked for a search, then what happened. */
 async function resumedRun(
   request: AssistantRunRequest,
   answers: string,
@@ -440,7 +422,6 @@ async function resumedRun(
   const rest = originalQuestion(request.messages).match(renameIntent)?.[2];
   const modelMessages: AssistantModelMessage[] = [];
 
-  // Each answer reads «ação: o que a pessoa decidiu. O que aconteceu.»; the reply keeps what happened.
   const lines = answers.split("\n").map((line) => {
     const at = line.indexOf(". ");
 
@@ -488,13 +469,10 @@ async function resumedRun(
   };
 }
 
-/** The person's answers, as Prumod wrote them for the model, or null when the request is not a resume. */
 function answersOf(content: string): string | null {
   const start = content.indexOf(ANSWERS_START);
   const end = content.indexOf(ANSWERS_END);
 
-  // Only the message that ends with the answers continues a request: a block earlier in a merged
-  // message is an account of past changes, and the new request follows it.
   if (start === -1 || end === -1 || !content.trimEnd().endsWith(ANSWERS_CLOSING)) return null;
 
   return content.slice(content.indexOf("\n", start) + 1, end).trim();
@@ -557,11 +535,6 @@ async function defaultScriptedHandler(request: AssistantRunRequest): Promise<Ass
   return { outcome: "completed", reply, modelMessages };
 }
 
-/**
- * Deterministic AssistantRuntime adapter for tests and local/testing runs without a live model
- * (design «Assistant loop»): runs real GuardedTools calls and records every received request.
- * It summarises with a fixed text, and records every summarising request.
- */
 export class ScriptedAssistantRuntime implements AssistantRuntime {
   readonly calls: AssistantRunRequest[] = [];
   readonly summaryCalls: AssistantSummarizeRequest[] = [];
@@ -576,7 +549,6 @@ export class ScriptedAssistantRuntime implements AssistantRuntime {
     this.summarizeHandler = summarizeHandler;
   }
 
-  /** A model that answers every call as unavailable, for `reason`, as the real runtime words it. */
   static unavailable(reason: AssistantUnavailableReason, now: () => Date = () => new Date()) {
     const reply = () => unavailableReply(reason, now());
 

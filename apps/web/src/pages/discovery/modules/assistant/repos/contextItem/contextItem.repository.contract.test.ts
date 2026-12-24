@@ -28,17 +28,11 @@ import type { ContextItemRepository } from "./contextItem.repository.js";
 import { InMemoryContextItemRepositorySpy } from "./InMemoryContextItemRepositorySpy.js";
 import { DrizzleContextItemRepository } from "./DrizzleContextItemRepository.server.js";
 
-// Shared contract test for both ContextItemRepository adapters: runs against
-// InMemoryContextItemRepositorySpy and DrizzleContextItemRepository as cairn_web. A person's items
-// are reachable only by that person, in that company.
-
-/** The person whose request's turn sends items: their company and their account. */
 interface TurnOwner {
   readonly companyId: string;
   readonly userId: string;
 }
 
-/** The items that a turn writes with its reply, and the reply's message id. */
 interface TurnWrites {
   readonly messageId: string;
   readonly items: readonly ContextItem[];
@@ -49,29 +43,19 @@ interface ContextItemFixture {
   companyB: string;
   userA: string;
   userB: string;
-  /** Three lotes that exist, for the items to refer to. */
   loteIds: readonly string[];
-  /** A concurso and its current anúncio, that a citation refers to. */
   concursoId: string;
   anuncioId: string;
   repository(): ContextItemRepository;
   reset(): Promise<void>;
-  /** Removes the person's account: their items stay with the company and no one can load them. */
   removeUser(userId: string): Promise<void>;
   removeCompany(companyId: string): Promise<void>;
-  /** The items stored for every person and company, loadable or not. */
   storedCount(): Promise<number>;
-  /** Marks the person's unsent item as sent with a message, as a request's turn does. */
   sendItem(item: ContextItem): Promise<void>;
-  /**
-   * A request's turn of the owner that sends the given item ids, whoever wrote them; with `writes`,
-   * the turn's reply also writes those items.
-   */
   sendTurn(owner: TurnOwner, sentIds: readonly string[], writes?: TurnWrites): Promise<void>;
   close(): Promise<void>;
 }
 
-/** The targets of a comment; a missing item has none, and a citation has none to read. */
 function targetsOf(item: ContextItem | undefined): ContextTargets | undefined {
   if (item === undefined) return undefined;
 
@@ -129,7 +113,6 @@ async function createDrizzleFixture(): Promise<
     removeLote(id: string): Promise<void>;
     removeConcurso(id: string): Promise<void>;
     removeAnuncio(id: string): Promise<void>;
-    /** Inserts a citation row of the fixture's concurso as cairn_web, bypassing the domain. */
     insertCitationRow(excerpt: string): Promise<void>;
   }
 > {
@@ -143,7 +126,6 @@ async function createDrizzleFixture(): Promise<
   const loteIds = [randomUUID(), randomUUID(), randomUUID()];
   const concursoId = randomUUID();
   const anuncioId = randomUUID();
-  /** The conversation each person's turns go to: the first turn starts it, later ones continue it. */
   const conversations = new Map<string, { readonly id: string; readonly messages: number }>();
 
   async function seed() {
@@ -319,7 +301,6 @@ function commentOf(
   return made.value;
 }
 
-/** A citation of the fixture's concurso and anúncio; an obra cites the lote it belongs to. */
 function citationOf(
   fixture: ContextItemFixture,
   owner: { companyId: string; userId: string },
@@ -359,7 +340,6 @@ function citationOf(
   return made.value;
 }
 
-/** A request's turn of the owner that sends the ids with its message, as the request's batch writes it. */
 function turnSending(
   owner: TurnOwner,
   sentIds: readonly string[],
@@ -791,7 +771,6 @@ function describeContract(name: string, createFixture: () => Promise<ContextItem
 
         const found = await repo.find(fixture.companyA, fixture.userA, item.id);
 
-        // result verification: the edit clears the reply that wrote the item, and the store keeps that
         expect(found?.writtenInMessageId).toBeNull();
         expect(found?.author).toBe("person");
       });
@@ -1044,7 +1023,6 @@ describe("DrizzleContextItemRepository, an excerpt that is only whitespace", () 
     await fixture?.close();
   });
 
-  // Every character that String.prototype.trim() removes: isValidExcerpt refuses a text of only these.
   const trimmed = Array.from({ length: 0x10000 }, (_, code) => String.fromCharCode(code)).filter(
     (char) => char.trim() === "",
   );
@@ -1052,7 +1030,6 @@ describe("DrizzleContextItemRepository, an excerpt that is only whitespace", () 
   it.each([...trimmed, "\t\n\r ", "\u00A0 \u3000"])(
     "refuses, as cairn_web, the excerpt %j, which holds only whitespace",
     async (excerpt) => {
-      // The wrapper's message names only the query; its cause is the database's check violation.
       await expect(fixture.insertCitationRow(excerpt)).rejects.toMatchObject({
         cause: { code: "23514", constraint: "context_item_citation_check" },
       });

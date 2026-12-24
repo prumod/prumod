@@ -36,7 +36,6 @@ import { ASSISTANT_UNAVAILABLE_NOW } from "../../domain/assistantUnavailable.js"
 
 const DEFAULT_MAX_ACTIONS = 10;
 
-/** The answers are not to the conversation's pending data changes: none is pending, or not these. */
 export class ChangeNotPending extends Exception("ChangeNotPending")<{ message: string }> {
   constructor(message = "Essas alterações já não estão à espera de resposta.") {
     super({ message });
@@ -48,40 +47,22 @@ export type ConfirmChangesException = ChangeNotPending | ConversationPositionCon
 export type ConfirmChangesDependencies = {
   readonly conversations: ConversationRepository;
   readonly preferences: AssistantPreferenceRepository;
-  /** Where a confirmation reads the company as it is when the change applies. */
   readonly companies: CompanyRepository;
-  /** The listing the confirmation's view is checked against, as a send checks its own. */
   readonly listLotes: ListLotesUseCase;
   readonly catalogue: ActionCatalogue<DiscoveryActionContext<Company>, DiscoveryView>;
   readonly runtime: AssistantRuntime;
   readonly modelInput?: ModelInput;
-  /** The request's log; without one, the lines carry no request id. */
   readonly log?: Log;
   readonly maxActions?: number;
-  /** The Worker's subrequest limit; only a test lowers it. */
   readonly subrequestLimit?: number;
 };
 
-/**
- * What a send answers: the reply of the resumed request, the view it ends with and the screen it
- * opened, because the resumed run may act on the view and may write comments and citations.
- */
 export type ConfirmChangesReply = SendMessageReply;
 
 export type ConfirmChangesOutcome = Result<ConfirmChangesReply, ConfirmChangesException>;
 
 type Answered = StepAnswer;
 
-/**
- * Applies the data changes the person confirmed and continues the same request within its 10
- * actions (design «Assistant loop», «Confirmar?»). The pending steps and their inputs are the
- * stored ones: only the person's answers and the view they have come with the call. The resumed run
- * does what a send's run does: the view actions apply at once on that view, and the assistant may
- * comment and cite (the items wait unsent, written in this message). An answer to a step that is not
- * pending fails the whole call, so nothing applies twice. «Desligado» by now refuses a confirmed
- * change. The assistant's reply to the answers is stored even when the model is unavailable,
- * because the confirmed changes are already applied.
- */
 export class ConfirmChangesUseCase {
   private readonly loop: AssistantLoop;
   private readonly maxActions: number;
@@ -128,8 +109,6 @@ export class ConfirmChangesUseCase {
 
     if (message === undefined || lastRun === undefined) return err(new ChangeNotPending());
 
-    // A change left `applying` by a confirmation that failed is settled with the answers: the page
-    // may still show it waiting, so it may be named, and it need not be.
     const unfinished = lastRun.steps.filter(
       (step) => step.confirmation === "pending" || step.confirmation === "applying",
     );
@@ -137,7 +116,6 @@ export class ConfirmChangesUseCase {
     const unfinishedIds = new Set(unfinished.map((step) => step.id));
     const answeredIds = new Set(input.answers.map((answer) => answer.stepId));
 
-    // Every pending change is answered, once each, and nothing that is already answered.
     if (
       unfinished.length === 0 ||
       answeredIds.size !== input.answers.length ||
@@ -155,7 +133,6 @@ export class ConfirmChangesUseCase {
 
     const { view } = await requestViewOf(this.dependencies.listLotes, context, input.view);
 
-    // The assistant's own comments and citations are written with the message they continue.
     const written = new RequestContextItems(message.id);
 
     const tools = new GuardedTools({
@@ -182,8 +159,6 @@ export class ConfirmChangesUseCase {
 
     const answered: Answered[] = [];
 
-    // One change at a time, each recorded before the next: a failure later on cannot leave an
-    // applied change shown as pending, and a request that lost its claim writes nothing more.
     for (const step of unfinished) {
       const answer =
         step.confirmation === "applying"
@@ -201,8 +176,6 @@ export class ConfirmChangesUseCase {
       answered.push(answer.value);
     }
 
-    // The resumed run reads and limits by the company as the applied changes left it: only an
-    // edit of the company changes it.
     const editedCompany = unfinished.some(
       (step, index) =>
         step.action === "updateCompanyProfile" && answered[index]?.outcome === "applied",
@@ -217,7 +190,6 @@ export class ConfirmChangesUseCase {
     const finished = await this.loop
       .resume({ conversation: loaded, answers, tools, maxActions: this.maxActions, signal })
       .catch((cause: unknown) => {
-        // The person closing the page is not a failure.
         if (!signal?.aborted)
           this.log.error("assistant_loop_failed", { call: "confirm", ...describeError(cause) });
 
@@ -288,15 +260,10 @@ export class ConfirmChangesUseCase {
     });
   }
 
-  /** The company as it is now: another change, or another person's edit, may have altered it. */
   private refreshCompany(tools: GuardedTools) {
     return useCurrentCompany(this.dependencies.companies, tools);
   }
 
-  /**
-   * A confirmed change applies now, with its old value read now; a cancelled one stays as asked.
-   * Each answer's first write holds the request's claim (`ConfirmedChanges`).
-   */
   private async answerStep(
     changes: ConfirmedChanges,
     tools: GuardedTools,
@@ -315,7 +282,6 @@ export class ConfirmChangesUseCase {
       });
     }
 
-    // «Desligado» refuses the change without reading anything.
     if (mode === "off") {
       return changes.record(confirmedAnswer(step.id, dataChangesOffStep(step.action, step.input)));
     }
@@ -331,7 +297,6 @@ export class ConfirmChangesUseCase {
   }
 }
 
-/** The step as the conversation now holds it, once its answer is stored. */
 function withAnswer(
   step: StoredAssistantStep,
   answered: ReadonlyMap<string, Answered>,

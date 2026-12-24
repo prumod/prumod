@@ -8,8 +8,6 @@ import { companyTable } from "../../../company/company.server.js";
 import { Access } from "../../domain/Access.entity.js";
 import { DrizzleAccessRepository } from "./DrizzleAccessRepository.server.js";
 
-// Two guest administrators signing in at once. Postgres alone decides this interleaving, so the
-// in-memory adapter has no counterpart; the shared behaviour is in the contract test.
 describe("DrizzleAccessRepository guest grants under contention", () => {
   let database: DisposableDatabase;
   let repository: DrizzleAccessRepository;
@@ -58,7 +56,6 @@ describe("DrizzleAccessRepository guest grants under contention", () => {
     const holder = await database.admin.connect();
 
     try {
-      // Holding the current administrator's row makes both grants start before either commits.
       await holder.query("BEGIN");
       await holder.query("SELECT 1 FROM user_access WHERE user_id = 'helena' FOR UPDATE");
 

@@ -2,9 +2,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { PostHogAlertClient } from "./PostHogAlertClient.server.js";
 
-// Design «A person's privacy»: each alert event builder sends only its allowed keys.
-
-/** The only keys an alert's body may hold: anything else fails the parse. */
 const PostedBody = z.strictObject({
   api_key: z.string(),
   event: z.string(),
@@ -37,7 +34,6 @@ describe("an assistant alert", () => {
 
       await new PostHogAlertClient("phc_test", post).send(alert);
 
-      // communication verification
       expect(posted).toEqual([
         {
           url: "https://eu.i.posthog.com/i/v0/e/",
@@ -58,7 +54,6 @@ describe("an assistant alert", () => {
 
     await new PostHogAlertClient(undefined, post).send("assistant_spend_limit_reached");
 
-    // communication verification
     expect(posted).toEqual([]);
     expect(warned.mock.calls).toEqual([
       [JSON.stringify({ event: "assistant_alert", alert: "assistant_spend_limit_reached" })],
@@ -73,7 +68,6 @@ describe("an assistant alert", () => {
       throw new TypeError("fetch failed");
     });
 
-    // result verification
     await expect(client.send("assistant_model_failed")).resolves.toBeUndefined();
     expect(failed.mock.calls).toEqual([
       [

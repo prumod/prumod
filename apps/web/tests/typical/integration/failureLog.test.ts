@@ -5,14 +5,6 @@ import { getServerFunction, serverFunctionId } from "../../support/serverFunctio
 import { signInWithFakeGoogle } from "../../support/testAuth.js";
 import { createTestApplication, type TestApplication } from "../../support/testSupport.js";
 
-// Typical test (design «A person's privacy»): when the database fails, the compiled Worker logs which
-// request failed and why, and neither its log nor its answer holds the failed query's SQL or
-// parameters. By default TanStack Start logs nothing and sends the raw error to the browser, and Better
-// Auth prints it, so only the real Worker shows that src/start.ts and the auth logger replace that. The missing tables stay missing: each
-// test breaks its own.
-//
-// Run `bun run build` first: the test Worker serves apps/web/dist.
-
 const ana = { sub: "google-ana", email: "ana@exemplo.test", emailVerified: true, name: "Ana" };
 const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;
 
@@ -45,7 +37,6 @@ afterAll(async () => {
   await application?.close();
 }, 60_000);
 
-/** The Worker's log lines that carry the request's id, once there is one. */
 async function linesOf(requestId: string) {
   return vi.waitFor(
     () => {
@@ -62,7 +53,6 @@ async function linesOf(requestId: string) {
   );
 }
 
-/** What a failed query's error says: its SQL, the person's id and the session's token. */
 function expectNoQuery(text: string) {
   expect(text).not.toMatch(/Failed query|params:|user-ana/);
 
@@ -74,7 +64,6 @@ function expectNoQuery(text: string) {
 
 describe("a failed database query", () => {
   it("in a server function is one request_failed line under the answer's X-Request-ID", async () => {
-    // Input the validator refuses is the caller's mistake: it gets an id and leaves no line.
     const refused = await getServerFunction(application, "getConcurso", { cookie });
     const refusedId = refused.headers.get("x-request-id") ?? "";
 
@@ -85,7 +74,6 @@ describe("a failed database query", () => {
     const response = await getServerFunction(application, "getConversation", { cookie });
     const requestId = response.headers.get("x-request-id") ?? "";
 
-    // Start answers a thrown error as a serialized reply, which the browser's client rethrows.
     const body = await response.text();
 
     expect(body).toContain("Request failed. Try again.");

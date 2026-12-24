@@ -6,10 +6,6 @@ import { giveAssistantLogin } from "@prumod/db/roleLogins";
 import { createDisposableDatabase } from "../support/disposableDatabase.ts";
 import type { DisposableDatabase } from "../support/disposableDatabase.ts";
 
-// Each stage of the assistant origin signs in as its own login. The deploy creates it, as the
-// database owner, a member of cairn_assistant: a stage reads what cairn_assistant reads and nothing
-// more, and a stage's login is not the other stage's.
-
 const stages = [
   ["assistant_testing", "testing-login-password-0123456789-abcdef"],
   ["assistant_production", "production-login-password-0123456789-abcd"],
@@ -38,7 +34,6 @@ const signedInAs = (role: string, password: string) => {
   return createDb({ DATABASE_URL: url.toString() });
 };
 
-// The message of a failure and of its cause, where the driver wraps the database's error.
 const refusal = async (db: Database, statement: string) => {
   try {
     await db.execute(sql.raw(statement));

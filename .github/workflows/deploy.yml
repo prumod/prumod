@@ -43,12 +43,7 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
-          # Testing is read-only (packages/infra/src/deployment.ts): no Google sign-in, no bootstrap
-          # administrator and the assistant off, so the deploy reads none of their inputs.
-          # The password the deploy gives cairn_collector; COLLECTOR_DATABASE_URL in the collector's
-          # environment holds the same one.
           CAIRN_COLLECTOR_PASSWORD: ${{ secrets.CAIRN_COLLECTOR_PASSWORD }}
-          # The installation's company, created once by the deploy's insert-only seed.
           COMPANY_NAME: ${{ vars.COMPANY_NAME }}
           COMPANY_MORADA: ${{ vars.COMPANY_MORADA }}
           COMPANY_LOCATION_LABEL: ${{ vars.COMPANY_LOCATION_LABEL }}

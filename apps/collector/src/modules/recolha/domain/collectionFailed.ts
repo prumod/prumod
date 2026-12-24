@@ -19,12 +19,6 @@ type CollectionFailed = {
   sqlState?: string;
 };
 
-/**
- * The `collection_failed` event as one JSON log line. It carries only the event name, a reason
- * from a closed list and, for an unexpected error, that error's class name and SQLSTATE: never
- * anúncio content, links, error messages, SQL parameters or credentials. A thrown value that is
- * not an Error adds nothing.
- */
 export function collectionFailedEvent(
   reason: CollectionFailureReason,
   error?: Error | null,

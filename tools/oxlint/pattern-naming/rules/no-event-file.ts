@@ -2,7 +2,6 @@ import { defineRule } from "@oxlint/plugins";
 
 const EVENT_FILE = /\.event\.[cm]?[jt]sx?$/;
 
-/** Decision 11: The .event file suffix is dropped. */
 export const noEventFileRule = defineRule({
   meta: {
     type: "problem",

@@ -1,9 +1,6 @@
 import type { CandidateLoteReadModel } from "./candidateLote.readModel.js";
 import type { LoteFilter } from "./lote.filter.js";
 
-/**
- * The concurso's entidade adjudicante among the chosen ones; none chosen applies no filter.
- */
 export class EntidadeFilter implements LoteFilter {
   private readonly chosen: ReadonlySet<string>;
 

@@ -3,7 +3,6 @@ import { defineRule } from "@oxlint/plugins";
 const PRESENTER_FILE = /\.presenter\.[cm]?[jt]sx?$/;
 const PRESENTER_TYPE = /Presenter$/;
 
-/** Decision 2: No *.presenter.ts files and no types ending in Presenter. */
 export const noPresenterRule = defineRule({
   meta: {
     type: "problem",

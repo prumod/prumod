@@ -23,11 +23,6 @@ import {
 import { winterInstant } from "../../support/discoveryWorld.js";
 import { isoDate } from "../../support/tables.js";
 
-// The assistant writes a comment in its reply; the person never sends it. Its text must never reach
-// the model later: not in the stored tool calls that a later turn replays, not in the summary a
-// compaction writes (design «History stored as sent», #200, story 35). The text reaches the model
-// only with the turn it was sent in.
-
 const ESCOLA = "Escola Básica de Marrazes";
 const SECRET = "Texto rascunho do assistente, que a pessoa não enviou";
 
@@ -55,10 +50,6 @@ function worldWith(titulo: string): World {
   };
 }
 
-/**
- * A run in which the model writes a comment, as the AI SDK adapter stores it: the tool call with
- * its input (the text included), the tool's result, then the reply.
- */
 async function commentRun(
   request: AssistantRunRequest,
   loteId: string,
@@ -85,7 +76,6 @@ const plainRun: AssistantRunOutput = {
   modelMessages: [{ role: "assistant", content: "Feito." }],
 };
 
-/** Turn 1 of a conversation: the model writes the comment; the person sends nothing. */
 async function firstTurnWritesComment(world: World) {
   await ensureSeeded(world);
 
@@ -128,7 +118,6 @@ async function firstTurnWritesComment(world: World) {
   return { useCase, requests, written, view, runtime, contexts: world.store.contexts() };
 }
 
-/** Every message the model reads in one request, as text: what must not hold the comment's text. */
 function everythingRead(request: AssistantRunRequest | undefined): string {
   return JSON.stringify(request?.messages ?? []);
 }
@@ -147,7 +136,6 @@ describe("the assistant's unsent comment text never reaches a later turn", () =>
 
     expect(second.isOk).toBe(true);
 
-    // result verification: the stored tool call of turn 1 is replayed, and it holds no text
     expect(everythingRead(requests[1])).toContain("comment");
     expect(everythingRead(requests[1])).not.toContain(SECRET);
   });
@@ -169,7 +157,6 @@ describe("the assistant's unsent comment text never reaches a later turn", () =>
       position: 2,
     });
 
-    // result verification: neither the assistant's text nor the person's edit reaches the model
     expect(everythingRead(requests[1])).not.toContain(SECRET);
     expect(everythingRead(requests[1])).not.toContain("Texto que a Ana escreveu");
   });
@@ -194,7 +181,6 @@ describe("the assistant's unsent comment text never reaches a later turn", () =>
     const world = worldWith(ESCOLA);
     const { requests, view, runtime, contexts } = await firstTurnWritesComment(world);
 
-    // A limit of one token compacts once five exchanges are stored: the sixth request summarises the first.
     world.modelInput = new ModelInput(1);
 
     const compacting = makeSendUseCase(world, runtime);
@@ -210,13 +196,11 @@ describe("the assistant's unsent comment text never reaches a later turn", () =>
       expect(outcome.isOk).toBe(true);
     }
 
-    // result verification: the summarising call was made, and it never read the comment's text
     const summarised = runtime.summaryCalls;
 
     expect(summarised.length).toBeGreaterThan(0);
     expect(JSON.stringify(summarised)).not.toContain(SECRET);
 
-    // result verification: the model's last input holds the summary, and not the text either
     expect(everythingRead(requests.at(-1))).not.toContain(SECRET);
 
     expect(await contexts.unsentOf(world.company.id, ANA_ID)).toHaveLength(1);

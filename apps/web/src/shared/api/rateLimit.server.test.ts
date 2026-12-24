@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { enforceRateLimit, type RateLimiters } from "./rateLimit.server.js";
 
-/** Counts exactly, as Cloudflare's binding does within one location. */
 function limiterOf(cap: number) {
   const counts = new Map<string, number>();
 
@@ -30,7 +29,6 @@ const accountLimits = (userId: string) =>
     { name: "send-account", max: 20, identity: userId },
   ] as const;
 
-/** The status of each request, sent one after the other: 200 when the limits let it through. */
 async function statusesOf(attempts: readonly (() => Promise<void>)[]) {
   return attempts.reduce<Promise<number[]>>(async (previous, attempt) => {
     const statuses = await previous;

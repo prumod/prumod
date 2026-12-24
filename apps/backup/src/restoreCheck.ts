@@ -24,32 +24,21 @@ import { runTool } from "./pgTool";
 import { assertCollectionDump } from "./tableOfContents";
 
 export type RestoreCheckOptions = {
-  /** The folder with collection.dump and manifest.json. */
   dumpFolder: string;
-  /** The checked-out migrations folder, copied up to the manifest's last migration. */
   migrationsFolder: string;
-  /** A connection that may create and drop databases, such as the CI service container's superuser. */
   adminUrl: string;
-  /** The previous backup's manifest: no table count may fall below its count. */
   previous?: Manifest;
   pgRestore?: string;
 };
 
 export type RestoreCheckOutcome = {
   manifest: Manifest;
-  /** The migration folders the scratch database was migrated with; the last one is the manifest's. */
   migrations: string[];
 };
 
-/**
- * Restores the dump into a fresh database migrated to the manifest's last migration. It passes only when
- * the checksum, the restored row counts and the previous backup's counts agree. The scratch database
- * is dropped in every case.
- */
 export async function restoreCheck(options: RestoreCheckOptions): Promise<RestoreCheckOutcome> {
   const { dumpFolder, migrationsFolder, adminUrl, previous, pgRestore = "pg_restore" } = options;
 
-  // Refuses a malformed admin URL before anything connects, as dumpCollection does.
   parseConnection(adminUrl);
 
   const manifest = parseManifest(await readFile(join(dumpFolder, manifestFileName), "utf8"));

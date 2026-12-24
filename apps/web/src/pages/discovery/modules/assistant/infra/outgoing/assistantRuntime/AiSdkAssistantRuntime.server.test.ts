@@ -19,7 +19,6 @@ const request = {
   maxSteps: 1,
 };
 
-/** A Workers AI binding that always fails with `message`, as `env.AI.run` does, and counts its calls. */
 function failingBinding(message: string) {
   const calls = { count: 0 };
 
@@ -36,7 +35,6 @@ function failingBinding(message: string) {
 
 const LoggedFailure = z.object({ event: z.string(), statusCode: z.number().optional() });
 
-/** The status code of each `assistant_provider_failed` line the runtime logged. */
 function loggedStatusCodes(spy: MockInstance<typeof console.error>) {
   return spy.mock.calls
     .map(([line]) => LoggedFailure.parse(JSON.parse(String(line))))
@@ -48,8 +46,6 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-// workers-ai-provider turns a binding's internal code into an HTTP status. The AI SDK's
-// `maxRetries` retries by that status, so these cases record what it would see.
 describe("a Workers AI failure through the real provider", () => {
   it("reaches the runtime as HTTP 429 for capacity (3040), which gets one retry", async () => {
     const errors = vi.spyOn(console, "error").mockImplementation(() => {});
@@ -63,12 +59,10 @@ describe("a Workers AI failure through the real provider", () => {
       createWorkersAI({ binding: binding as never })("model"),
     );
 
-    // result verification
     await expect(runtime.run(request)).resolves.toMatchObject({
       outcome: "unavailable",
       unavailableReason: "error",
     });
-    // state verification
     expect(calls.count).toBe(2);
     expect(loggedStatusCodes(errors)).toEqual([429]);
   });
@@ -85,12 +79,10 @@ describe("a Workers AI failure through the real provider", () => {
       createWorkersAI({ binding: binding as never })("model"),
     );
 
-    // result verification
     await expect(runtime.run(request)).resolves.toMatchObject({
       outcome: "unavailable",
       unavailableReason: "dailyLimit",
     });
-    // state verification
     expect(calls.count).toBe(1);
     expect(loggedStatusCodes(errors)).toEqual([429]);
   });
@@ -129,7 +121,6 @@ describe("a tool that throws", () => {
         ),
     };
 
-    // result verification
     await expect(runtime.run({ ...request, tools: failing, maxSteps: 3 })).resolves.toMatchObject({
       outcome: "unavailable",
       unavailableReason: "error",

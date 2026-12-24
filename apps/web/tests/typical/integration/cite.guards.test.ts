@@ -35,13 +35,6 @@ import {
   EVERY_CONCURSO,
 } from "../../support/assistantWorld.js";
 
-// Typical test (risk decision; design «Comments and citations (context)», «Limits»): a citation
-// refers only to a concurso, a lote and an anúncio that exist and that the company's radius
-// admits, a refusal writes nothing, a lote that a smaller radius leaves outside is refused as
-// outside the radius (403), and the context shows what the radius admits and no more. It runs on
-// both adapters of ContextItemRepository and both adapters of LoteRepository. The scenarios of
-// features/assistant/cite-an-excerpt.feature cover the happy path.
-
 const ESCOLA = "Escola Básica de Marrazes";
 const MERCADO = "Mercado Municipal de Pombal";
 const MISTO = "Concurso Misto";
@@ -109,7 +102,6 @@ function worldOf(store: AssistantStore): World {
   return world;
 }
 
-/** A lote repository that notes the name of each method it runs, in order, and runs it. */
 class RecordingLoteRepository implements LoteRepository {
   readonly calls: string[] = [];
 
@@ -173,14 +165,12 @@ function servicesOf(world: World, lotes: LoteRepository = world.store.lotes()) {
   };
 }
 
-/** The summaries of these concursos, as the discovery boundary gives them to the company's radius. */
 function summariesOf(world: World, company: Company, concursoIds: readonly string[]) {
   const concursos = new GetCitableConcursoUseCase({ lotes: world.store.lotes(), places });
 
   return concursos.executeMany(contextOf(world, company), concursoIds);
 }
 
-/** The lote of a concurso whose title holds `word` and whose obra is `obra`. */
 async function loteOf(world: World, word: string, obra: string) {
   await ensureSeeded(world);
 
@@ -218,7 +208,6 @@ function contextOf(world: World, company: Company = world.company) {
   return { ...contextFor(world), company };
 }
 
-/** The error of a citation that the use case refuses; a citation that is stored fails the test. */
 async function refusalOf(world: World, input: CiteInputDto, company?: Company) {
   await ensureSeeded(world);
 
@@ -249,7 +238,6 @@ async function viewOf(world: World, company?: Company): Promise<ContextView> {
   return (await servicesOf(world).getContext.execute(contextOf(world, company))).getOrThrow();
 }
 
-/** The company with a smaller radius: the same company, as the profile update leaves it. */
 function withRadius(company: Company, radiusKm: number) {
   return new Company(
     company.id,

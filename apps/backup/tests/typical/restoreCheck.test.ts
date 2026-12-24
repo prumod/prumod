@@ -27,7 +27,6 @@ import {
 
 const collectionTablesMigration = "20261202170524_collection_tables";
 
-/** How many scratch databases the restore check has left behind. */
 async function scratchDatabases(): Promise<number> {
   const { rows } = await withAdmin((client) =>
     client.query<{ n: number }>(
@@ -100,7 +99,6 @@ describe("#270 restore check", () => {
     expect(result.migrations).not.toContain(newestMigration);
   });
 
-  /** The message of the rejected restore check, or an empty string when it passes. */
   const failureOf = async (adminUrlValue: string): Promise<string> => {
     try {
       await restoreCheck({ dumpFolder, migrationsFolder, adminUrl: adminUrlValue });

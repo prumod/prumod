@@ -15,9 +15,6 @@ const SHOW = { timeout: 30_000 };
 
 const { Before, After, Given, When, Then } = createBdd();
 
-// Where each place that the scenarios name is: CAOP2025 codes and the representative point
-// (packages/shared/src/places). The browser steps seed the database with SQL, so they spell out
-// the few places they use instead of importing the catalogue.
 type Place = {
   placeKind: string;
   placeId: string | null;
@@ -139,7 +136,6 @@ const places = new Map<string, Place>([
   ],
 ]);
 
-// The request the discovery page makes for the listing, learned once from an approved person.
 let listLotesRequest: { url: string; headers: Record<string, string> } | undefined;
 
 Before(async () => {
@@ -241,8 +237,6 @@ export async function insertLote(concurso: string, row: Readonly<Record<string, 
   );
 }
 
-// Preconditions
-
 Given(
   /^que a empresa «Prumod de teste» fica em Leiria e tem o raio de pesquisa de 50 km$/,
   async () => {
@@ -273,15 +267,12 @@ Given(
   },
 );
 
-// Actions
-
 When(/^(?:a|o) (\p{L}+) abre a descoberta$/u, async ({ browser }, name) => {
   const { page } = await actorFor(browser, name);
 
   await page.goto("/");
 });
 
-// An approved person opens the page once, and the request it makes for the listing is kept.
 async function learnListLotesRequest(
   browser: Browser,
   request: Parameters<typeof signInWithFakeGoogle>[0],
@@ -317,8 +308,6 @@ async function learnListLotesRequest(
     await addSessionCookies(context, ORIGIN, cookies);
     const page = await context.newPage();
 
-    // The page asks for other things first (its sign-in options), so the request is picked by
-    // the compiled id of listLotes.
     const listLotesPath = "/_serverFn/" + serverFunctionId("listLotes");
 
     const requested = page.waitForRequest(
@@ -384,8 +373,6 @@ Then(
       ).toHaveAttribute("aria-expanded", "false", SHOW);
   },
 );
-
-// Observations
 
 Then(/^o resumo do concurso «([^»]+)» mostra:$/, async ({ browser }, titulo, table: DataTable) => {
   const { page } = await actorFor(browser, "Ana");
@@ -454,7 +441,6 @@ Then(
 Then(/^(?:a|o) (\p{L}+) não vê o concurso «([^»]+)»$/u, async ({ browser }, name, titulo) => {
   const { page } = await actorFor(browser, name);
 
-  // The table has loaded: a listed concurso is there. Only then can a missing one mean anything.
   await expect(page.locator("tbody[aria-label]").first()).toBeVisible(SHOW);
   await expect(page.locator(`tbody[aria-label="${titulo}"]`)).toHaveCount(0);
 });

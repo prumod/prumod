@@ -7,9 +7,6 @@ function selectedCount(count: number) {
   return count === 1 ? "1 lote selecionado" : `${count} lotes selecionados`;
 }
 
-// The actions on the selected lotes, shown while there is a selection (PRD story 26). «Abrir» acts
-// on exactly one lote, «Comparar» on 2 to 4 and «Comentar» on one or more; a read-only stage, which
-// keeps no comment, gives no `onComment` and shows no «Comentar».
 export function SelectionBar({
   count,
   onOpen,

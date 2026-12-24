@@ -2,12 +2,6 @@ import type { CollectionRunFailureReason } from "../../domain/collectionRun";
 import { collectionFailedEvent } from "../../domain/collectionFailed";
 import type { CollectAnunciosUseCase } from "./collectAnuncios.useCase";
 
-/**
- * Runs one recolha and reports a failed one as the `collection_failed` event. Returns the process
- * exit code: 0 after a successful run, 1 after a failed one. An error it does not expect is
- * reported as `unexpected`, with its class name and SQLSTATE only, and never thrown on: its
- * message can quote anúncio content and SQL parameters.
- */
 export async function runRecolha(
   collect: CollectAnunciosUseCase,
   log: (line: string) => void,

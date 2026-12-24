@@ -2,26 +2,17 @@ import type { CategoriaId } from "@prumod/shared/categorias";
 import type { RecolhaRun } from "@prumod/shared/recolha";
 import type { ConcursoSeed, DiscoverySeed, LoteSeed, PlaceSeed } from "./discoverySeed.js";
 
-// A fixed, invented dataset for the local development database (`bun run dev:db`). Every entidade,
-// concurso and number is fictional, and the links point to `.test` domains. The lotes lie around
-// Leiria, where `bun run dev:db` puts the company, with a few farther away so the search radius
-// has something to leave out. Dates are days from today, so the dataset keeps open prazos and a
-// recent recolha whenever it is seeded, and stays the same during a day.
-
-/** Where `bun run dev:db` puts the company: Leiria. */
 const LEIRIA = { latitude: 39.7436, longitude: -8.8071 };
 
 const RECOLHA_DAYS = 14;
 
 type Alteracao = {
-  /** Days from today, negative for the past. */
   published: number;
   motivo: string;
   descricao: string;
 };
 
 type Obra = {
-  /** The lote's own title; without one, the concurso's. */
   obra?: string;
   place: PlaceSeed;
   euros: number | null;
@@ -33,9 +24,7 @@ type Entry = {
   titulo: string;
   entidade: string;
   plataforma?: string;
-  /** Days from today, negative for the past. */
   published: number;
-  /** Days from today at 17:00, or null for «Prazo de entrega não indicado no anúncio». */
   deadline: number | null;
   intencaoCancelamento?: boolean;
   lotesAlterados?: boolean;
@@ -70,7 +59,6 @@ const at = (concelho: string, freguesia: string, distrito = "Leiria"): PlaceSeed
 });
 
 const entries: Entry[] = [
-  // Open, inside the default radius of 50 km.
   {
     titulo: "Requalificação da Rua das Oliveiras e envolvente",
     entidade: VALE_DO_SOL,
@@ -306,7 +294,6 @@ const entries: Entry[] = [
     ],
   },
 
-  // Open, outside the default radius.
   {
     titulo: "Requalificação do Mercado Municipal de Salir",
     entidade: VALE_DO_SOL,
@@ -383,7 +370,6 @@ const entries: Entry[] = [
     ],
   },
 
-  // The prazo has ended.
   {
     titulo: "Substituição das coberturas do pavilhão gimnodesportivo de Amor",
     entidade: VALE_DO_SOL,
@@ -414,7 +400,6 @@ const entries: Entry[] = [
     obras: [{ place: at("Batalha", "São Mamede"), euros: 890_000, prazoDias: 240, categoria: "1" }],
   },
 
-  // «Prazo de entrega não indicado no anúncio».
   {
     titulo: "Manutenção de espaços verdes da Maceira",
     entidade: MONTE_VERDE,
@@ -431,7 +416,6 @@ const entries: Entry[] = [
     obras: [{ place: at("Pombal", "Guia"), euros: 140_000, prazoDias: 60, categoria: null }],
   },
 
-  // Intenção de cancelamento.
   {
     titulo: "Requalificação da frente ribeirinha do Lis",
     entidade: VALE_DO_SOL,
@@ -449,7 +433,6 @@ const entries: Entry[] = [
     ],
   },
 
-  // Lotes that the anúncio places broadly, or not at all.
   {
     titulo: "Conservação corrente das estradas municipais",
     entidade: SERRA_DOURADA,
@@ -529,7 +512,6 @@ const dateOf = (today: Date, offset: number) => day(today, offset).toISOString()
 const deadlineOf = (today: Date, offset: number | null) =>
   offset === null ? null : new Date(day(today, offset).getTime() + 17 * 3_600_000);
 
-/** The numero and link of a seeded anúncio: invented, and a link to a `.test` domain. */
 const anuncioOf = (numero: string) => ({
   numero,
   link: `https://dre.example.test/anuncios/${numero.replace("/", "-")}`,
@@ -576,10 +558,6 @@ function lotesOf(entry: Entry): LoteSeed[] {
   }));
 }
 
-/**
- * The recolha of each of the last days, as the collector would have left it: the anúncios the
- * concursos seeded for that day, none on a day without one, and a failed run on one day.
- */
 function recolhasOf(concursos: ReadonlyMap<string, ConcursoSeed>, today: Date) {
   const countByDate = new Map<string, number>();
 
@@ -600,11 +578,6 @@ function recolhasOf(concursos: ReadonlyMap<string, ConcursoSeed>, today: Date) {
   );
 }
 
-/**
- * The fictional discovery data for the local database: concursos with their anúncios and
- * alterações, their lotes in several states, places, values and prazos, and the recolhas of the
- * last two weeks. `now` fixes the day the dates count from, so the same day gives the same data.
- */
 export function localDiscoverySeed(now: Date): DiscoverySeed {
   const today = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
 

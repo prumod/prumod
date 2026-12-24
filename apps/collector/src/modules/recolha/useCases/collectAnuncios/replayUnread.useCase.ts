@@ -9,7 +9,6 @@ import type { RecolhaRepository } from "../../repos/recolha/recolha.repository";
 import type { PlaceCatalogue } from "@prumod/shared/places";
 import { AnuncioStore } from "./anuncioStore";
 
-/** An item of the replay that the source could not fetch this time: the next replay reads it again. */
 export class ReplayAnuncioUnavailable extends Exception("ReplayAnuncioUnavailable")<{
   message: string;
 }> {
@@ -18,7 +17,6 @@ export class ReplayAnuncioUnavailable extends Exception("ReplayAnuncioUnavailabl
   }
 }
 
-/** The replay read every item, but some are still «por ler»: the parser or the database refuses them. */
 export class ReplayAnuncioStillUnread extends Exception("ReplayAnuncioStillUnread")<{
   message: string;
 }> {
@@ -29,13 +27,6 @@ export class ReplayAnuncioStillUnread extends Exception("ReplayAnuncioStillUnrea
 
 export type ReplayException = ReplayAnuncioUnavailable | ReplayAnuncioStillUnread;
 
-/**
- * Reads again every «por ler» item the recolha stored, whatever its date, oldest first, and stores
- * it as the hourly run does: an alteração joins its concurso and an empreitada opens one. Each
- * date's count of empreitadas is refreshed, so its state reads as it would have; its last outcome
- * stays as it was; a date counted wrongly by an interrupted replay is counted again at the start.
- * The result is ok only when no item is left «por ler».
- */
 export class ReplayUnreadUseCase {
   private readonly store: AnuncioStore;
 
@@ -57,14 +48,11 @@ export class ReplayUnreadUseCase {
   async execute(): Promise<Result<{ readonly replayed: number }, ReplayException>> {
     const { source, recolhas } = this.dependencies;
 
-    // A replay that stopped halfway may have stored items without counting their date.
     await this.refreshCounts(await recolhas.staleCountDates());
 
     const items = await recolhas.listPorLer();
     let unavailable = 0;
 
-    // The items come oldest first, so a date's items are together: count each date as soon as its
-    // items are stored, and a later failure leaves the earlier dates right.
     for (const date of [...new Set(items.map((item) => item.publicationDate))]) {
       for (const previous of items.filter((item) => item.publicationDate === date)) {
         const item = {
@@ -87,7 +75,6 @@ export class ReplayUnreadUseCase {
     return ok({ replayed: items.length });
   }
 
-  /** The date's empreitadas now include the replayed ones; its outcome and run time stay. */
   private async refreshCounts(dates: readonly string[]) {
     const { recolhas, batches } = this.dependencies;
 

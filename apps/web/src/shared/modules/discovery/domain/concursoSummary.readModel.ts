@@ -1,6 +1,5 @@
 import type { LotePlaceKind } from "./candidateLote.readModel.js";
 
-/** A lote as a citation's origin reads it: its number, and the place the company's radius measures. */
 export type LoteSummaryReadModel = {
   readonly id: string;
   readonly numero: number;
@@ -11,10 +10,6 @@ export type LoteSummaryReadModel = {
   readonly longitude: number | null;
 };
 
-/**
- * A concurso as a citation's origin reads it: its título, its anúncios' ids and numbers, and its
- * lotes' places. Nothing else of its data: no texto, no entidade, no plataforma.
- */
 export type ConcursoSummaryReadModel = {
   readonly id: string;
   readonly titulo: string;

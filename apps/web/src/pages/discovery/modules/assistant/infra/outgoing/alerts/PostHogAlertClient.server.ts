@@ -3,10 +3,8 @@ import type { AlertClient, AssistantAlert } from "../../../domain/assistantAlert
 
 const CAPTURE_URL = "https://eu.i.posthog.com/i/v0/e/";
 
-/** The one distinct id of the server's events, so that no event names a person. */
 const SERVER_DISTINCT_ID = "prumod-server";
 
-/** The body PostHog's capture endpoint receives: the project token, the event name, nothing else. */
 export function alertEventBody(token: string, alert: AssistantAlert) {
   return {
     api_key: token,
@@ -16,11 +14,6 @@ export function alertEventBody(token: string, alert: AssistantAlert) {
   };
 }
 
-/**
- * Sends alert events to PostHog in the EU (design «Production monitoring»), where the production
- * alerts e-mail the owner. Every alert is also a log line; with no project token (every stage but
- * production) the log line is all it does.
- */
 export class PostHogAlertClient implements AlertClient {
   constructor(
     private readonly token: string | undefined,

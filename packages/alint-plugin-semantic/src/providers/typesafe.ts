@@ -11,17 +11,11 @@ import { unknownModelError } from "./errors";
 
 export interface TypeSafeSettings {
   readonly apiKey: string;
-  /** Overrides the package default, `https://api.typesafe.ai/v1`. */
   readonly apiUrl?: string | undefined;
 }
 
 type ModelCatalog = Exit.Exit<ReadonlySet<string>, AiError.AiError>;
 
-/**
- * Builds a provider that checks each model against TypeSafe's model list before deciding. The
- * list is fetched once and shared by every rule of this provider. A failed fetch is not kept, so
- * the next evaluation fetches again.
- */
 export const createTypeSafeProvider = (settings: TypeSafeSettings): SemanticProvider => {
   const clientLayer = TypeSafeClient.layer({
     apiKey: Redacted.make(settings.apiKey),

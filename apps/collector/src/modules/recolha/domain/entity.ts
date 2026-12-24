@@ -1,4 +1,3 @@
-/** A thing with an id that changes over time; two entities are the same when their ids are. */
 export abstract class Entity {
   constructor(readonly id: string) {}
 

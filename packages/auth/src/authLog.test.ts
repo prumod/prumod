@@ -3,8 +3,6 @@ import { APIError } from "better-auth/api";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { authLogging } from "./authLog.js";
 
-// Typical test (design «A person's privacy»): what Better Auth logs reaches the log without its values.
-
 afterEach(() => {
   vi.restoreAllMocks();
 });

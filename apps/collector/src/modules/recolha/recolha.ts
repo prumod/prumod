@@ -1,4 +1,3 @@
-// The recolha module's public entry: the use case, its seams and their adapters.
 export type { AnuncioRead, ParsedAnuncio, ParsedLote, PrintedLocal } from "./domain/anuncio";
 
 export type {

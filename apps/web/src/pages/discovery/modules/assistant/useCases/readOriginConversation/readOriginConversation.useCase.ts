@@ -9,14 +9,8 @@ import type {
 
 export type ReadOriginConversationException = OriginRefusal;
 
-/** The person's session id travels with the context, because the origin judges the session itself. */
 export type OriginReadContext = ActionContext<Company> & { readonly sessionId: string };
 
-/**
- * The person asks for one of their own conversations through the assistant origin, and gets its
- * header, verified by the origin against the session, the approved access and the conversation's
- * ownership. It reads only: no model call, no write.
- */
 export class ReadOriginConversationUseCase {
   constructor(private readonly origin: AssistantOrigin) {}
 

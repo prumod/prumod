@@ -5,7 +5,6 @@ export const accessStatuses = ["pending", "approved", "revoked"] as const;
 
 export type AccessStatus = (typeof accessStatuses)[number];
 
-/** Refused when an administrator tries to approve or revoke their own access. */
 export class CannotChangeOwnAccess extends Exception("CannotChangeOwnAccess")<{
   message: string;
 }> {
@@ -16,7 +15,6 @@ export class CannotChangeOwnAccess extends Exception("CannotChangeOwnAccess")<{
 
 export type AccessChangeRefusal = CannotChangeOwnAccess | AdministratorRequired;
 
-// One person's access to the application. The id is the person's user id.
 export class Access extends Entity {
   constructor(
     readonly userId: string,

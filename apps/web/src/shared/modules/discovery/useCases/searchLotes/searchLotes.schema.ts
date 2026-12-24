@@ -36,11 +36,6 @@ const valorRangeSchema = z
   })
   .strict();
 
-/**
- * Input of the `searchLotes` read action: the page's filters and sort.
- * A distance above the company's radius is accepted so the action runs and reports `limited`.
- * A valor range with min > max is accepted so the listing runs without applying valor and reports it.
- */
 export const searchLotesInputSchema = z
   .object({
     distanceKm: z
@@ -100,10 +95,6 @@ export const searchLotesInputSchema = z
 
 export type SearchLotesInputDto = z.infer<typeof searchLotesInputSchema>;
 
-/**
- * Converts a read-tool search input into a complete DiscoverySearch with page defaults, with the
- * place, entidade and categoria ids resolved from the input's names.
- */
 export function toDiscoverySearch(
   input: SearchLotesInputDto,
   resolved: {

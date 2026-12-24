@@ -17,8 +17,6 @@ export type HandlerDeps = {
 
 type Refusal = "unauthorized" | "not_found" | "payload_too_large" | "internal_error";
 
-// Every answer, a refusal included, is no-store: a shared cache would otherwise replay one person's
-// conversation to whoever asks for the same path next.
 const noStore = { "cache-control": "no-store" };
 
 const refuse = (error: Refusal, status: number) =>
@@ -34,7 +32,6 @@ const conversationRoute =
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-// The Worker's id for this request. The assertion does not cover it, so only a UUID reaches the log.
 const requestIdOf = (request: Request): string | undefined => {
   const requestId = request.headers.get(requestIdHeader);
 
@@ -44,13 +41,9 @@ const requestIdOf = (request: Request): string | undefined => {
 const sha256Hex = (bytes: ArrayBuffer) =>
   createHash("sha256").update(new Uint8Array(bytes)).digest("hex");
 
-// A body that cannot be read in full, whether over the cap or cut off, reads as undefined.
 const readBody = (request: Request): Promise<ArrayBuffer | undefined> =>
   request.arrayBuffer().catch(() => undefined);
 
-// The body the request declares must be the body the origin reads. A declared length must equal the bytes
-// read, however it is spelled. Bun gives a GET no body bytes, so a GET that declares a transfer-encoding
-// would carry bytes the origin never reads, and is refused.
 const bodyAsDeclared = (request: Request, bytes: ArrayBuffer): boolean => {
   const declared = request.headers.get("content-length");
 
@@ -62,14 +55,6 @@ const bodyAsDeclared = (request: Request, bytes: ArrayBuffer): boolean => {
   return lengthMatches && !unreadFraming;
 };
 
-/**
- * The assistant origin's request handler for one stage. Order: a request with no assertion header is
- * refused before its body is read; otherwise the body is read whole, its declared length must match it,
- * and the assertion is verified. Nothing else (routing, database) happens for a request that fails these. Then the session, the person's approved access and the conversation's
- * ownership are checked against the database. Responses never say why a request was refused, and a
- * failed database read answers a bare 500; its log line adds only the Worker's request id, the error's
- * class and the SQLSTATE.
- */
 export const createHandler =
   (config: AssistantConfig, deps: HandlerDeps) =>
   async (request: Request): Promise<Response> => {

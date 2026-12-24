@@ -1,8 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { describeError, Log } from "./log.ts";
 
-// Typical test (design «A person's privacy»): a line says which error failed, never what it says.
-
 afterEach(() => {
   vi.restoreAllMocks();
 });

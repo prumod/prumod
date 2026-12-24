@@ -8,17 +8,12 @@ import {
   setLoteCategoriaRefusalStep,
 } from "./setLoteCategoria.useCase.js";
 
-// Typical test (design A31): a lote outside the radius is refused before the company's old
-// categoria is read, so the DataChange can never show it. The scenario shows the refusal and that
-// nothing changes; only a spy on the categoria repository shows that it was never read.
-
 const leiria = {
   id: "company",
   location: { latitude: 39.7436, longitude: -8.8071 },
   radius: 10,
 };
 
-// A lote «Todo o concelho» of Pombal, about 30 km from Leiria.
 const pombal: PublicLoteReadModel = {
   id: "00000000-0000-4000-8000-000000000001",
   numero: 1,
@@ -69,7 +64,6 @@ describe("SetLoteCategoriaUseCase outside the radius", () => {
       err: (exception) => setLoteCategoriaRefusalStep(input, exception),
     });
 
-    // communication verification
     expect(result.isOk).toBe(false);
     expect(step).toMatchObject({ outcome: "refused", reason: "outsideRadius" });
     expect(categorias.calls).toEqual([]);

@@ -23,11 +23,6 @@ import {
 import { winterInstant } from "../../support/discoveryWorld.js";
 import { isoDate } from "../../support/tables.js";
 
-// One model turn, end to end through the send use case and the scripted runtime. The person lists
-// two unsent comments and sends with one of them; the model writes a comment of its own. Story 35
-// and decision #200: the model reads only what the person listed, and what the assistant writes
-// is unsent until the person sends it.
-
 const ESCOLA = "Escola Básica de Marrazes";
 
 function worldWithEscola(): World {
@@ -54,7 +49,6 @@ function worldWithEscola(): World {
   };
 }
 
-/** The turn input of the last model call: the current turn, with its sent context and request. */
 function turnInputOf(request: AssistantRunRequest | undefined): string {
   const turn = request?.messages.findLast((message) => message.role === "user");
 
@@ -131,7 +125,6 @@ describe("a model turn writes an unsent comment, and reads only what the person 
 
     expect(first.isOk).toBe(true);
 
-    // The model never reads the comment the person did not list.
     expect(turnInputOf(turns[0])).toContain("Ver com a equipa");
     expect(turnInputOf(turns[0])).not.toContain("Não é para já");
 
@@ -141,7 +134,6 @@ describe("a model turn writes an unsent comment, and reads only what the person 
     const unsent = await contexts.unsentOf(world.company.id, ANA_ID);
     const written = unsent.find((item) => item.author === "assistant");
 
-    // Stored unsent: the assistant's comment is the person's, written in that reply, and not sent.
     expect(written?.text).toBe("Vale a pena ver o prazo");
     expect(written?.sentWithMessageId).toBeNull();
     expect(written?.writtenInMessageId).toBe(firstMessage);
@@ -155,7 +147,6 @@ describe("a model turn writes an unsent comment, and reads only what the person 
 
     expect(second.isOk).toBe(true);
 
-    // Sent with the second message, so the model reads it there, and only there.
     expect(turnInputOf(turns[1])).toContain("Vale a pena ver o prazo");
 
     const sent = await contexts.find(world.company.id, ANA_ID, written?.id ?? "");

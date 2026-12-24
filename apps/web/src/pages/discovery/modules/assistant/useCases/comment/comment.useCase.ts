@@ -13,10 +13,6 @@ import type { ContextItemRepository } from "../../repos/contextItem/contextItem.
 import type { ContextActionContext } from "../requestContextItems.js";
 import type { CommentInputDto } from "../commentInput.js";
 
-/**
- * Returned when a lote or a place of the comment does not exist. Its message never repeats what
- * was typed: an id that matches nothing is untrusted input.
- */
 export class CommentTargetNotFound extends Exception("CommentTargetNotFound")<{
   message: string;
   readonly kind: ContextTargets["kind"];
@@ -34,7 +30,6 @@ export class CommentTargetNotFound extends Exception("CommentTargetNotFound")<{
   }
 }
 
-/** Returned when a lote or a place of the comment is outside the company's radius. */
 export class CommentTargetOutsideRadius extends Exception("CommentTargetOutsideRadius")<{
   message: string;
   readonly ids: readonly string[];
@@ -49,10 +44,6 @@ export type CommentException =
   | CommentTargetNotFound
   | CommentTargetOutsideRadius;
 
-/**
- * Writes a comment into the person's unsent context. The company's radius is its only limit: the
- * lotes and places it refers to must exist and be inside it. Nothing reaches the assistant.
- */
 export class CommentUseCase {
   constructor(
     private readonly dependencies: {
@@ -63,7 +54,6 @@ export class CommentUseCase {
     },
   ) {}
 
-  /** Stores the comment: in the request's sink when the assistant wrote it, else in the repository. */
   async execute(
     context: ContextActionContext<Company>,
     input: CommentInputDto,
@@ -77,7 +67,6 @@ export class CommentUseCase {
     return comment;
   }
 
-  /** The comment as it would be stored, after the same checks, with nothing written. */
   async prepare(
     context: ActionContext<Company>,
     input: CommentInputDto,

@@ -2,10 +2,6 @@ import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { CitationSource } from "./CitationSource.value.js";
 
-// Typical test (risk decision; CODING_STANDARDS «Make failure behavior explicit»): the refusal of a
-// citation's source says the Portuguese sentence that the person reads. No use case reaches the
-// refusal for a lote on another field, because the input schema refuses it first.
-
 describe("the source of a citation", () => {
   it("names the lote only for the obra, in the words the person reads", () => {
     const made = CitationSource.make.result({

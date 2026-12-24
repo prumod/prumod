@@ -12,7 +12,6 @@ export default defineConfig({
   },
   build: {
     rollupOptions: {
-      // resolved by workerd at runtime; node builds cannot bundle it
       external: ["cloudflare:workers"],
     },
   },

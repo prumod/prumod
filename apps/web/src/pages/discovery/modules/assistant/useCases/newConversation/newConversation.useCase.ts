@@ -7,11 +7,6 @@ import { withRequestClaim } from "../requestClaim.js";
 
 export type NewConversationException = ConversationPositionConflict;
 
-/**
- * «Nova conversa»: the person's conversation is deleted and a fresh one starts. The unsent context
- * stays (rule 19), and so does the daily request count (design «Daily limit per person»). It takes
- * the request claim first: while a send or a confirmation holds the conversation, it is refused.
- */
 export class NewConversationUseCase {
   constructor(private readonly conversations: ConversationRepository) {}
 

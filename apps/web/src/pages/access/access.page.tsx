@@ -21,13 +21,10 @@ type View =
   | { kind: "failed" }
   | { kind: "access"; me: MyAccessOutputDto };
 
-// Better Auth sends a failed or cancelled Google sign-in back to this page with an `error` query.
 function signInFailedFromUrl() {
   return new URLSearchParams(window.location.search).has("error");
 }
 
-// The sign-in gate. An approved person sees `children`, the page the route puts behind the gate (the
-// administrator also gets the access table above it).
 export function AccessPage({ children }: { children: ReactNode }) {
   const [view, setView] = useState<View>({ kind: "loading" });
 
@@ -52,7 +49,6 @@ export function AccessPage({ children }: { children: ReactNode }) {
       } catch (error) {
         if (!active) return;
 
-        // The session ended after the page loaded: show the sign-in screen again.
         if (!(error instanceof Response && error.status === 401)) {
           setView({ kind: "failed" });
 

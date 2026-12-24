@@ -10,49 +10,28 @@ import { parseFeed } from "./feed";
 import { feedCursorTable } from "../drizzle/feedCursorTable";
 
 export type DiarioDaRepublicaConfig = {
-  /** The Parte L feed, https://files.diariodarepublica.pt/rss/serie2&parte=l.xml in production. */
   readonly feedUrl: string;
-  /** Feed attempts in one run: the first and two retries (design #154). */
   readonly feedAttempts: number;
-  /** The wait between feed attempts: 5 minutes in production. */
   readonly retryDelayMs: number;
-  /** One feed request, body included. */
   readonly requestTimeoutMs: number;
-  /**
-   * Attempts for one PDF; only a 429, a 5xx, a dropped connection or a timeout is tried again, and
-   * a PDF that fails so on every attempt is left for the next run.
-   */
   readonly pdfAttempts: number;
-  /**
-   * The wait before a PDF's second attempt; it doubles before each later one. A Retry-After on a
-   * 429 or 503 replaces it, up to 30 seconds.
-   */
   readonly pdfRetryDelayMs: number;
-  /** The pause before each PDF request after the first, to spare the Diário da República. */
   readonly pdfPauseMs: number;
-  /** One PDF request, body included. */
   readonly pdfTimeoutMs: number;
   readonly maxFeedBytes: number;
   readonly maxPdfBytes: number;
 };
 
-/** Names the project and its public repository, and nothing about who runs it. */
 const userAgent = "Prumod-collector (+https://github.com/prumod/prumod)";
 const maxRedirects = 3;
 const redirectStatuses = new Set([301, 302, 303, 307, 308]);
 
-/** The longest wait a Retry-After header can ask for before a PDF's next attempt. */
 const maxRetryAfterMs = 30_000;
 
 const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
-/** A response the source refuses whatever the attempt: another origin, or too many bytes. */
 class RefusedResponse extends Error {}
 
-/**
- * The wait a 429 or a 503 asks for in Retry-After, in seconds or as an HTTP date, between 0 and 30
- * seconds; null when the response asks for none or the value does not read.
- */
 function retryAfterMs(response: Response, now: Date): number | null {
   if (response.status !== 429 && response.status !== 503) return null;
 
@@ -65,13 +44,8 @@ function retryAfterMs(response: Response, now: Date): number | null {
   return Number.isNaN(ms) ? null : Math.min(Math.max(ms, 0), maxRetryAfterMs);
 }
 
-/** A PDF's bytes, or why there are none: «transient» may pass by the next run, «permanent» not. */
 type Download = { readonly bytes: Uint8Array } | { readonly failure: "transient" | "permanent" };
 
-/**
- * GETs `url`, following at most three redirects and only within `origin`: the feed's links are
- * checked to be the Diário da República's, and a redirect must not lead anywhere else.
- */
 async function getWithin(
   origin: string,
   url: string,
@@ -101,7 +75,6 @@ async function getWithin(
   throw new RefusedResponse("Too many redirects.");
 }
 
-/** The response's body, refused once it passes `maxBytes`, declared or not. */
 async function bodyOf(response: Response, maxBytes: number): Promise<Uint8Array> {
   if (Number(response.headers.get("content-length") ?? 0) > maxBytes) {
     await response.body?.cancel();
@@ -131,11 +104,6 @@ async function bodyOf(response: Response, maxBytes: number): Promise<Uint8Array>
   return body;
 }
 
-/**
- * The Diário da República's Parte L: today's items from the RSS feed, asked with a conditional GET
- * so an unchanged feed costs one 304, and each anúncio from its PDF, of which only the text is
- * read and nothing is kept. The feed cursor moves only when a run confirms its listing.
- */
 export class DiarioDaRepublicaSource implements AnuncioSource {
   private readonly origin: string;
   private pdfRequested = false;
@@ -181,7 +149,6 @@ export class DiarioDaRepublicaSource implements AnuncioSource {
     let feed;
 
     try {
-      // The request's timeout signal also ends a body that is still arriving.
       const body = await bodyOf(response, this.config.maxFeedBytes);
 
       feed = parseFeed(new TextDecoder().decode(body), this.origin);
@@ -225,7 +192,6 @@ export class DiarioDaRepublicaSource implements AnuncioSource {
     let text: string;
 
     try {
-      // Errors only: pdf.js warnings go to the console, and the job's log is public.
       const pdf = await getDocumentProxy(bytes, { verbosity: 0 });
 
       text = (await extractText(pdf, { mergePages: true })).text;
@@ -244,12 +210,6 @@ export class DiarioDaRepublicaSource implements AnuncioSource {
     }
   }
 
-  /**
-   * The PDF's bytes. A 429, a 5xx, a dropped connection or a timeout is tried again, after the wait
-   * a 429 or 503 asks for in Retry-After, or else after a wait that doubles; when every attempt
-   * fails so, the failure is transient. Another answer, a redirect off the origin or too many bytes
-   * is permanent at once.
-   */
   private async downloadPdf(link: string): Promise<Download> {
     const { pdfAttempts, pdfRetryDelayMs, pdfPauseMs, pdfTimeoutMs, maxPdfBytes } = this.config;
     let askedWait: number | null = null;

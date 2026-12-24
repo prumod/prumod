@@ -17,11 +17,6 @@ import type { LoteStore, PlaceSeed } from "../../support/discoveryWorld.js";
 import { applyFilters, deadlineOf, estadosOf } from "../../support/filters.js";
 import { isoDate, kilometres } from "../../support/tables.js";
 
-// High-value unit tests: ListLotesUseCase and DiscoveryView through their entry points, with a
-// real RadiusFilter and PlaceCatalogue, on both adapters of LoteRepository (the in-memory one,
-// and the Drizzle one on the disposable database, read as cairn_web). The browser suite binds the
-// scenarios that have no @backend tag.
-
 type World = { world: DiscoveryWorld };
 
 type Opened = World & { list: LoteList };
@@ -63,7 +58,6 @@ const unplaced = new Map<string, PlaceSeed>([
   ["Todo o país", { distrito: "Todos", concelho: "Todos", freguesia: "Todas" }],
 ]);
 
-/** Concursos, each with the lote 1 in Marrazes, and the data a column of the table gives them. */
 function addConcursos({ world }: World, table: Rows) {
   for (const row of table) {
     world.addLote({ concurso: row["concurso"]!, place: marrazes });
@@ -81,7 +75,6 @@ function addConcursos({ world }: World, table: Rows) {
   }
 }
 
-/** Concursos with a lote each, in the place that the row's distrito, concelho and freguesia name. */
 function addPlacedConcursos({ world }: World, table: Rows) {
   for (const row of table) {
     world.addLote({
@@ -133,25 +126,21 @@ function titles(list: LoteList) {
 }
 
 function expectOrder({ list }: Opened, { table }: { table: Rows }) {
-  // result verification
   expect(titles(list)).toEqual(table.map((row) => row["concurso"]));
 }
 
 function expectTitles({ list }: Opened, { rawExample }: { rawExample: Record<string, string> }) {
-  // result verification
   expect(titles(list).toSorted()).toEqual(rawExample["concursos"]!.split(", ").toSorted());
 }
 
 function expectNotListed(titulo: string) {
   return ({ list }: Opened) => {
-    // result verification
     expect(titles(list)).not.toContain(titulo);
   };
 }
 
 function expectLote1(titulo: string, distancia: string) {
   return ({ list }: Opened) => {
-    // result verification
     const rows = LoteTableViewModel.fromDomain(list).groups.flatMap((group) =>
       group.lotes.map((lote) => [group.titulo, lote.numero, lote.distancia] as const),
     );
@@ -161,12 +150,10 @@ function expectLote1(titulo: string, distancia: string) {
 }
 
 const expectNone = ({ list }: Opened) => {
-  // result verification
   expect(list.count).toBe(0);
 };
 
 const expectAppliedDistance = (km: number) => (opened: Opened) => {
-  // result verification
   expect(opened.list.filters.distanceKm).toBe(km);
 };
 
@@ -223,7 +210,6 @@ function bind(createStore: () => Promise<LoteStore>) {
     .given("que o Prumod tem os lotes:")(addTable)
     .when("a Ana filtra os lotes por:")(filter)
     .then("a tabela lista os lotes:")(({ list }: Opened, { table }) => {
-      // result verification
       expect(
         LoteTableViewModel.fromDomain(list).groups.flatMap((group) =>
           group.lotes.map((lote) => [group.titulo, String(lote.numero), lote.distancia]),
@@ -286,7 +272,6 @@ function bind(createStore: () => Promise<LoteStore>) {
     .when("a Ana filtra os lotes por:")(filter)
     .then("a tabela lista o lote 1 do concurso «Obra de teste» sem distância")(
       ({ list }: Opened) => {
-        // result verification
         expect(
           LoteTableViewModel.fromDomain(list).groups.flatMap((group) =>
             group.lotes.map((lote) => [group.titulo, lote.numero, lote.distancia]),
@@ -332,7 +317,6 @@ function bind(createStore: () => Promise<LoteStore>) {
     })
     .then("a descoberta fica sem distância, sem datas e só com o estado «Aberto»")(
       ({ world }: World) => {
-        // state verification
         const { search } = world.view;
 
         expect({
@@ -349,7 +333,6 @@ function bind(createStore: () => Promise<LoteStore>) {
       },
     )
     .and("a descoberta continua ordenada por prazo de entrega")(({ world }: World) => {
-      // state verification
       expect(world.view.search.sort).toBe("deadline");
     })
     .scenario("Um valor mau no endereço cai para o padrão e não afeta a ordem")
@@ -360,7 +343,6 @@ function bind(createStore: () => Promise<LoteStore>) {
 
       if (key === undefined) throw new Error("Unknown campo: " + rawExample["campo"]);
 
-      // The router hands the schema what the URL says: JSON when it parses, else the text.
       world.view = DiscoveryView.make(
         discoverySearchSchema.parse({ [key]: urlValue(rawExample["valor"]!), sort: "deadline" }),
       );
@@ -368,11 +350,9 @@ function bind(createStore: () => Promise<LoteStore>) {
     .then("a descoberta usa o valor por omissão de <campo>")(({ world }: World, { rawExample }) => {
       const key = searchKeys.get(rawExample["campo"]!);
 
-      // state verification
       expect(fieldsOf(world.view.search).get(key!)).toEqual(fieldsOf(defaultSearch).get(key!));
     })
     .and("a descoberta continua ordenada por prazo de entrega")(({ world }: World) => {
-      // state verification
       expect(world.view.search.sort).toBe("deadline");
     })
     .run({ includeTags: ["@backend"] });

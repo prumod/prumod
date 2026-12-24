@@ -10,9 +10,6 @@ const SHOW = { timeout: 30_000 };
 
 const { Given, When, Then } = createBdd();
 
-// The map keeps its view in its own attributes: data-view-box is the view now, data-fit-view-box the
-// view that opens, and data-zoom the zoom. A drag stores the view before it moves, for the step that
-// checks the move.
 const viewBeforeDrag = new WeakMap<Page, string>();
 
 const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -37,7 +34,6 @@ async function dragMap(page: Page) {
   await expect(map).toBeVisible(SHOW);
   viewBeforeDrag.set(page, (await map.getAttribute("data-view-box")) ?? "");
 
-  // The mouse presses the map's centre, so the map must be on the screen first.
   await map.scrollIntoViewIfNeeded();
 
   const box = await map.boundingBox();
@@ -53,10 +49,8 @@ async function dragMap(page: Page) {
   await page.mouse.up();
 }
 
-// The view that a drag left when the button was released outside the map.
 const viewAfterRelease = new WeakMap<Page, string>();
 
-/** Presses the map's centre, moves, and releases the button to the right of the map, outside it. */
 async function dragMapAndReleaseOutside(page: Page) {
   const map = mapOf(page);
 
@@ -83,7 +77,6 @@ async function dragMapAndReleaseOutside(page: Page) {
   viewAfterRelease.set(page, (await map.getAttribute("data-view-box")) ?? "");
 }
 
-/** The Dado that seeds a lote with no place: «Vários locais» gives it no point and no marker. */
 async function insertUnplacedLote(titulo: string) {
   const existing = await database().query<{ id: string }>(
     "SELECT id FROM concurso WHERE titulo = $1",
@@ -128,16 +121,12 @@ async function insertConcurso(titulo: string) {
   return id;
 }
 
-// Preconditions
-
 Given(
   /^que o Prumod tem o lote 1 do concurso «([^»]+)» com o local «Vários locais»$/,
   async ({ $testInfo: _testInfo }, titulo) => {
     await insertUnplacedLote(titulo);
   },
 );
-
-// Actions
 
 Given(/^(?:a|o) (\p{L}+) abriu o filtro de locais$/u, async ({ browser }, name) => {
   const { page } = await actorFor(browser, name);
@@ -219,8 +208,6 @@ When(
     await markerOf(page, concelho).click();
   },
 );
-
-// Observations
 
 Then(
   /^(?:a|o) (\p{L}+) vê no mapa a marca da empresa em (.+) e o círculo do raio de (\d+) km$/u,

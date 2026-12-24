@@ -3,7 +3,6 @@ import type { ConcursoCandidates } from "../../domain/concursoCandidates.js";
 import { distanceText } from "../../domain/loteFormat.js";
 import type { FindConcursoInputDto } from "./findConcurso.schema.js";
 
-/** What the model reads when the lists leave concursos out, and what the panel shows. */
 const cutNotice =
   "há mais concursos com este nome do que os mostrados; use um nome mais específico";
 
@@ -13,7 +12,6 @@ const omittedLotesNotice = (omittedLotes: number) =>
 const outsideDistanceText = (distanceKm: number | null) =>
   distanceKm === null ? "distância desconhecida" : `${distanceKm} km`;
 
-/** The candidates as the model reads them: outside the radius, a title, a distance and the radius. */
 export function presentCandidates(found: ConcursoCandidates): ActionInputPayload {
   const candidates = {
     inside: found.inside.map((candidate) => ({
@@ -42,7 +40,6 @@ export function presentCandidates(found: ConcursoCandidates): ActionInputPayload
     : { ...candidates, aviso: `Atenção: ${notices.join("; ")}.` };
 }
 
-/** The Portuguese effect of one `findConcurso` call, which the panel shows as a step. */
 export function presentFindConcursoEffect(
   input: FindConcursoInputDto,
   found: ConcursoCandidates,

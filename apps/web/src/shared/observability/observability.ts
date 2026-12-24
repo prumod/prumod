@@ -3,11 +3,6 @@ import { z } from "zod";
 
 const REQUEST_FAILED_MESSAGE = "Request failed. Try again.";
 
-/**
- * What the browser gets in place of an unexpected error, whose message can quote SQL parameters.
- * Where TanStack Start itself answers an uncaught error, it prints one that has no HTTP status,
- * message included, so this one has a status.
- */
 export class RequestFailed extends Error {
   readonly status = 500;
 
@@ -18,17 +13,12 @@ export class RequestFailed extends Error {
 
 const httpRefusal = z.object({ statusCode: z.int().min(400).max(499) });
 
-/** A library's error that carries a 4xx status, such as Better Auth's: a refusal, not a failure. */
 export function isHttpRefusal(cause: unknown): boolean {
   return httpRefusal.safeParse(cause).success;
 }
 
 const inputIssues = z.array(z.object({ message: z.string(), path: z.array(z.any()) })).min(1);
 
-/**
- * Whether a server function's validator refused the caller's input. TanStack Start throws a plain
- * `Error` whose message is the JSON of the schema's issues, so its text is all that tells it apart.
- */
 export function isInputRefusal(cause: unknown): boolean {
   if (!(cause instanceof Error)) return false;
 
@@ -66,14 +56,12 @@ function safeFrames(cause: unknown) {
     .slice(0, 5);
 }
 
-/** What `request_failed` says about an error: its description and its recognised stack frames. */
 export function failureFields(cause: unknown) {
   return { ...describeError(cause), stack: safeFrames(cause) };
 }
 
 const requestIds = new WeakMap<Request, string>();
 
-/** The id of a request, the same for every caller: its log lines and its `X-Request-ID` carry it. */
 export function requestIdOf(request: Request): string {
   const known = requestIds.get(request);
 
@@ -86,7 +74,6 @@ export function requestIdOf(request: Request): string {
   return requestId;
 }
 
-/** The log of one request; without a request (a composition outside one) its lines carry no id. */
 export function requestLog(request: Request | undefined): Log {
   return new Log(request === undefined ? {} : { requestId: requestIdOf(request) });
 }
@@ -104,7 +91,6 @@ export async function handleRequest(
     response = await action();
   } catch (error) {
     if (error instanceof Response) {
-      // A refusal, such as the rate limit's 429, is an answer and not a failure.
       response = error;
     } else if (error instanceof SyntaxError) {
       response = Response.json({ error: "Invalid JSON." }, { status: 400 });

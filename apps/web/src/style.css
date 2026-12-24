@@ -1,4 +1,3 @@
-/* The one stylesheet: Tailwind's theme and utilities without its preflight, Fontsource, initial-visual's tokens, the theme and token-based base rules. Utilities win over base rules by layer order. */
 @layer theme, base, utilities;
 @import "tailwindcss/theme.css" layer(theme);
 @import "tailwindcss/utilities.css" layer(utilities);
@@ -9,10 +8,8 @@
 @import "@fontsource/ibm-plex-mono/400.css";
 @import "@fontsource/ibm-plex-mono/500.css";
 @import "@fontsource/ibm-plex-mono/600.css";
-/* The styling test names forbidden classes, which Tailwind would otherwise generate. */
 @source not "./style.test.ts";
 
-/* initial-visual's colour tokens, unchanged. Light on :root; dark under the system setting or data-color-scheme="dark". */
 :root {
   color-scheme: light dark;
   --canvas: #edf0f4;
@@ -70,7 +67,6 @@
   color-scheme: light;
 }
 
-/* Tailwind: the default palette is removed; colours and fonts come only from these names. */
 @theme {
   --color-*: initial;
   --font-sans: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -99,7 +95,6 @@
   * {
     box-sizing: border-box;
   }
-  /* The theme toggle shows the icon of the other theme, chosen by CSS so it is right before scripts run. */
   [data-theme-icon="sun"] {
     display: none;
   }

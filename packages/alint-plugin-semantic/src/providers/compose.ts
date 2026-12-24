@@ -5,7 +5,6 @@ import { SemanticProviderError } from "./errors";
 import { createOpenRouterProvider } from "./openrouter";
 import { createTypeSafeProvider } from "./typesafe";
 
-/** Environment variables, read by name. Credentials come only from here, never from rule options. */
 export type Environment = Readonly<Partial<Record<string, string>>>;
 
 const requireCredential = (env: Environment, name: string, provider: ProviderId): string => {
@@ -29,11 +28,6 @@ const optionalSetting = (env: Environment, name: string): string | undefined => 
   return value === undefined || value === "" ? undefined : value;
 };
 
-/**
- * Builds the providers the plugin ships with. Each `create` reads its environment when the
- * first rule selects that provider, so a rule set that uses one provider needs only that
- * provider's variables.
- */
 export const createBuiltInProviders = (env: Environment): ProviderRegistry => ({
   openrouter: {
     id: "openrouter",

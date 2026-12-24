@@ -21,21 +21,12 @@ import { DrizzleLoteRepository } from "../../../src/shared/modules/discovery/dis
 import { createDisposableDatabase } from "../../support/disposableDatabase.js";
 import type { DisposableDatabase } from "../../support/disposableDatabase.js";
 
-// Typical test (risk gate 3, should-fix 7; design «Limits»): the listing summary of the turn block
-// reads every lote of each of its first 10 concursos, so one large concurso, or a wide listing,
-// could use the turn's allowance before any tool call. The summary caps the lotes it carries and
-// says how many it left out. No CPU-time budget is asserted: that number awaits the owner.
-//
-// One concurso holds 2 000 lotes, and 400 concursos of 20 lotes make a wide listing of 8 000 more:
-// 10 000 lotes in all, within 10 km of the company.
-
 const BIG_LOTES = 2_000;
 const WIDE_CONCURSOS = 400;
 const LOTES_PER_WIDE_CONCURSO = 20;
 const TOTAL_LOTES = BIG_LOTES + WIDE_CONCURSOS * LOTES_PER_WIDE_CONCURSO;
 const COMPANY = { latitude: 38, longitude: -9 };
 
-/** The most the summary may carry: 10 concursos, 24 lotes in all, a few hundred bytes for each. */
 const MAX_SUMMARY_CHARS = 60_000;
 const MAX_SUMMARY_LOTES = 24;
 
@@ -108,7 +99,6 @@ const shownLotes = (summary: ReturnType<typeof presentListingSummary>) =>
 
 describe("the listing summary of the turn block", () => {
   it("carries a bounded number of lotes of one concurso that holds thousands", async () => {
-    // The big concurso is the only one published in October.
     const list = await listing({
       ...defaultSearch,
       estado: [],
@@ -117,7 +107,6 @@ describe("the listing summary of the turn block", () => {
 
     const summary = presentListingSummary(list, company.radius);
 
-    // result verification: the totals stay true; the lotes shown are capped
     expect(summary.totalConcursos).toBe(1);
     expect(summary.totalLotes).toBe(BIG_LOTES);
     expect(shownLotes(summary)).toBeLessThanOrEqual(5);
@@ -131,7 +120,6 @@ describe("the listing summary of the turn block", () => {
 
     const summary = presentListingSummary(list, company.radius);
 
-    // result verification
     expect(shownLotes(summary)).toBeLessThanOrEqual(MAX_SUMMARY_LOTES);
     expect(summary.omittedLotes).toBe(TOTAL_LOTES - shownLotes(summary));
     expect(summary.note).toBe(
@@ -152,7 +140,6 @@ describe("the listing summary of the turn block", () => {
       searches.map(async (search) => presentListingSummary(await listing(search), company.radius)),
     );
 
-    // result verification: every summary is bounded, whatever the narrowing read
     for (const summary of summaries) {
       expect(shownLotes(summary)).toBeLessThanOrEqual(MAX_SUMMARY_LOTES);
       expect(JSON.stringify(summary).length).toBeLessThan(MAX_SUMMARY_CHARS);
@@ -175,7 +162,6 @@ describe("the listing summary of the turn block", () => {
       { company, now, view: search, currentList: await listing(search), text: "e agora?" },
     );
 
-    // result verification: 10 000 lotes of long obras leave room for the request and its sent context
     expect(built.turnTokens).toBeLessThan(ModelInput.MAX_TURN_TOKENS - 3_000);
   });
 });

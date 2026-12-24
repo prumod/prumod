@@ -19,7 +19,6 @@ function warningsOf(lote: CandidateLoteReadModel): LoteWarning[] {
   return warnings;
 }
 
-/** The distrito, concelho and freguesia names of a lote's leaf; «Todo o país» fills the first. */
 function placeNames(leaf: Place | undefined, places: PlaceCatalogue) {
   if (leaf === undefined) return { distrito: null, concelho: null, freguesia: null };
 
@@ -32,10 +31,6 @@ function placeNames(leaf: Place | undefined, places: PlaceCatalogue) {
   };
 }
 
-/**
- * A lote as the listing and the consulta show it. The radius supplies its distance, so the
- * distance rule lives once, in RadiusFilter.
- */
 export function listedLoteOf(
   lote: CandidateLoteReadModel,
   radius: RadiusFilter,

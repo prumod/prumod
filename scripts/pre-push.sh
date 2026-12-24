@@ -15,7 +15,6 @@ while read -r local_ref local_sha remote_ref remote_sha; do
     printf 'Human session: secret scan and link checks complete.\n'
     continue
   fi
-  # Inspect every outgoing commit so a later revert cannot hide code changes.
   while read -r commit; do
     parent=$(git rev-parse "$commit^" 2>/dev/null || git hash-object -t tree /dev/null)
     scope=$(node "$runner_dir/check-scope.mjs" "$parent" "$commit")

@@ -6,8 +6,6 @@ import { relations } from "./relations";
 
 const originalFetchEndpoint = neonConfig.fetchEndpoint;
 
-// Only the disposable local Neon proxy terminates HTTP on loopback.
-// Delegate hosted routing (including authenticated requests) to the driver.
 neonConfig.fetchEndpoint = (host, port, options) => {
   if (host === "db.localtest.me") return `http://127.0.0.1:${port}/sql`;
 

@@ -10,10 +10,6 @@ import type {
 } from "../../modules/assistant/assistant.js";
 import { ContextList, type ContextOperations } from "./contextList.js";
 
-// Typical test (risk decision; CODING_STANDARDS «Make failure behavior explicit»): the list of the
-// person's unsent comments says when the server refused or failed a load, a delete or «Limpar
-// tudo». The browser scenarios cover the happy path only.
-
 const item = (overrides: Partial<CommentItemView> = {}): ContextItemView => ({
   id: "11111111-1111-4111-8111-111111111111",
   kind: "comment",
@@ -59,7 +55,6 @@ function show(operations: ContextOperations) {
 }
 
 async function openMenuAndChoose(choice: "Editar" | "Apagar") {
-  // A comment without text is listed as a citação, so its trigger carries that name.
   const trigger = await screen.findByRole("button", {
     name: /^Opções d[oa] (comentário|citação)$/,
   });
@@ -73,7 +68,6 @@ async function deleteTheComment() {
   await openMenuAndChoose("Apagar");
 }
 
-// jsdom has no top layer and no animations, which the menu's popup uses.
 beforeAll(() => {
   HTMLElement.prototype.showPopover = () => {};
 

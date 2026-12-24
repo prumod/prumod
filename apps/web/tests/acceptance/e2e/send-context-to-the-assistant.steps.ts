@@ -6,9 +6,6 @@ import { defaultSearch } from "../../../src/shared/modules/discovery/discovery.j
 import { actorFor } from "./support/actors.js";
 import { database } from "./support/database.js";
 
-// The browser bindings of features/assistant/send-context-to-the-assistant.feature (the scenarios
-// without @backend): what the person sends from the page, and what the conversation shows.
-
 const SHOW = { timeout: 30_000 };
 
 const { Given, When, Then } = createBdd();
@@ -41,14 +38,12 @@ function unsentItems(page: Page) {
   return contextList(page).locator("li[data-context-item-id]");
 }
 
-/** The lotes a sentence names, as `[numero, titulo]`, in the order the sentence gives them. */
 function lotesNamed(text: string) {
   return [...text.matchAll(/lote (\d+) de «([^»]+)»/g)].map(
     ([, numero, titulo]) => [numero!, titulo!] as const,
   );
 }
 
-/** The ids of the lotes a sentence names, in the database, by concurso title and lote number. */
 async function loteIdsNamed(lotes: readonly (readonly [string, string])[]) {
   const ids: string[] = [];
 
@@ -65,7 +60,6 @@ async function loteIdsNamed(lotes: readonly (readonly [string, string])[]) {
   return ids;
 }
 
-/** Ana's conversation in the company, created when she has none, and the next position in it. */
 export async function conversationOf(person: string) {
   const { rows: users } = await database().query<{ id: string }>(
     'SELECT id FROM "user" WHERE name = $1',
@@ -98,7 +92,6 @@ export async function conversationOf(person: string) {
   return { companyId, ownerUserId, conversationId, nextPosition: last[0]!.position + 1 };
 }
 
-/** A comment's text and lotes, stored as the person's own, unsent or sent with a message. */
 export async function storeComment(
   person: string,
   text: string,
@@ -124,7 +117,6 @@ export async function storeComment(
   return itemId;
 }
 
-/** A comment message of Ana's, sent on its own: a conversation message holding the comment. */
 async function sendCommentMessage(
   person: string,
   text: string,
@@ -147,8 +139,6 @@ export async function reloadWithItems(page: Page) {
   await expect(assistantPanel(page)).toBeVisible(SHOW);
 }
 
-// Preconditions
-
 Given(
   /^que (?:a|o) (\p{L}+) tem (\d+) comentários e (\d+) citação por enviar$/u,
   async ({ browser }, name, comments, citations) => {
@@ -160,7 +150,6 @@ Given(
       ]);
     }
 
-    // A citation names the current anúncio of its concurso; the Given gives the concurso one, as the citation binding does.
     const { rows: concursos } = await database().query<{ id: string }>(
       "SELECT id FROM concurso WHERE titulo = $1",
       ["Escola Básica de Marrazes"],
@@ -235,8 +224,6 @@ Given(
   },
 );
 
-// Actions
-
 When(
   /^(?:a|o) (\p{L}+) escreve «([^»]+)», marca «Enviar ao assistente» e clica em «Guardar»$/u,
   async ({ browser }, name, text) => {
@@ -252,11 +239,8 @@ When(
 When(/^(?:a|o) (\p{L}+) clica na mensagem «([^»]+)»$/u, async ({ browser }, name, label) => {
   const { page } = await actorFor(browser, name);
 
-  // The bubble's name is its label, then its text: the label alone matches the bubble.
   await conversation(page).getByRole("button", { name: label }).click();
 });
-
-// Assertions
 
 Then(/^a caixa do comentário tem «Enviar ao assistente» desmarcada$/, async ({ browser }) => {
   const { page } = await actorFor(browser, "Ana");
@@ -271,7 +255,6 @@ Then(
   async ({ browser }, label, text) => {
     const { page } = await actorFor(browser, "Ana");
 
-    // The bubble's accessible name: its label, a space, then its text.
     await expect(
       conversation(page).getByRole("button", { name: `${label} ${text}`, exact: true }),
     ).toBeVisible(SHOW);
@@ -334,7 +317,6 @@ Then(
       .locator("[data-turn-position]")
       .filter({ has: page.locator("[data-comment-message]") });
 
-    // The turn holding the comment exists first, so the absence checks below cannot pass on an empty page.
     await expect(turn).toHaveCount(1, SHOW);
     await expect(turn.getByRole("button", { name: "Editar" })).toHaveCount(0);
     await expect(turn.getByRole("button", { name: "Apagar" })).toHaveCount(0);

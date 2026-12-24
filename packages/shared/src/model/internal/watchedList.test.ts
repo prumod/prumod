@@ -1,8 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { WatchedList } from "./watchedList";
 
-// Typical tests: what a collection reports as changed since it was restored.
-
 type Item = {
   readonly id: string;
   readonly name: string;
@@ -34,7 +32,6 @@ const restored = () => WatchedList.restore([item("a"), item("b")], kind);
 
 describe("WatchedList", () => {
   it("reports nothing as changed right after it is restored", () => {
-    // result verification
     const list = restored();
 
     expect(list.items).toEqual([item("a"), item("b")]);
@@ -44,7 +41,6 @@ describe("WatchedList", () => {
   });
 
   it("reports an item that was not there as new", () => {
-    // result verification
     const list = restored().with([item("a"), item("b"), item("c")]);
 
     expect(list.getNewItems()).toEqual([item("c")]);
@@ -52,7 +48,6 @@ describe("WatchedList", () => {
   });
 
   it("reports an item that is there with other content as updated, comparing nested values and dates", () => {
-    // result verification
     const same = restored().with([item("a", "a", [], new Date("2026-12-01T10:00:00Z")), item("b")]);
 
     expect(same.getUpdatedItems()).toEqual([]);
@@ -68,14 +63,12 @@ describe("WatchedList", () => {
   });
 
   it("reports an item that is gone as removed", () => {
-    // result verification
     const list = restored().with([item("a")]);
 
     expect(list.getRemovedItems()).toEqual([item("b")]);
   });
 
   it("keeps the baseline across several changes, and forgets it once committed", () => {
-    // state verification
     const twice = restored()
       .with([item("a"), item("b"), item("c")])
       .with([item("a"), item("b"), item("c", "c2")]);

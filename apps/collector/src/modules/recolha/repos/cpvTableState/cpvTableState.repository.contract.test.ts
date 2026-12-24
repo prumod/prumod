@@ -8,9 +8,6 @@ import type { CpvTableStateRepository } from "./cpvTableState.repository";
 import { DrizzleCpvTableStateRepository } from "./DrizzleCpvTableStateRepository";
 import { InMemoryCpvTableStateRepositorySpy } from "./InMemoryCpvTableStateRepositorySpy";
 
-// The shared contract of the CpvTableStateRepository pair: the in-memory adapter must behave as the
-// Drizzle one does on the disposable database, connected as cairn_collector.
-
 type Harness = {
   repository: CpvTableStateRepository;
   batches: WriteBatches;

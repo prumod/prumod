@@ -6,10 +6,8 @@ import { InMemoryLoteCategoriaRepositorySpy } from "../../discovery.js";
 import type { LoteCategoriaRepository } from "../../discovery.js";
 import { DrizzleLoteCategoriaRepository } from "../../discovery.server.js";
 
-// The kept contract test of the LoteCategoriaRepository pair: both adapters must behave the same.
 type Harness = {
   repository: LoteCategoriaRepository;
-  /** A company and a lote that the adapter may store a choice for. */
   company(): Promise<string>;
   lote(): Promise<string>;
   close(): Promise<void>;
@@ -30,7 +28,6 @@ function contract(name: string, createHarness: () => Promise<Harness>) {
     });
 
     it("finds no categoria for a company that chose none", async () => {
-      // result verification
       expect(
         await harness.repository.find(await harness.company(), await harness.lote()),
       ).toBeNull();
@@ -43,7 +40,6 @@ function contract(name: string, createHarness: () => Promise<Harness>) {
       await harness.repository.set({ companyId, loteId, categoria: "1", setBy: ana });
       await harness.repository.set({ companyId, loteId, categoria: "5", setBy: ana });
 
-      // result verification
       expect(await harness.repository.find(companyId, loteId)).toBe("5");
     });
 
@@ -54,7 +50,6 @@ function contract(name: string, createHarness: () => Promise<Harness>) {
 
       await harness.repository.set({ companyId: one, loteId, categoria: "2", setBy: ana });
 
-      // result verification
       expect(await harness.repository.find(other, loteId)).toBeNull();
     });
 
@@ -67,7 +62,6 @@ function contract(name: string, createHarness: () => Promise<Harness>) {
       await harness.repository.set({ companyId: other, loteId, categoria: "3", setBy: ana });
       await harness.repository.remove(one, loteId);
 
-      // result verification
       expect(await harness.repository.find(one, loteId)).toBeNull();
       expect(await harness.repository.find(other, loteId)).toBe("3");
     });

@@ -17,6 +17,7 @@ export default defineConfig({
     ".windsurf/**",
     "tools/oxlint/anti-slop/**",
     "tools/oxlint/pattern-naming/fixtures/**",
+    "tools/oxlint/comment-ban/fixtures/**",
   ],
   jsPlugins: [
     "vitest-cucumber-context-mapper/oxlint",
@@ -29,6 +30,7 @@ export default defineConfig({
       name: "pattern-naming",
       specifier: "./tools/oxlint/pattern-naming/index.ts",
     },
+    { name: "comment-ban", specifier: "./tools/oxlint/comment-ban/index.ts" },
   ],
   rules: {
     "gherkin-feature/valid-step-template": "error",
@@ -52,6 +54,7 @@ export default defineConfig({
     "anti-slop/no-widen-then-assert": "error",
     "anti-slop/require-readable-spacing": "error",
     "anti-slop/require-safety-comment-for-type-assertion": "error",
+    "comment-ban/no-comments": "error",
     "anti-slop-effect/no-manual-effect-error-tag": "error",
     "anti-slop-effect/no-manual-tag-comparison": "error",
     "anti-slop-effect/no-manual-tagged-construction": "error",

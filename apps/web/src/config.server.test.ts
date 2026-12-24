@@ -13,7 +13,6 @@ const production = {
 
 describe("the server config", () => {
   it("reads a complete environment into the config the server uses", () => {
-    // result verification
     expect(readConfig(production)).toEqual({
       appEnvironment: "production",
       databaseURL: "postgres://localhost/prumod",
@@ -37,7 +36,6 @@ describe("the server config", () => {
   });
 
   it("reads the git sha and the port when they are set", () => {
-    // result verification
     expect(readConfig({ ...production, GIT_SHA: "abc123", PORT: "8080" })).toMatchObject({
       revision: "abc123",
       port: 8080,
@@ -45,7 +43,6 @@ describe("the server config", () => {
   });
 
   it("trims the values it reads and drops a blank test secret", () => {
-    // result verification
     expect(
       readConfig({
         ...production,
@@ -61,7 +58,6 @@ describe("the server config", () => {
   });
 
   it("accepts HTTP for a development environment", () => {
-    // result verification
     expect(
       readConfig({ ...production, APP_ENV: "development", APP_ORIGIN: "http://localhost:3000" }),
     ).toMatchObject({ appEnvironment: "development", origin: "http://localhost:3000" });
@@ -77,7 +73,6 @@ describe("the server config", () => {
       BOOTSTRAP_ADMIN_EMAIL: undefined,
     });
 
-    // result verification
     expect(config.auth).toMatchObject({
       GOOGLE_CLIENT_ID: undefined,
       GOOGLE_CLIENT_SECRET: undefined,
@@ -94,13 +89,11 @@ describe("the server config", () => {
     ["the test environment", "test", "http://127.0.0.1:3001", []],
     ["production", "production", "https://prumod.eu", []],
   ])("lets in the guests of %s", (_case, appEnv, origin, roles) => {
-    // result verification
     expect(readConfig({ ...production, APP_ENV: appEnv, APP_ORIGIN: origin }).auth).toMatchObject({
       GUEST_ROLES: roles,
     });
   });
 
-  // testing and demo, as packages/infra/alchemy.run.ts configures them.
   const readOnlyStage = {
     ...production,
     APP_ORIGIN: "https://demo.prumod.eu",
@@ -114,7 +107,6 @@ describe("the server config", () => {
   it("makes a read-only stage read-only, with the read-only guest and without Google", () => {
     const config = readConfig(readOnlyStage);
 
-    // result verification
     expect(config.readOnly).toBe(true);
     expect(config.auth).toMatchObject({
       GOOGLE_CLIENT_ID: undefined,
@@ -131,7 +123,6 @@ describe("the server config", () => {
       READ_ONLY: "false",
     });
 
-    // result verification
     expect(config.readOnly).toBe(false);
     expect(config.auth.GUEST_ROLES).toEqual([]);
   });
@@ -140,7 +131,6 @@ describe("the server config", () => {
     ["testing", "testing"],
     ["demo", "demo"],
   ])("makes the %s stage read-only", (_case, stage) => {
-    // result verification
     expect(readConfig({ ...readOnlyStage, DEPLOYMENT_STAGE: stage })).toMatchObject({
       readOnly: true,
       demoAssistant: stage === "demo",
@@ -156,7 +146,6 @@ describe("the server config", () => {
     (_case, stage) => {
       const writable = { ...production, DEPLOYMENT_STAGE: stage };
 
-      // result verification
       expect(readConfig(writable)).toMatchObject({
         readOnly: false,
         auth: { GUEST_ROLES: [], READ_ONLY: false },
@@ -222,7 +211,6 @@ describe("the server config", () => {
       "READ_ONLY must be true or false.",
     ],
   ])("refuses %s", (_case, environment, message) => {
-    // result verification
     expect(() => readConfig(environment)).toThrow(message);
   });
 
@@ -287,7 +275,6 @@ describe("the server config", () => {
     ["a PORT above 65535", { PORT: "65536" }, "PORT must be between 1 and 65535."],
     ["a PORT with a fraction", { PORT: "80.5" }, "PORT must be between 1 and 65535."],
   ])("rejects %s with its message", (_case, override, message) => {
-    // result verification
     expect(() => readConfig({ ...production, ...override })).toThrow(message);
   });
 });

@@ -13,7 +13,6 @@ import {
 
 const revision = "0123456789abcdef0123456789abcdef01234567";
 
-// The stage name alone decides what a stage is; no GitHub variable reaches these settings.
 describe("deploymentConfig", () => {
   it("keeps production writable, with Google, the collector and no fictional data", () => {
     expect(deploymentConfig("production", false, revision)).toMatchObject({
@@ -107,14 +106,12 @@ describe("companySeedEnvironment", () => {
 
 describe("assistantSettings", () => {
   it("leaves out every empty input, as an unset GitHub secret or variable arrives", () => {
-    // result verification
     expect(
       assistantSettings({ anthropicApiKey: "", anthropicModel: " ", dailyRequests: "" }),
     ).toEqual({ anthropicApiKey: undefined, anthropicModel: undefined, dailyRequests: undefined });
   });
 
   it("keeps the inputs that are set", () => {
-    // result verification
     expect(
       assistantSettings({
         anthropicApiKey: "test-anthropic-key",
@@ -139,7 +136,6 @@ describe("assistantSettings", () => {
 });
 
 describe("assistantOriginSettings", () => {
-  // A throwaway key made for this test.
   const pem = generateKeyPairSync("ed25519")
     .privateKey.export({ type: "pkcs8", format: "pem" })
     .toString();
@@ -152,7 +148,6 @@ describe("assistantOriginSettings", () => {
   ] as const)(
     "takes the hostname and audience of the %s stage from the stage table",
     (stage, hostname, audience) => {
-      // result verification
       expect(assistantOriginSettings(stage, secrets)).toEqual({
         ASSISTANT_ORIGIN_HOSTNAME: hostname,
         ASSISTANT_ORIGIN_AUDIENCE: audience,
@@ -164,7 +159,6 @@ describe("assistantOriginSettings", () => {
   );
 
   it("leaves out each secret that is empty, as an unset GitHub secret arrives, and keeps the public values", () => {
-    // result verification
     expect(
       assistantOriginSettings("testing", { clientId: "", clientSecret: "  ", privateKey: "" }),
     ).toEqual({
@@ -174,14 +168,12 @@ describe("assistantOriginSettings", () => {
   });
 
   it("stops the deploy for a private key that is not a PKCS8 PEM, without quoting it", () => {
-    // result verification
     expect(() =>
       assistantOriginSettings("testing", { ...secrets, privateKey: "secret-not-a-pem" }),
     ).toThrow(new Error("ASSISTANT_ORIGIN_PRIVATE_KEY must be a PKCS8 PEM private key."));
   });
 
   it("stops the deploy for a stage that has no origin", () => {
-    // result verification
     expect(() => assistantOriginSettings("dev", secrets)).toThrow(
       "The assistant origin has no stage dev.",
     );

@@ -17,8 +17,6 @@ concurrency:
 jobs:
   deploy-demo:
     name: Deploy demo
-    # Off until the operator creates the `demo` environment and sets the repository variable
-    # DEMO_DEPLOY_ENABLED to true (docs/how-to/run-company-profile.md).
     if: >-
       vars.DEMO_DEPLOY_ENABLED == 'true' && (
       (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
@@ -46,9 +44,6 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
-          # Demo is read-only, has no collector, and its company and discovery data are the fictional
-          # ones of local development, which the deploy writes after the migrations on every run
-          # (packages/infra/src/deployment.ts). It reads no Google, company, collector or assistant input.
           GIT_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
           CI: "true"
         run: bun run --cwd packages/infra deploy:demo --yes

@@ -26,7 +26,6 @@ export function getHealth(request: Request) {
       throw new DependencyUnavailable(error);
     }
 
-    // The installation is not ready without its company: every request depends on it.
     if (!hasCompany) return json({ status: "notReady", reason: "company" }, 503);
 
     return json({ status: "ready", revision: runtime.config.revision });

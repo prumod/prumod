@@ -2,7 +2,6 @@ import type { CategoriaId } from "@prumod/shared/categorias";
 import { Spy } from "@prumod/shared/model";
 import type { LoteCategoriaChoice, LoteCategoriaRepository } from "./loteCategoria.repository.js";
 
-/** Holds the companies' manual categorias in memory, one per company and lote. */
 export class InMemoryLoteCategoriaRepositorySpy
   extends Spy<LoteCategoriaRepository>
   implements LoteCategoriaRepository
@@ -13,7 +12,6 @@ export class InMemoryLoteCategoriaRepositorySpy
     return `${companyId}:${loteId}`;
   }
 
-  /** The company's categoria for the lote, read for the in-memory LoteRepository without a recorded call. */
   categoriaOf(companyId: string, loteId: string): CategoriaId | null {
     return this.choices.get(InMemoryLoteCategoriaRepositorySpy.keyOf(companyId, loteId)) ?? null;
   }

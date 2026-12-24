@@ -17,7 +17,6 @@ import {
   type SetAssistantModeInputDto,
 } from "./setAssistantMode.schema.js";
 
-/** What the person chose in «Opções» for the assistant's data changes. */
 export const setAssistantMode = createServerFn({ method: "POST" })
   .validator((raw: SetAssistantModeInputDto) => raw)
   .handler(async ({ data }): Promise<AssistantMode> => {

@@ -1,10 +1,6 @@
 import type { FeedItem } from "./anuncio.source";
 import { isCalendarDate } from "../../../domain/clock";
 
-// The Parte L RSS feed of the Diário da República (design #154): items carry a title, a
-// description and the PDF link, with no date or guid. The channel's description names the day:
-// «Diário do Dia - Série II  - Parte L - 2026-12-02». The IdIncm is the PDF's file name.
-
 const pdfPath = /^\/cp_hora\/\d{4}\/\d{2}\/\d+\/(\d+)\.pdf$/;
 const itemTag = /<item(?:\s[^>]*)?>([\s\S]*?)<\/item>/g;
 
@@ -17,7 +13,6 @@ function cdata(text: string) {
 
 export type ParsedFeed = { publicationDate: string; items: FeedItem[] };
 
-/** The IdIncm of a link to a PDF on `origin`, with nothing but the path; undefined otherwise. */
 function identificacaoOf(url: URL | undefined, origin: string) {
   if (url === undefined || url.origin !== origin) return undefined;
 
@@ -27,10 +22,6 @@ function identificacaoOf(url: URL | undefined, origin: string) {
   return pdfPath.exec(url.pathname)?.[1];
 }
 
-/**
- * Reads the feed. Every item must link to a PDF on `origin`, the feed's own origin, and the feed
- * must name a real day.
- */
 export function parseFeed(xml: string, origin: string): ParsedFeed {
   const channel = xml.split(/<item[\s>]/)[0] ?? "";
   const description = cdata(/<description>([\s\S]*?)<\/description>/.exec(channel)?.[1] ?? "");

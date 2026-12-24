@@ -17,10 +17,6 @@ export const PROVIDER_ERROR_KINDS = [
 
 export type ProviderErrorKind = (typeof PROVIDER_ERROR_KINDS)[number];
 
-/**
- * A provider call failed. Messages name the provider, model and error kind only. They never
- * include credentials or raw provider text.
- */
 export class SemanticProviderError extends Schema.TaggedError<SemanticProviderError>()(
   "SemanticProviderError",
   {

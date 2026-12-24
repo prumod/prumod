@@ -12,9 +12,6 @@
     "destroy:demo": "bun node_modules/alchemy/bin/cli.js destroy --stage demo",
     "destroy:production": "bun node_modules/alchemy/bin/cli.js destroy --stage production"
   },
-  "dependencies": {
-    "zod": "catalog:"
-  },
   "devDependencies": {
     "@effect/platform-bun": "4.0.6",
     "@effect/platform-node": "4.0.6",

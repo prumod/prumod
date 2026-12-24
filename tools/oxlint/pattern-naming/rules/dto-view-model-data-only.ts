@@ -54,7 +54,6 @@ type Report = (node: ESTree.Node, method: string) => void;
 
 type LocalType = ESTree.TSTypeAliasDeclaration | ESTree.TSInterfaceDeclaration;
 
-/** Same-file type aliases and interfaces by name, so a Dto or ViewModel cannot hide methods behind one. */
 function localTypes(program: ESTree.Program): Map<string, LocalType> {
   return new Map(
     program.body
@@ -67,10 +66,6 @@ function localTypes(program: ESTree.Program): Map<string, LocalType> {
   );
 }
 
-/**
- * Checks a named Dto or ViewModel and every same-file type it is built from: aliases, interface
- * `extends`, intersections, unions, and generic arguments.
- */
 function checkLocalType(name: string, types: ReadonlyMap<string, LocalType>, report: Report) {
   const visited = new Set<string>();
 
@@ -84,7 +79,6 @@ function checkLocalType(name: string, types: ReadonlyMap<string, LocalType>, rep
     } else if (node.type === "TSTypeReference") {
       if (node.typeName.type === "Identifier") checkLocal(node.typeName.name);
 
-      // A generic such as Readonly<{ refresh(): void }> keeps its argument's members.
       node.typeArguments?.params.forEach(checkType);
     }
   };
@@ -114,7 +108,6 @@ function checkLocalType(name: string, types: ReadonlyMap<string, LocalType>, rep
   checkLocal(name);
 }
 
-/** Decision 1: Dto and ViewModel types hold data only (no methods other than fromDomain/fromDto). */
 export const dtoViewModelDataOnlyRule = defineRule({
   meta: {
     type: "problem",

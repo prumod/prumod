@@ -141,12 +141,6 @@ const pgErrorSchema = z.object({
   message: z.string().optional(),
 });
 
-/**
- * A gate that yields NULL when its check fails breaks the NOT NULL `gate.column` of `gate.table`:
- * Postgres refuses the insert (SQLSTATE 23502, `not_null_violation`), and the batch, one transaction,
- * writes nothing. A run of another's message takes its `message_id` from such a gate; a send whose
- * claim was lost takes its `conversation_id` from one.
- */
 function isRefusedByGate(
   error: Error,
   gate: { readonly column: string; readonly table: string },
@@ -186,10 +180,6 @@ function isPositionConflictError(error: Error): boolean {
   return false;
 }
 
-/**
- * How a step's confirmation is stored: `applying` is a `confirmed` row with `applying` set (see
- * `assistantStepTable.applying`).
- */
 function confirmationColumns(confirmation: StepConfirmation | undefined) {
   return confirmation === "applying"
     ? { confirmation: "confirmed", applying: true }
@@ -244,20 +234,9 @@ function summaryOf(
     : { messageId: row.messageId, throughPosition: row.throughPosition, text: row.text };
 }
 
-/**
- * Drizzle/Neon HTTP ConversationRepository (design «Data model», «Assistant loop»):
- * scopes every query by (companyId, ownerUserId) and commits each turn in one atomic db.batch.
- */
 export class DrizzleConversationRepository implements ConversationRepository {
   constructor(private readonly db: Database) {}
 
-  /**
-   * The person's conversation, with the usage row and the summary, in one request: the statements
-   * go in one `db.batch`, because every network round trip counts against the Worker's subrequest
-   * limit. The runs and steps are read only for the messages after the summary: a covered message
-   * comes back with no runs, and its model messages are never fetched or parsed, unless one of its
-   * changes is still `applying` (the next send settles it).
-   */
   async load(
     companyId: string,
     ownerUserId: string,
@@ -372,10 +351,6 @@ export class DrizzleConversationRepository implements ConversationRepository {
     };
   }
 
-  /**
-   * What the panel shows, in one request and without the columns it never reads: the model
-   * messages, the turn input, the view at send and each step's input.
-   */
   async history(companyId: string, ownerUserId: string): Promise<ConversationHistoryReadModel> {
     const { conversations, summary, messages, runs } = this.ownedBy(companyId, ownerUserId);
 
@@ -466,12 +441,6 @@ export class DrizzleConversationRepository implements ConversationRepository {
     };
   }
 
-  /**
-   * The person's rows as subqueries, so each batched statement reads its table alone and still
-   * stays inside the (company, owner) scope. `summary` is a statement of its own: the summary and
-   * the position of the last message it covers. The `uncovered` subqueries leave out the messages
-   * the summary covers, and their runs, except a message that holds an `applying` step.
-   */
   private ownedBy(companyId: string, ownerUserId: string) {
     const conversations = this.db
       .select({ id: conversationTable.id })
@@ -517,10 +486,6 @@ export class DrizzleConversationRepository implements ConversationRepository {
       .where(inArray(conversationSummaryTable.conversationId, conversations))
       .limit(1);
 
-    // A covered message whose change an earlier request left `applying` keeps its runs, so the next
-    // send can settle that change (review E2, finding 3); nothing else of a covered message loads.
-    // It reads this conversation's steps once more per statement: about 6 ms at 100 messages and
-    // 44 ms at 2,100 (Sol's measurement), beside a model call of seconds, so no index is added.
     const unsettledMessages = this.db
       .select({ id: assistantRunTable.messageId })
       .from(assistantStepTable)
@@ -583,7 +548,6 @@ export class DrizzleConversationRepository implements ConversationRepository {
     return held.length === 1;
   }
 
-  /** The person's usage row still holds the claim that ends at `until`. */
   private claimHeld(companyId: string, ownerUserId: string, until: Date) {
     return and(
       eq(assistantUsageTable.companyId, companyId),
@@ -625,10 +589,6 @@ export class DrizzleConversationRepository implements ConversationRepository {
             ),
           );
 
-    // Only while the request's claim is its own: a request that lost the conversation to another one
-    // stores no message, and so no run. The batch locks the claim first, so no claim can replace it
-    // before the batch commits; the NULL of a lost claim breaks the NOT NULL `conversation_id`
-    // (review E, finding 2).
     const claimHeld = exists(
       this.db
         .select({ one: sql`1` })
@@ -670,7 +630,6 @@ export class DrizzleConversationRepository implements ConversationRepository {
         set: {
           companyId: turn.companyId,
           day: turn.usageDay,
-          // Ends this request's claim only; a later request's claim stays (as releaseRequest).
           inFlightUntil: sql`CASE WHEN ${assistantUsageTable.inFlightUntil} = ${turn.claimUntil.toISOString()}::timestamptz THEN NULL ELSE ${assistantUsageTable.inFlightUntil} END`,
           requests: sql`CASE WHEN ${assistantUsageTable.day} = ${turn.usageDay}::date THEN ${assistantUsageTable.requests} + 1 ELSE 1 END`,
         },
@@ -681,8 +640,6 @@ export class DrizzleConversationRepository implements ConversationRepository {
       firstStatement,
     ];
 
-    // The new request leaves the earlier data changes without an answer «Não confirmada». This
-    // runs before the turn's own steps are inserted, so none of them is touched.
     if (!turn.createConversation) {
       const { runs } = this.ownedBy(turn.companyId, turn.ownerUserId);
 
@@ -701,8 +658,6 @@ export class DrizzleConversationRepository implements ConversationRepository {
 
     statements.push(insertMessage, insertRun);
 
-    // After the message: the items reference it. The sent items are the person's unsent ones, so
-    // a race that sent one first leaves it with its earlier message.
     const contextItems = turn.contextItems ?? { added: [], sentIds: [] };
 
     statements.push(...contextItems.added.flatMap((item) => contextItemInserts(this.db, item)));
@@ -745,7 +700,6 @@ export class DrizzleConversationRepository implements ConversationRepository {
       );
     }
 
-    // One row per conversation: a new compaction replaces the earlier summary.
     if (turn.summary !== undefined) {
       statements.push(
         this.db
@@ -789,10 +743,6 @@ export class DrizzleConversationRepository implements ConversationRepository {
   async recordAnswer(record: RecordAnswerRecord): Promise<boolean> {
     const { companyId, ownerUserId, claimUntil } = record;
 
-    // Only while the request's claim is its own: a request that lost the conversation to another
-    // one stores no answer, and so writes no change after it (design «Confirmar?»). The claim's row
-    // is locked first, in the same transaction: the update then reads the claim as it is, and a
-    // successor's claim waits until this answer has committed.
     const claimHeld = exists(
       this.db
         .select({ one: sql`1` })
@@ -814,11 +764,6 @@ export class DrizzleConversationRepository implements ConversationRepository {
     return stored.length === 1;
   }
 
-  /**
-   * Locks the person's usage row while the claim is `until`, for the rest of the batch: a claim
-   * that replaces it waits for the batch to commit. Statements of a batch read the rows committed
-   * before them, so a check that follows this lock sees the claim as the lock leaves it.
-   */
   private lockClaim(companyId: string, ownerUserId: string, until: Date) {
     return this.db
       .select({ userId: assistantUsageTable.userId })
@@ -831,14 +776,12 @@ export class DrizzleConversationRepository implements ConversationRepository {
     await this.answerStep(record, eq(assistantStepTable.applying, true));
   }
 
-  /** Stores the answer on the named step of the person's message, when `where` admits the step. */
   private answerStep(
     { companyId, ownerUserId, messageId, answer }: RecordOutcomeRecord | RecordAnswerRecord,
     where: SQL | undefined,
   ) {
     const { messages } = this.ownedBy(companyId, ownerUserId);
 
-    // The steps an answer can reach are those of the runs of the person's own message.
     const messageRuns = this.db
       .select({ id: assistantRunTable.id })
       .from(assistantRunTable)
@@ -874,9 +817,6 @@ export class DrizzleConversationRepository implements ConversationRepository {
     const { run } = confirmation;
     const { messages } = this.ownedBy(confirmation.companyId, confirmation.ownerUserId);
 
-    // The message must be the person's own. This subquery finds it only then, and finds nothing
-    // (NULL) for another's message or none: the run's insert below breaks its NOT NULL
-    // `message_id` and the whole batch rolls back before anything is written.
     const ownMessageId = sql`(${this.db
       .select({ id: conversationMessageTable.id })
       .from(conversationMessageTable)
@@ -884,8 +824,6 @@ export class DrizzleConversationRepository implements ConversationRepository {
         and(
           eq(conversationMessageTable.id, confirmation.messageId),
           inArray(conversationMessageTable.id, messages),
-          // Only the request that still holds the claim stores its run: another request took the
-          // conversation once the lease ran out, and the claim it holds stays.
           exists(
             this.db
               .select({ one: sql`1` })
@@ -968,7 +906,6 @@ export class DrizzleConversationRepository implements ConversationRepository {
     }
   }
 
-  /** The person's conversations: their messages are reached only through them. */
   private ownConversationIds(companyId: string, ownerUserId: string) {
     return this.db
       .select({ id: conversationTable.id })
@@ -981,7 +918,6 @@ export class DrizzleConversationRepository implements ConversationRepository {
       );
   }
 
-  /** The ids of the person's messages that match `where`. */
   private ownMessageIds(companyId: string, ownerUserId: string, where: SQL | undefined) {
     return this.db
       .select({ id: conversationMessageTable.id })
@@ -997,10 +933,6 @@ export class DrizzleConversationRepository implements ConversationRepository {
       );
   }
 
-  // Reverter's batch (design «Comments and citations (context)»; the FK rule is in «Decisions made without the user», #281). The returning
-  // items leave their message before the messages are deleted: the FK is SET NULL, so a forgotten
-  // statement would return the rest to unsent instead of deleting them. The runs, steps and summary
-  // of the deleted messages go with them (ON DELETE CASCADE).
   async discardFrom(companyId: string, ownerUserId: string, fromPosition: number): Promise<void> {
     const owned = and(
       eq(contextItemTable.companyId, companyId),
@@ -1081,8 +1013,6 @@ export class DrizzleConversationRepository implements ConversationRepository {
     await this.db.batch(statements);
   }
 
-  // «Nova conversa»'s batch (A33). The assistant's unsent items stay, as the person's, and the sent
-  // items go with the conversation: deleted here, not by the cascade, for the same reason as above.
   async discardConversation(companyId: string, ownerUserId: string): Promise<void> {
     const owned = and(
       eq(contextItemTable.companyId, companyId),

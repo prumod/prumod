@@ -14,7 +14,6 @@ import { CategoriaRecomputeService } from "./categoriaRecompute";
 import type { RecolhaRepository } from "../../repos/recolha/recolha.repository";
 import type { WriteBatches } from "../../domain/writeBatch.unitOfWork";
 
-/** A run that could not list the feed: the next run reads it again. */
 export class CollectionFeedUnavailable extends Exception("CollectionFeedUnavailable")<{
   message: string;
 }> {
@@ -23,7 +22,6 @@ export class CollectionFeedUnavailable extends Exception("CollectionFeedUnavaila
   }
 }
 
-/** A run that could not fetch an anúncio of the day: the next run reads it again. */
 export class CollectionAnuncioUnavailable extends Exception("CollectionAnuncioUnavailable")<{
   message: string;
 }> {
@@ -32,7 +30,6 @@ export class CollectionAnuncioUnavailable extends Exception("CollectionAnuncioUn
   }
 }
 
-/** A run that stored an anúncio the parser could not read: the day reads «falhou». */
 export class CollectionAnuncioUnreadable extends Exception("CollectionAnuncioUnreadable")<{
   message: string;
 }> {
@@ -52,16 +49,6 @@ const failureOf: Record<CollectionRunFailureReason, () => CollectionRunException
   anuncioUnreadable: () => new CollectionAnuncioUnreadable(),
 };
 
-/**
- * Reads today's anúncios and stores the empreitadas (PRD #104 story 5, rule 11). Each item is one
- * write batch: a new concurso with its entidade, anúncio and lotes, together with the item's
- * record, so a run that stops halfway leaves no half-stored concurso and reads the rest next time.
- * The run marks the date failed when it starts, before it lists the feed when the date already has
- * a row, and records «ok» only when it ends, so a run that stops halfway reads «falhou». An item
- * whose data the database refuses stays «por ler» and the run goes on, so one document cannot block
- * a day. An item the source cannot fetch this time stays unrecorded: the run stores the others,
- * then fails, and the next run reads it again. `CollectionRun` decides each run's result.
- */
 export class CollectAnunciosUseCase {
   constructor(
     private readonly dependencies: {
@@ -81,7 +68,6 @@ export class CollectAnunciosUseCase {
 
   private readonly store: AnuncioStore;
 
-  /** One run as a result: the publication date of the feed it stored, or why the run failed. */
   async execute(): Promise<Result<{ readonly publicationDate: string }, CollectionRunException>> {
     const outcome = await this.run();
 
@@ -96,9 +82,6 @@ export class CollectAnunciosUseCase {
     const today = lisbonDate(startedAt);
     const before = await recolhas.find(today);
 
-    // From here on, a run that stops, even killed, leaves today «falhou», whatever an earlier run
-    // recorded. Without a row for today none is created yet: the feed may still list an earlier
-    // day, and the collector cannot delete a row.
     if (before !== undefined) {
       const marking = batches.open();
 
@@ -106,8 +89,6 @@ export class CollectAnunciosUseCase {
       await marking.commit();
     }
 
-    // The first work of a run, after the date reads «falhou»: a changed CPV table gives the lotes
-    // their categorias again before anything new is stored.
     await new CategoriaRecomputeService(this.dependencies).run();
 
     const started = CollectionRun.start(today);
@@ -132,7 +113,6 @@ export class CollectAnunciosUseCase {
     recolhas.start(publicationDate, startedAt, opening);
     recolhas.closeBefore(publicationDate, startedAt, opening);
 
-    // The feed still lists another day: today's row reads again as the earlier run left it.
     if (publicationDate !== today && before !== undefined)
       recolhas.recordRun(
         {
@@ -172,7 +152,6 @@ export class CollectAnunciosUseCase {
     return result;
   }
 
-  /** Records the result of a finished run on its date. */
   private async finish(run: CollectionRun, at: Date): Promise<CollectionOutcome> {
     if (run.phase !== "finished") throw new Error(`A ${run.phase} collection run has no result`);
 
@@ -197,7 +176,6 @@ export class CollectAnunciosUseCase {
     await batch.commit();
   }
 
-  /** Reads and stores one item; "unavailable" when the source could not fetch it this time. */
   private async collect(item: FeedItem) {
     return this.store.store(item, await this.dependencies.source.read(item));
   }

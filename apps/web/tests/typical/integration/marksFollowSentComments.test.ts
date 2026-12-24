@@ -24,10 +24,6 @@ import {
 import { winterInstant } from "../../support/discoveryWorld.js";
 import { isoDate } from "../../support/tables.js";
 
-// Story 30 (PRD #337): the «Comentado» mark comes from the person's comments, sent in the current
-// conversation or not yet sent. A comment that went with a request or with its own message keeps its
-// mark, on both stores.
-
 const ESCOLA = "Escola Básica de Marrazes";
 
 const STORES: ReadonlyArray<readonly [string, () => Promise<AssistantStore>]> = [
@@ -105,7 +101,6 @@ describe.each(STORES)("the mark of a commented lote, with %s", (_name, createSto
 
       const context = (await makeGetContext(world).execute(contextFor(world))).getOrThrow();
 
-      // result verification: the comment is no longer unsent, and its lote is still marked
       expect(context.items).toEqual([]);
       expect(context.marks.loteIds).toContain(loteId);
     } finally {
@@ -131,7 +126,6 @@ describe.each(STORES)("the mark of a commented lote, with %s", (_name, createSto
 
       const context = (await makeGetContext(world).execute(contextFor(world))).getOrThrow();
 
-      // result verification: the lote keeps its mark once the comment is sent in this conversation
       expect(context.marks.loteIds).toContain(loteId);
     } finally {
       await world.store.close();

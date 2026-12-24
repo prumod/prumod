@@ -9,11 +9,6 @@ import { RadiusFilter } from "../../domain/RadiusFilter.js";
 import type { ListLotesContext } from "../listLotes/listLotes.useCase.js";
 import type { LoteRepository } from "../../repos/lote/lote.repository.js";
 
-/**
- * Opens one concurso for the consulta. The company's radius is the only limit: the concurso opens
- * when one of its lotes is inside it, and the consulta shows the lotes inside it. The listing's
- * filters do not apply, so a concurso stays open when the filters stop listing it.
- */
 export class GetConcursoUseCase {
   constructor(private readonly dependencies: { lotes: LoteRepository; places: PlaceCatalogue }) {}
 

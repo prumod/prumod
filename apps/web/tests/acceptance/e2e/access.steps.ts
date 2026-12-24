@@ -13,7 +13,6 @@ const SHOW = { timeout: 30_000 };
 
 const { Before, After, Given, When, Then } = createBdd();
 
-// Per-scenario world. Cleared by the Before and After hooks below.
 const identities = new Map<string, FakeGoogleIdentity>();
 let administratorName: string | undefined;
 
@@ -38,12 +37,10 @@ function identityOf(name: string) {
   return identity;
 }
 
-// Declares a person who has never signed in. Their user row is created by the sign-in itself.
 function declareIdentity(name: string, email: string, emailVerified: boolean) {
   identities.set(name, { sub: "google-" + slug(name), email, emailVerified, name });
 }
 
-// Creates a person who has signed in before: user, linked Google account, and access row.
 async function insertPerson(
   name: string,
   email: string,
@@ -69,7 +66,6 @@ async function insertPerson(
   );
 }
 
-// Signs the person in through the public sign-in route, then gives their browser the session.
 async function signIn(
   browser: Browser,
   request: Parameters<typeof signInWithFakeGoogle>[0],
@@ -97,7 +93,6 @@ function rowFor(page: Page, name: string) {
   return page.getByRole("row").filter({ has: page.getByRole("cell", { name, exact: true }) });
 }
 
-// What a person sees is its text or a button's name: «Sair» is an icon button in the header.
 function seen(page: Page, text: string) {
   return page
     .getByText(text, { exact: true })
@@ -122,14 +117,10 @@ After(async () => {
   await closeActors();
 });
 
-// Context
-
 Given(/^que o e-mail do administrador da instalação é "([^"]+)"$/, async ({}, email) => {
   if (email !== testAuthSettings.bootstrapAdministratorEmail)
     throw new Error("The test installation's administrator is not " + email + ".");
 });
-
-// Preconditions
 
 Given(/^que existem os utilizadores:$/, async ({}, table: DataTable) => {
   for (const row of table.hashes()) {
@@ -185,8 +176,6 @@ Given(
   },
 );
 
-// Actions
-
 When(/^(?:a|o) (\p{L}+) entra$/u, async ({ browser, request }, name) => {
   const actor = await signIn(browser, request, name);
 
@@ -220,8 +209,6 @@ When(/^a (\p{L}+) revoga (?:a|o) (\p{L}+)$/u, async ({}, _administrator, target)
   await rowFor(page, target).getByRole("button", { name: "Revogar", exact: true }).click();
 });
 
-// Observations
-
 Then(
   /^o acesso d[ao] (\p{L}+) aparece como «([^»]+)» em «([^»]+)»$/u,
   async ({}, name, label, heading) => {
@@ -234,7 +221,6 @@ Then(
   },
 );
 
-// The person's own page when they have one (the bootstrap administrator signs in as themself).
 Then(/^o acesso d[ao] (\p{L}+) é «([^»]+)»$/u, async ({}, name, label) => {
   const page = actorNamed(name)?.page ?? administratorPage();
 

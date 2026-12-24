@@ -7,7 +7,6 @@ Funcionalidade: Limites do assistente e indisponibilidade sem parar a página
   Contexto:
     Dado que a empresa «Prumod de teste» fica em Leiria e tem o raio de pesquisa de 50 km
 
-  # OPEN: Os exemplos de limite mensal de gastos e limite diário de utilização precisam de respostas reais gravadas dos fornecedores (acesso a produção / conta Cloudflare; spike 268-8 e 268-9) antes de vincular os passos (ver decisions.md #268-2).
   @backend
   Esquema do Cenário: Quando o modelo não responde, o assistente diz o motivo e a conversa não guarda o pedido
     Dado que são 10:00 de 02/12/2026, hora de Lisboa
@@ -19,9 +18,6 @@ Funcionalidade: Limites do assistente e indisponibilidade sem parar a página
 
     Exemplos:
       | motivo do modelo                               | resposta                                                                                      |
-      # OPEN: estas duas linhas ficam fora dos cenários vinculados até haver as respostas reais gravadas (decisions.md #268-2).
-      # | limite mensal de gastos com o modelo esgotado  | O assistente não está disponível até 1 de janeiro. O resto da página continua a funcionar.   |
-      # | limite diário de utilização do modelo esgotado | O assistente não está disponível até amanhã. O resto da página continua a funcionar.          |
       | erro do modelo que não se reconhece            | O assistente não está disponível agora.                                                       |
 
   @backend
@@ -67,7 +63,6 @@ Funcionalidade: Limites do assistente e indisponibilidade sem parar a página
     Quando a Ana pergunta ao assistente «o que há hoje até 30 km?»
     Então o pedido da Ana é aceite e o modelo do assistente é chamado para ela
 
-  # OPEN: Os exemplos de limite mensal de gastos e limite diário de utilização precisam de respostas reais gravadas dos fornecedores antes de vincular os passos (ver decisions.md #268-2).
   Esquema do Cenário: Com o assistente indisponível, o painel mostra o motivo e a tabela continua a filtrar
     Dado que o Prumod tem os lotes:
       | concurso                    | lote | distrito | concelho | freguesia                                 |
@@ -86,9 +81,6 @@ Funcionalidade: Limites do assistente e indisponibilidade sem parar a página
 
     Exemplos:
       | motivo do modelo                               | resposta                                                                                      |
-      # OPEN: estas duas linhas ficam fora dos cenários vinculados até haver as respostas reais gravadas (decisions.md #268-2).
-      # | limite mensal de gastos com o modelo esgotado  | O assistente não está disponível até 1 de janeiro. O resto da página continua a funcionar.   |
-      # | limite diário de utilização do modelo esgotado | O assistente não está disponível até amanhã. O resto da página continua a funcionar.          |
       | erro do modelo que não se reconhece            | O assistente não está disponível agora.                                                       |
 
   Cenário: A página de privacidade diz qual o fornecedor do modelo que recebe as mensagens do assistente, e no ambiente de teste não há nenhum

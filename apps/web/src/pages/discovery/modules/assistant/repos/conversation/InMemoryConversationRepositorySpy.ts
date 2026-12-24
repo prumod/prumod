@@ -18,7 +18,6 @@ type StoredConversation = {
   readonly companyId: string;
   ownerUserId: string | null;
   messages: StoredConversationMessage[];
-  /** The summary stored with the last message it covers; goes with that message. */
   summary: { messageId: string; text: string } | undefined;
 };
 
@@ -29,10 +28,6 @@ type StoredUsage = {
   inFlightUntil: Date | null;
 };
 
-/**
- * In-memory ConversationRepository matching DrizzleConversationRepository's private scoping,
- * atomic batch semantics, unique position enforcement, request claim, and daily Lisbon usage counter.
- */
 export class InMemoryConversationRepositorySpy
   extends Spy<ConversationRepository>
   implements ConversationRepository
@@ -40,10 +35,6 @@ export class InMemoryConversationRepositorySpy
   private readonly conversations = new Map<string, StoredConversation>();
   private readonly usage = new Map<string, StoredUsage>();
 
-  /**
-   * `contextItems` is the store the turns' context items go to: the one the context repository
-   * reads. Without it, a turn that carries a context item is refused rather than dropped.
-   */
   constructor(private readonly contextItems?: InMemoryContextItemRepositorySpy) {
     super();
   }
@@ -126,8 +117,6 @@ export class InMemoryConversationRepositorySpy
     const last = sorted[sorted.length - 1];
     const covered = sorted.find((message) => message.id === conversation.summary?.messageId);
 
-    // As the Drizzle adapter reads them: a message the summary covers has no runs, unless one of
-    // its steps is still `applying`.
     const messages = sorted.map((message) =>
       covered !== undefined &&
       message.position <= covered.position &&
@@ -212,7 +201,6 @@ export class InMemoryConversationRepositorySpy
     return this.claimHeld(companyId, ownerUserId, until);
   }
 
-  /** The person's usage still holds the claim that ends at `until`. */
   private claimHeld(companyId: string, ownerUserId: string, until: Date): boolean {
     const usage = this.usage.get(ownerUserId);
 
@@ -231,8 +219,6 @@ export class InMemoryConversationRepositorySpy
   async saveTurn(turn: SaveTurnRecord): Promise<Result<void, ConversationPositionConflict>> {
     this.record("saveTurn", turn);
 
-    // Only while the request's claim is its own, as the database's gate: a request that lost the
-    // conversation to another one saves nothing (review E, finding 2).
     if (!this.claimHeld(turn.companyId, turn.ownerUserId, turn.claimUntil)) {
       return err(new ConversationPositionConflict());
     }
@@ -256,7 +242,6 @@ export class InMemoryConversationRepositorySpy
       return err(new ConversationPositionConflict());
     }
 
-    // All preconditions succeeded: apply the whole turn atomically.
     const conversation: StoredConversation = target ?? {
       id: turn.conversationId,
       companyId: turn.companyId,
@@ -286,7 +271,6 @@ export class InMemoryConversationRepositorySpy
       ],
     };
 
-    // The new request leaves the earlier data changes without an answer «Não confirmada».
     conversation.messages = [
       ...conversation.messages.map((message) => ({
         ...message,
@@ -305,7 +289,6 @@ export class InMemoryConversationRepositorySpy
     if (turn.summary !== undefined) conversation.summary = { ...turn.summary };
     this.conversations.set(conversation.id, conversation);
 
-    // The turn's items are written with it, as the batch writes them.
     this.attachContextItems(turn);
 
     const previousUsage = this.usage.get(turn.ownerUserId);
@@ -317,7 +300,6 @@ export class InMemoryConversationRepositorySpy
         ? previousUsage.requests + 1
         : 1;
 
-    // Ends this request's claim only; a later request's claim stays (as releaseRequest).
     const inFlightUntil =
       previousUsage?.inFlightUntil?.getTime() === turn.claimUntil.getTime()
         ? null
@@ -338,7 +320,6 @@ export class InMemoryConversationRepositorySpy
 
     if (!this.claimHeld(record.companyId, record.ownerUserId, record.claimUntil)) return false;
 
-    // Only an unfinished step takes an answer, as the Drizzle update's filter.
     return this.answerStep(record, (step) =>
       ["pending", "applying"].includes(step.confirmation ?? ""),
     );
@@ -350,7 +331,6 @@ export class InMemoryConversationRepositorySpy
     this.answerStep(record, (step) => step.confirmation === "applying");
   }
 
-  /** Stores the answer on the named step of the person's message when `takes` admits it. */
   private answerStep(
     record: RecordOutcomeRecord | RecordAnswerRecord,
     takes: (step: StoredAssistantStep) => boolean,
@@ -431,7 +411,6 @@ export class InMemoryConversationRepositorySpy
 
     this.attachConfirmationItems(confirmation);
 
-    // Ends this request's claim only; a later request's claim stays (as releaseRequest).
     if (
       usage?.companyId === confirmation.companyId &&
       usage.inFlightUntil?.getTime() === confirmation.claimUntil.getTime()
@@ -465,7 +444,6 @@ export class InMemoryConversationRepositorySpy
       (message) => message.position < fromPosition,
     );
 
-    // The summary goes with the message it covers, as the row cascades from that message.
     if (!conversation.messages.some((message) => message.id === conversation.summary?.messageId)) {
       conversation.summary = undefined;
     }
@@ -481,10 +459,6 @@ export class InMemoryConversationRepositorySpy
     if (conversation !== undefined) this.conversations.delete(conversation.id);
   }
 
-  /**
-   * Simulates account removal (`ON DELETE SET NULL` on conversation and context item, `CASCADE` on
-   * usage): the conversation, its text and its items stay, without an owner.
-   */
   anonymizeOwner(ownerUserId: string): void {
     for (const conversation of this.conversations.values()) {
       if (conversation.ownerUserId === ownerUserId) conversation.ownerUserId = null;
@@ -494,11 +468,6 @@ export class InMemoryConversationRepositorySpy
     this.usage.delete(ownerUserId);
   }
 
-  /**
-   * Puts the steps of a message back to waiting for the person, which a later turn would have left
-   * «Não confirmada». The contract test uses it to reach a state only a direct caller of
-   * `saveConfirmation` can ask for.
-   */
   reopenPendingSteps(messageId: string): void {
     for (const conversation of this.conversations.values()) {
       conversation.messages = conversation.messages.map((message) =>
@@ -523,7 +492,6 @@ export class InMemoryConversationRepositorySpy
     }
   }
 
-  /** Seeds a daily usage count directly for acceptance scenarios. */
   setUsage(companyId: string, ownerUserId: string, day: string, requests: number): void {
     this.usage.set(ownerUserId, { companyId, day, requests, inFlightUntil: null });
   }

@@ -17,7 +17,6 @@ import {
   type DeleteContextItemInputDto,
 } from "./deleteContextItem.schema.js";
 
-/** The person deletes one of their unsent comments. */
 export const deleteContextItem = createServerFn({ method: "POST" })
   .validator((raw: DeleteContextItemInputDto) => raw)
   .handler(async ({ data }): Promise<void> => {

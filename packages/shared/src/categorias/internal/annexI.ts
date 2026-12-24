@@ -1,8 +1,5 @@
 import type { Categoria, Subcategoria } from "./types";
 
-// Annex I of Lei n.º 41/2015 as Lei n.º 25/2018 replaced it: 5 categorias and 59 subcategorias.
-// Source: https://diariodarepublica.pt/dr/detalhe/lei/41-2015-67377968 (annex I, original text
-// pages 3528–3547 of the 2015 Diário da República); the names match the IMPIC alvará lookup.
 export const annexICategorias: readonly Categoria[] = [
   { id: "1", name: "Edifícios e património construído" },
   { id: "2", name: "Vias de comunicação, obras de urbanização e outras infraestruturas" },

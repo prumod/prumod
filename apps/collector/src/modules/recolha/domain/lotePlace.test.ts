@@ -2,9 +2,6 @@ import { PlaceCatalogue } from "@prumod/shared/places";
 import { describe, expect, it } from "vitest";
 import { placeLote } from "./lotePlace";
 
-// Typical tests: section 9 as real anúncios print it (apps/collector/tests/fixtures), placed in
-// the CAOP2025 tree (PRD rules 11 and 15, design #196).
-
 const places = PlaceCatalogue.caop2025();
 
 describe("placeLote", () => {

@@ -17,10 +17,6 @@ import type { LoteRepository, Narrowing } from "./lote.repository.js";
 import type { NearestConcursos } from "../../domain/titleSearch.js";
 import type { TitleMatchesReadModel } from "../../domain/titleMatches.readModel.js";
 
-/**
- * Holds the lotes and concursos in memory and narrows nothing: it returns every one, as the
- * contract allows. The manual categorias come from the in-memory categoria repository it shares.
- */
 export class InMemoryLoteRepositorySpy extends Spy<LoteRepository> implements LoteRepository {
   constructor(
     private readonly lotes: readonly PublicLoteReadModel[] = [],

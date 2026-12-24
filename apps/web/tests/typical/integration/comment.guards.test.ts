@@ -32,13 +32,6 @@ import {
 } from "../../support/assistantWorld.js";
 import { ScriptedAssistantRuntime } from "../../../src/pages/discovery/modules/assistant/assistant.js";
 
-// Typical test (risk decision; design «Comments and citations (context)», «Limits»): a comment
-// refers only to lotes and places that exist and that the company's radius admits, a refusal writes
-// nothing and never echoes what was typed, and the context view follows the lotes as they are now:
-// a concurso that an alteração renames shows its new title, and a lote or place that a smaller
-// radius leaves outside is not shown. It runs on both adapters of ContextItemRepository, because
-// the Drizzle one reads the lotes' titles from its own query.
-
 const LEIRIA = {
   distrito: "Leiria",
   concelho: "Leiria",
@@ -81,7 +74,6 @@ function worldOf(store: AssistantStore): World {
   return world;
 }
 
-/** The comments of a view: this file's tests cover comments, so they read them as comments. */
 function commentsOf(view: ContextView): CommentItemView[] {
   return view.items.flatMap((item) => (item.kind === "comment" ? [item] : []));
 }
@@ -101,7 +93,6 @@ function services(world: World) {
   };
 }
 
-/** The id of the one lote of a concurso, wherever it is: the listing hides one outside the radius. */
 async function loteIdOf(world: World, word: string) {
   await ensureSeeded(world);
 
@@ -122,7 +113,6 @@ async function unsentOf(world: World) {
   return services(world).contexts.unsentOf(world.company.id, ANA_ID);
 }
 
-/** The company with a smaller radius: the same company, as the profile update leaves it. */
 function withRadius(company: Company, radiusKm: number) {
   return new Company(
     company.id,
@@ -246,7 +236,6 @@ function bind(createStore: () => Promise<AssistantStore>) {
       const { comment, contexts } = services(world);
       const input = { placeIds: [placeIdOf(LEIRIA)], text: "Vale a pena ver" };
 
-      // The assistant's items go to its request's batch; here the batch writes straight to the store.
       const byAssistant = await comment.execute(
         { ...contextFor(world), actor: { kind: "assistant", userId: ANA_ID }, unsent: contexts },
         input,
@@ -269,7 +258,6 @@ function bind(createStore: () => Promise<AssistantStore>) {
 
       const { comment, contexts } = services(world);
 
-      // The assistant's items go to its request's batch; here the batch writes straight to the store.
       const byAssistant = await comment.execute(
         { ...contextFor(world), actor: { kind: "assistant", userId: ANA_ID }, unsent: contexts },
         { placeIds: [placeIdOf(LEIRIA)], text: "Vale a pena ver" },
