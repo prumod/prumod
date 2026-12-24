@@ -2,10 +2,10 @@ import { showLotes } from "./support/groups.js";
 import { expect, type Browser } from "@playwright/test";
 import { createBdd, type DataTable } from "playwright-bdd";
 import { addSessionCookies, signInWithFakeGoogle } from "../../support/testAuth.js";
-import { actorFor, ORIGIN } from "./support/actors.js";
+import { actorFor } from "./support/actors.js";
+import { closeBrowser, openBrowser, ORIGIN } from "./support/browsers.js";
 import { database } from "./support/database.js";
 import { recordRefusalStatus, resetRefusalStatus } from "./support/refusal.js";
-import { ownClientAddress } from "../../support/clientAddress.js";
 
 const SHOW = { timeout: 30_000 };
 
@@ -63,10 +63,7 @@ async function learnUpdateCompanyRequest(
 
   const cookies = await signInWithFakeGoogle(request, ORIGIN, identity);
 
-  const context = await browser.newContext({
-    baseURL: ORIGIN,
-    extraHTTPHeaders: ownClientAddress(),
-  });
+  const context = await openBrowser(browser);
 
   try {
     await addSessionCookies(context, ORIGIN, cookies);
@@ -92,7 +89,7 @@ async function learnUpdateCompanyRequest(
 
     return { url: found.url(), headers, postData };
   } finally {
-    await context.close();
+    await closeBrowser(context);
   }
 }
 

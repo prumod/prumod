@@ -6,10 +6,10 @@ import { createBdd, type DataTable } from "playwright-bdd";
 import { centsOf } from "../../support/tables.js";
 import { addSessionCookies, signInWithFakeGoogle } from "../../support/testAuth.js";
 import { database } from "./support/database.js";
-import { actorFor, ORIGIN } from "./support/actors.js";
+import { actorFor } from "./support/actors.js";
+import { closeBrowser, openBrowser, ORIGIN } from "./support/browsers.js";
 import { lastRefusalStatus, recordRefusalStatus, resetRefusalStatus } from "./support/refusal.js";
 import { serverFunctionId } from "../../support/serverFunctions.js";
-import { ownClientAddress } from "../../support/clientAddress.js";
 
 const SHOW = { timeout: 30_000 };
 
@@ -299,10 +299,7 @@ async function learnListLotesRequest(
 
   const cookies = await signInWithFakeGoogle(request, ORIGIN, identity);
 
-  const context = await browser.newContext({
-    baseURL: ORIGIN,
-    extraHTTPHeaders: ownClientAddress(),
-  });
+  const context = await openBrowser(browser);
 
   try {
     await addSessionCookies(context, ORIGIN, cookies);
@@ -322,7 +319,7 @@ async function learnListLotesRequest(
 
     return { url: found.url(), headers };
   } finally {
-    await context.close();
+    await closeBrowser(context);
   }
 }
 
