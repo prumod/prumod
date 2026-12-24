@@ -71,19 +71,11 @@ import type { AssistantProvider } from "./pages/privacy/modules/assistantProvide
 const DEFAULT_ANTHROPIC_MODEL = "claude-haiku-5-5";
 const DEFAULT_WORKERS_AI_MODEL = "@cf/openai/gpt-oss-120b";
 
-/**
- * Claude's settings (design «Model input», Configuration): effort `low`, and the cache on the
- * prefix (tools and instructions) and on the history.
- */
 const ANTHROPIC_SETTINGS: AiSdkModelSettings = {
   callOptions: { anthropic: { effort: "low" } },
   cacheBreakpoint: { anthropic: { cacheControl: { type: "ephemeral" } } },
 };
 
-/**
- * Local test stage only: this cookie makes the scripted model answer as unavailable, with its
- * value as the reason, so the browser tests can show the panel's unavailable messages.
- */
 export const SCRIPTED_MODEL_UNAVAILABLE_COOKIE = "prumod-test-model-unavailable";
 
 const unavailableReasonSchema = z.enum(["error", "spendLimit", "dailyLimit"]);
@@ -104,7 +96,6 @@ const assistantEnvSchema = z.object({
   AI: z.custom<WorkersAiBinding>((value) => value !== null && value !== undefined).optional(),
 });
 
-/** Blank text, as an unset GitHub secret arrives, reads as not set. */
 const optionalText = z
   .string()
   .optional()
@@ -113,11 +104,6 @@ const optionalText = z
 const originHostnameMessage = "ASSISTANT_ORIGIN_HOSTNAME must be a hostname.";
 const originPrivateKeyMessage = "ASSISTANT_ORIGIN_PRIVATE_KEY must be a PKCS8 PEM private key.";
 
-/**
- * The assistant origin's values: the stage's hostname and audience (public) and the Access service
- * token and the stage's signing key (secrets). A value that is set must be well formed; the origin is
- * configured only when all five are set. The messages never quote a value.
- */
 const assistantOriginEnvSchema = z.object({
   ASSISTANT_ORIGIN_HOSTNAME: optionalText.refine(
     (value) => value === undefined || /^[a-z0-9.-]+$/i.test(value),
@@ -154,7 +140,6 @@ type ResolvedRuntimeChoice = {
   readonly historyTokenLimit: number;
 };
 
-/** The runtime of a hosted stage that has no model provider: every request is answered as unavailable. */
 class UnconfiguredAssistantRuntime implements AssistantRuntime {
   async run(): Promise<AssistantRunOutput> {
     return {
@@ -177,14 +162,9 @@ class UnconfiguredAssistantRuntime implements AssistantRuntime {
 export type ComposedAssistantRuntime = {
   readonly runtime: AssistantRuntime;
   readonly dailyLimit: number;
-  /** Model-input token threshold: testing 12 000, every other stage 60 000 (design «Model input»). */
   readonly historyTokenLimit: number;
 };
 
-/**
- * The reason the request's cookie gives, read only by the scripted model of a local stage in the
- * test environment: a visitor can forge the cookie, so a hosted stage never reads it.
- */
 function scriptedUnavailableReason(
   appEnv: string | undefined,
   hosted: boolean,
@@ -207,7 +187,6 @@ function scriptedUnavailableReason(
 
 type ParsedAssistantEnvironment = z.output<typeof assistantEnvSchema>;
 
-/** Claude through the Anthropic API: the key, the optional base URL, and the model, Haiku by default. */
 function anthropicChoice(
   parsed: ParsedAssistantEnvironment,
   apiKey: string,
@@ -220,7 +199,6 @@ function anthropicChoice(
   };
 }
 
-/** Workers AI through the stage's AI binding, with gpt-oss-120b by default. */
 function workersAiChoice(
   parsed: ParsedAssistantEnvironment,
   binding: WorkersAiBinding,
@@ -251,11 +229,8 @@ function resolveRuntimeChoice(env: AssistantEnvironment, request?: Request): Res
         : ModelInput.PRODUCTION_HISTORY_TOKENS,
   };
 
-  // Demo runs the deterministic adapter even if a real provider was configured accidentally.
-  // Its read-only send never opens the shared guest's conversation.
   if (stage === "demo") return { ...limits, choice: scripted };
 
-  // Other read-only stages refuse all assistant requests.
   if (parsed.READ_ONLY === "true") return { ...limits, choice: { kind: "unconfigured" } };
 
   if (parsed.ASSISTANT_PROVIDER === "workers-ai") {
@@ -282,8 +257,6 @@ function resolveRuntimeChoice(env: AssistantEnvironment, request?: Request): Res
     return { ...limits, choice: scripted };
   }
 
-  // An Anthropic key wins, so production moves from Workers AI to Anthropic by setting the key
-  // alone (owner decision, 2026-12-03).
   if (parsed.ANTHROPIC_API_KEY) {
     return { ...limits, choice: anthropicChoice(parsed, parsed.ANTHROPIC_API_KEY) };
   }
@@ -292,17 +265,11 @@ function resolveRuntimeChoice(env: AssistantEnvironment, request?: Request): Res
     return { ...limits, choice: workersAiChoice(parsed, parsed.AI) };
   }
 
-  // Apart from demo, the scripted fake is local only. A hosted stage with no provider says the
-  // assistant is unavailable instead of answering with the fake.
   if (hosted) return { ...limits, choice: { kind: "unconfigured" } };
 
   return { ...limits, choice: scripted };
 }
 
-/**
- * Who answers the assistant on this stage: the kind of the choice that `createAssistantRuntime`
- * builds, so the privacy page names the provider that really receives the requests.
- */
 export function assistantProviderOf(env: AssistantEnvironment): AssistantProvider {
   try {
     const { choice } = resolveRuntimeChoice(env);
@@ -311,18 +278,10 @@ export function assistantProviderOf(env: AssistantEnvironment): AssistantProvide
       ? "anthropic-compatible"
       : choice.kind;
   } catch {
-    // A configuration that cannot build a runtime sends nothing to any provider, and the page that
-    // describes it must still render (the assistant itself fails on that configuration).
     return "unconfigured";
   }
 }
 
-/**
- * Picks the AssistantRuntime adapter from typed environment configuration
- * (design «Assistant loop», CODING_STANDARDS.md «Constructor injection, wired by hand»).
- * Production prefers Anthropic over Workers AI. On the read-only stages, demo always runs
- * the scripted model and testing has no assistant. Only local tests read the failure cookie.
- */
 export function createAssistantRuntime(
   env: AssistantEnvironment,
   request?: Request,
@@ -394,11 +353,6 @@ function resolveOriginChoice(env: AssistantEnvironment): AssistantOriginChoice {
   };
 }
 
-/**
- * The assistant origin of this stage: the signing client when the stage has its hostname, audience,
- * Access token and key, and otherwise an origin that refuses every read as not configured (local
- * development and the test stage leave it unset). A value that is set and malformed throws.
- */
 export function createAssistantOrigin(env: AssistantEnvironment): AssistantOrigin {
   const choice = resolveOriginChoice(env);
 
@@ -411,20 +365,14 @@ export function createAssistantOrigin(env: AssistantEnvironment): AssistantOrigi
   }
 }
 
-/** The discovery reads the catalogue's entries run; the name search of `findConcurso` is optional. */
 export type DiscoveryReads = {
   readonly listLotes: ListLotesUseCase;
   readonly getComparison: GetComparisonUseCase;
   readonly getConcurso: GetConcursoUseCase;
   readonly findConcurso?: FindConcursoUseCase;
-  /** The data action that gives a lote the company's own categoria; the person's form and the assistant share it. */
   readonly setLoteCategoria?: SetLoteCategoriaUseCase;
 };
 
-/**
- * The client of the assistant's alerts: it posts to PostHog only in production, where the project
- * token is set and the alerts e-mail the owner (design «Production monitoring»); elsewhere it logs.
- */
 export function createAlertClient(env: AssistantEnvironment) {
   const parsed = assistantEnvSchema.parse(env);
   const token = parsed.POSTHOG_PROJECT_TOKEN;
@@ -434,10 +382,6 @@ export function createAlertClient(env: AssistantEnvironment) {
   );
 }
 
-/**
- * Builds the web app's ActionCatalogue from its feature action registrations
- * (design «Action catalogue», «Module map»).
- */
 export function createActionCatalogue(
   companies: CompanyRepository,
   reads?: DiscoveryReads,
@@ -472,17 +416,14 @@ export function createActionCatalogue(
   ]);
 }
 
-/** The company repository on the request's database, for the routes that read the company alone. */
 export function createCompanyRepository(database: Database): CompanyRepository {
   return new DrizzleCompanyRepository(database);
 }
 
-/** The access repository on the request's database, for the access module's use cases. */
 export function createAccessRepository(database: Database): AccessRepository {
   return new DrizzleAccessRepository(database);
 }
 
-/** The repositories that the request context reads to check the session: access and company. */
 export function createAccessContextRepositories(database: Database) {
   return {
     access: new DrizzleAccessRepository(database),
@@ -490,14 +431,6 @@ export function createAccessContextRepositories(database: Database) {
   };
 }
 
-/**
- * Wires the web app's use cases for one request: the one place that picks their adapters
- * (CODING_STANDARDS.md «Constructor injection, wired by hand»). Server functions call it with the
- * request's database. The access module's use cases are the exception: they take the access
- * repository that the request context already built to check the session. The assistant's runtime
- * is built only when a request reads `sendMessage`, so a misconfigured provider cannot break the
- * other server functions.
- */
 export function createServices(database: Database, env: AssistantEnvironment, request?: Request) {
   const places = PlaceCatalogue.caop2025();
   const companies = new DrizzleCompanyRepository(database);

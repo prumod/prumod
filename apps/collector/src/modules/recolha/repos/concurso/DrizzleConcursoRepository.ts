@@ -136,7 +136,6 @@ export class DrizzleConcursoRepository implements ConcursoRepository {
       .where(eq(anuncioTable.concursoId, concurso.id))
       .orderBy(
         asc(anuncioTable.publicationDate),
-        // The IdIncm is a number written as text: 99999 comes before 100000.
         asc(sql`length(${anuncioTable.identificacao})`),
         asc(anuncioTable.identificacao),
       );
@@ -167,7 +166,6 @@ export class DrizzleConcursoRepository implements ConcursoRepository {
     const stored = await this.db.selectDistinct({ cpv: loteTable.cpv }).from(loteTable);
     const byCategoria = new Map<CategoriaId | null, string[]>();
 
-    // A lote without a CPV has no categoria of the CPV, whatever the table says.
     queue.add(
       this.db
         .update(loteTable)
@@ -298,8 +296,6 @@ export class DrizzleConcursoRepository implements ConcursoRepository {
         .where(eq(concursoTable.id, concurso.id)),
     );
 
-    // Only what changed is written. The chain head moves in the second statement: the partial
-    // unique key allows one current anúncio, so the one that stops being current goes first.
     const anuncios = [...newAnuncios, ...updatedAnuncios];
 
     for (const rows of [

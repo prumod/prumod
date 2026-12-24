@@ -2,11 +2,6 @@ import type { PlaceCatalogue } from "@prumod/shared/places";
 import type { CandidateLoteReadModel } from "./candidateLote.readModel.js";
 import type { LoteFilter } from "./lote.filter.js";
 
-/**
- * The place filter: a lote passes when its place, or a place above it, is chosen. A lote with no
- * place («Vários locais», «Localização desconhecida») is never hidden by it, and no choice applies
- * no filter.
- */
 export class PlaceFilter implements LoteFilter {
   private readonly chosen: ReadonlySet<string>;
 

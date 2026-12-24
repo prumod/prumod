@@ -7,14 +7,12 @@ import type { SemanticProvider } from "../types";
 import { createDecisionProvider, DEFAULT_TIMEOUT_MS } from "./decision";
 import { unknownModelError } from "./errors";
 
-/** The Clef models that the installed `@effect/ai-cloudflare` package exposes. */
 export const CLOUDFLARE_MODELS = ["clef", "clef-flash"] as const;
 
 export interface CloudflareSettings {
   readonly accountId: string;
   readonly apiKey: string;
   readonly gatewayId?: string | undefined;
-  /** Overrides the package default, `https://api.cloudflare.com/client/v4`. */
   readonly apiUrl?: string | undefined;
 }
 

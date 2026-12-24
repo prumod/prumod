@@ -15,10 +15,6 @@ async function countTable(client: pg.Client, table: CollectionTable): Promise<Co
   return [table, row.n];
 }
 
-/**
- * Counts the rows of each collection table on the client's current snapshot. The queries run one after
- * another: pg does not accept concurrent queries on one client.
- */
 export async function countCollection(client: pg.Client): Promise<RowCounts> {
   const counts = await collectionTables.reduce<Promise<CountedTable[]>>(
     async (previous, table) => [...(await previous), await countTable(client, table)],

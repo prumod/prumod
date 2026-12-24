@@ -1,4 +1,3 @@
-// This folder sits outside the workspaces, so it reaches the apps and packages by path.
 import { generateKeyPairSync, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createDisposableDatabase } from "../../apps/assistant/tests/support/disposableDatabase";
@@ -10,14 +9,6 @@ import { assistantOriginStages } from "../../packages/infra/src/assistantOrigin"
 import { OriginConversationNotFound } from "../../apps/web/src/pages/discovery/modules/assistant/domain/exceptions/originConversationNotFound.exception";
 import { OriginUnauthorized } from "../../apps/web/src/pages/discovery/modules/assistant/domain/exceptions/originUnauthorized.exception";
 import { AssistantOriginClient } from "../../apps/web/src/pages/discovery/modules/assistant/infra/outgoing/assistantOrigin/AssistantOriginClient.server";
-
-// Typical test (risk decision, #394): the web Worker's origin client signs a request that the REAL
-// assistant origin handler (its real assertion check and its reads as cairn_assistant, on the
-// disposable database) accepts, and that handler refuses a request whose assertion does not match
-// it. The transport is a function call into the handler, as in the assistant's own handler tests;
-// the Access service token's headers are checked on the request that crosses it. It sits at the
-// repository root because apps/web and apps/assistant never import each other. Keys are generated
-// in memory; no live key exists here.
 
 const stage = assistantOriginStages.testing;
 const now = new Date("2026-12-10T12:00:00Z");
@@ -53,7 +44,6 @@ afterAll(async () => {
 
 type Person = { sessionId: string; conversationId: string };
 
-// An approved person with a live session and their conversation (a person has one per company).
 const seedPerson = async (
   options: { approved?: boolean; sessionExpiresAt?: string } = {},
 ): Promise<Person> => {
@@ -92,7 +82,6 @@ const seedPerson = async (
 
 type Transport = (request: Request) => Request;
 
-// The Worker's client as the composition root builds it, with the handler as its network.
 const clientFor = (
   options: { privateKeyPem?: string; audience?: string; tamper?: Transport } = {},
 ) => {
@@ -145,7 +134,6 @@ describe("the Worker's origin client against the real assistant origin handler",
 
     const result = await read(person, client);
 
-    // result verification
     expect(result.isOk && result.value).toEqual({
       id: person.conversationId,
       companyId: expect.any(String),
@@ -153,7 +141,6 @@ describe("the Worker's origin client against the real assistant origin handler",
       updatedAt: expect.any(String),
     });
 
-    // communication verification: the request the Worker sent to the tunnel's hostname
     expect(crossed.map((request) => request.url)).toEqual([
       `https://${stage.hostname}/v1/conversations/${person.conversationId}`,
     ]);
@@ -172,7 +159,6 @@ describe("the Worker's origin client against the real assistant origin handler",
       now,
     });
 
-    // result verification
     expect(!result.isOk && result.error).toBeInstanceOf(OriginConversationNotFound);
   });
 
@@ -184,7 +170,6 @@ describe("the Worker's origin client against the real assistant origin handler",
 
     const result = await read(person, clientFor().client);
 
-    // result verification
     expect(!result.isOk && result.error).toBeInstanceOf(OriginUnauthorized);
   });
 
@@ -197,7 +182,6 @@ describe("the Worker's origin client against the real assistant origin handler",
         clientFor({ tamper: withPath(`/v1/conversations/${randomUUID()}`) }).client,
       );
 
-      // result verification
       expect(!result.isOk && result.error).toBeInstanceOf(OriginUnauthorized);
     });
 
@@ -219,7 +203,6 @@ describe("the Worker's origin client against the real assistant origin handler",
 
       const result = await read(person, clientFor({ tamper: swapSession }).client);
 
-      // result verification
       expect(!result.isOk && result.error).toBeInstanceOf(OriginUnauthorized);
     });
 
@@ -228,7 +211,6 @@ describe("the Worker's origin client against the real assistant origin handler",
 
       const result = await read(person, clientFor().client, new Date(now.getTime() - 120_000));
 
-      // result verification
       expect(!result.isOk && result.error).toBeInstanceOf(OriginUnauthorized);
     });
 
@@ -240,7 +222,6 @@ describe("the Worker's origin client against the real assistant origin handler",
         clientFor({ privateKeyPem: pemOf(generateKeyPairSync("ed25519")) }).client,
       );
 
-      // result verification
       expect(!result.isOk && result.error).toBeInstanceOf(OriginUnauthorized);
     });
 
@@ -252,7 +233,6 @@ describe("the Worker's origin client against the real assistant origin handler",
         clientFor({ audience: assistantOriginStages.production.audience }).client,
       );
 
-      // result verification
       expect(!result.isOk && result.error).toBeInstanceOf(OriginUnauthorized);
     });
   });

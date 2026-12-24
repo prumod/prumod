@@ -6,13 +6,9 @@ import type { AddressInfo } from "node:net";
 import { idIncmOf } from "./anuncios";
 import { textPdf } from "./textPdf";
 
-// A local stand-in for files.diariodarepublica.pt: the Parte L feed of one day, with the ETag
-// and 304 of a conditional GET, and each anúncio as a PDF built from its text.
-
 const feedPath = "/rss/serie2&parte=l.xml";
 const fixtures = new URL("../fixtures/diarioDaRepublica/", import.meta.url);
 
-/** The real anúncio n.º 28442/2026 (419978880), with the number, designação and type replaced. */
 export function anuncioText(numero: string, tipo: string, designacao: string) {
   return readFileSync(new URL("419978880.txt", fixtures), "utf8")
     .replaceAll("Anúncio de procedimento n.º 28442/2026", `Anúncio de procedimento n.º ${numero}`)
@@ -29,7 +25,6 @@ export function anuncioText(numero: string, tipo: string, designacao: string) {
 export class ControlledDiarioDaRepublica {
   private readonly published = new Map<string, { numero: string; text: string }>();
   private readonly pdfRequests = new Map<string, number>();
-  /** The status of each feed response, in order: 200, or 304 for an unchanged feed. */
   readonly feedStatuses: number[] = [];
   private answering = true;
 

@@ -20,7 +20,6 @@ function reasonOf(exception: CiteException): RefusalReason {
   });
 }
 
-/** Writes the Portuguese step and the model's result for the outcome of a `cite` call. */
 export function presentCite(
   input: CiteInputDto,
   outcome: Result<ContextItem, CiteException>,
@@ -56,7 +55,6 @@ export function presentCite(
       effect: step.effect,
       citationId: item.id,
       author: item.author,
-      // Where the excerpt came from, so the assistant can name the anúncio. Never the excerpt or the note.
       source:
         source === null
           ? null

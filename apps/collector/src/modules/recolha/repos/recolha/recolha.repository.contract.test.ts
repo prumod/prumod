@@ -9,8 +9,6 @@ import { DrizzleRecolhaRepository } from "./DrizzleRecolhaRepository";
 import { InMemoryWriteBatchesSpy } from "../../infra/outgoing/writeBatch/InMemoryWriteBatchesSpy";
 import { NeonWriteBatches } from "../../infra/outgoing/writeBatch/NeonWriteBatches";
 
-// The shared contract of the RecolhaRepository pair, the Drizzle one as cairn_collector.
-
 type Harness = { repository: RecolhaRepository; batches: WriteBatches; close(): Promise<void> };
 
 const morning = new Date("2026-12-02T08:25:00Z");
@@ -139,7 +137,6 @@ function contract(name: string, createHarness: () => Promise<Harness>) {
       );
       await inBatch(harness, (batch) => harness.repository.start("2026-12-02", noon, batch));
 
-      // A run that stops before it records its outcome must read «falhou», not the earlier «ok».
       expect(await harness.repository.find("2026-12-02")).toEqual({
         publicationDate: "2026-12-02",
         lastOutcome: "failed",

@@ -1,5 +1,3 @@
-// The mark of a lote or a place that one of the person's comments refers to (PRD story 30). Its
-// accessible name is «Comentado», so a screen reader and a browser test both find it.
 export function CommentedMark() {
   return (
     <span

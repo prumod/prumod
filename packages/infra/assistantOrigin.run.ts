@@ -13,9 +13,6 @@ import {
   type WorkerStage,
 } from "./src/assistantOrigin";
 
-// The tunnel stack has one fixed infrastructure stage, separate from the Worker stages (testing,
-// production) of alchemy.run.ts. Deploy it with `--stage assistant-origin` and
-// `--config assistantOrigin.run.ts`; any other stage is refused before a resource is declared.
 const infrastructureStage = Effect.gen(function* () {
   const stage = yield* Alchemy.Stage;
 
@@ -29,7 +26,6 @@ const infrastructureStage = Effect.gen(function* () {
   return stage;
 });
 
-// The tunnel creates no DNS records itself: each hostname is its own proxied CNAME to the tunnel.
 const dnsRecord = (
   record: (typeof dnsRecords)[number],
   zoneId: string,
@@ -43,7 +39,6 @@ const dnsRecord = (
     proxied: record.proxied,
   });
 
-// The Worker of this stage is the only caller its Access application accepts.
 const accessFor = (stage: WorkerStage) =>
   Effect.gen(function* () {
     const {

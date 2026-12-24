@@ -2,7 +2,6 @@ import { APICallError } from "ai";
 import { describe, expect, it } from "vitest";
 import { classifyProviderError } from "./providerUnavailability.js";
 
-/** An Anthropic Messages API refusal, as `@ai-sdk/anthropic` raises it. */
 function anthropicError(statusCode: number, type: string, message: string) {
   return new APICallError({
     message,
@@ -26,7 +25,6 @@ describe("a provider error", () => {
       "prompt is too long: 203036 tokens > 200000 maximum",
     );
 
-    // result verification
     expect(classifyProviderError(error)).toEqual({ retryable: false, reason: "error" });
   });
 
@@ -37,7 +35,6 @@ describe("a provider error", () => {
       "daily report: neuron count exceeded in the prompt",
     );
 
-    // result verification
     expect(classifyProviderError(error)).toEqual({ retryable: false, reason: "error" });
   });
 
@@ -48,12 +45,10 @@ describe("a provider error", () => {
       "prompt is too long: 203040 tokens; request timeout overloaded",
     );
 
-    // result verification
     expect(classifyProviderError(error)).toEqual({ retryable: false, reason: "error" });
   });
 
   it("that is not a provider response is not retried, whatever its text", () => {
-    // result verification
     expect(classifyProviderError(new Error("fetch failed: 3040 timeout"))).toEqual({
       retryable: false,
       reason: "error",
@@ -61,7 +56,6 @@ describe("a provider error", () => {
   });
 
   it.each([429, 500, 529])("with HTTP %i gets one retry", (statusCode) => {
-    // result verification
     expect(classifyProviderError(anthropicError(statusCode, "api_error", "x"))).toEqual({
       retryable: true,
       reason: "error",
@@ -76,7 +70,6 @@ describe("a provider error", () => {
       isRetryable: true,
     });
 
-    // result verification
     expect(classifyProviderError(error)).toEqual({ retryable: true, reason: "error" });
   });
 });

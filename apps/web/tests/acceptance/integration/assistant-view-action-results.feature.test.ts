@@ -23,13 +23,6 @@ import {
   type Rows,
 } from "../../support/assistantViewScenarios.js";
 
-// High-value tests of the assistant changing the view (PRD stories 37 and 38): each scenario is a
-// request through SendMessageUseCase with the scripted runtime, or a tool call through the guard,
-// over the real catalogue, ChangeViewUseCase and RadiusFilter. The request carries the whole view
-// and the reply returns the new one. Every scenario runs on both adapters of LoteRepository: the
-// in-memory one, and the Drizzle one on the disposable database, read as cairn_web. The browser
-// suite binds the scenarios that have no @backend tag.
-
 function bind(createStore: () => Promise<LoteStore>) {
   let store: LoteStore | undefined;
 
@@ -61,12 +54,10 @@ function bind(createStore: () => Promise<LoteStore>) {
       await world.callTool("filterByPlaces", { places: ["Marrazes e Barosa"] });
     })
     .then("o passo «filterByPlaces» termina com o resultado «applied»")(({ world }: Context) => {
-      // result verification
       expect(world.step?.outcome).toBe("applied");
     })
     .and("a vista devolvida filtra pelo local «freguesia de Marrazes e Barosa»")(
       ({ world }: Context) => {
-        // state verification
         expect(viewOf(world).search.placeIds).toEqual([
           placeIdOf("freguesia de Marrazes e Barosa"),
         ]);
@@ -86,14 +77,12 @@ function bind(createStore: () => Promise<LoteStore>) {
     })
     .then("o passo «filterByPlaces» é recusado com o motivo «outsideRadius»")(
       ({ world }: Context) => {
-        // result verification
         expect(world.step?.outcome).toBe("refused");
         expect(world.step?.reason).toBe("outsideRadius");
         expect(world.step?.effect).toContain("Local fora do raio de pesquisa");
       },
     )
     .and("a vista devolvida não filtra por locais")(({ world }: Context) => {
-      // state verification
       expect(viewOf(world).search.placeIds).toEqual([]);
     })
     .scenario("O assistente recusa um local que não existe")
@@ -110,13 +99,11 @@ function bind(createStore: () => Promise<LoteStore>) {
     })
     .then("o passo «filterByPlaces» é recusado com o motivo «invalidInput»")(
       ({ world }: Context) => {
-        // result verification
         expect(world.step?.outcome).toBe("refused");
         expect(world.step?.reason).toBe("invalidInput");
       },
     )
     .and("a vista devolvida não filtra por locais")(({ world }: Context) => {
-      // state verification
       expect(viewOf(world).search.placeIds).toEqual([]);
     })
     .scenario(
@@ -135,13 +122,11 @@ function bind(createStore: () => Promise<LoteStore>) {
     })
     .then("o passo «filterByPlaces» é recusado com o motivo «invalidInput»")(
       ({ world }: Context) => {
-        // result verification
         expect(world.step?.outcome).toBe("refused");
         expect(world.step?.reason).toBe("invalidInput");
       },
     )
     .and("a vista devolvida não filtra por locais")(({ world }: Context) => {
-      // state verification
       expect(viewOf(world).search.placeIds).toEqual([]);
     })
     .scenario("O assistente retira o filtro de locais com uma lista vazia")
@@ -160,16 +145,13 @@ function bind(createStore: () => Promise<LoteStore>) {
       },
     )
     .then("o passo «filterByPlaces» termina com o resultado «applied»")(({ world }: Context) => {
-      // result verification
       expect(world.step?.outcome).toBe("applied");
     })
     .and("a vista devolvida não filtra por locais")(({ world }: Context) => {
-      // state verification
       expect(viewOf(world).search.placeIds).toEqual([]);
     })
     .and("a tabela da vista devolvida lista os concursos por esta ordem:")(
       async ({ world }: Context, { table }: { table: Rows }) => {
-        // state verification
         expect(await world.tableOf(viewOf(world))).toEqual(table.map((row) => row["concurso"]));
       },
     )
@@ -186,12 +168,10 @@ function bind(createStore: () => Promise<LoteStore>) {
       },
     )
     .then("o passo «setFilters» é recusado com o motivo «ambiguous»")(({ world }: Context) => {
-      // result verification
       expect(world.step?.outcome).toBe("refused");
       expect(world.step?.reason).toBe("ambiguous");
     })
     .and("a vista devolvida não filtra por nenhuma entidade adjudicante")(({ world }: Context) => {
-      // state verification
       expect(viewOf(world).search.entidadeIds).toEqual([]);
     })
     .scenario("O que a pessoa selecionou não chega ao modelo nos resultados das ações")
@@ -226,24 +206,20 @@ function bind(createStore: () => Promise<LoteStore>) {
     .then(
       "nenhum resultado dessas ações diz que o lote 1 de «Escola Básica de Marrazes» ou o local «concelho de Pombal» estão selecionados",
     )(({ world }: Context) => {
-      // result verification
       const read = JSON.stringify(world.results);
 
       expect(world.results).toHaveLength(3);
-      // A listing summary names the lotes the table lists, selected or not; no result says which are selected.
       expect(read).not.toMatch(/select/i);
       expect(read).not.toContain(placeIdOf("concelho de Pombal"));
     })
     .and(
       "a seleção de lotes da vista devolvida tem «Escola Básica de Marrazes» e «Pavilhão Desportivo»",
     )(({ world }: Context) => {
-      // state verification
       expect(viewOf(world).selection.loteIds).toEqual(
         loteIdsOf(world, ["Escola Básica de Marrazes", "Pavilhão Desportivo"]),
       );
     })
     .and("a seleção de locais da vista devolvida fica vazia")(({ world }: Context) => {
-      // state verification
       expect(viewOf(world).selection.placeIds).toEqual([]);
     })
     .scenario("O assistente retira da seleção o que a vista não lista antes de a mudar")
@@ -278,11 +254,9 @@ function bind(createStore: () => Promise<LoteStore>) {
       await world.ask("mostra o perfil da empresa");
     })
     .then("a seleção de lotes da vista devolvida fica vazia")(({ world }: Context) => {
-      // state verification
       expect(world.returnedView().selection.loteIds).toEqual([]);
     })
     .and("a seleção de locais da vista devolvida fica vazia")(({ world }: Context) => {
-      // state verification
       expect(world.returnedView().selection.placeIds).toEqual([]);
     })
     .scenario("O assistente diz quando o intervalo de valor está invertido e não foi aplicado")
@@ -298,7 +272,6 @@ function bind(createStore: () => Promise<LoteStore>) {
       },
     )
     .then("o resultado do passo diz que o valor não foi aplicado")(({ world }: Context) => {
-      // result verification
       expect(world.result).toMatchObject({ valorApplied: false });
       expect(world.step?.effect).toContain("valor");
     })
@@ -320,7 +293,6 @@ function bind(createStore: () => Promise<LoteStore>) {
       ]);
     })
     .then("nenhum passo diz que o valor mínimo supera o máximo")(({ world }: Context) => {
-      // result verification
       expect(world.steps).toHaveLength(4);
 
       for (const step of world.steps) {
@@ -331,7 +303,6 @@ function bind(createStore: () => Promise<LoteStore>) {
       expect(JSON.stringify(world.results)).not.toContain("valor mínimo supera");
     })
     .and("o último passo diz que a tabela lista 1 concurso com 1 lote")(({ world }: Context) => {
-      // result verification
       expect(world.step?.effect).toContain("1 concurso (1 lote)");
     })
     .scenario(
@@ -350,7 +321,6 @@ function bind(createStore: () => Promise<LoteStore>) {
     )
     .then("o resultado do passo diz que a tabela lista 1 concurso com 1 lote")(
       ({ world }: Context) => {
-        // result verification
         expect(world.result).toMatchObject({ totalConcursos: 1, totalLotes: 1 });
         expect(world.step?.effect).toContain("1 concurso (1 lote)");
       },
@@ -371,7 +341,6 @@ function bind(createStore: () => Promise<LoteStore>) {
     )
     .then("o resultado do passo traz o lote 1 do concurso «Mercado Municipal de Pombal»")(
       ({ world }: Context) => {
-        // result verification
         expect(world.result).toMatchObject({
           titulo: "Mercado Municipal de Pombal",
           lotes: [{ loteId: world.discovery.loteIdOf("Mercado Municipal de Pombal", 1) }],
@@ -394,7 +363,6 @@ function bind(createStore: () => Promise<LoteStore>) {
     })
     .then("o resultado do passo traz as linhas da comparação por esta ordem:")(
       ({ world }: Context, { table }: { table: Rows }) => {
-        // result verification
         const rows = world.result?.["linhas"];
 
         expect(Array.isArray(rows) ? rows : []).toMatchObject(
@@ -418,14 +386,12 @@ function bind(createStore: () => Promise<LoteStore>) {
       world.refused = await world.askWithWireView("mostra tudo", forged);
     })
     .then("o pedido é recusado como inválido")(({ world }: Context) => {
-      // result verification
       expect(world.refused?.isOk).toBe(false);
       expect(world.refused?.isOk ? undefined : world.refused?.error._tag).toBe(
         "InvalidMessageInput",
       );
     })
     .and("o assistente não chega a pesquisar nem a alterar nada")(({ world }: Context) => {
-      // state verification
       expect(world.runtime.calls).toHaveLength(0);
     })
     .scenario("O assistente não abre um concurso que não existe")
@@ -441,12 +407,10 @@ function bind(createStore: () => Promise<LoteStore>) {
       await world.callTool("openConcurso", { concursoId: crypto.randomUUID() });
     })
     .then("o passo «openConcurso» é recusado com o motivo «notFound»")(({ world }: Context) => {
-      // result verification
       expect(world.step?.outcome).toBe("refused");
       expect(world.step?.reason).toBe("notFound");
     })
     .and("a vista devolvida não tem nenhum concurso aberto")(({ world }: Context) => {
-      // state verification
       expect(viewOf(world).search.consultaId).toBeUndefined();
     })
     .scenario("Alterar um filtro mantém o concurso em consulta")
@@ -471,7 +435,6 @@ function bind(createStore: () => Promise<LoteStore>) {
     )
     .then("a vista devolvida tem aberto o concurso «Mercado Municipal de Pombal»")(
       ({ world }: Context) => {
-        // state verification
         expect(viewOf(world).search.consultaId).toBe(
           world.discovery.idOf("Mercado Municipal de Pombal"),
         );
@@ -501,13 +464,11 @@ function bind(createStore: () => Promise<LoteStore>) {
       ]);
     })
     .then("a vista devolvida não tem nenhuma comparação aberta")(({ world }: Context) => {
-      // state verification
       expect(viewOf(world).search.comparisonLoteIds).toBeUndefined();
     })
     .run({ includeTags: ["@backend"] });
 }
 
-// Each adapter has its own store, so the scenarios run on both.
 describe("The assistant reads the result of its view actions: in-memory LoteRepository", () => {
   bind(async () => new MemoryLoteStore());
 });

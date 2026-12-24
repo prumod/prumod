@@ -9,9 +9,6 @@ import { defaultSearch } from "../../../../../../shared/modules/discovery/discov
 import type { RecordAnswerRecord } from "./conversation.repository.js";
 import { DrizzleConversationRepository } from "./DrizzleConversationRepository.server.js";
 
-// The Drizzle adapter against PostgreSQL only: the race of a claim's replacement and an intent's
-// write is between two statements of two transactions, which the in-memory spy cannot have.
-
 const DAY = "2026-12-02";
 
 describe("an intent waits for the claim it checks (review E, finding 1)", () => {
@@ -22,7 +19,6 @@ describe("an intent waits for the claim it checks (review E, finding 1)", () => 
   const stepId = randomUUID();
   const messageId = randomUUID();
 
-  // Request A is sent at 10:00 and its claim ends at 10:03; request B is sent at 10:04.
   const firstClaim = new Date("2026-12-02T10:03:00Z");
   const secondClaim = new Date("2026-12-02T10:07:00Z");
 
@@ -43,7 +39,6 @@ describe("an intent waits for the claim it checks (review E, finding 1)", () => 
       [ownerUserId],
     );
 
-    // A confirmation's conversation: one message whose only step waits for the person.
     const now = new Date("2026-12-02T10:00:00Z");
     const seeded = { companyId, ownerUserId, usageDay: DAY, now, until: firstClaim };
 
@@ -86,7 +81,6 @@ describe("an intent waits for the claim it checks (review E, finding 1)", () => 
       usageDay: DAY,
       claimUntil: firstClaim,
     });
-    // The save ended the claim; the confirmation of request A claims the conversation again.
     await repo.claimRequest(seeded);
   });
 
@@ -94,7 +88,6 @@ describe("an intent waits for the claim it checks (review E, finding 1)", () => 
     await database.close();
   });
 
-  /** How many sessions wait for a lock on a statement whose text starts with `statement`. */
   async function waitingOn(statement: string) {
     const result = await database.admin.query<{ n: number }>(
       "SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock' AND query ILIKE $1",
@@ -123,7 +116,6 @@ describe("an intent waits for the claim it checks (review E, finding 1)", () => 
     const holder = await database.admin.connect();
 
     try {
-      // The lock stands for any slow statement of the intent's transaction: the intent waits on it.
       await holder.query("BEGIN");
       await holder.query("SELECT 1 FROM assistant_step WHERE id = $1 FOR UPDATE", [stepId]);
 
@@ -137,7 +129,6 @@ describe("an intent waits for the claim it checks (review E, finding 1)", () => 
         timeout: 10_000,
       });
 
-      // Request B is sent four minutes later, when A's claim has run out.
       const successor = repo
         .claimRequest({
           companyId,
@@ -152,8 +143,6 @@ describe("an intent waits for the claim it checks (review E, finding 1)", () => 
           return value;
         });
 
-      // The successor's claim must wait for the intent's lock on the usage row (a condition, not a
-      // timed wait): it has neither completed nor started to wait on nothing.
       await vi.waitFor(
         async () => {
           const waiting = (await waitingOn('insert into "assistant_usage"')) === 1;
@@ -163,13 +152,10 @@ describe("an intent waits for the claim it checks (review E, finding 1)", () => 
         { timeout: 10_000 },
       );
 
-      // result verification: the successor has not replaced the claim yet
       expect(order).toEqual([]);
 
       await holder.query("COMMIT");
 
-      // result verification: the intent is stored under A's claim, and B then takes the conversation.
-      // The order of the two promises says nothing about the order of the commits; the state below does.
       expect(await stored).toBe(true);
       expect(await successor).toBe(true);
     } finally {
@@ -177,7 +163,6 @@ describe("an intent waits for the claim it checks (review E, finding 1)", () => 
       holder.release();
     }
 
-    // state verification: the step is applying with its planned outcome, and B holds the claim
     const row = await database.admin.query<{ confirmation: string | null; applying: boolean }>(
       "SELECT confirmation, applying FROM assistant_step WHERE id = $1",
       [stepId],

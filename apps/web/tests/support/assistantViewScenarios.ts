@@ -5,8 +5,6 @@ import type { PlaceSeed } from "./discoveryWorld.js";
 import { GuidanceWorld, lisbonDeadlineOf, lisbonInstant, plain } from "./guidanceWorld.js";
 import { centsOf } from "./tables.js";
 
-// The steps' helpers that the bindings of the assistant's view features share.
-
 export type Rows = readonly Readonly<Record<string, string>>[];
 
 export type Context = { world: GuidanceWorld };
@@ -45,12 +43,10 @@ export function replyOf(world: GuidanceWorld) {
   return plain(world.message.reply);
 }
 
-/** The view after the last tool call, or the one the last request answered with. */
 export function viewOf(world: GuidanceWorld) {
   return world.toolView ?? world.returnedView();
 }
 
-/** Concursos of a Given table with places: the optional columns say where each is. */
 export function addConcursos(world: GuidanceWorld, table: Rows) {
   for (const row of table) {
     world.discovery.addLote({
@@ -65,7 +61,6 @@ export function addConcursos(world: GuidanceWorld, table: Rows) {
   }
 }
 
-/** Concursos of a Given table, each with its lote 1 at the same place. */
 export function addConcursosAt(world: GuidanceWorld, table: Rows, place: PlaceSeed) {
   for (const row of table) {
     const titulo = row["concurso"]!;

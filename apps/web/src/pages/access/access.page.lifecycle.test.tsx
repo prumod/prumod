@@ -51,7 +51,6 @@ function renderPanel({
   changeAccessFn?: () => Promise<Change>;
   strict?: boolean;
 }) {
-  // The app's own client has no options either (router.tsx).
   const panel = (
     <QueryClientProvider client={new QueryClient()}>
       <ManageAccess
@@ -74,7 +73,6 @@ const refused = async () => {
   throw new Error("409");
 };
 
-/** Loads Ana, then leaves two refreshes in flight, each started by a change. */
 async function withTwoRefreshesInFlight() {
   const older = deferred<People>();
   const newer = deferred<People>();
@@ -179,7 +177,6 @@ describe("ManageAccess lifecycle", () => {
     renderPanel({ listPeopleFn, changeAccessFn: refused });
     await approve();
 
-    // Bruno is only in the refreshed list, so the alert below outlived the refresh.
     expect(await screen.findByText("Bruno")).toBeTruthy();
     expect(screen.getByRole("alert").textContent).toBe("Não foi possível alterar o acesso.");
     expect(screen.getByRole("button", { name: "Aprovar" })).toHaveProperty("disabled", false);
@@ -228,8 +225,6 @@ describe("ManageAccess lifecycle", () => {
 
     const button = await screen.findByRole("button", { name: "Aprovar" });
 
-    // One outer act defers React's re-render, so the second click still reaches an enabled button
-    // and only the synchronous check of the mutation cache can reject it.
     act(() => {
       fireEvent.click(button);
       fireEvent.click(button);

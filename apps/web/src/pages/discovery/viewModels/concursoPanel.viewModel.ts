@@ -12,7 +12,6 @@ import {
 import type { CitableField } from "../modules/assistant/assistant.js";
 import { LoteCategoriaViewModel } from "./loteCategoria.viewModel.js";
 
-/** A stored anúncio link opens only when it is an https address; any other scheme is shown as text. */
 export function httpsLinkOf(link: string | null) {
   if (link === null) return null;
 
@@ -23,7 +22,6 @@ export function httpsLinkOf(link: string | null) {
   }
 }
 
-/** A fact of the concurso; the entidade and the plataforma can be cited. */
 export type ConcursoFactViewModel = {
   readonly label: string;
   readonly value: string;
@@ -37,7 +35,6 @@ export type ConcursoAnuncioRowViewModel = {
   readonly data: string;
   readonly motivo: string;
   readonly descricao: string;
-  /** The Diário da República link, or «sem ligação» when the anúncio has none. */
   readonly ligacao: string;
   readonly link: string | null;
 };
@@ -56,12 +53,10 @@ export type ConcursoLoteRowViewModel = {
   readonly avisos: readonly string[];
 };
 
-/** The text of the consulta: the concurso's facts once, then its anúncios and its lotes. */
 export type ConcursoPanelViewModel = {
   readonly id: string;
   readonly titulo: string;
   readonly alterado: boolean;
-  /** Entidade adjudicante, publicação, prazo de entrega, plataforma and estado, in that order. */
   readonly facts: readonly ConcursoFactViewModel[];
   readonly anuncios: readonly ConcursoAnuncioRowViewModel[];
   readonly lotes: readonly ConcursoLoteRowViewModel[];
@@ -91,7 +86,6 @@ export const ConcursoPanelViewModel = {
         {
           label: "Plataforma",
           value: concurso.plataforma ?? EMPTY,
-          // The «—» placeholder is not data of the concurso, so there is nothing to cite.
           citable: concurso.plataforma === null ? null : "plataforma",
         },
         { label: "Estado", value: estadoLabels[concurso.estado], citable: null },
@@ -123,7 +117,6 @@ export const ConcursoPanelViewModel = {
   },
 };
 
-/** The Portuguese text that says why a concurso does not open in the consulta. */
 export function concursoRefusalText(
   outcome: Extract<ConcursoOutcome, { outcome: "refused" }>,
 ): string {

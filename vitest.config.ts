@@ -7,10 +7,6 @@ export default defineConfig({
   test: {
     environment: "node",
     fileParallelism: true,
-    // Every database-backed file holds several connections to the test Postgres, which allows 100.
-    // Vitest's default of one worker per core but one (35 here) exceeds that, so cap it at 8.
-    // Below 8 cores keep the default: more workers than cores slows tests past their timeout.
-    // VITEST_MAX_WORKERS overrides.
     maxWorkers: Math.min(8, Math.max(1, availableParallelism() - 1)),
     hookTimeout: 240_000,
     testTimeout: 15_000,
@@ -29,6 +25,7 @@ export default defineConfig({
       "apps/web/tests/typical/repositoryReturnTypes.test.ts",
       "tests/system/**/*.{spec,test}.ts",
       "tools/oxlint/pattern-naming/**/*.test.ts",
+      "tools/oxlint/comment-ban/**/*.test.ts",
     ],
     allowOnly: false,
   },

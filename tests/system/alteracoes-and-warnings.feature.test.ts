@@ -1,4 +1,3 @@
-// This folder sits outside the workspaces, so it reaches the packages by path.
 import { createDb } from "../../packages/db/src/index";
 import { PlaceCatalogue } from "../../packages/shared/src/places/places";
 import { expect } from "vitest";
@@ -20,16 +19,8 @@ import {
   seedCompany,
 } from "../../apps/web/src/shared/modules/company/company.server";
 
-// System test: a controlled Diário da República, the collector's main.ts as cairn_collector (the
-// hourly run, then the replay of the «por ler» items), the disposable database, and the web app's
-// ListLotesUseCase reading it as cairn_web. The anúncios are real public ones (the pair 15608/2026
-// and 17369/2026, and 28450/2026), read from tests/fixtures/diarioDaRepublica under the numbers
-// the scenario names. This test lives outside both apps for the reason of
-// lotes-within-the-radius.feature.test.ts.
-
 type System = { system: SystemWorld };
 
-/** The numbers and dates of the anúncios as the scenario names them. */
 const original = { numero: "1001/2026", publicationDate: "2026-11-25" };
 
 feature
@@ -77,7 +68,6 @@ feature
     expect(await system.porLerItems()).toHaveLength(2);
   })
   .when("corre a repetição dos anúncios por ler")(async ({ system }: System) => {
-    // state verification
     expect(await system.replay()).toBe(0);
   })
   .then("o concurso do anúncio 1001/2026 fica marcado como «Alterado» com o anúncio 2002/2026")(
@@ -86,8 +76,6 @@ feature
 
       expect(concurso?.props.alterado).toBe(true);
 
-      // The controlled feed dates the hourly run 02/12, so the anúncios' own dates do not order
-      // them: the chain decides which is current.
       expect(
         Object.fromEntries(
           concurso!.props.anuncios.map((anuncio) => [anuncio.numero, anuncio.isCurrent]),
@@ -110,7 +98,6 @@ feature
         }).execute({ company: company!, now: system.clock.now() }, defaultSearch)
       ).getOrThrow();
 
-      // result verification
       expect(
         LoteTableViewModel.fromDomain(list)
           .groups.filter((group) => group.titulo === titulo)

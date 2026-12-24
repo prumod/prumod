@@ -32,21 +32,12 @@ function isCitation(item: ContextItem): item is CitationItem {
   return item.content.kind === "citation";
 }
 
-/** The distance and the radius that an outside lote or concurso names, as the design allows. */
 function reachOf(distanceKm: number | null, radiusKm: number) {
   return distanceKm === null
     ? `raio de ${radiusKm} km`
     : `${distanceKm} km; raio de ${radiusKm} km`;
 }
 
-/**
- * Loads the person's unsent context: their comments, with their lotes and places by name, and
- * their citations, with the origin of each. The company's radius is the only limit. A lote or a
- * place that the radius no longer admits stays on its comment, marked as outside the radius and
- * naming no more than the design allows (a lote: its concurso's title, its distance and the
- * radius; a place: its name). A citation of a concurso outside the radius shows the same, and not
- * its excerpt. Only the targets inside the radius make marks.
- */
 export class GetContextUseCase {
   constructor(
     private readonly dependencies: {
@@ -57,11 +48,6 @@ export class GetContextUseCase {
     },
   ) {}
 
-  /**
-   * The person's unsent items, and the marks of their comments: the ones not sent yet and the ones
-   * sent with a message of this conversation (story 30: «a marca vem dos meus comentários, enviados
-   * na conversa atual ou por enviar»).
-   */
   async execute(context: ActionContext<Company>): Promise<Result<ContextView>> {
     const [unsent, sent] = await Promise.all([
       this.dependencies.contexts.unsentOf(context.company.id, context.actor.userId),
@@ -77,10 +63,6 @@ export class GetContextUseCase {
     });
   }
 
-  /**
-   * The views of the given items, as the company's radius admits them. The send path renders the
-   * text the model reads from these, so a lote outside the radius shows the same as on the page.
-   */
   async viewsOf(
     context: ActionContext<Company>,
     items: readonly ContextItem[],
@@ -159,7 +141,6 @@ export class GetContextUseCase {
       return named.toSorted((one, other) => collator.compare(one.label, other.label));
     }
 
-    // One batched read for every cited concurso: its título, its anúncios and its lotes' places.
     const summaries = new Map(
       (
         await concursos.executeMany(context, [
@@ -200,7 +181,6 @@ export class GetContextUseCase {
   }
 }
 
-/** The lotes and places that a comment refers to and the radius admits: only these make marks. */
 function marksOf(views: readonly ContextItemView[]): ContextView["marks"] {
   const comments = views.filter((view): view is CommentItemView => view.kind === "comment");
 
@@ -216,11 +196,6 @@ function marksOf(views: readonly ContextItemView[]): ContextView["marks"] {
 
 type Base = Omit<CitationItemView, "kind" | "field" | "origin" | "excerpt" | "outsideRadius">;
 
-/**
- * The citation's view: its origin as the company's radius admits it, and its excerpt when it does.
- * A missing concurso or lote reads as gone; an outside concurso or lote shows its title, its
- * distance and the radius, and no excerpt.
- */
 function citationView(
   base: Base,
   item: CitationItem,

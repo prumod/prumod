@@ -1,23 +1,4 @@
-# The daily backup of the collected history (design «Backup»; ticket #270).
-#
-# This file runs in the private repository prumod/cairn-backups, not in prumod. Copy it to
-# .github/workflows/daily-backup.yml there. The runbook is docs/how-to/restaurar-a-copia-de-seguranca.md.
-#
-# Secrets, set by hand in prumod/cairn-backups (Settings → Secrets and variables → Actions):
-#   BACKUP_DATABASE_URL    cairn_backup's connection string on production's direct Neon endpoint,
-#                          not the pooled one. The role needs a login first (runbook, section 0).
-#   HEALTHCHECKS_PING_URL  optional; pinged after each verified upload, /fail after a failed run.
-#                          Healthchecks.io: period 24 h, grace 2 h, so a missing backup alerts 26 h after
-#                          the last ping.
-#
-# Trust model: the backup job runs prumod's code, with the backup secret, and reads only this repository.
-# It runs the commit that prumod's /healthz names for production, and only after that commit is verified
-# to be on prumod's main branch. The publish job holds the write token, and runs no code from prumod: it
-# uploads the two files the backup job staged.
-#
-# Not built yet: pruning. The design keeps the last 30 dailies and the first of each month, and
-# prunes only after a successful upload. Until that exists, every release stays.
-
+# Healthchecks.io: period 24 h, grace 2 h, so a missing backup alerts 26 h after the last ping.
 name: Daily backup
 
 on:
@@ -43,7 +24,6 @@ jobs:
       day: ${{ steps.today.outputs.day }}
       exists: ${{ steps.today.outputs.exists }}
     services:
-      # The restore check's scratch server. Trust authentication: nothing here is a credential.
       restore:
         image: postgres:18.6@sha256:74935e72241653ca55e0414067e6d8763aceb8a810eb51b452253ec3dcfc4336
         env:
@@ -63,10 +43,6 @@ jobs:
         run: |
           day=$(date -u +%F)
           echo "day=$day" >> "$GITHUB_OUTPUT"
-          # A draft or an incomplete release is not a backup. The publish job replaces it.
-          # Each file must match by its exact name, as in the publish job (`contains` would also
-          # accept a part of a name, such as collection.dump.old), be fully uploaded, and have bytes.
-          # The dump must also be the one the manifest describes: a truncated upload has another digest.
           released_dump_matches_manifest() {
             local dir="$RUNNER_TEMP/today" expected digest
             mkdir -p "$dir"
@@ -75,7 +51,6 @@ jobs:
             [[ "$expected" =~ ^[0-9a-f]{64}$ ]] || return 1
             digest=$(jq -r '.assets[] | select(.name == "collection.dump") | .digest // ""' <<< "$release")
             if [[ -z "$digest" ]]; then
-              # The API gave no digest for the asset: hash the released file itself.
               gh release download "backup-$day" --repo "$GITHUB_REPOSITORY" --pattern collection.dump --dir "$dir" --clobber 2> /dev/null || return 1
               digest="sha256:$(sha256sum "$dir/collection.dump" | cut -d ' ' -f 1)"
             fi
@@ -96,7 +71,6 @@ jobs:
         id: deployed
         if: steps.today.outputs.exists == 'false'
         env:
-          # prumod/prumod is public: a plain clone, which sends no token.
           PRUMOD_REPOSITORY_URL: https://github.com/prumod/prumod.git
         run: |
           body=$(curl --silent --show-error --fail --max-time 10 --retry 3 "https://prumod.eu/healthz")
@@ -106,8 +80,6 @@ jobs:
             echo "::error::Production's /healthz names no ready revision."
             exit 1
           fi
-          # The full history, so that the commit's place on main is known. A commit that only a fork,
-          # a branch or a pull request holds is not an ancestor of main, and stops here, before its code runs.
           git clone --quiet "$PRUMOD_REPOSITORY_URL" prumod
           if ! git -C prumod merge-base --is-ancestor "$sha" origin/main; then
             echo "::error::The revision deployed to production ($sha) is not a commit of prumod/prumod's main branch."
@@ -123,10 +95,6 @@ jobs:
           bun-version: "1.3.14"
 
       - name: Install the PostgreSQL 18 client
-        # pg_dump refuses a server of a newer major version, and pg_dump 18 reads older servers too.
-        # The server is the production Neon project, whose version this repository does not pin.
-        # ubuntu-24.04 preinstalls PostgreSQL 16, and its pg_wrapper picks that version, so the 18
-        # binaries go first on the PATH of the later steps.
         if: steps.today.outputs.exists == 'false'
         run: |
           sudo apt-get update
@@ -207,7 +175,6 @@ jobs:
     if: needs.backup.result == 'success'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
-    # The only job with the write token. It runs no code from prumod: the files come from the artifact.
     permissions:
       contents: write
     env:
@@ -222,8 +189,6 @@ jobs:
           path: ${{ runner.temp }}/backup
 
       - name: Delete an unfinished draft of the day
-        # The backup job saw no complete release for the day. A draft is left by an earlier run that
-        # stopped while uploading, so it is deleted. A published release here contradicts that check.
         if: needs.backup.outputs.exists == 'false'
         run: |
           state=$(gh release view "backup-$DAY" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft 2> /dev/null) || state=""
@@ -252,13 +217,10 @@ jobs:
               echo "::error::$file is not on backup-$DAY."
               exit 1
             fi
-            # The released file must be the staged one: uploaded, not empty, and with its size and digest.
             local_size=$(stat -c %s "$RUNNER_TEMP/backup/$file")
             local_digest="sha256:$(sha256sum "$RUNNER_TEMP/backup/$file" | cut -d ' ' -f 1)"
             released_digest=$(jq -r '.digest // ""' <<< "$asset")
             if [[ -z "$released_digest" ]]; then
-              # The API gave no digest for the asset: hash the file the draft really holds, so that
-              # other bytes of the same size cannot pass.
               dir="$RUNNER_TEMP/draft"
               mkdir -p "$dir"
               if gh release download "backup-$DAY" --repo "$GITHUB_REPOSITORY" --pattern "$file" --dir "$dir" --clobber 2> /dev/null; then

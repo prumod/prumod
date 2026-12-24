@@ -1,12 +1,3 @@
-// Rebuilds src/places/internal/caop2025.json and src/places/internal/caop2025.topo.json from DGT's
-// CAOP2025 downloads.
-//
-//   bun run import:caop        (from the repository root; runs `node scripts/importCaop.ts` here)
-//
-// It downloads the three zips into packages/shared/.cache/caop2025 (about 140 MB, kept for the
-// next run), refuses any zip whose SHA-256 differs from sources.ts, reads the GeoPackages, and
-// writes the catalogue and the simplified outline of every concelho. The output is the same on
-// every run for the same files. See README.md.
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
@@ -77,7 +68,6 @@ function extractGeoPackage(zip: Buffer, layer: CaopLayer): string {
   return path;
 }
 
-/** A freguesia's parts compete for its point only within this reach of its concelho's point. */
 const ANCHOR_REACH_METRES = 100_000;
 
 const geometryColumn = z.instanceof(Uint8Array);
@@ -94,10 +84,6 @@ const freguesiaRows = z.array(
 
 const projectionRows = z.array(z.object({ srs_id: z.number() }));
 
-/**
- * The representative point of a geometry: in the file's own projection, to anchor the places
- * inside it, and as WGS84 latitude and longitude, for the catalogue.
- */
 function pointOf(geom: Uint8Array, epsg: number, anchor?: Anchor) {
   const projected = representativePoint(parseGeoPackageGeometry(geom), anchor);
   const [longitude, latitude] = toWgs84(epsg, projected[0], projected[1]);
@@ -105,7 +91,6 @@ function pointOf(geom: Uint8Array, epsg: number, anchor?: Anchor) {
   return { projected, latitude, longitude };
 }
 
-/** The polygons of a projected geometry, in WGS84, the way GeoJSON stores a MultiPolygon. */
 function polygonsOf(polygons: MultiPolygon, epsg: number): ConcelhoOutline["coordinates"] {
   return polygons.map((polygon) =>
     polygon.map((ring) => ring.map(([x, y]) => toWgs84(epsg, x, y))),

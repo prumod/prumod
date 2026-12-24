@@ -38,14 +38,12 @@ const places = PlaceCatalogue.caop2025();
 
 const USER_ID = "user-ana";
 
-/** «28/10/2026 17:00» → that instant on Lisbon's clocks, in summer or winter time. */
 export function lisbonInstant(text: string) {
   const [date, time] = text.split(" ");
   const [day, month, year] = (date ?? "").split("/").map(Number);
   const [hour, minute] = (time ?? "").split(":").map(Number);
   const wallClock = Date.UTC(year!, month! - 1, day!, hour!, minute!);
 
-  // Lisbon is at UTC or at UTC+1: the instant is the one that Lisbon's clocks read as the text.
   const instant = [0, 1]
     .map((offsetHours) => new Date(wallClock - offsetHours * 3_600_000))
     .find((candidate) => lisbonDateTime(candidate) === text);
@@ -55,41 +53,27 @@ export function lisbonInstant(text: string) {
   return instant;
 }
 
-/** A prazo de entrega as the Given tables write it: an instant, or «não indicado» for none. */
 export function lisbonDeadlineOf(text: string) {
   return text === "não indicado" ? null : lisbonInstant(text);
 }
 
-/** Strips the narrow no-break spaces that Intl writes in «412 000 €», so tests compare plain text. */
 export function plain(text: string) {
   return text.replaceAll(/[  ]/g, " ");
 }
 
-/**
- * The guidance scenarios' world: the concursos the Given steps describe, in either LoteRepository
- * adapter, read through the action catalogue by GuardedTools (as a tool call) or through
- * SendMessageUseCase with the scripted runtime (as a request to the assistant). The conversation
- * is in memory: no guidance rule depends on how it is stored.
- */
 export class GuidanceWorld {
   readonly discovery: DiscoveryWorld;
   readonly contexts = new InMemoryContextItemRepositorySpy();
   readonly conversations = new InMemoryConversationRepositorySpy(this.contexts);
   readonly runtime = new ScriptedAssistantRuntime();
-  /** The concurso the last Given named, which «desse concurso» refers to. */
   lastConcurso = "";
   step: RecordedStep | undefined;
-  /** The step of every tool of the last `callTools`, in order. */
   steps: RecordedStep[] = [];
   result: ActionInputPayload | undefined;
-  /** The outcome of the last request sent with a forged view. */
   refused: Awaited<ReturnType<SendMessageUseCase["execute"]>> | undefined;
-  /** What every tool of the last `callTools` answered the model, in order. */
   results: ActionInputPayload[] = [];
   message: ConversationMessageView | undefined;
-  /** What the last request answered: the message, and the view and screen it ends with. */
   reply: SendMessageReply | undefined;
-  /** The view after the last tool call, which a view action changed. */
   toolView: DiscoveryView | undefined;
   constructor(company: Company, store: LoteStore) {
     this.discovery = new DiscoveryWorld(company, store);
@@ -99,7 +83,6 @@ export class GuidanceWorld {
     this.discovery.now = instant;
   }
 
-  /** The context use cases over the item store that the conversation shares, as the composition builds them. */
   private async contextDependencies() {
     const { lotes } = await this.discovery.repositories();
     const findLotes = new FindLotesUseCase({ lotes, places });
@@ -144,12 +127,10 @@ export class GuidanceWorld {
     return { catalogue, companies, context, listLotes };
   }
 
-  /** The assistant calls one tool, through the guard that every request uses. */
   async callTool(name: string, input: ActionInputPayload) {
     await this.callTools([{ name, input }]);
   }
 
-  /** The assistant calls tools one after the other through one guard, which keeps the view between them. */
   async callTools(calls: readonly { readonly name: string; readonly input: ActionInputPayload }[]) {
     const { catalogue, context } = await this.composed();
 
@@ -175,7 +156,6 @@ export class GuidanceWorld {
     this.toolView = tools.view();
   }
 
-  /** The person writes a request to the assistant, as the panel would send the first one. */
   async ask(text: string) {
     const { catalogue, companies, context, listLotes } = await this.composed();
 
@@ -196,7 +176,6 @@ export class GuidanceWorld {
     this.reply = sent.value;
   }
 
-  /** A request whose view is not the one the page sends: the use case's answer, refused or not. */
   async askWithWireView(text: string, view: ActionInputPayload) {
     const { catalogue, companies, context, listLotes } = await this.composed();
 
@@ -219,14 +198,12 @@ export class GuidanceWorld {
     }).execute(context, forged);
   }
 
-  /** The view the last request answered with, as the browser would apply it. */
   returnedView() {
     if (this.reply === undefined) throw new Error("The assistant gave no answer.");
 
     return DiscoveryView.of(this.reply.view.search, this.reply.view.selection);
   }
 
-  /** The concursos a view lists, in the order of its table. */
   async tableOf(view: DiscoveryView) {
     const { lotes, recolhas } = await this.discovery.repositories();
     const listLotes = new ListLotesUseCase({ lotes, recolhas, places });
@@ -241,7 +218,6 @@ export class GuidanceWorld {
     return list.groups.map((group) => group.titulo);
   }
 
-  /** What the tools answered the model during the last request, by tool. */
   async toolResults(toolName: string) {
     const loaded = await this.conversations.load(
       this.discovery.company.id,

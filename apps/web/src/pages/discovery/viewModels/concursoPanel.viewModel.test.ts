@@ -4,7 +4,6 @@ import { ConcursoPanelViewModel, httpsLinkOf } from "./concursoPanel.viewModel.j
 
 describe("the link of an anúncio in the consulta", () => {
   it("opens an https address", () => {
-    // result verification
     expect(httpsLinkOf("https://diariodarepublica.pt/dr/detalhe/anuncio/1")).toBe(
       "https://diariodarepublica.pt/dr/detalhe/anuncio/1",
     );
@@ -17,12 +16,10 @@ describe("the link of an anúncio in the consulta", () => {
     "no link",
     "",
   ])("does not open «%s»", (link) => {
-    // result verification
     expect(httpsLinkOf(link)).toBeNull();
   });
 
   it("has no link when the anúncio has none", () => {
-    // result verification
     expect(httpsLinkOf(null)).toBeNull();
   });
 });
@@ -46,7 +43,6 @@ const plataformaOf = (concurso: ConcursoDetail) =>
 
 describe("the plataforma fact of the consulta", () => {
   it("is citable when the concurso stores a plataforma", () => {
-    // result verification
     expect(plataformaOf(concursoOf({ plataforma: "AcinGov" }))).toEqual({
       label: "Plataforma",
       value: "AcinGov",
@@ -55,7 +51,6 @@ describe("the plataforma fact of the consulta", () => {
   });
 
   it("shows the «—» placeholder and is not citable when the concurso stores none", () => {
-    // result verification: the placeholder is not an excerpt of the concurso's data.
     expect(plataformaOf(concursoOf({ plataforma: null }))).toEqual({
       label: "Plataforma",
       value: "—",

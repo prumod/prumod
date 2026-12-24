@@ -2,8 +2,6 @@ import { expect } from "vitest";
 import { z } from "zod";
 import { collectionFailureReasons } from "../../src/modules/recolha/recolha";
 
-// Only the event name, a reason from the closed list and, for an unexpected error, the error's
-// class name and SQLSTATE: `strict` rejects any other key.
 const alertSchema = z
   .object({
     event: z.literal("collection_failed"),
@@ -19,7 +17,6 @@ const alertSchema = z
   })
   .strict();
 
-/** The last logged line is a `collection_failed` event that carries no anúncio content. */
 export function expectContentFreeAlert(log: readonly string[]) {
   const line = log.at(-1);
 

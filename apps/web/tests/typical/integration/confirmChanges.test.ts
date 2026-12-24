@@ -40,9 +40,6 @@ import {
   type DataWorld,
 } from "../../support/dataChangesWorld.js";
 
-// Typical tests of ConfirmChangesUseCase (#280): the company and the categoria a confirmed change
-// reads are the ones at the moment it applies, not the ones the proposal saw.
-
 const pombal: ConcursoInput = {
   titulo: "Escola de Pombal",
   texto: "Anúncio público de Escola de Pombal.",
@@ -76,7 +73,6 @@ function worldWith(concursos: ConcursoInput[], handler: ScriptedRunHandler): Dat
   };
 }
 
-/** The run ends with what its calls proposed, waiting for the person. */
 function waiting(request: Parameters<ScriptedRunHandler>[0]): AssistantRunOutput {
   return {
     outcome: request.tools.hasPendingConfirmation() ? "awaitingConfirmation" : "completed",
@@ -127,7 +123,6 @@ describe("a confirmed change applies against the data at that moment", () => {
 
     const message = await confirmAll(world);
 
-    // result verification
     expect(
       message.steps
         .filter((step) => step.kind === "data")
@@ -157,7 +152,6 @@ describe("a confirmed change applies against the data at that moment", () => {
 
     const search = message.steps.find((step) => step.action === "searchLotes");
 
-    // result verification
     expect(search?.outcome).toBe("limited");
     expect(search?.effect).toContain("10 km");
   });
@@ -185,7 +179,6 @@ describe("a confirmed change applies against the data at that moment", () => {
 
     const change = message.steps.find((step) => step.action === "updateCompanyProfile");
 
-    // result verification
     expect(change?.dataChanges.map(({ from, to }) => ({ from, to }))).toEqual([
       { from: { text: "Nome de outra pessoa" }, to: { text: "Prumod Leiria" } },
     ]);
@@ -206,7 +199,6 @@ describe("a confirmed change applies against the data at that moment", () => {
 
     const message = await confirmAll(world);
 
-    // result verification
     expect(
       message.steps
         .filter((step) => step.action === "updateCompanyProfile")
@@ -249,7 +241,6 @@ describe("a confirmed change is recorded as soon as it is applied (risk gate 3, 
 
     await expect(confirmAll(world)).rejects.toThrow("The final batch failed.");
 
-    // state verification: the change is applied, so the conversation no longer shows it waiting
     expect(await companyName(world)).toBe("Prumod Leiria");
     expect(await stepsOf(world)).toEqual([
       {
@@ -274,9 +265,7 @@ describe("a confirmed change is recorded as soon as it is applied (risk gate 3, 
     await expect(answer(world, stepIds, true, position)).rejects.toThrow();
     await answer(world, stepIds, true, position);
 
-    // result verification: 409 «not pending», never a second apply that finds nothing to change
     expect(world.confirmed?.isOk).toBe(false);
-    // state verification
     expect((await stepsOf(world))[0]).toMatchObject({
       confirmation: "confirmed",
       outcome: "applied",
@@ -303,8 +292,6 @@ describe("a confirmed change is recorded as soon as it is applied (risk gate 3, 
 
     await expect(confirmAll(world)).rejects.toThrow("The second write failed.");
 
-    // state verification: the first change keeps its outcome; the second was not written, and says so
-    // (review D, finding 1b) with the values read when it was confirmed
     expect(await companyName(world)).toBe("Primeiro");
     expect(await stepsOf(world)).toEqual([
       {
@@ -337,7 +324,6 @@ describe.each([
       await store?.close();
     });
 
-    // The store, and so its repositories, outlive each test: so would a spy on them.
     afterEach(() => {
       vi.restoreAllMocks();
     });
@@ -375,7 +361,6 @@ describe.each([
       changes: [{ from: { text: "Prumod de teste" }, to: { text: "Prumod Leiria" } }],
     };
 
-    /** The company's writes from now on: each one still runs. */
     function countWrites(world: DataWorld) {
       const companies = world.store.companies();
       const save = companies.save.bind(companies);
@@ -390,7 +375,6 @@ describe.each([
       return () => writes;
     }
 
-    /** Every record of a write's outcome fails, as the step's own update did in the review's probe. */
     async function refuseOutcomeRecords(world: DataWorld) {
       if (world.store instanceof DatabaseAssistantStore) {
         return world.store.refuseStepUpdates("OLD.applying AND NOT NEW.applying");
@@ -403,10 +387,6 @@ describe.each([
       return async () => refused.mockRestore();
     }
 
-    /**
-     * A confirmation that recorded its intent and stopped before its write (a Worker that died): the
-     * step is `applying`, with the change it planned, and its claim is gone.
-     */
     async function stopBeforeTheWrite(world: DataWorld) {
       const conversations = world.store.conversations();
       const loaded = await conversations.load(world.company.id, ANA_ID, "2026-12-02");
@@ -451,12 +431,9 @@ describe.each([
       const afterFailure = await stepsOf(world);
       const writes = countWrites(world);
 
-      // The page still shows the change waiting, and answers it again.
       await answer(world, stepIds, true, position);
 
-      // result verification
       expect(world.confirmed?.isOk).toBe(true);
-      // state verification: written once, never shown waiting, and its own outcome kept
       expect(afterFailure).toEqual([{ ...RENAMED, confirmation: "applying" }]);
       expect(await companyName(world)).toBe("Prumod Leiria");
       expect(writes()).toBe(0);
@@ -481,7 +458,6 @@ describe.each([
 
       const [first] = (await conversationOf(world)).messages;
 
-      // state verification
       expect(writes()).toBe(0);
       expect(first?.steps.find((step) => step.kind === "data")).toMatchObject({
         confirmation: "confirmed",
@@ -502,7 +478,6 @@ describe.each([
 
       await expect(confirmAll(world)).rejects.toThrow("The write failed.");
 
-      // state verification
       expect(await companyName(world)).toBe("Prumod de teste");
       expect(await stepsOf(world)).toEqual([
         {
@@ -532,7 +507,6 @@ describe.each([
 
       await expect(confirmAll(world)).rejects.toThrow("The answer of the write was lost.");
 
-      // state verification
       expect(await companyName(world)).toBe("Prumod Leiria");
       expect(await stepsOf(world)).toEqual([RENAMED]);
     });
@@ -550,9 +524,7 @@ describe.each([
 
       await answer(world, stepIds, true, position);
 
-      // result verification
       expect(world.confirmed?.isOk).toBe(true);
-      // state verification
       expect(writes()).toBe(1);
       expect(await companyName(world)).toBe("Prumod Leiria");
       expect(await stepsOf(world)).toEqual([RENAMED]);
@@ -577,7 +549,6 @@ describe.each([
 
       await answer(world, stepIds, true, position);
 
-      // state verification
       expect(writes()).toBe(0);
       expect(await companyName(world)).toBe("Outro nome");
       expect(await stepsOf(world)).toEqual([
@@ -598,8 +569,6 @@ describe.each([
 
       const { stepIds, position } = await pendingStepIds(world);
 
-      // The change is answered, and the run that continues the message is not saved: the answered
-      // change is still in the message's last run when the page retries.
       vi.spyOn(world.store.conversations(), "saveConfirmation").mockRejectedValueOnce(
         new Error("The final batch failed."),
       );
@@ -609,11 +578,9 @@ describe.each([
 
       await answer(world, stepIds, true, position);
 
-      // result verification
       expect(world.confirmed?.isOk ? null : world.confirmed?.error).toBeInstanceOf(
         ChangeNotPending,
       );
-      // state verification
       expect(writes()).toBe(0);
       expect(await stepsOf(world)).toEqual([RENAMED]);
     });
@@ -628,7 +595,6 @@ describe.each([
       const get = companies.get.bind(companies);
       const laterUntil = new Date(world.now.getTime() + 7 * 60_000);
 
-      // The confirmation reads the company, stalls past its lease, and a later request claims.
       vi.spyOn(companies, "get").mockImplementationOnce(async (id) => {
         await world.store.conversations().claimRequest({
           companyId: world.company.id,
@@ -645,11 +611,9 @@ describe.each([
 
       await confirmAll(world).catch(() => undefined);
 
-      // result verification
       expect(world.confirmed?.isOk ? null : world.confirmed?.error).toBeInstanceOf(
         ConversationPositionConflict,
       );
-      // state verification: nothing written, the change still waits, the claim is the later one's
       expect(writes()).toBe(0);
       expect(await companyName(world)).toBe("Prumod de teste");
       expect(await stepsOf(world)).toMatchObject([{ confirmation: "pending" }]);
@@ -664,7 +628,6 @@ describe.each([
       await askAna(world, "muda o nome da empresa para Prumod Leiria");
       await ensureSeeded(world);
 
-      // The send is in the model, holding the conversation, when its lease runs out.
       let modelEntered: () => void = () => {};
 
       const entered = new Promise<void>((resolve) => {
@@ -677,8 +640,6 @@ describe.each([
         releaseModel = resolve;
       });
 
-      // The send's model call is the first one, and waits there until released. The confirmation's
-      // call comes after and answers at once. (Not `isResumed`: a send's input carries the answers too.)
       let sendInModel = false;
 
       world.runtime = new ScriptedAssistantRuntime(async () => {
@@ -699,16 +660,13 @@ describe.each([
 
       await entered;
 
-      // Four minutes later the person confirms the change, and the confirmation takes the conversation.
       world.now = new Date(world.now.getTime() + 4 * 60_000);
       await confirmAll(world);
       releaseModel();
 
       const outcome = await late;
 
-      // result verification: the late send is refused as a position conflict
       expect(outcome.isOk ? null : outcome.error).toBeInstanceOf(ConversationPositionConflict);
-      // state verification: no second message was saved
       expect((await conversationOf(world)).messages.map((message) => message.position)).toEqual([
         1,
       ]);
@@ -720,8 +678,6 @@ describe.each([
       await askAna(world, "muda o nome da empresa para Prumod Leiria");
       await stopBeforeTheWrite(world);
 
-      // A later message is stored after the change was left applying, without settling it: the state
-      // a late send left before the claim check (review E, finding 2).
       const conversations = world.store.conversations();
       const loaded = await conversations.load(world.company.id, ANA_ID, "2026-12-02");
 
@@ -759,7 +715,6 @@ describe.each([
       world.runtime = new ScriptedAssistantRuntime();
       await askNext(world, "mostra o que há hoje");
 
-      // state verification: the earlier change is settled, written once, and its outcome kept
       const [first] = (await conversationOf(world)).messages;
 
       expect(first?.steps.find((step) => step.kind === "data")).toMatchObject({
@@ -782,7 +737,6 @@ describe.each([
 
       const laterId = randomUUID();
 
-      // The later message carries a summary that covers the message with the applying change.
       await saveTurnUnderClaim(conversations, {
         companyId: world.company.id,
         ownerUserId: ANA_ID,
@@ -814,7 +768,6 @@ describe.each([
       world.runtime = new ScriptedAssistantRuntime();
       await askNext(world, "mostra o que há hoje");
 
-      // state verification: the covered change is settled too, written once, and its outcome kept
       const [first] = (await conversationOf(world)).messages;
 
       expect(first?.steps.find((step) => step.kind === "data")).toMatchObject({
@@ -838,11 +791,9 @@ describe.each([
       await askAna(world, "reduz o raio para 10 km");
       await stopBeforeTheWrite(world);
 
-      // The next request settles the change before it lists the lotes and writes the turn block.
       let turnBlock = "";
 
       world.runtime = new ScriptedAssistantRuntime(async (request) => {
-        // The turn block of this request is the last one: the earlier messages carry their own.
         turnBlock =
           request.messages
             .flatMap((message) => ("content" in message ? [message.content] : []))
@@ -854,9 +805,7 @@ describe.each([
 
       await askNext(world, "mostra os lotes");
 
-      // result verification: the reply says the data may have changed
       expect(world.lastResult?.isOk ? world.lastResult.value.changedData : null).toBe(true);
-      // state verification: the turn block has the confirmed radius, and no lote of the 50-km-only concurso
       expect(turnBlock).toContain("Raio de pesquisa: 10 km");
       expect(turnBlock).not.toContain("Escola de Pombal");
     });
@@ -873,7 +822,6 @@ describe("a confirmation whose claim is no longer its own (risk gate 3, review o
       return waiting(request);
     });
 
-  /** The first confirmed write returns after the claim's lease ran out and another request took it. */
   function takeTheClaimAfterTheFirstWrite(world: DataWorld, laterUntil: Date) {
     const companies = world.store.companies();
     const save = companies.save.bind(companies);
@@ -904,11 +852,9 @@ describe("a confirmation whose claim is no longer its own (risk gate 3, review o
 
     await confirmAll(world).catch(() => undefined);
 
-    // result verification
     expect(world.confirmed?.isOk ? null : world.confirmed?.error).toBeInstanceOf(
       ConversationPositionConflict,
     );
-    // state verification: the second change was not applied, and the first keeps its outcome
     expect(await companyName(world)).toBe("Primeiro");
     expect(await stepsOf(world)).toEqual([
       { confirmation: "confirmed", outcome: "applied" },
@@ -929,11 +875,9 @@ describe("a confirmation whose claim is no longer its own (risk gate 3, review o
 
     await confirmAll(world).catch(() => undefined);
 
-    // result verification
     expect(world.confirmed?.isOk ? null : world.confirmed?.error).toBeInstanceOf(
       ConversationPositionConflict,
     );
-    // state verification: the applied change keeps its outcome, no run follows, the claim is the later one's
     expect(await stepsOf(world)).toEqual([{ confirmation: "confirmed", outcome: "applied" }]);
     expect((await lastMessageOf(world)).nextRunPosition).toBe(2);
     expect(await world.store.conversations().holdsClaim(world.company.id, ANA_ID, laterUntil)).toBe(
@@ -943,7 +887,6 @@ describe("a confirmation whose claim is no longer its own (risk gate 3, review o
 });
 
 describe("the company a confirmation reads", () => {
-  /** The reads of the company that `work` makes. */
   async function companyReadsBy(world: DataWorld, work: () => Promise<void>) {
     const companies = world.store.companies();
 
@@ -974,7 +917,6 @@ describe("the company a confirmation reads", () => {
       await confirmAll(world);
     });
 
-    // result verification: nothing applied, so nothing needs the company as it is now
     expect(reads).toBe(0);
     expect(await companyName(world)).toBe("Prumod de teste");
   });
@@ -996,7 +938,6 @@ describe("the company a confirmation reads", () => {
       await confirmAll(world);
     });
 
-    // result verification: before the change; the company is no different after it
     expect(reads).toBe(1);
   });
 
@@ -1015,7 +956,6 @@ describe("the company a confirmation reads", () => {
       await confirmAll(world);
     });
 
-    // result verification: before the change, and after it
     expect(reads).toBe(2);
   });
 });
@@ -1043,7 +983,6 @@ describe("the request that a confirmation continues", () => {
     await askAna(world, "pesquisa nove vezes e muda o nome");
     await confirmAll(world);
 
-    // result verification: 9 searches and the change used the 10 actions; the final reply is left
     expect(seen).toEqual([2]);
   });
 
@@ -1067,7 +1006,6 @@ describe("the request that a confirmation continues", () => {
 
     const chained = loaded.messages[0]?.runs[1]?.steps.flatMap((step) => step.dataChanges ?? []);
 
-    // state verification
     expect(chained).toHaveLength(1);
     expect(Object.keys(chained?.[0] ?? {})).not.toContain("value");
   });
@@ -1083,14 +1021,12 @@ describe("the request that a confirmation continues", () => {
 
     await askAna(world, "muda o nome da empresa");
 
-    // The scripted model of the product, which replies from the last message of the model input.
     world.runtime = new ScriptedAssistantRuntime();
 
     await askNext(world, "mostra o que há hoje");
 
     const message = await lastMessageOf(world);
 
-    // result verification
     expect(message.steps.map((step) => step.action)).toEqual(["searchLotes"]);
   });
 });
@@ -1111,7 +1047,6 @@ describe("the reply when the limit ends a request (review fix A, finding 6)", ()
 
     await askAna(world, "seleciona um lote e pesquisa nove vezes");
 
-    // result verification: the selection ran and was refused, so 10 actions ran, not 9
     expect((await lastMessageOf(world)).reply).toBe(
       "Fiz 10 ações, que os passos acima mostram. Atingi o limite de 10 ações neste pedido, por isso 1 ação pedida ficou por fazer, e com ela o resto do pedido.",
     );
@@ -1136,7 +1071,6 @@ describe("the reply when the limit ends a request (review fix A, finding 6)", ()
 
     await askAna(world, "pesquisa nove vezes e muda o nome");
 
-    // result verification: 9 searches and the confirmed change ran; the resumed run's search was refused
     expect((await confirmAll(world)).reply).toBe(
       "Fiz 10 ações, que os passos acima mostram. Atingi o limite de 10 ações neste pedido, por isso 1 ação pedida ficou por fazer, e com ela o resto do pedido.",
     );
@@ -1180,8 +1114,6 @@ describe.each([
 
     await askAna(world, "pesquisa oito vezes e muda o nome");
 
-    // result verification: the unreadable search took a slot and ran nothing; 8 searches and the
-    // confirmed change ran, and the resumed run's search was refused
     expect((await confirmAll(world)).reply).toBe(
       "Fiz 9 ações, que os passos acima mostram. Atingi o limite de 10 ações neste pedido, por isso 1 ação pedida ficou por fazer, e com ela o resto do pedido.",
     );
@@ -1200,7 +1132,6 @@ describe("the scripted model's reply to the answers", () => {
 
     await answer(world, stepIds, false, position);
 
-    // result verification
     expect(confirmedMessage(world).reply).toBe(
       "«updateCompanyProfile»: a pessoa cancelou; nada foi alterado.",
     );
@@ -1233,7 +1164,6 @@ describe("the view a confirmation carries (PRD story 37, design «Confirmar?»)"
   }
 
   it("is required: a confirmation without a view is refused", () => {
-    // result verification
     expect(
       confirmChangesInputSchema.safeParse({
         answers: [{ stepId: randomUUID(), confirmed: true }],
@@ -1254,7 +1184,6 @@ describe("the view a confirmation carries (PRD story 37, design «Confirmar?»)"
       DiscoveryView.of({ ...defaultSearch, distanceKm: 10 }, { loteIds: [], placeIds: [] }),
     );
 
-    // result verification: the action applied at once, on top of the filter the person had
     expect(reply.message.steps.find((step) => step.action === "setSort")?.outcome).toBe("applied");
     expect(reply.view.search.sort).toBe("deadline");
     expect(reply.view.search.distanceKm).toBe(10);
@@ -1272,7 +1201,6 @@ describe("the view a confirmation carries (PRD story 37, design «Confirmar?»)"
 
     const reply = await confirmWith(world, view);
 
-    // result verification
     expect(
       DiscoveryView.same(DiscoveryView.of(reply.view.search, reply.view.selection), view),
     ).toBe(true);
@@ -1289,7 +1217,6 @@ describe("the view a confirmation carries (PRD story 37, design «Confirmar?»)"
       DiscoveryView.of(defaultSearch, { loteIds: [randomUUID()], placeIds: [] }),
     );
 
-    // result verification
     expect(reply.view.selection.loteIds).toEqual([]);
   });
 
@@ -1307,7 +1234,6 @@ describe("the view a confirmation carries (PRD story 37, design «Confirmar?»)"
     const reply = await confirmWith(world, DiscoveryView.initial());
     const unsent = await world.store.contexts().unsentOf(world.company.id, ANA_ID);
 
-    // result verification: the step applied, and the comment waits unsent for the person
     expect(reply.message.steps.find((step) => step.action === "comment")?.outcome).toBe("applied");
     expect(
       unsent.map(({ author, text, sentWithMessageId, writtenInMessageId }) => ({

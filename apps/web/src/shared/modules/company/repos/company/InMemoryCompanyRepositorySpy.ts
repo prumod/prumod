@@ -14,7 +14,6 @@ export class InMemoryCompanyRepositorySpy
     for (const company of companies) this.companies.set(company.id, company);
   }
 
-  /** Puts a company in the repository, as the seed or the profile form does in the database. */
   add(company: Company) {
     this.companies.set(company.id, company);
   }

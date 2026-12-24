@@ -33,10 +33,6 @@ const MODES = new Map<string, SelectionMode>([
   ["retirar", "remove"],
 ]);
 
-// High-value unit tests: DiscoveryView, ChangeViewUseCase, ActionCatalogue and GuardedTools
-// through their entry points, on both adapters of LoteRepository (in-memory and Drizzle).
-// The browser suite binds the scenarios without the @backend tag.
-
 type World = {
   world: DiscoveryWorld;
   step?: Step;
@@ -145,12 +141,10 @@ function bind(createStore: () => Promise<LoteStore>) {
       },
     )
     .then("o passo de seleção termina com o resultado «applied»")(({ step }: World) => {
-      // result verification
       expect(step?.outcome).toBe("applied");
     })
     .and("a seleção de lotes passa a ter «<depois>»")(
       ({ world }: World, { rawExample }: { rawExample: Record<string, string> }) => {
-        // state verification
         const expected = splitNames(rawExample["depois"]!).map((titulo) => world.loteIdOf(titulo));
 
         expect(world.view.selection.loteIds).toEqual(expected);
@@ -174,11 +168,9 @@ function bind(createStore: () => Promise<LoteStore>) {
       };
     })
     .then("o passo de seleção é recusado com o motivo «notListed»")(({ step }: World) => {
-      // result verification
       expect(step).toMatchObject({ outcome: "refused", reason: "notListed" });
     })
     .and("a seleção de lotes continua vazia")(({ world }: World) => {
-      // state verification
       expect(world.view.selection.loteIds).toEqual([]);
     })
     .scenario(
@@ -207,13 +199,11 @@ function bind(createStore: () => Promise<LoteStore>) {
       };
     })
     .then("o passo de seleção é recusado com o motivo «notListed»")(({ world, step }: World) => {
-      // result verification
       expect(step).toMatchObject({ outcome: "refused", reason: "notListed" });
       expect(step?.effect).toContain(world.loteIdOf("Mercado Municipal de Pombal"));
     })
     .and("a seleção de lotes continua apenas com «Escola Básica de Marrazes»")(
       ({ world }: World) => {
-        // state verification
         expect(world.view.selection.loteIds).toEqual([world.loteIdOf("Escola Básica de Marrazes")]);
       },
     )
@@ -243,15 +233,12 @@ function bind(createStore: () => Promise<LoteStore>) {
       step: await runAssistantTool(world, "clearSelection", { target: "lotes" }),
     }))
     .then("o passo de limpar seleção termina com o resultado «applied»")(({ step }: World) => {
-      // result verification
       expect(step?.outcome).toBe("applied");
     })
     .and("a seleção de lotes fica vazia")(({ world }: World) => {
-      // state verification
       expect(world.view.selection.loteIds).toEqual([]);
     })
     .and("a seleção de locais mantém «concelho de Leiria»")(({ world }: World) => {
-      // state verification
       expect(world.view.selection.placeIds).toEqual([placeIdOf("concelho de Leiria")]);
     })
     .scenario(
@@ -287,7 +274,6 @@ function bind(createStore: () => Promise<LoteStore>) {
       return { step: changed.step };
     })
     .then("a seleção de lotes fica apenas com «Escola Básica de Marrazes»")(({ world }: World) => {
-      // state verification
       expect(world.view.selection.loteIds).toEqual([world.loteIdOf("Escola Básica de Marrazes")]);
     })
     .run({ includeTags: ["@backend"] });

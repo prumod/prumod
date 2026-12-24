@@ -15,10 +15,6 @@ import { ControlledDiarioDaRepublica } from "./controlledDiarioDaRepublica";
 import { createDisposableDatabase, migrationsFolder } from "./disposableDatabase";
 import type { DisposableDatabase } from "./disposableDatabase";
 
-/**
- * The collector as the scheduled job runs it (main.ts), as cairn_collector on a disposable
- * database, reading a controlled Diário da República, on 2026-12-02 at 10:25 UTC.
- */
 export class SystemWorld {
   readonly clock = new FixedClock(new Date("2026-12-02T10:25:00Z"));
   readonly log: string[] = [];
@@ -41,7 +37,6 @@ export class SystemWorld {
     }
   }
 
-  /** The collector's checkout gains a migration that this database has not applied. */
   addMigrationTheDatabaseLacks() {
     const folder = mkdtempSync(join(tmpdir(), "prumod-migrations-"));
 
@@ -68,7 +63,6 @@ export class SystemWorld {
     return createDb({ DATABASE_URL: this.database.urlAs("cairn_collector") });
   }
 
-  /** The replay of the «por ler» items, as `bun run replay` runs it. */
   async replay() {
     return main(
       {
@@ -82,10 +76,6 @@ export class SystemWorld {
     );
   }
 
-  /**
-   * An item an earlier recolha stored as «por ler» for `reason`, as the owner writes it: the date's
-   * row and the item, with the link of the controlled Diário da República.
-   */
   async leaveUnread(numero: string, reason: string, publicationDate: string) {
     const at = new Date(publicationDate + "T10:00:00Z");
 
@@ -124,7 +114,6 @@ export class SystemWorld {
     return recolhaState(recolha, date, lisbonDate(this.clock.now()));
   }
 
-  /** Every row of every table, as the owner reads it, and the tables' binary columns. */
   async everythingStored() {
     const { rows: tables } = await this.database.admin.query<{ name: string }>(
       `SELECT quote_ident(schemaname) || '.' || quote_ident(tablename) AS name
@@ -144,7 +133,6 @@ export class SystemWorld {
     return { rows: JSON.stringify(rows), binaryColumns: binary.map((each) => each.column) };
   }
 
-  /** The feed cursor the collector keeps for the controlled feed. */
   async feedCursor() {
     const { rows } = await this.database.admin.query<{ etag: string | null }>(
       "SELECT etag FROM feed_cursor WHERE feed_url = $1",

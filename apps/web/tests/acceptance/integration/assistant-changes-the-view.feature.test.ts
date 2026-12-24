@@ -29,13 +29,6 @@ import {
   type Rows,
 } from "../../support/assistantViewScenarios.js";
 
-// High-value tests of the assistant changing the view (PRD stories 37 and 38): each scenario is a
-// request through SendMessageUseCase with the scripted runtime, or a tool call through the guard,
-// over the real catalogue, ChangeViewUseCase and RadiusFilter. The request carries the whole view
-// and the reply returns the new one. Every scenario runs on both adapters of LoteRepository: the
-// in-memory one, and the Drizzle one on the disposable database, read as cairn_web. The browser
-// suite binds the scenarios that have no @backend tag.
-
 function bind(createStore: () => Promise<LoteStore>) {
   let store: LoteStore | undefined;
 
@@ -68,7 +61,6 @@ function bind(createStore: () => Promise<LoteStore>) {
     )
     .then("o passo «setFilters» tem o tipo «view» e termina com o resultado «applied»")(
       ({ world }: Context) => {
-        // result verification
         const step = stepNamed(world, "setFilters");
 
         expect(step.kind).toBe("view");
@@ -76,18 +68,15 @@ function bind(createStore: () => Promise<LoteStore>) {
       },
     )
     .and("a vista devolvida filtra por distância até 10 km")(({ world }: Context) => {
-      // state verification
       expect(world.returnedView().search.distanceKm).toBe(10);
     })
     .and("a tabela da vista devolvida lista só o concurso «Escola Básica de Marrazes»")(
       async ({ world }: Context) => {
-        // state verification
         expect(await world.tableOf(world.returnedView())).toEqual(["Escola Básica de Marrazes"]);
       },
     )
     .and("a resposta do assistente diz que a tabela mostra 1 concurso (1 lote)")(
       ({ world }: Context) => {
-        // result verification
         expect(replyOf(world)).toContain("1 concurso (1 lote)");
       },
     )
@@ -104,15 +93,12 @@ function bind(createStore: () => Promise<LoteStore>) {
       await world.ask("mostra só as obras até 80 km");
     })
     .then("o passo «setFilters» termina com o resultado «limited»")(({ world }: Context) => {
-      // result verification
       expect(stepNamed(world, "setFilters").outcome).toBe("limited");
     })
     .and("a vista devolvida não filtra por distância")(({ world }: Context) => {
-      // state verification
       expect(world.returnedView().search.distanceKm).toBeUndefined();
     })
     .and("a resposta do assistente diz que o raio da empresa é 50 km")(({ world }: Context) => {
-      // result verification
       expect(replyOf(world)).toContain("raio de pesquisa de 50 km");
     })
     .scenario("O assistente filtra por valor, entidade adjudicante e categoria como a pessoa")
@@ -142,14 +128,12 @@ function bind(createStore: () => Promise<LoteStore>) {
       });
     })
     .then("o passo «setFilters» termina com o resultado «applied»")(({ world }: Context) => {
-      // result verification
       expect(world.step?.action).toBe("setFilters");
       expect(world.step?.outcome).toBe("applied");
     })
     .and(
       "a vista devolvida filtra por valor entre 100 000 € e 300 000 €, pela entidade adjudicante «Município de Leiria» e pela categoria «1.ª Edifícios e património construído»",
     )(({ world }: Context) => {
-      // state verification
       const { search } = viewOf(world);
 
       expect(search.valor).toEqual({ min: 100_000, max: 300_000 });
@@ -158,7 +142,6 @@ function bind(createStore: () => Promise<LoteStore>) {
     })
     .and("a tabela da vista devolvida lista só o concurso «Requalificação do Largo da Igreja»")(
       async ({ world }: Context) => {
-        // state verification
         expect(await world.tableOf(viewOf(world))).toEqual(["Requalificação do Largo da Igreja"]);
       },
     )
@@ -179,19 +162,15 @@ function bind(createStore: () => Promise<LoteStore>) {
       await world.ask("limpa os filtros");
     })
     .then("o passo «clearFilters» termina com o resultado «applied»")(({ world }: Context) => {
-      // result verification
       expect(stepNamed(world, "clearFilters").outcome).toBe("applied");
     })
     .and("a vista devolvida não filtra por distância")(({ world }: Context) => {
-      // state verification
       expect(world.returnedView().search.distanceKm).toBeUndefined();
     })
     .and("a vista devolvida filtra por estado «Aberto»")(({ world }: Context) => {
-      // state verification
       expect(viewOf(world).search.estado).toEqual(["aberto"]);
     })
     .and("a vista devolvida está ordenada por prazo de entrega")(({ world }: Context) => {
-      // state verification
       expect(world.returnedView().search.sort).toBe("deadline");
     })
     .scenario("O assistente filtra por locais e esvazia a seleção de locais")
@@ -212,22 +191,18 @@ function bind(createStore: () => Promise<LoteStore>) {
       await world.callTool("filterByPlaces", { places: ["concelho de Pombal"] });
     })
     .then("o passo «filterByPlaces» termina com o resultado «applied»")(({ world }: Context) => {
-      // result verification
       expect(world.step?.action).toBe("filterByPlaces");
       expect(world.step?.outcome).toBe("applied");
     })
     .and("a vista devolvida filtra pelo local «concelho de Pombal»")(({ world }: Context) => {
-      // state verification
       expect(viewOf(world).search.placeIds).toEqual([placeIdOf("concelho de Pombal")]);
     })
     .and("a tabela da vista devolvida lista só o concurso «Mercado Municipal de Pombal»")(
       async ({ world }: Context) => {
-        // state verification
         expect(await world.tableOf(viewOf(world))).toEqual(["Mercado Municipal de Pombal"]);
       },
     )
     .and("a seleção de locais da vista devolvida fica vazia")(({ world }: Context) => {
-      // state verification
       expect(viewOf(world).selection.placeIds).toEqual([]);
     })
     .scenario("O assistente ordena a tabela pelo prazo de entrega")
@@ -241,16 +216,13 @@ function bind(createStore: () => Promise<LoteStore>) {
       await world.ask("ordena por prazo de entrega");
     })
     .then("o passo «setSort» termina com o resultado «applied»")(({ world }: Context) => {
-      // result verification
       expect(stepNamed(world, "setSort").outcome).toBe("applied");
     })
     .and("a vista devolvida está ordenada por prazo de entrega")(({ world }: Context) => {
-      // state verification
       expect(world.returnedView().search.sort).toBe("deadline");
     })
     .and("a tabela da vista devolvida lista os concursos por esta ordem:")(
       async ({ world }: Context, { table }: { table: Rows }) => {
-        // state verification
         expect(await world.tableOf(world.returnedView())).toEqual(
           table.map((row) => row["concurso"]),
         );
@@ -271,7 +243,6 @@ function bind(createStore: () => Promise<LoteStore>) {
     })
     .then("a seleção de lotes da vista devolvida tem «Escola Básica de Marrazes»")(
       ({ world }: Context) => {
-        // state verification
         expect(world.returnedView().selection.loteIds).toEqual(
           loteIdsOf(world, ["Escola Básica de Marrazes"]),
         );
@@ -290,17 +261,14 @@ function bind(createStore: () => Promise<LoteStore>) {
       await world.ask("os 2 prazos mais urgentes");
     })
     .then("a vista devolvida filtra por estado «Aberto»")(({ world }: Context) => {
-      // state verification
       expect(world.returnedView().search.estado).toEqual(["aberto"]);
     })
     .and("a vista devolvida está ordenada por prazo de entrega")(({ world }: Context) => {
-      // state verification
       expect(world.returnedView().search.sort).toBe("deadline");
     })
     .and(
       "a seleção de lotes da vista devolvida tem «Requalificação do Moinho» e «Requalificação da Escola Básica de Marrazes»",
     )(({ world }: Context) => {
-      // state verification
       expect(world.returnedView().selection.loteIds).toEqual(
         loteIdsOf(world, [
           "Requalificação do Moinho",
@@ -328,13 +296,11 @@ function bind(createStore: () => Promise<LoteStore>) {
       await world.ask("os 2 prazos mais urgentes");
     })
     .then("a vista devolvida não filtra por distância")(({ world }: Context) => {
-      // state verification
       expect(world.returnedView().search.distanceKm).toBeUndefined();
     })
     .and(
       "a seleção de lotes da vista devolvida tem «Requalificação do Moinho» e «Requalificação da Escola Básica de Marrazes»",
     )(({ world }: Context) => {
-      // state verification
       expect(world.returnedView().selection.loteIds).toEqual(
         loteIdsOf(world, [
           "Requalificação do Moinho",
@@ -355,13 +321,11 @@ function bind(createStore: () => Promise<LoteStore>) {
     .then(
       "o assistente executa o passo «findConcurso» e depois o passo «openConcurso» com o resultado «applied»",
     )(({ world }: Context) => {
-      // result verification
       expect(stepsOf(world).map((step) => step.action)).toEqual(["findConcurso", "openConcurso"]);
       expect(stepNamed(world, "openConcurso").outcome).toBe("applied");
     })
     .and("a vista devolvida tem aberto o concurso «Mercado Municipal de Pombal»")(
       ({ world }: Context) => {
-        // state verification
         expect(world.returnedView().search.consultaId).toBe(
           world.discovery.idOf("Mercado Municipal de Pombal"),
         );
@@ -376,11 +340,9 @@ function bind(createStore: () => Promise<LoteStore>) {
       await world.ask("abre o mercado de Pombal");
     })
     .then("o assistente não executa nenhum passo «openConcurso»")(({ world }: Context) => {
-      // result verification
       expect(stepsOf(world).map((step) => step.action)).not.toContain("openConcurso");
     })
     .and("a vista devolvida não tem nenhum concurso aberto")(({ world }: Context) => {
-      // state verification
       expect(world.returnedView().search.consultaId).toBeUndefined();
     })
     .scenario("O assistente abre um concurso que a vista atual não lista, e a tabela não muda")
@@ -397,7 +359,6 @@ function bind(createStore: () => Promise<LoteStore>) {
     .then(
       "o passo «findConcurso» devolve o candidato «Mercado Municipal de Pombal» indicando que não está listado",
     )(async ({ world }: Context) => {
-      // result verification
       const [found] = await world.toolResults("findConcurso");
 
       expect(found).toMatchObject({
@@ -406,7 +367,6 @@ function bind(createStore: () => Promise<LoteStore>) {
     })
     .and("a vista devolvida tem aberto o concurso «Mercado Municipal de Pombal»")(
       ({ world }: Context) => {
-        // state verification
         expect(world.returnedView().search.consultaId).toBe(
           world.discovery.idOf("Mercado Municipal de Pombal"),
         );
@@ -414,7 +374,6 @@ function bind(createStore: () => Promise<LoteStore>) {
     )
     .and("a tabela da vista devolvida lista só o concurso «Escola Básica de Marrazes»")(
       async ({ world }: Context) => {
-        // state verification
         expect(await world.tableOf(world.returnedView())).toEqual(["Escola Básica de Marrazes"]);
       },
     )
@@ -440,14 +399,12 @@ function bind(createStore: () => Promise<LoteStore>) {
     })
     .then("o passo «openConcurso» é recusado com o motivo «outsideRadius»")(
       ({ world }: Context) => {
-        // result verification
         expect(world.step?.action).toBe("openConcurso");
         expect(world.step?.outcome).toBe("refused");
         expect(world.step?.reason).toBe("outsideRadius");
       },
     )
     .and("a vista devolvida não tem nenhum concurso aberto")(({ world }: Context) => {
-      // state verification
       expect(viewOf(world).search.consultaId).toBeUndefined();
     })
     .scenario("O assistente fecha o concurso em consulta")
@@ -469,11 +426,9 @@ function bind(createStore: () => Promise<LoteStore>) {
       await world.ask("fecha o concurso");
     })
     .then("o passo «closeConcurso» termina com o resultado «applied»")(({ world }: Context) => {
-      // result verification
       expect(stepNamed(world, "closeConcurso").outcome).toBe("applied");
     })
     .and("a vista devolvida não tem nenhum concurso aberto")(({ world }: Context) => {
-      // state verification
       expect(world.returnedView().search.consultaId).toBeUndefined();
     })
     .scenario("O assistente abre o ecrã da empresa")
@@ -482,11 +437,9 @@ function bind(createStore: () => Promise<LoteStore>) {
       await world.ask("mostra o perfil da empresa");
     })
     .then("o passo «openScreen» termina com o resultado «applied»")(({ world }: Context) => {
-      // result verification
       expect(stepNamed(world, "openScreen").outcome).toBe("applied");
     })
     .and("a resposta do assistente devolve o ecrã «empresa»")(({ world }: Context) => {
-      // result verification
       expect(world.reply?.screen).toBe("empresa");
     })
     .scenario("O assistente compara dois lotes e a comparação fica na vista devolvida")
@@ -502,13 +455,11 @@ function bind(createStore: () => Promise<LoteStore>) {
       },
     )
     .then("o passo «compareLotes» termina com o resultado «applied»")(({ world }: Context) => {
-      // result verification
       expect(stepNamed(world, "compareLotes").outcome).toBe("applied");
     })
     .and(
       "a vista devolvida tem aberta a comparação do lote 1 de «Escola Básica de Marrazes» e do lote 1 de «Pavilhão Desportivo»",
     )(({ world }: Context) => {
-      // state verification
       expect(world.returnedView().search.comparisonLoteIds).toEqual(
         loteIdsOf(world, ["Escola Básica de Marrazes", "Pavilhão Desportivo"]),
       );
@@ -529,7 +480,6 @@ function bind(createStore: () => Promise<LoteStore>) {
     .then(
       "o resultado devolve o candidato «Mercado Municipal de Pombal» indicando que não está listado",
     )(({ world }: Context) => {
-      // result verification
       expect(world.result).toMatchObject({
         inside: [{ titulo: "Mercado Municipal de Pombal", listado: false }],
       });
@@ -537,7 +487,6 @@ function bind(createStore: () => Promise<LoteStore>) {
     .run({ includeTags: ["@backend"] });
 }
 
-// Each adapter has its own store, so the scenarios run on both.
 describe("The assistant changes the view: in-memory LoteRepository", () => {
   bind(async () => new MemoryLoteStore());
 });

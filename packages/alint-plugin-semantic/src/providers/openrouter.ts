@@ -7,7 +7,6 @@ import { createDecisionProvider, DEFAULT_TIMEOUT_MS } from "./decision";
 
 export interface OpenRouterSettings {
   readonly apiKey: string;
-  /** Overrides the package default, `https://openrouter.ai/api/v1`. */
   readonly apiUrl?: string | undefined;
 }
 

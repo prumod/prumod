@@ -11,7 +11,6 @@ import { getRuntime } from "../../../../../runtime.server.js";
 import { ENV } from "../../../../../env.server.js";
 import { getConcursoInputSchema } from "./getConcurso.schema.js";
 
-/** The consulta of one concurso for an approved person, limited by the company's radius. */
 export const getConcurso = createServerFn({ method: "GET" })
   .validator(getConcursoInputSchema)
   .handler(async ({ data }): Promise<ConcursoOutcome> => {
@@ -25,8 +24,6 @@ export const getConcurso = createServerFn({ method: "GET" })
       data.concursoId,
     );
 
-    // A refusal sets its HTTP status and returns its typed body. The page branches on outcome, so
-    // the query resolves with the refusal rather than failing and retrying.
     return result.match({
       ok: (concurso): ConcursoOutcome => ({ outcome: "shown", concurso }),
       err: (exception): ConcursoOutcome => {

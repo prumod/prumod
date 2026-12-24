@@ -10,7 +10,6 @@ describe("the text of the table", () => {
     [99, "0,99 €"],
     [100_000_000, "1 000 000 €"],
   ])("writes %s cents as «%s»", (cents, text) => {
-    // result verification
     expect(formatEuros(cents)).toBe(text);
   });
 
@@ -19,7 +18,6 @@ describe("the text of the table", () => {
     [1, "1 lote"],
     [5, "5 lotes"],
   ])("counts %s with plural() as «%s»", (count, text) => {
-    // result verification
     expect(plural(count, "lote", "lotes")).toBe(text);
   });
 
@@ -28,12 +26,10 @@ describe("the text of the table", () => {
     [1, "1 lote"],
     [5, "5 lotes"],
   ])("counts %s lotes as «%s»", (count, text) => {
-    // result verification
     expect(formatCount(count)).toBe(text);
   });
 
   it("shows a deadline on Lisbon's clocks across the daylight-saving change", () => {
-    // result verification
     expect(lisbonDateTime(new Date("2026-03-29T00:59:00Z"))).toBe("29/03/2026 00:59");
     expect(lisbonDateTime(new Date("2026-03-29T01:00:00Z"))).toBe("29/03/2026 02:00");
     expect(lisbonDateTime(new Date("2026-12-28T17:00:00Z"))).toBe("28/12/2026 17:00");

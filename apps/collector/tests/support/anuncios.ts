@@ -1,9 +1,5 @@
 import type { ParsedAnuncio, ParsedLote, PrintedLocal } from "../../src/modules/recolha/recolha";
 
-// Example anúncios for the scenarios. The defaults are the real public anúncio n.º 28442/2026 of
-// the Município de Oliveira de Azeméis (Diário da República n.º 233/2026, 2.ª série, 2026-12-02).
-
-/** A fixture IdIncm for an anúncio number: «28442/2026» → «419928442». */
 export function idIncmOf(numero: string) {
   const [number] = numero.split("/");
 
@@ -53,21 +49,18 @@ export function empreitada(
   };
 }
 
-/** «02/12/2026» → «2026-12-02». */
 export function isoDate(portuguese: string) {
   const [day, month, year] = portuguese.split("/");
 
   return `${year}-${month}-${day}`;
 }
 
-/** «220.000,00 EUR» or «220 000,00 €» → 22000000 cents. */
 export function cents(amount: string) {
   const digits = amount.replace(/[^\d,]/g, "").replace(",", ".");
 
   return Math.round(Number(digits) * 100);
 }
 
-/** Two-column tables list a field and its value; the first row arrives as the header. */
 export function fields(rows: readonly Readonly<Record<string, string>>[]) {
   const [first] = rows;
 

@@ -12,9 +12,6 @@ import { enforceRateLimit } from "../../../../api/rateLimit.server.js";
 
 const SignInAsGuestInput = z.object({ role: z.enum(guestRoles) });
 
-// Local development (either guest) and the read-only stages (only `user`; config.server.ts,
-// guestRolesOf): signs the browser in as the chosen guest and gives that guest the chosen access.
-// A guest the stage does not let in gets 404, as if the function did not exist.
 export const signInAsGuest = createServerFn({ method: "POST" })
   .validator(SignInAsGuestInput)
   .handler(async ({ data }) => {

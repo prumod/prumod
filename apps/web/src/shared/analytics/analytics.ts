@@ -43,9 +43,7 @@ function recordBrowserErrors(posthog: AnalyticsSdk) {
       ) {
         sourceFile = source.pathname;
       }
-    } catch {
-      // An invalid source URL is omitted from diagnostics.
-    }
+    } catch {}
 
     try {
       posthog.captureException(
@@ -54,9 +52,7 @@ function recordBrowserErrors(posthog: AnalyticsSdk) {
           ? { source_file: sourceFile, line: event.lineno, column: event.colno }
           : undefined,
       );
-    } catch {
-      // Error reporting must not create another application error.
-    }
+    } catch {}
   });
   window.addEventListener("unhandledrejection", () => {
     const safe = new Error("Unhandled browser rejection");
@@ -64,9 +60,7 @@ function recordBrowserErrors(posthog: AnalyticsSdk) {
 
     try {
       posthog.captureException(safe);
-    } catch {
-      // Error reporting must not create another application error.
-    }
+    } catch {}
   });
 }
 
@@ -148,9 +142,7 @@ export function createAnalytics(loadSdk: () => Promise<AnalyticsSdk>) {
     if (generation === identityGeneration) {
       try {
         posthog?.identify(userId);
-      } catch {
-        // Analytics must not interrupt sign-in.
-      }
+      } catch {}
     }
   }
 
@@ -161,9 +153,7 @@ export function createAnalytics(loadSdk: () => Promise<AnalyticsSdk>) {
     if (generation === identityGeneration) {
       try {
         posthog?.capture(event, properties);
-      } catch {
-        // Analytics must not interrupt the user's action.
-      }
+      } catch {}
     }
   }
 
@@ -173,9 +163,7 @@ export function createAnalytics(loadSdk: () => Promise<AnalyticsSdk>) {
 
     try {
       client?.reset();
-    } catch {
-      // Analytics must not interrupt sign-out.
-    }
+    } catch {}
   }
 
   return { identify, track, reset };

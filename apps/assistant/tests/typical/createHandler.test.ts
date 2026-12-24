@@ -7,9 +7,6 @@ import { loadConfig } from "../../src/config/loadConfig.ts";
 import type { AssistantStage } from "../../src/config/loadConfig.ts";
 import { assertionHeader, createHandler } from "../../src/http/createHandler.ts";
 
-// The handler is called directly, with no socket, against a disposable database it reads as
-// cairn_assistant. Keys are generated in memory; no live key is used.
-
 const now = new Date("2026-12-10T12:00:00Z");
 const nowSeconds = now.getTime() / 1000;
 const origin = "https://assistant.invalid";
@@ -24,8 +21,6 @@ const audiences = {
   production: "assistant-origin-production",
 } as const;
 
-// Each stage's config names its own login, which loadConfig requires. The handler reads through
-// cairn_assistant directly, as that login would after inheriting it; the config URL is not connected to.
 const databaseLogins = {
   testing: "assistant_testing",
   production: "assistant_production",
@@ -76,7 +71,6 @@ afterAll(async () => {
   await database?.close();
 });
 
-// A person with a session, a company, access and a conversation; each option breaks one link.
 const seed = async (
   options: {
     sessionExpiresAt?: string;
@@ -275,7 +269,6 @@ describe("the assistant origin handler", () => {
       expect(await outcome(await handlerFor("testing")(post(signedFor("original"))))).toEqual(
         unauthorized,
       );
-      // POST has no route, so a valid assertion for the sent body reaches the 404.
       expect(await outcome(await handlerFor("testing")(post(signedFor("payload"))))).toEqual(
         notFound,
       );

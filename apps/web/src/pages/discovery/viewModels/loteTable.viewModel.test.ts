@@ -10,7 +10,6 @@ describe("the text of the table", () => {
   ])(
     "writes the distance of a lote whose point is approximate %s as «%s»",
     (pointApproximate, text) => {
-      // result verification
       const list: LoteList = {
         filters: {
           distanceKm: 50,
@@ -67,7 +66,6 @@ describe("the text of the table", () => {
   );
 
   it("marks a group «Alterado» only when its concurso has more than one anúncio", () => {
-    // result verification
     const group = {
       concursoId: "c",
       facts: concursoFacts([]),

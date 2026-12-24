@@ -14,13 +14,10 @@ export type CitableAnuncio = {
   readonly descricaoAlteracoes: string | null;
 };
 
-/** A lote inside the radius, with the fields a citation can take its excerpt from. */
 export type CitableLote = { readonly id: string; readonly numero: number; readonly obra: string };
 
-/** A lote the radius leaves outside: its id and its distance, and nothing of its data. */
 export type OutsideLote = { readonly id: string; readonly distanceKm: number | null };
 
-/** The data a citation reads: only for a concurso inside the radius, and its lotes inside it. */
 export type CitableConcurso = {
   readonly id: string;
   readonly titulo: string;
@@ -29,15 +26,9 @@ export type CitableConcurso = {
   readonly texto: string;
   readonly anuncios: readonly CitableAnuncio[];
   readonly lotes: readonly CitableLote[];
-  /** The lotes the radius leaves outside, so that a citation of one is refused as outside the radius. */
   readonly outsideLotes: readonly OutsideLote[];
 };
 
-/**
- * A concurso as a citation's origin shows it: its título and anúncios, and each lote with whether
- * the radius admits it. It carries no texto, entidade or plataforma. Outside the radius a lote gives
- * no numero, and a concurso with no lote inside gives no anúncios.
- */
 export type CitableConcursoSummary = {
   readonly id: string;
   readonly titulo: string;
@@ -48,25 +39,18 @@ export type CitableConcursoSummary = {
     readonly insideRadius: boolean;
     readonly distanceKm: number | null;
   }[];
-  /** The distance from the company to the nearest of its lotes; null when no lote has a point. */
   readonly nearestKm: number | null;
 };
 
-/** The nearest of these distances, or null when none is known. */
 function nearestOf(distances: readonly (number | null)[]): number | null {
   const known = distances.filter((distance): distance is number => distance !== null);
 
   return known.length === 0 ? null : Math.min(...known);
 }
 
-/**
- * Reads concursos for the assistant's citations. The company's radius is the only limit: a concurso
- * is inside when one of its lotes is, and only the lotes inside it are read as data.
- */
 export class GetCitableConcursoUseCase {
   constructor(private readonly dependencies: { lotes: LoteRepository; places: PlaceCatalogue }) {}
 
-  /** One concurso in full, for `cite` to check an excerpt against its field's text. */
   async execute(
     context: ListLotesContext,
     concursoId: string,
@@ -111,7 +95,6 @@ export class GetCitableConcursoUseCase {
     });
   }
 
-  /** The summaries of these concursos in one batch; an id matching no concurso is omitted. */
   async executeMany(
     context: ListLotesContext,
     concursoIds: readonly string[],
@@ -132,7 +115,6 @@ export class GetCitableConcursoUseCase {
         };
       });
 
-      // A concurso is inside when one of its lotes is, as in `execute`; outside, it gives no anúncio.
       const inside = lotesOf.some((lote) => lote.insideRadius);
 
       return {

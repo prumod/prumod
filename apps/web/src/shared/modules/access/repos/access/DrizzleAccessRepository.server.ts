@@ -19,14 +19,11 @@ function toRow(access: Access) {
     userId: access.userId,
     administrator: access.administrator,
     status: access.status,
-    // Kept in step with `status` until release B drops the boolean (expand-then-contract).
     approved: access.approved,
     companyId: access.companyId,
   };
 }
 
-// Serializes guest administrator grants for the length of their transaction. A row lock is not
-// enough: a waiting demotion would not see the administrator the first grant just made.
 const administratorLock = sql`select pg_advisory_xact_lock(hashtext('user_access.administrator'))`;
 
 export class DrizzleAccessRepository implements AccessRepository {
@@ -70,7 +67,6 @@ export class DrizzleAccessRepository implements AccessRepository {
       })
       .returning();
 
-    // neon-http has no interactive transactions; Neon runs a batch as one transaction.
     const [row] = access.administrator
       ? (
           await this.db.batch([

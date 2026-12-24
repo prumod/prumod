@@ -7,10 +7,6 @@ import { cents, empreitada, fields, idIncmOf, isoDate, lote } from "../support/a
 import { concursoTitled, deadlineOf, single } from "../support/concursos";
 import { estadoNamed, RecolhaWorld } from "../support/recolhaWorld";
 
-// High-value unit tests: CollectAnunciosUseCase through runRecolha, with the in-memory repositories
-// and the fixture anúncio source. apps/collector/tests/system/ binds the @system scenario again,
-// end to end, and the one scenario that needs a real database.
-
 type World = { world: RecolhaWorld };
 
 async function collectOnce(world: RecolhaWorld, numero: string, read: AnuncioRead) {
@@ -39,7 +35,6 @@ feature
     },
   )
   .when("a recolha de 02/12/2026 corre")(async ({ world }: World) => {
-    // result verification
     expect(await world.collect()).toBe(0);
   })
   .then(
@@ -79,7 +74,6 @@ feature
     },
   )
   .when("a recolha de 02/12/2026 corre")(async ({ world }: World) => {
-    // state verification
     expect(await world.collect()).toBe(0);
   })
   .then(
@@ -121,7 +115,6 @@ feature
     },
   )
   .but("o Prumod não guarda o PDF do anúncio")(({ concurso }) => {
-    // The fixture source hands over parsed data only; the system test checks a real PDF's bytes.
     const { anuncios, lotes, entidade } = concurso.props;
 
     const values = [concurso.props, entidade, ...anuncios, ...lotes].flatMap((each) =>
@@ -150,7 +143,6 @@ feature
     },
   )
   .when("a recolha de 02/12/2026 corre outra vez")(async ({ world }: World) => {
-    // state verification
     expect(await world.collect()).toBe(0);
   })
   .then("o Prumod tem um só concurso com o anúncio 28442/2026")(async ({ world }: World) => {
@@ -180,7 +172,6 @@ feature
     },
   )
   .when("a recolha de 02/12/2026 corre outra vez")(async ({ world }: World) => {
-    // communication verification
     expect(await world.collect()).toBe(0);
   })
   .then("a recolha não lê outra vez o anúncio 28443/2026")(({ world }: World) => {
@@ -201,12 +192,10 @@ feature
   .and("<problema>")(({ world }: World, { rawExample }) => {
     switch (rawExample.problema) {
       case "o anúncio 28442/2026 não se consegue ler":
-        // The parser no longer finds the contract type: the source's format changed.
         world.publish("28442/2026", { kind: "unreadable", reason: "noContractType" });
 
         return { lastError: "noContractType" };
       case "a base de dados recusa os dados do anúncio 28442/2026":
-        // PostgreSQL refuses a NUL character in text; the in-memory repository refuses it the same way.
         world.publish("28442/2026", {
           kind: "empreitada",
           anuncio: empreitada("28442/2026", {
@@ -220,7 +209,6 @@ feature
     }
   })
   .when("a recolha de 02/12/2026 corre")(async ({ world }: World) => {
-    // state verification
     expect(await world.collect()).toBe(1);
   })
   .then(
@@ -260,7 +248,6 @@ feature
     world.log.length = 0;
   })
   .when("a recolha de 02/12/2026 corre outra vez")(async ({ world }: World) => {
-    // state verification
     expect(await world.collect()).toBe(1);
   })
   .then("a recolha não lê outra vez o anúncio 28442/2026")(({ world }: World) => {
@@ -296,7 +283,6 @@ feature
     },
   )
   .when("a recolha de 02/12/2026 corre")(async ({ world }: World) => {
-    // state verification
     expect(await world.collect()).toBe(0);
   })
   .then("a recolha de 02/12/2026 fica «<estado>»")(async ({ world }: World, { rawExample }) => {
@@ -317,7 +303,6 @@ feature
     world.source.stopAnswering();
   })
   .when("a recolha de 02/12/2026 corre outra vez")(async ({ world }: World) => {
-    // state verification
     expect(await world.collect()).toBe(1);
   })
   .then("a recolha de 02/12/2026 fica «falhou»")(async ({ world }: World) => {
@@ -343,7 +328,6 @@ feature
   )
   .and("a recolha perde a ligação à base de dados ao guardar o anúncio 28442/2026")(
     ({ world }: World) => {
-      // The driver's message quotes the statement and its parameters: anúncio content.
       world.concursos.failSavesWith(
         new Error(
           "fetch failed: insert into concurso values ('Empreitada: Reabilitação e Ampliação da Escola Básica de Madail', 'https://files.diariodarepublica.pt/419928442.pdf')",
@@ -352,7 +336,6 @@ feature
     },
   )
   .when("a recolha de 02/12/2026 corre outra vez")(async ({ world }: World) => {
-    // state verification
     expect(await world.collect()).toBe(1);
   })
   .then("a recolha de 02/12/2026 fica «falhou»")(async ({ world }: World) => {
@@ -378,14 +361,12 @@ feature
   })
   .and("a recolha falha por um erro inesperado ao ler a lista de anúncios do Diário da República")(
     ({ world }: World) => {
-      // Not FeedUnavailable: an error the source does not expect, which could quote the feed.
       world.source.failListingWith(
         new TypeError("Cannot read the feed of https://files.diariodarepublica.pt/419928442.pdf"),
       );
     },
   )
   .when("a recolha de 02/12/2026 corre outra vez")(async ({ world }: World) => {
-    // state verification
     expect(await world.collect()).toBe(1);
   })
   .then("a recolha de 02/12/2026 fica «falhou»")(async ({ world }: World) => {
@@ -416,7 +397,6 @@ feature
     },
   )
   .when("a recolha de 02/12/2026 corre")(async ({ world }: World) => {
-    // state verification
     expect(await world.collect()).toBe(1);
   })
   .then("a recolha de 02/12/2026 fica «falhou»")(async ({ world }: World) => {
@@ -450,7 +430,6 @@ feature
     world.publish("28442/2026", { kind: "empreitada", anuncio: empreitada("28442/2026") });
   })
   .when("a recolha de 02/12/2026 corre outra vez")(async ({ world }: World) => {
-    // state verification
     expect(await world.collect()).toBe(0);
   })
   .then("o Prumod tem o concurso do anúncio 28442/2026")(async ({ world }: World) => {
@@ -460,7 +439,6 @@ feature
   .and("a recolha de 02/12/2026 fica «correu com concursos»")(async ({ world }: World) => {
     expect(await world.stateOf("2026-12-02")).toBe("correuComConcursos");
   })
-  // It needs a database whose schema is behind: the system test binds it.
   .scenario("Uma recolha mais recente do que a base de dados não grava nada")
   .skip()
   .run();

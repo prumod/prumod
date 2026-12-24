@@ -3,11 +3,6 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { CommentBox, citationCopy } from "./commentBox.js";
 
-// Typical test (risk decision; design «Comments and citations (context)»): the box that writes a
-// citation's note says the citation's words, not the comment's, and «Guardar» stays disabled while
-// the excerpt the box would save is above its limit.
-
-// jsdom has no top layer, which the dialog's popup uses.
 beforeAll(() => {
   HTMLElement.prototype.showPopover = () => {};
 

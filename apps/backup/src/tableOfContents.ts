@@ -1,14 +1,8 @@
 import { collectionTables } from "./manifest";
 
-/** The preamble entries pg_restore --list writes before the tables of a data-only dump. */
 const preamble = /^\d+; \d+ \d+ (?:ENCODING|STDSTRINGS|SEARCHPATH) - /;
 const tableData = /^\d+; \d+ \d+ TABLE DATA public (\S+) \S+$/;
 
-/**
- * Checks, from `pg_restore --list` output, that a data-only dump holds the data of the seven collection
- * tables and nothing else. A private table's data, a sequence or any other entry makes the dump unfit
- * to restore, so the restore check stops before it creates a database.
- */
 export function assertCollectionDump(toc: string): void {
   const entries = toc
     .split("\n")

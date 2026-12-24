@@ -23,7 +23,6 @@ function RootDocument({ children }: { children: ReactNode }) {
   return (
     <html lang="pt-PT">
       <head>
-        {/* First in <head>, so data-color-scheme is set before the first paint. */}
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
         <HeadContent />
       </head>

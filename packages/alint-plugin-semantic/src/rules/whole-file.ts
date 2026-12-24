@@ -3,10 +3,6 @@ import { semanticRuleOptions } from "../config";
 import type { ProviderResolver } from "../registry";
 import { evaluateSemantic } from "../runtime/evaluate";
 
-/**
- * Judges the whole text of each file the rule receives. The provider answers for the whole file
- * and gives no location, so every diagnostic is file-level.
- */
 export const createWholeFileRule = (resolve: ProviderResolver) =>
   defineRule({
     options: [semanticRuleOptions],

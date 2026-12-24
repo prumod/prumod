@@ -26,7 +26,6 @@ describe("the request to the assistant origin", () => {
   it("is a GET of the conversation on the stage's hostname", async () => {
     const request = await build();
 
-    // result verification
     expect(request.method).toBe("GET");
     expect(request.url).toBe(`https://${settings.hostname}/v1/conversations/${conversationId}`);
   });
@@ -34,7 +33,6 @@ describe("the request to the assistant origin", () => {
   it("carries the Access service token on its two headers", async () => {
     const request = await build();
 
-    // result verification
     expect(request.headers.get("CF-Access-Client-Id")).toBe(settings.accessClientId);
     expect(request.headers.get("CF-Access-Client-Secret")).toBe(settings.accessClientSecret);
   });
@@ -43,7 +41,6 @@ describe("the request to the assistant origin", () => {
     const request = await build();
     const [body, signature] = request.headers.get("x-assistant-assertion")!.split(".");
 
-    // result verification
     expect(
       verify(
         null,
@@ -64,7 +61,6 @@ describe("the request to the assistant origin", () => {
   });
 
   it("does not follow a redirect, so the Access credentials never leave the hostname", async () => {
-    // result verification
     expect((await build()).redirect).toBe("manual");
   });
 });

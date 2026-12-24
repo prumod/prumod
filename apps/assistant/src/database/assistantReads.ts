@@ -10,7 +10,6 @@ export type ConversationHeader = {
   readonly updatedAt: Date;
 };
 
-/** What the read found for one request: refused, not the person's conversation, or its header. */
 export type ConversationRead =
   | { readonly outcome: "unauthorized" }
   | { readonly outcome: "notFound" }
@@ -23,7 +22,6 @@ type ConversationColumns = {
   readonly updatedAt: Date | null;
 };
 
-// A left join that matched no conversation leaves all four columns null together.
 const headerOf = (row: ConversationColumns): ConversationHeader | undefined =>
   row.conversationId === null ||
   row.companyId === null ||
@@ -37,12 +35,6 @@ const headerOf = (row: ConversationColumns): ConversationHeader | undefined =>
         updatedAt: row.updatedAt,
       };
 
-/**
- * Judges the session, the person's approved access and the conversation's ownership in one SELECT,
- * so all three see one snapshot. The neon-http driver has no interactive transactions, and one
- * statement needs none. A session that is not live, or a person without approved access, is
- * `unauthorized`; a conversation that is missing, foreign or of another company is `notFound`.
- */
 export const readOwnedConversation = async (
   db: Database,
   request: { readonly sessionId: string; readonly conversationId: string; readonly now: Date },

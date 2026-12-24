@@ -8,7 +8,6 @@ import { CommentBox, citationCopy, commentCopy } from "./commentBox.js";
 import { ConfirmDelete } from "./confirmDelete.js";
 import { refusalMessage } from "./refusalMessage.js";
 
-/** A comment without text is listed, edited and named as a citação (see `commentOf`). */
 function isShownAsCitation(item: ContextItemViewModel) {
   return item.kind === "citation" || !item.hasText;
 }
@@ -23,7 +22,6 @@ const menuItemClass =
 
 export const contextQueryKey = ["context"] as const;
 
-/** What the list asks the server to do; a refused call rejects with the `Response` or the `Error`. */
 export type ContextOperations = {
   load(): Promise<ContextView>;
   remove(id: string): Promise<void>;
@@ -121,11 +119,6 @@ function ContextItemRow({
   );
 }
 
-/**
- * What the person prepared for the assistant and has not sent (PRD stories 30e and 32): the
- * comments, each with a «…» menu to edit or delete it, and «Limpar tudo». Only comments with text
- * ask for confirmation before they are lost (PRD rule 8). Nothing here reaches the assistant.
- */
 export function ContextList({ operations }: { operations: ContextOperations }) {
   const queryClient = useQueryClient();
   const [asking, setAsking] = useState<Asking | null>(null);

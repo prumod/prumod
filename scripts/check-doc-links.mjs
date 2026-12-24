@@ -1,9 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { posix } from "node:path";
 
-// Fails on relative Markdown links whose target is not tracked in a Git tree.
-// The hooks pass the commit or staged tree; `bun run check:links` checks HEAD.
-// Anchors are not checked.
 const tree = process.argv[2] ?? "HEAD";
 const git = (...args) => execFileSync("git", args, { maxBuffer: 256 * 1024 * 1024 }).toString();
 const files = git("ls-tree", "-r", "--name-only", "-z", tree).split("\0").filter(Boolean);

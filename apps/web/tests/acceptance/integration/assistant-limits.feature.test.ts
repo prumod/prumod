@@ -28,12 +28,6 @@ import {
   unavailableModelResponses,
 } from "../../support/controlledModelResponses.js";
 
-// High-value acceptance tests binding the @backend scenarios of
-// features/assistant/assistant-limits.feature on both repository adapter pairs: in-memory, and
-// Drizzle on disposable Postgres accessed as cairn_web. The model is AiSdkAssistantRuntime against
-// the controlled Anthropic server where the scenario is about the provider's answers, and
-// ScriptedAssistantRuntime where it is about Prumod's own limits.
-
 function bind(createStore: () => Promise<AssistantStore>) {
   let store: AssistantStore | undefined;
 
@@ -56,7 +50,6 @@ function bind(createStore: () => Promise<AssistantStore>) {
     });
   };
 
-  /** What the panel shows as the assistant's answer: the reply, or the unavailable message. */
   const assistantAnswer = (world: World) => {
     if (world.lastResult === undefined) throw new Error("No request was sent.");
 
@@ -81,7 +74,6 @@ function bind(createStore: () => Promise<AssistantStore>) {
   };
 
   const acceptedAndModelCalled = (world: World) => {
-    // result verification
     expect(world.lastResult?.isOk).toBe(true);
     expect(world.runtime.calls).toHaveLength(1);
   };
@@ -125,11 +117,9 @@ function bind(createStore: () => Promise<AssistantStore>) {
       askThroughControlledAiSdk(world, "o que há hoje até 30 km?"),
     )
     .then("a resposta do assistente é «<resposta>»")((world: World, { rawExample }) => {
-      // result verification
       expect(assistantAnswer(world)).toBe(rawExample["resposta"]);
     })
     .and("a conversa da Ana continua vazia")(async (world: World) => {
-      // state verification
       expect((await conversationOfAna(world)).messages).toHaveLength(0);
     })
     .scenario(
@@ -145,15 +135,12 @@ function bind(createStore: () => Promise<AssistantStore>) {
       askThroughControlledAiSdk(world, "o que há hoje até 30 km?"),
     )
     .then("o modelo do assistente recebeu 2 pedidos")((world: World) => {
-      // communication verification
       expect(world.controlledSeen?.count).toBe(2);
     })
     .and("a resposta do assistente é «O assistente não está disponível agora.»")((world: World) => {
-      // result verification
       expect(assistantAnswer(world)).toBe("O assistente não está disponível agora.");
     })
     .and("a conversa da Ana continua vazia")(async (world: World) => {
-      // state verification
       expect((await conversationOfAna(world)).messages).toHaveLength(0);
     })
     .scenario(
@@ -176,7 +163,6 @@ function bind(createStore: () => Promise<AssistantStore>) {
       askThroughControlledAiSdk(world, "pesquisa várias vezes"),
     )
     .then("o 11.º passo fica recusado com o motivo «actionLimit»")((world: World) => {
-      // result verification
       if (!world.lastResult?.isOk) throw new Error("Expected replied result.");
 
       const { steps } = world.lastResult.value.message;
@@ -190,11 +176,9 @@ function bind(createStore: () => Promise<AssistantStore>) {
       });
     })
     .and("a resposta do assistente diz que fez 10 pesquisas")((world: World) => {
-      // result verification
       expect(assistantAnswer(world)).toContain("Fiz 10 pesquisas");
     })
     .and("a resposta do assistente diz que a 11.ª pesquisa ficou por fazer")((world: World) => {
-      // result verification
       expect(assistantAnswer(world)).toContain("A 11.ª pesquisa ficou por fazer");
     })
     .scenario("O limite diário conta só os pedidos de cada pessoa")
@@ -219,7 +203,6 @@ function bind(createStore: () => Promise<AssistantStore>) {
       world.dailyUsageSeed = 20;
     })
     .and("que são 00:05 de 03/12/2026, hora de Lisboa")((world: World) => {
-      // December: Lisbon keeps UTC.
       world.now = winterInstant(3, 12, 0, 5);
     })
     .when("a Ana pergunta ao assistente «o que há hoje até 30 km?»")((world: World) =>
@@ -240,7 +223,6 @@ function bind(createStore: () => Promise<AssistantStore>) {
     })
     .and("que são 00:05 de 15/07/2026, hora de Lisboa, e 23:05 de 14/07/2026 em UTC")(
       (world: World) => {
-        // July: Lisbon is UTC+1, so the Lisbon day starts while UTC is still on the day before.
         world.now = new Date(Date.UTC(2026, 6, 14, 23, 5));
       },
     )

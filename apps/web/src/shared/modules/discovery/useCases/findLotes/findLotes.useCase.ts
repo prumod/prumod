@@ -4,26 +4,19 @@ import { RadiusFilter } from "../../domain/RadiusFilter.js";
 import type { LoteRepository } from "../../repos/lote/lote.repository.js";
 import type { ListLotesContext } from "../listLotes/listLotes.useCase.js";
 
-/** A lote that exists, named as the person reads it, and whether the company's radius admits it. */
 export type FoundLote = {
   readonly id: string;
   readonly numero: number;
   readonly concursoTitulo: string;
   readonly insideRadius: boolean;
-  /** The distance from the company in whole km; null when the lote has no point. */
   readonly distanceKm: number | null;
 };
 
 export type LotesFound = {
   readonly found: readonly FoundLote[];
-  /** The ids that match no lote. */
   readonly unknown: readonly string[];
 };
 
-/**
- * Finds lotes by id, for whatever refers to them (a comment). The company's radius is the only
- * limit and it does not hide a lote: it marks it, so the caller decides what to do with one outside.
- */
 export class FindLotesUseCase {
   constructor(private readonly dependencies: { lotes: LoteRepository; places: PlaceCatalogue }) {}
 

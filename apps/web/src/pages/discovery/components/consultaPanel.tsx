@@ -28,12 +28,6 @@ const loteColumns = [
 const citeClass =
   "m-0 cursor-pointer rounded-[7px] border border-accent bg-accent px-3 py-1 text-xs font-medium text-onaccent";
 
-/**
- * The consulta of one concurso: its facts once, its anúncios with their Diário da República links,
- * and one row per lote inside the radius (PRD stories 21 and 22). Its fields that a citation can
- * take an excerpt from are marked, and a selection inside one of them offers «Citar excerto»
- * (PRD story 31).
- */
 export function ConcursoConsultaView({
   panel,
   onClose,
@@ -42,12 +36,7 @@ export function ConcursoConsultaView({
 }: {
   panel: ConcursoPanelViewModel;
   onClose: () => void;
-  /** Absent on a read-only stage: the categoria is shown and cannot be changed. */
   onSetCategoria?: SetCategoria;
-  /**
-   * Keeps the excerpt as a citation with the note; rejects with the reason to show. Absent on a
-   * read-only stage, which keeps no citation: then there is no «Citar excerto».
-   */
   onCite?: (input: CiteInputDto) => Promise<void>;
 }) {
   const root = useRef<HTMLElement | null>(null);
@@ -98,7 +87,6 @@ export function ConcursoConsultaView({
             <button
               type="button"
               className={citeClass}
-              // The button keeps the text selection, so the excerpt is still selected when it is clicked.
               onMouseDown={(event) => event.preventDefault()}
               onClick={() => setCiting(selected)}
             >
@@ -212,7 +200,6 @@ export function ConcursoConsultaView({
           fieldLabel="Nota da citação"
           about={[`«${citing.excerpt}» · ${citing.label}`]}
           copy={citationCopy}
-          // An excerpt above 1 000 characters cannot be saved: the box says so and keeps «Guardar» off.
           blockedReason={isValidExcerpt(citing.excerpt) ? undefined : INVALID_EXCERPT_MESSAGE}
           initialText=""
           onSave={(note) => saveCitation(citing, note)}

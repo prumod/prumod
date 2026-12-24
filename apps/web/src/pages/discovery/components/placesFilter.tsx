@@ -12,23 +12,17 @@ import {
 import type { PlaceNode } from "../../../shared/modules/discovery/discovery.js";
 
 export type PlacesFilterProps = {
-  /** «Todo o país» with every place inside the radius, counted under the current filters. */
   tree: PlaceNode;
-  /** The company's place on the map: its label, its location and the radius around it. */
   company: {
     readonly label: string;
     readonly location: { readonly latitude: number; readonly longitude: number };
     readonly radiusKm: number;
   };
-  /** The place filter as applied, by place id. */
   applied: readonly string[];
-  /** What the person has ticked, not yet applied; it changes no lote. */
   selection: readonly string[];
-  /** The places that one of the person's comments refers to. */
   commented: ReadonlySet<string>;
   onToggle: (placeId: string) => void;
   onApply: () => void;
-  /** Absent on a read-only stage, which keeps no comment: then there is no «Comentar». */
   onComment?: () => void;
   onRemove: () => void;
 };
@@ -58,8 +52,6 @@ function PlaceRows(props: {
 }) {
   const { node, parent, tree, selection, commented, onToggle } = props;
 
-  // The tree lists only the places with lotes under the current filters; a place that is ticked
-  // stays, so the person can still untick it.
   const shown = node.children.filter(
     (child) => child.lotes > 0 || isPlaceChecked(tree, selection, child.id),
   );
@@ -99,16 +91,10 @@ function PlaceRows(props: {
   );
 }
 
-/**
- * The location filter: a button that opens a checkbox tree of the places inside the radius, and
- * the place filter as a tag. Ticking a place only selects it; «Filtrar por estes locais» applies
- * the selection as the filter.
- */
 export function PlacesFilter(props: PlacesFilterProps) {
   const [open, setOpen] = useState(false);
   const container = useRef<HTMLElement>(null);
 
-  // Esc and a click or touch outside the popover close it, as in any popover.
   useEffect(() => {
     if (!open) return;
 

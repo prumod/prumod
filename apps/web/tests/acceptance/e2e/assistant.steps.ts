@@ -22,7 +22,6 @@ let sendMessageRequest:
 
 let releaseHeldRequest: (() => void) | undefined;
 
-/** Releases the reply that a step held back, so the panel shows its answer. */
 export function releaseHeldAssistantRequest() {
   releaseHeldRequest?.();
   releaseHeldRequest = undefined;
@@ -46,10 +45,6 @@ After(async () => {
   await clearAssistantTables();
 });
 
-/**
- * Runs `work` on the discovery page of a signed-in person made for it alone, so a request the
- * page makes can be learned and sent again with another person's session or origin.
- */
 export async function withLearnerPage<T>(
   browser: Browser,
   request: Parameters<typeof signInWithFakeGoogle>[0],
@@ -126,8 +121,6 @@ async function learnSendMessageRequest(
   });
 }
 
-// Preconditions
-
 Given(
   /^que o Prumod tem concursos publicados (?:hoje e anteriores|hoje):$/,
   async ({}, table: DataTable) => {
@@ -164,7 +157,6 @@ Given(
 Given(
   /^que a conversa d(?:a|o) (\p{L}+) ficou resumida até ao pedido «([^»]+)»$/u,
   async ({}, _name, text) => {
-    // The summary is stored with the last message it covers, as a compaction would have done.
     await database().query(
       `INSERT INTO conversation_summary (conversation_id, message_id, text)
        SELECT conversation_id, id, 'Resumo do que foi pedido antes.'
@@ -173,8 +165,6 @@ Given(
     );
   },
 );
-
-// Actions
 
 When(
   /^(?:a|o) (\p{L}+) tenta enviar um pedido vazio ao assistente$/u,
@@ -231,7 +221,6 @@ When(
       releaseHeldRequest = resolve;
     });
 
-    // Holds the answer of getConversation, the only one that carries a next position.
     await page.route("**/_serverFn/**", async (route) => {
       if (route.request().method() !== "GET") return route.continue();
 
@@ -285,7 +274,6 @@ When(
   },
 );
 
-/** A node of TanStack Start's seroval encoding of a server function's body: an object has its keys `k` and values `v`. */
 type SerovalNode = {
   t?: number;
   s?: string | number;
@@ -302,7 +290,6 @@ const serovalNodeSchema: z.ZodType<SerovalNode> = z.lazy(() =>
 
 const serovalBodySchema = z.looseObject({ t: serovalNodeSchema });
 
-/** Sets the node of `key` among the properties of the node that holds it, wherever it is nested. */
 function setProperty(node: SerovalNode, key: string, value: SerovalNode): boolean {
   const at = node.p?.k.indexOf(key) ?? -1;
 
@@ -315,11 +302,9 @@ function setProperty(node: SerovalNode, key: string, value: SerovalNode): boolea
   return (node.p?.v ?? []).some((child) => setProperty(child, key, value));
 }
 
-/** The learned request with the number `value` as the property `key` of its body, wherever it is nested. */
 export function withNumberProperty(postData: string, key: string, value: number): string {
   const body = serovalBodySchema.parse(JSON.parse(postData));
 
-  // A number node of the encoding, as the node of `position` shows.
   if (!setProperty(body.t, key, { t: 0, s: value })) {
     throw new Error(`The learned request has no ${key}: ${postData}`);
   }
@@ -327,7 +312,6 @@ export function withNumberProperty(postData: string, key: string, value: number)
   return JSON.stringify(body);
 }
 
-/** The learned request with a distance in its view that no filter admits: what a forged client sends. */
 function withForgedDistance(postData: string): string {
   return withNumberProperty(postData, "distanceKm", 999_999);
 }
@@ -349,8 +333,6 @@ When(
     await response.dispose();
   },
 );
-
-// Observations
 
 Then(
   /^(?:a|o) (\p{L}+) vê o aviso do assistente «([^»]+)»$/u,
@@ -407,7 +389,6 @@ Then(
     await expect(steps).toBeVisible(SHOW);
     await expect(steps).toContainText("Pesquisar lotes", SHOW);
 
-    // Steps appear before the reply text in DOM order inside the assistant reply bubble.
     const ordered = await steps.evaluate((element) => {
       const sibling = element.nextElementSibling;
 
@@ -476,7 +457,6 @@ Then(
     const steps = panel.getByRole("list", { name: "Passos dados" });
 
     await expect(steps).toBeVisible(SHOW);
-    // The reply text follows the step list in the assistant's bubble.
     await expect(steps.locator("xpath=following-sibling::div[1]")).toHaveText(/\S/, SHOW);
     await expect(panel.getByRole("button", { name: "Enviar" })).toBeEnabled(SHOW);
   },

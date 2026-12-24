@@ -3,7 +3,6 @@ import { boundingBoxOf } from "./boundingBox.js";
 import { Distance } from "./Distance.value.js";
 import type { SearchArea } from "./searchArea.js";
 
-// A small deterministic generator, so a failure repeats.
 function sequence(seed: number) {
   let state = seed;
 
@@ -22,7 +21,6 @@ describe("boundingBoxOf", () => {
     [{ latitude: 37.74, longitude: -25.67 }, 200],
     [{ latitude: 85, longitude: 10 }, 200],
   ])("holds every point the radius admits: company %j, radius %s km", (location, km) => {
-    // result verification
     const area: SearchArea = { location, radius: km };
     const box = boundingBoxOf(area);
     const random = sequence(km);

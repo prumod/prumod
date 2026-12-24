@@ -16,7 +16,6 @@ import { citeInputSchema, type CiteInputDto } from "./cite.schema.js";
 
 export type CiteOutputDto = { readonly citationId: string };
 
-/** The person cites an excerpt of a concurso into their unsent context; nothing reaches the assistant. */
 export const cite = createServerFn({ method: "POST" })
   .validator((raw: CiteInputDto) => raw)
   .handler(async ({ data }): Promise<CiteOutputDto> => {

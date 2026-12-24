@@ -36,10 +36,6 @@ import { centsOf, kilometres } from "../../support/tables.js";
 
 const places = PlaceCatalogue.caop2025();
 
-// High-value unit tests: ListLotesUseCase, DiscoveryView, discoverySearchSchema and the
-// searchLotes action through their entry points, with real filters, on both adapters of
-// LoteRepository. The browser suite binds the scenarios that have no @backend tag.
-
 type World = { world: DiscoveryWorld };
 
 type Opened = World & { list: LoteList };
@@ -159,17 +155,14 @@ function titles(list: LoteList) {
 }
 
 function expectOrder({ list }: Opened, { table }: { table: Rows }) {
-  // result verification
   expect(titles(list)).toEqual(table.map((row) => row["concurso"]));
 }
 
 function expectTitles({ list }: Opened, { rawExample }: { rawExample: Record<string, string> }) {
-  // result verification
   expect(titles(list).toSorted()).toEqual(rawExample["concursos"]!.split(", ").toSorted());
 }
 
 function expectEntidadeOptions({ list }: Opened, { table }: { table: Rows }) {
-  // result verification
   expect(
     list.entidadeOptions.map((option) => ({
       "entidade adjudicante": option.designacao,
@@ -179,7 +172,6 @@ function expectEntidadeOptions({ list }: Opened, { table }: { table: Rows }) {
 }
 
 function expectCategoriaOptions({ list }: Opened, { table }: { table: Rows }) {
-  // result verification
   expect(list.categoriaOptions.map((id) => ({ categoria: categoriaFilterLabel(id) }))).toEqual(
     table,
   );
@@ -291,7 +283,6 @@ function bind(createStore: () => Promise<LoteStore>) {
     .and(
       "a linha do lote 1 do concurso «Obra sem preço base» mostra o valor «—», com ⚠ «Valor não indicado no anúncio»",
     )(({ list }: Opened) => {
-      // result verification
       const group = LoteTableViewModel.fromDomain(list).groups.find(
         (each) => each.titulo === "Obra sem preço base",
       );
@@ -302,7 +293,6 @@ function bind(createStore: () => Promise<LoteStore>) {
       expect(lote?.avisos).toContain("Valor não indicado no anúncio");
     })
     .but("a tabela não lista o concurso «Arranjo do Parque Infantil»")(({ list }: Opened) => {
-      // result verification
       expect(titles(list)).not.toContain("Arranjo do Parque Infantil");
     })
     .scenario("Com o mínimo superior ao máximo, o filtro de valor não se aplica")
@@ -310,7 +300,6 @@ function bind(createStore: () => Promise<LoteStore>) {
     .when("a Ana filtra os lotes por:")(filter)
     .then("a tabela lista os concursos:")(expectOrder)
     .and("o filtro de valor não está aplicado")(({ list }: Opened) => {
-      // result verification
       expect(list.filters.valorApplied).toBe(false);
     })
     .scenario("Um valor anunciado inválido no endereço cai para sem limite")
@@ -326,7 +315,6 @@ function bind(createStore: () => Promise<LoteStore>) {
     .then("a descoberta fica sem <campo>")(({ world }: World, { rawExample }) => {
       const end = rawExample["campo"] === "valor mínimo" ? "min" : "max";
 
-      // state verification
       expect(world.view.search.valor[end]).toBeUndefined();
     })
     .scenario(
@@ -341,14 +329,12 @@ function bind(createStore: () => Promise<LoteStore>) {
         { step, result }: { step: Step; result: ActionInputPayload },
         { table }: { table: Rows },
       ) => {
-        // result verification
         expect(step.outcome).toBe("applied");
         expect(titlesOfResult(result)).toEqual(table.map((row) => row["concurso"]));
       },
     )
     .and("o efeito do passo indica que o filtro de valor não foi aplicado")(
       ({ step }: { step: Step }) => {
-        // result verification
         expect(step.effect).toContain("filtro de valor não aplicado");
       },
     )
@@ -361,7 +347,6 @@ function bind(createStore: () => Promise<LoteStore>) {
       },
     )
     .then("o pedido do assistente é recusado por «pedido inválido»")(({ step }: { step: Step }) => {
-      // result verification
       expect(step).toMatchObject({ outcome: "refused", reason: "invalidInput" });
     })
     .scenario(
@@ -378,7 +363,6 @@ function bind(createStore: () => Promise<LoteStore>) {
     .then("as opções de entidade adjudicante são, por esta ordem:")(expectEntidadeOptions)
     .but("as opções de entidade adjudicante não incluem «Município de Pombal»")(
       ({ list }: Opened) => {
-        // result verification
         expect(list.entidadeOptions.map((option) => option.designacao)).not.toContain(
           "Município de Pombal",
         );
@@ -386,7 +370,6 @@ function bind(createStore: () => Promise<LoteStore>) {
     )
     .and("as opções de entidade adjudicante não incluem «Infraestruturas de Portugal»")(
       ({ list }: Opened) => {
-        // result verification
         expect(list.entidadeOptions.map((option) => option.designacao)).not.toContain(
           "Infraestruturas de Portugal",
         );
@@ -406,7 +389,6 @@ function bind(createStore: () => Promise<LoteStore>) {
     .when("a Ana filtra os lotes por:")(filter)
     .then("as opções de entidade adjudicante são, por esta ordem:")(expectEntidadeOptions)
     .and("a tabela não lista nenhum lote")(({ list }: Opened) => {
-      // result verification
       expect(list.count).toBe(0);
     })
     .scenario("Um identificador desconhecido de entidade adjudicante sai do filtro")
@@ -433,7 +415,6 @@ function bind(createStore: () => Promise<LoteStore>) {
       return { list: await world.list() };
     })
     .then("o filtro de entidade adjudicante fica vazio")(({ list }: Opened) => {
-      // state verification
       expect(list.filters.entidadeIds).toEqual([]);
     })
     .and("a tabela lista os concursos:")(expectOrder)
@@ -446,7 +427,6 @@ function bind(createStore: () => Promise<LoteStore>) {
     .then("as opções do filtro de categoria são:")(expectCategoriaOptions)
     .but("as opções do filtro de categoria não incluem «4.ª Instalações elétricas e mecânicas»")(
       ({ list }: Opened) => {
-        // result verification
         expect(list.categoriaOptions.map(categoriaFilterLabel)).not.toContain(
           "4.ª Instalações elétricas e mecânicas",
         );
@@ -485,7 +465,6 @@ function bind(createStore: () => Promise<LoteStore>) {
       return { list: await world.list() };
     })
     .then("o filtro de categoria fica vazio")(({ list }: Opened) => {
-      // state verification
       expect(list.filters.categorias).toEqual([]);
     })
     .and("a tabela lista os concursos:")(expectOrder)
@@ -504,7 +483,6 @@ function bind(createStore: () => Promise<LoteStore>) {
     })
     .then("a descoberta fica sem valor, sem entidades adjudicantes e sem categorias")(
       ({ world }: World) => {
-        // state verification
         expect({
           valor: world.view.search.valor,
           entidadeIds: world.view.search.entidadeIds,
@@ -517,7 +495,6 @@ function bind(createStore: () => Promise<LoteStore>) {
       },
     )
     .and("a descoberta continua ordenada por prazo de entrega")(({ world }: World) => {
-      // state verification
       expect(world.view.search.sort).toBe("deadline");
     })
     .scenario(
@@ -533,7 +510,6 @@ function bind(createStore: () => Promise<LoteStore>) {
         { step, result }: { step: Step; result: ActionInputPayload },
         { table }: { table: Rows },
       ) => {
-        // result verification
         expect(step.outcome).toBe("applied");
         expect(titlesOfResult(result)).toEqual(table.map((row) => row["concurso"]));
       },
@@ -546,7 +522,6 @@ function bind(createStore: () => Promise<LoteStore>) {
     .then(
       "o pedido do assistente é recusado por «pedido ambíguo», com as entidades «Município de Leiria» e «Município de Pombal»",
     )(({ step }: { step: Step }) => {
-      // result verification
       expect(step).toMatchObject({ outcome: "refused", reason: "ambiguous" });
       expect(step.effect).toContain("Município de Leiria");
       expect(step.effect).toContain("Município de Pombal");
@@ -575,7 +550,6 @@ function bind(createStore: () => Promise<LoteStore>) {
       },
     )
     .then("o pedido do assistente é recusado por «pedido inválido»")(({ step }: { step: Step }) => {
-      // result verification
       expect(step).toMatchObject({ outcome: "refused", reason: "invalidInput" });
     })
     .scenario(
@@ -588,7 +562,6 @@ function bind(createStore: () => Promise<LoteStore>) {
     .then(
       "o pedido do assistente é recusado por «pedido inválido», com as entidades oferecidas «Município de Leiria»",
     )(({ step }: { step: Step }) => {
-      // result verification
       expect(step).toMatchObject({ outcome: "refused", reason: "invalidInput" });
       expect(step.effect).toContain("Município de Leiria");
     })

@@ -2,18 +2,6 @@ import { assistantOriginStages } from "./assistantOrigin";
 
 export type CloudStage = "testing" | "demo" | "production";
 
-/**
- * What each cloud stage is, decided here from the stage name and never from a GitHub variable, so
- * no environment setting can make production read-only or let a guest into it.
- *
- * - `readOnly`: nobody signs in with Google and nobody is the bootstrap administrator; the only way
- *   in is the read-only guest, the Worker refuses every write and has no live model. Such a stage
- *   never holds a real person's data.
- * - `collector`: the hourly collector signs in as `cairn_collector`, so the deploy gives it a login.
- * - `fictionalData`: the deploy writes the fictional company and the fictional discovery data that
- *   local development uses (`bun run seed:dev`), refreshed on every deploy. Its Neon database is
- *   named `fictionalDatabaseName`, which the seed requires of any database that is not local.
- */
 export const cloudStages = {
   testing: { domain: "testing.prumod.eu", readOnly: true, collector: true, fictionalData: false },
   demo: { domain: "demo.prumod.eu", readOnly: true, collector: false, fictionalData: true },
@@ -23,12 +11,6 @@ export const cloudStages = {
   { domain: string; readOnly: boolean; collector: boolean; fictionalData: boolean }
 >;
 
-/**
- * The Neon database name of the stage with fictional data. The deploy gives it to that stage's
- * project when it creates the project, and the fictional seed (apps/web seedLocalDiscovery.server.ts,
- * which repeats the name) writes to no other database that is not local. Testing and production
- * keep Neon's default database, so their URLs never name it.
- */
 export const fictionalDatabaseName = "prumod_demo";
 
 export function deploymentConfig(stage: string, dev: boolean, revision?: string) {
@@ -61,26 +43,17 @@ export function deploymentConfig(stage: string, dev: boolean, revision?: string)
 
   return {
     domain,
-    // Alchemy defaults workersDev to true, which would also serve the Worker (and per-version
-    // previews) on workers.dev. Cloud stages are reachable only through their custom domain.
     workersDev: false,
-    // Cloud stages own their database and auth secret; local development reads them from the
-    // environment.
     managed: true,
     appEnv: "production" as const,
     revision,
     readOnly,
     collector,
     fictionalData,
-    // Only the fictional-data stage names its database; the others leave their project as it is.
     databaseName: fictionalData ? fictionalDatabaseName : undefined,
   };
 }
 
-/**
- * The demo stage's company: invented, in Leiria, like local development's «Cairn local», so the
- * fictional discovery data around Leiria falls inside its radius.
- */
 export const fictionalCompany = {
   COMPANY_NAME: "Cairn (demonstração)",
   COMPANY_MORADA: "Leiria",
@@ -89,7 +62,6 @@ export const fictionalCompany = {
   COMPANY_LONGITUDE: -8.8071,
 } as const;
 
-/** The URL of the owner's database and host, signed in as the program role instead. */
 export function roleUrl(ownerUrl: string, role: "cairn_web" | "cairn_collector", password: string) {
   const url = new URL(ownerUrl);
 
@@ -107,11 +79,6 @@ type CompanySeedInput = {
   COMPANY_LONGITUDE: number;
 };
 
-/**
- * The company seed's environment, from the deploy's GitHub variables. Throws before any resource
- * changes when a coordinate is out of range: the seed is insert-only, so a wrong company could
- * only be repaired by hand.
- */
 export function companySeedEnvironment(
   input: CompanySeedInput,
 ): Record<keyof CompanySeedInput, string> {
@@ -128,11 +95,6 @@ export function companySeedEnvironment(
   };
 }
 
-/**
- * The assistant's optional deploy inputs, each left out when empty. Throws before any resource
- * changes when the daily request limit is not a whole number from 1 to 1000, which the Worker
- * would otherwise refuse on every request.
- */
 export function assistantSettings(input: {
   anthropicApiKey: string;
   anthropicModel: string;
@@ -151,7 +113,6 @@ export function assistantSettings(input: {
   };
 }
 
-/** The Worker bindings that reach the assistant origin: two public values and, when set, three secrets. */
 type AssistantOriginEnv = {
   ASSISTANT_ORIGIN_HOSTNAME: string;
   ASSISTANT_ORIGIN_AUDIENCE: string;
@@ -160,14 +121,6 @@ type AssistantOriginEnv = {
   ASSISTANT_ORIGIN_PRIVATE_KEY?: string;
 };
 
-/**
- * What the Worker of a stage needs to call its assistant origin: the stage's public hostname and
- * audience, from the same table the tunnel stack and the listener use, and each of the Access
- * service token and the signing key that is set, since an unset GitHub secret arrives empty and is
- * left out (the Worker then reads the origin as not configured). Throws before any resource changes
- * when the key is not a PKCS8 PEM, which the Worker would otherwise refuse on every request. The
- * messages never quote a value.
- */
 export function assistantOriginSettings(
   stage: string,
   input: { clientId: string; clientSecret: string; privateKey: string },
@@ -203,11 +156,6 @@ export function assistantOriginSettings(
   return settings;
 }
 
-/**
- * The stage's assistant login password, or undefined when it is empty: the assistant origin is
- * optional, and a deploy without its password leaves the login alone. Checked before the deploy
- * declares any resource, like the collector's. The message never quotes the value.
- */
 export function assistantLoginPassword(value: string) {
   const present = value.trim();
 
@@ -222,11 +170,6 @@ export function assistantLoginPassword(value: string) {
   return present;
 }
 
-/**
- * The collector role's password, checked before the deploy declares any resource. It becomes part
- * of a SQL statement and of a URL, so only letters, digits and hyphens are accepted. The message
- * never quotes the value.
- */
 export function collectorPassword(value: string) {
   if (!/^[A-Za-z0-9-]{32,128}$/.test(value)) {
     throw new Error(

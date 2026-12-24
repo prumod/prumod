@@ -19,17 +19,14 @@ type ConfigEnvironment = Partial<
   >
 >;
 
-/** Text that must be present. Blank text counts as missing. */
 const required = (name: string) => {
   const message = `${name} is required.`;
 
   return z.string({ error: message }).trim().min(1, { error: message });
 };
 
-/** The scheme of a URL, like "https:", or "" when the text is not a URL. Refinements can run on invalid text. */
 const schemeOf = (origin: string) => (URL.canParse(origin) ? new URL(origin).protocol : "");
 
-/** Text that may be absent. Blank text counts as absent. */
 const optional = z
   .string()
   .trim()
@@ -38,13 +35,6 @@ const optional = z
 
 const loopbackHosts = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
-/**
- * The guests who may sign in without Google. A read-only stage (testing and demo; see
- * packages/infra/src/deployment.ts) has one, the read-only guest: an approved person who is not the
- * administrator. Local development has both, the administrator and the approved person, only when
- * APP_ENV=development (the Alchemy `dev` stage; the cloud stages set production) and the origin is
- * loopback, so a cloud stage misconfigured as development still refuses them. Anywhere else, none.
- */
 export function guestRolesOf(
   appEnvironment: string,
   origin: string,
@@ -85,17 +75,12 @@ const configSchema = z
       .max(65535, { error: portMessage })
       .default(3000),
     DATABASE_URL: required("DATABASE_URL"),
-    // Required outside local development and read-only stages; see the refinements below.
     GOOGLE_CLIENT_ID: optional,
     GOOGLE_CLIENT_SECRET: optional,
     GOOGLE_TEST_ID_TOKEN_SECRET: optional,
-    // Required outside local development, where the guest administrator stands in for it, and
-    // read-only stages, which have no administrator.
     BOOTSTRAP_ADMIN_EMAIL: optional,
     GIT_SHA: z.string().optional(),
     DEPLOYMENT_STAGE: optional,
-    // Set by packages/infra/alchemy.run.ts from the stage name: "true" on testing and demo, and only
-    // there (see the refinement below).
     READ_ONLY: z
       .enum(["true", "false"], { error: "READ_ONLY must be true or false." })
       .optional()
@@ -104,9 +89,6 @@ const configSchema = z
   .refine((config) => config.APP_ENV !== "production" || schemeOf(config.APP_ORIGIN) === "https:", {
     error: "Production APP_ORIGIN must use HTTPS.",
   })
-  // Read-only exactly on testing and demo: the deploy decides READ_ONLY from the stage name, and
-  // this refuses the Worker should anything ever set it elsewhere (production, or no stage at all),
-  // where it would let a guest in without Google, or leave it unset on testing or demo.
   .refine(
     (config) =>
       config.READ_ONLY ===
@@ -116,7 +98,6 @@ const configSchema = z
         "READ_ONLY must be true on the testing and demo stages (DEPLOYMENT_STAGE), and only there.",
     },
   )
-  // A read-only stage never holds a real person's data, so nobody signs in there with Google.
   .refine(
     (config) =>
       !config.READ_ONLY ||
@@ -156,7 +137,6 @@ export function readConfig(env: ConfigEnvironment = process.env) {
     appEnvironment: config.APP_ENV,
     databaseURL: config.DATABASE_URL,
     origin,
-    /** Testing and demo: every write is refused (approvedContext). */
     readOnly: config.READ_ONLY,
     demoAssistant: config.DEPLOYMENT_STAGE === "demo",
     auth: {

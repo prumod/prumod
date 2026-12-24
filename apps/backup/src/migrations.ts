@@ -3,10 +3,6 @@ import { join } from "node:path";
 
 const migrationFolderName = /^\d{14}_.+$/;
 
-/**
- * The migration folders of a Drizzle 1.0 history (one folder per migration, no journal), in the
- * order the migrator applies them: by name.
- */
 export async function migrationFolders(folder: string): Promise<string[]> {
   const entries = await readdir(folder, { withFileTypes: true });
 
@@ -16,7 +12,6 @@ export async function migrationFolders(folder: string): Promise<string[]> {
     .sort();
 }
 
-/** The newest migration folder: the one a dump's manifest records. */
 export async function lastMigration(folder: string): Promise<string> {
   const newest = (await migrationFolders(folder)).at(-1);
 
@@ -25,10 +20,6 @@ export async function lastMigration(folder: string): Promise<string> {
   return newest;
 }
 
-/**
- * Copies the folders up to and including `last` into `destination`. Drizzle has no "migrate up
- * to", so the restore check migrates a folder that holds only these. Returns the copied names.
- */
 export async function copyMigrationsUpTo(
   folder: string,
   last: string,

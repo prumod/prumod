@@ -44,14 +44,12 @@ function partsOf(instant: Date) {
   };
 }
 
-/** The Lisbon calendar date of an instant, YYYY-MM-DD. */
 export function lisbonDate(instant: Date): string {
   const { year, month, day } = partsOf(instant);
 
   return `${String(year).padStart(4, "0")}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
 }
 
-/** Whether year-month-day names a day of the calendar: 2026-02-31 does not. */
 export function isCalendarDate(year: number, month: number, day: number) {
   const date = new Date(Date.UTC(year, month - 1, day));
 
@@ -73,11 +71,6 @@ export class InvalidLisbonWallTime extends Exception("InvalidLisbonWallTime")<{
   }
 }
 
-/**
- * The instant at which Lisbon's clocks show this wall time. At the autumn change the earlier of
- * the two instants wins; a wall time skipped in spring moves one hour forward. Returns
- * `InvalidLisbonWallTime` for a wall time no clock shows, such as 31 February or 24:00.
- */
 export function lisbonWallTime(
   year: number,
   month: number,
@@ -90,7 +83,6 @@ export function lisbonWallTime(
 
   const asUtc = Date.UTC(year, month - 1, day, hour, minute);
 
-  // Lisbon is UTC+0 or UTC+1; try the larger offset first so the earlier instant wins.
   for (const offsetHours of [1, 0]) {
     const candidate = new Date(asUtc - offsetHours * 3_600_000);
     const shown = partsOf(candidate);

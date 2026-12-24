@@ -42,11 +42,6 @@ import {
 } from "../../support/assistantWorld.js";
 import { ContextViewModel } from "../../../src/pages/discovery/viewModels/context.viewModel.js";
 
-// High-value acceptance tests binding the @backend scenarios of
-// features/assistant/send-context-to-the-assistant.feature on both ContextItemRepository and
-// ConversationRepository adapters: in-memory, and Drizzle on disposable Postgres accessed as
-// cairn_web. The browser suite binds the scenarios without the @backend tag.
-
 const MARRAZES = {
   distrito: "Leiria",
   concelho: "Leiria",
@@ -60,9 +55,7 @@ const MOINHO = "Requalificação do Moinho";
 type SendWorld = World & {
   step?: Step;
   lastResult?: SendMessageOutcome;
-  /** The lote the page selects when the request is sent (the view's selection). */
   selectedLote?: string;
-  /** The place the page selects when the request is sent (the view's place selection). */
   selectedPlace?: string;
 };
 
@@ -78,14 +71,12 @@ function addConcursos(world: SendWorld, titulos: readonly string[]) {
   }
 }
 
-/** The runtime that answered the request: the scenario's own, when it set one. */
 function scriptedOf(world: SendWorld): ScriptedAssistantRuntime {
   return world.customRuntime instanceof ScriptedAssistantRuntime
     ? world.customRuntime
     : world.runtime;
 }
 
-/** The turn input of the last model call: its turn block, sent context and request. */
 function lastTurnInput(world: SendWorld): string {
   const turn = scriptedOf(world)
     .calls.at(-1)
@@ -96,7 +87,6 @@ function lastTurnInput(world: SendWorld): string {
   return turn.content;
 }
 
-/** The part of a turn input between two markers: the turn block, or the sent context. */
 function between(text: string, start: string, end: string): string {
   const from = text.indexOf(start);
   const to = text.indexOf(end, from + start.length);
@@ -104,12 +94,6 @@ function between(text: string, start: string, end: string): string {
   return from === -1 || to === -1 ? "" : text.slice(from, to + end.length);
 }
 
-/**
- * Everything the model received in the last run, except what it reads rather than is told: the
- * tool results and the turn block's «Resumo da listagem atual» line, which names every listed lote
- * with its id, the selected one included. The instructions and the rest of every message stay, so
- * the selection can be in none of them (decision #279-1).
- */
 function wholeInputOf(world: SendWorld): string {
   const call = scriptedOf(world).calls.at(-1);
 
@@ -167,7 +151,6 @@ function contextsOf(world: SendWorld): ContextItemRepository {
   return world.store.contexts();
 }
 
-/** The catalogue with the comment and citation actions, over the world's stores, as the composition builds it. */
 function services(world: SendWorld) {
   const contexts = world.store.contexts();
   const findLotes = new FindLotesUseCase({ lotes: world.store.lotes(), places });
@@ -214,10 +197,6 @@ async function citeEntidade(world: SendWorld, titulo: string, excerpt: string) {
   });
 }
 
-/**
- * The person sends a request as the panel does: with the unsent items the person sees, the view
- * that shows the page's selection, and the next position of the conversation.
- */
 async function ask(
   world: SendWorld,
   text: string,
@@ -241,7 +220,6 @@ async function ask(
   });
 }
 
-/** The model's reply to the request, as the scripted runtime writes it. */
 function repliedTo(reply: string): AssistantRunOutput {
   return {
     outcome: "completed",
@@ -316,7 +294,6 @@ function bind(createStore: () => Promise<AssistantStore>) {
     )(async (world: SendWorld) => {
       await citeEntidade(world, ESCOLA, "Município de Leiria");
 
-      // fixture verification: the citation was stored
       expect({ outcome: world.step?.outcome, reason: world.step?.reason }).toEqual({
         outcome: "applied",
         reason: undefined,
@@ -342,7 +319,6 @@ function bind(createStore: () => Promise<AssistantStore>) {
     .then(
       "o modelo do assistente recebe o comentário «Estas interessam, mas a equipa está ocupada até dezembro» no bloco de contexto enviado",
     )((world: SendWorld) => {
-      // communication verification
       expect(sentContextOf(world)).toContain(
         "Estas interessam, mas a equipa está ocupada até dezembro",
       );
@@ -350,18 +326,14 @@ function bind(createStore: () => Promise<AssistantStore>) {
     .and(
       "o modelo do assistente recebe a citação «Município de Leiria» no bloco de contexto enviado",
     )((world: SendWorld) => {
-      // communication verification
       expect(sentContextOf(world)).toContain("Município de Leiria");
     })
     .but(
       "o modelo do assistente não recebe a seleção de lotes nem a de locais em nenhuma mensagem da sua entrada",
     )((world: SendWorld) => {
-      // fixture verification: both selections were really sent with the request
       expect(world.selectedLote).toBeDefined();
       expect(world.selectedPlace).toBeDefined();
 
-      // communication verification: neither selected lote id nor selected place id appears in
-      // the instructions or any message of the run, not only in the turn block
       const input = wholeInputOf(world);
 
       expect(input).not.toContain(world.selectedLote!);
@@ -380,15 +352,12 @@ function bind(createStore: () => Promise<AssistantStore>) {
       await citeEntidade(world, ESCOLA, "Município de Leiria");
       await ask(world, "o que há hoje até 30 km?", "all");
 
-      // fixture verification: both items went with the first request
       expect(sentContextOf(world)).toContain(
         "Estas interessam, mas a equipa está ocupada até dezembro",
       );
       expect(sentContextOf(world)).toContain("Município de Leiria");
     })
     .when("a Ana pergunta ao assistente «e os de Leiria?»")(async (world: SendWorld) => {
-      // The comment is already sent, so the id names an item that is no longer unsent: the request
-      // reads its unsent items and attaches none of them.
       const sent = await world.store.contexts().sentOf(world.company.id, ANA_ID);
 
       await ask(
@@ -400,7 +369,6 @@ function bind(createStore: () => Promise<AssistantStore>) {
     .then(
       "o modelo do assistente não recebe o comentário «Estas interessam, mas a equipa está ocupada até dezembro» nem a citação «Município de Leiria» no bloco de contexto enviado do segundo pedido",
     )((world: SendWorld) => {
-      // communication verification
       expect(sentContextOf(world)).not.toContain(
         "Estas interessam, mas a equipa está ocupada até dezembro",
       );
@@ -412,7 +380,6 @@ function bind(createStore: () => Promise<AssistantStore>) {
         const history = await world.store.conversations().history(world.company.id, ANA_ID);
         const first = history.messages[0]?.id;
 
-        // state verification
         expect(sent.map((item) => item.content.kind).sort()).toEqual(["citation", "comment"]);
         expect(sent.map((item) => item.sentWithMessageId)).toEqual([first, first]);
       },
@@ -428,7 +395,6 @@ function bind(createStore: () => Promise<AssistantStore>) {
     .when(
       "a Ana guarda, enquanto o assistente responde, o comentário «Não é para já» sobre o lote 1 de «Escola Básica de Marrazes»",
     )(async (world: SendWorld) => {
-      // An unsent comment that the request attaches, so the request reads its unsent items.
       await commentAs(world, [ESCOLA], "Ver depois");
 
       world.customRuntime = new ScriptedAssistantRuntime(async () => {
@@ -440,11 +406,9 @@ function bind(createStore: () => Promise<AssistantStore>) {
       await ask(world, "o que há hoje até 30 km?", "all");
     })
     .then("o modelo do assistente não recebe o comentário «Não é para já»")((world: SendWorld) => {
-      // communication verification
       expect(lastTurnInput(world)).not.toContain("Não é para já");
     })
     .and("o comentário «Não é para já» continua por enviar")(async (world: SendWorld) => {
-      // state verification: the comment saved during the reply is unsent and not among the sent ones
       expect((await unsentOf(world)).map((item) => item.text)).toEqual(["Não é para já"]);
       expect(
         (await world.store.contexts().sentOf(world.company.id, ANA_ID)).map((item) => item.text),
@@ -475,13 +439,11 @@ function bind(createStore: () => Promise<AssistantStore>) {
       ask(world, "deixa um comentário sobre a Escola"),
     )
     .then("o passo «comment» termina com o resultado «applied»")((world: SendWorld) => {
-      // result verification
       expect(world.step?.outcome).toBe("applied");
     })
     .and("a Ana tem 1 comentário por enviar com o autor «Assistente»")(async (world: SendWorld) => {
       const items = await unsentOf(world);
 
-      // state verification
       expect(items.map((item) => item.author)).toEqual(["assistant"]);
     })
     .scenario(
@@ -510,7 +472,6 @@ function bind(createStore: () => Promise<AssistantStore>) {
       ask(world, "cita a entidade da Escola"),
     )
     .then("o passo «cite» termina com o resultado «applied»")((world: SendWorld) => {
-      // result verification
       expect(world.step?.outcome).toBe("applied");
     })
     .and(
@@ -518,7 +479,6 @@ function bind(createStore: () => Promise<AssistantStore>) {
     )(async (world: SendWorld) => {
       const items = await unsentOf(world);
 
-      // state verification
       expect(
         items.map((item) => ({
           author: item.author,
@@ -551,14 +511,12 @@ function bind(createStore: () => Promise<AssistantStore>) {
       ask(world, "deixa uma citação sobre a Escola"),
     )
     .then("o passo «comment» termina com o resultado «applied»")((world: SendWorld) => {
-      // result verification
       expect(world.step?.outcome).toBe("applied");
     })
     .and("o contexto por enviar tem o título «Contexto (0) · só segue ao Enviar»")(
       async (world: SendWorld) => {
         const view = (await makeGetContext(world).execute(contextFor(world))).getOrThrow();
 
-        // result verification: the empty comment is neither counted nor sent
         expect(ContextViewModel.fromDomain(view).title).toBe("Contexto (0) · só segue ao Enviar");
       },
     )
@@ -567,7 +525,6 @@ function bind(createStore: () => Promise<AssistantStore>) {
         const view = (await makeGetContext(world).execute(contextFor(world))).getOrThrow();
         const rows = ContextViewModel.fromDomain(view).items;
 
-        // state verification: the row reads as a citação and names the assistant as its author
         expect(rows.map((row) => row.heading)).toEqual(["Citação · lotes"]);
         expect(rows.map((row) => row.authorLabel)).toEqual(["Assistente"]);
       },
@@ -610,7 +567,6 @@ function bind(createStore: () => Promise<AssistantStore>) {
     )(async (world: SendWorld) => {
       const [item] = await unsentOf(world);
 
-      // state verification
       expect(item?.text).toBe("Ver o prazo de execução com a direção de obra");
       expect(item?.author).toBe("person");
       expect(item?.writtenInMessageId).toBeNull();
@@ -633,24 +589,20 @@ function bind(createStore: () => Promise<AssistantStore>) {
     .then(
       "o pedido ao assistente é recusado com a mensagem «O contexto é demasiado grande: retire comentários ou citações.»",
     )((world: SendWorld) => {
-      // result verification
       expect(world.lastResult?.isOk).toBe(false);
       expect(world.lastResult?.isOk ? "" : world.lastResult?.error.message).toBe(
         "O contexto é demasiado grande: retire comentários ou citações.",
       );
     })
     .and("o modelo do assistente não é chamado")((world: SendWorld) => {
-      // communication verification
       expect(scriptedOf(world).calls).toHaveLength(0);
     })
     .and("a conversa da Ana continua vazia")(async (world: SendWorld) => {
       const history = await world.store.conversations().history(world.company.id, ANA_ID);
 
-      // state verification
       expect(history.messages).toHaveLength(0);
     })
     .and("os 14 comentários continuam por enviar")(async (world: SendWorld) => {
-      // state verification
       expect(await unsentOf(world)).toHaveLength(14);
     })
     .scenario(
@@ -659,7 +611,6 @@ function bind(createStore: () => Promise<AssistantStore>) {
     .given(
       "que o Prumod tem o concurso «Requalificação do Moinho» com o lote 1 em Leiria, Pombal, Todas",
     )(async (world: SendWorld) => {
-      // A distinct entidade and obra, so that the check below can tell them apart from the title.
       world.concursos.push({
         titulo: MOINHO,
         texto: `Anúncio público de ${MOINHO}.`,
@@ -676,7 +627,6 @@ function bind(createStore: () => Promise<AssistantStore>) {
       "que a Ana comentou o lote 1 de «Requalificação do Moinho» com o texto «Ver com a equipa»",
     )((world: SendWorld) => commentAs(world, [MOINHO], "Ver com a equipa"))
     .and("que a empresa passou a ter o raio de pesquisa de 10 km")((world: SendWorld) => {
-      // The same company (its id is the one the database holds), with the new radius.
       const { company } = world;
 
       world.company = new Company(
@@ -694,7 +644,6 @@ function bind(createStore: () => Promise<AssistantStore>) {
     .then(
       "o modelo do assistente recebe, para o lote 1 de «Requalificação do Moinho», só o título do concurso, a distância de 23 km e o raio de 10 km",
     )((world: SendWorld) => {
-      // communication verification
       const sent = sentContextOf(world);
 
       expect(sent).toContain(MOINHO);

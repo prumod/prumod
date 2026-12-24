@@ -2,9 +2,6 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { parseFeed } from "./feed";
 
-// Typical tests: the Diário da República's Parte L feed of 2026-12-02, cut to three items
-// (apps/collector/tests/fixtures/diarioDaRepublica/feed-2026-12-02.xml).
-
 const feed = readFileSync(
   new URL(
     "../../../../../../tests/fixtures/diarioDaRepublica/feed-2026-12-02.xml",

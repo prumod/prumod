@@ -2,7 +2,6 @@ import { generateKeyPairSync, verify } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { importSigningKey, sha256Hex, signAssertion } from "./originAssertion.js";
 
-// A throwaway key made for this file. No real key is read or written anywhere.
 const pair = generateKeyPairSync("ed25519");
 const privateKeyPem = pair.privateKey.export({ type: "pkcs8", format: "pem" }).toString();
 
@@ -22,7 +21,6 @@ describe("the origin assertion's signer", () => {
     const token = await signAssertion(key, claims);
     const [body, signature] = token.split(".");
 
-    // result verification
     expect(token.split(".")).toHaveLength(2);
     expect(JSON.parse(Buffer.from(body!, "base64url").toString("utf8"))).toEqual(claims);
 
@@ -39,12 +37,10 @@ describe("the origin assertion's signer", () => {
   it("writes both segments as unpadded base64url", async () => {
     const token = await signAssertion(await importSigningKey(privateKeyPem), claims);
 
-    // result verification
     expect(token).toMatch(/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/);
   });
 
   it("gives the SHA-256 of zero bytes for an empty body", async () => {
-    // result verification
     expect(await sha256Hex(new Uint8Array())).toBe(claims.bodyDigest);
   });
 
@@ -58,7 +54,6 @@ describe("the origin assertion's signer", () => {
         .toString(),
     ],
   ])("refuses %s without quoting it", async (_name, pem) => {
-    // result verification
     await expect(importSigningKey(pem)).rejects.toThrow(
       new Error("ASSISTANT_ORIGIN_PRIVATE_KEY must be a PKCS8 PEM Ed25519 private key."),
     );

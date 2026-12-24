@@ -4,7 +4,6 @@ import type { CategoriaId } from "@prumod/shared/categorias";
 import { loteCategoriaManualTable } from "../../infra/outgoing/drizzle/loteCategoriaManualTable.server.js";
 import type { LoteCategoriaChoice, LoteCategoriaRepository } from "./loteCategoria.repository.js";
 
-/** Reads and writes the companies' manual categorias in `lote_categoria_manual`. */
 export class DrizzleLoteCategoriaRepository implements LoteCategoriaRepository {
   constructor(private readonly db: Database) {}
 

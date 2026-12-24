@@ -4,11 +4,6 @@ import { concelhoKey, distritoKey, freguesiaKeys } from "./internal/normalizeNam
 
 export type { Attribution } from "./internal/caopData";
 
-/**
- * A place's stable id. A distrito, concelho and freguesia use their CAOP code (2, 4 and 6 digits,
- * so the lengths never collide); each autonomous region is one distrito-level node, «RAA» or
- * «RAM»; a special leaf is its parent's id + «:todo» or «:porIdentificar», or «pais:todo».
- */
 export type PlaceId = string;
 
 export type PlaceKind =
@@ -23,13 +18,10 @@ export type PlaceKind =
 export type Place = {
   readonly id: PlaceId;
   readonly kind: PlaceKind;
-  /** The official CAOP name, or the label of a special leaf, as the person reads it. */
   readonly name: string;
-  /** The place directly above, or null for «Todo o país» and every distrito. */
   readonly parent: PlaceId | null;
 };
 
-/** WGS84 degrees. */
 export type Point = { readonly latitude: number; readonly longitude: number };
 
 const TODO_PAIS: Place = Object.freeze({
@@ -41,14 +33,6 @@ const TODO_PAIS: Place = Object.freeze({
 
 type Concelho = { place: Place; point: Point };
 
-/**
- * The places of Portugal as CAOP2025 lists them, as a tree: «Todo o país», then the distritos
- * (the 18 of Continente and the 2 autonomous regions), their concelhos and freguesias, with the
- * special leaves that an anúncio can name instead of a freguesia. A concelho and a freguesia
- * have one representative point each.
- *
- * Children come in tree order: the special leaves first, then the places by code.
- */
 export class PlaceCatalogue {
   readonly attribution: Attribution;
 
@@ -138,7 +122,6 @@ export class PlaceCatalogue {
       this.pointsOfDistrito.get(concelho.place.parent ?? "")?.push(point);
     }
 
-    // Every consumer reads the same instance, so nothing a method returns can be changed.
     Object.freeze(this.rootPlaces);
 
     for (const list of this.children.values()) Object.freeze(list);
@@ -148,14 +131,12 @@ export class PlaceCatalogue {
 
   private static instance: PlaceCatalogue | undefined;
 
-  /** The catalogue of the CAOP2025 edition that `scripts/importCaop.ts` imported. */
   static caop2025(): PlaceCatalogue {
     PlaceCatalogue.instance ??= new PlaceCatalogue(caop2025);
 
     return PlaceCatalogue.instance;
   }
 
-  /** «Todo o país», then the distritos by code, the two autonomous regions last. */
   roots(): readonly Place[] {
     return this.rootPlaces;
   }
@@ -164,12 +145,10 @@ export class PlaceCatalogue {
     return this.byId.get(id);
   }
 
-  /** The places directly under this one, in tree order; none for a leaf or an unknown id. */
   childrenOf(id: PlaceId): readonly Place[] {
     return this.children.get(id) ?? [];
   }
 
-  /** The places above this one, nearest first; none for a root or an unknown id. */
   parentsOf(id: PlaceId): Place[] {
     const parents: Place[] = [];
     let parent = this.byId.get(id)?.parent ?? null;
@@ -186,11 +165,6 @@ export class PlaceCatalogue {
     return parents;
   }
 
-  /**
-   * The representative point of a concelho or freguesia. «Todo o concelho» and «Freguesia por
-   * identificar» have their concelho's point. A distrito and its «Todo o distrito», and «Todo o
-   * país», stand for no single place and have none.
-   */
   pointOf(id: PlaceId): Point | undefined {
     const place = this.byId.get(id);
 
@@ -201,25 +175,18 @@ export class PlaceCatalogue {
     return this.points.get(id);
   }
 
-  /** Every concelho and freguesia point of a distrito: what «Todo o distrito» stands for. */
   distritoPoints(distritoId: PlaceId): readonly Point[] {
     return this.pointsOfDistrito.get(distritoId) ?? [];
   }
 
-  /** The distrito that an anúncio names, ignoring case, accents and extra spaces. */
   findDistrito(name: string): Place | undefined {
     return this.distritoByKey.get(distritoKey(name));
   }
 
-  /** The concelho of that distrito: concelho names repeat across distritos («Lagoa»). */
   findConcelho(distritoId: PlaceId, name: string): Place | undefined {
     return this.concelhoByKey.get(`${distritoId}|${concelhoKey(name)}`);
   }
 
-  /**
-   * The freguesia of that concelho. It ignores the «Freguesia de» and «União das freguesias de»
-   * prefixes and a trailing « - <concelho>», which an anúncio can write.
-   */
   findFreguesia(concelhoId: PlaceId, name: string): Place | undefined {
     const concelho = this.byId.get(concelhoId);
 

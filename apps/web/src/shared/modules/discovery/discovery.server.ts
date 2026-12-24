@@ -1,5 +1,3 @@
-// The discovery feature's server side: the Drizzle adapters of its repositories and its table, and
-// the seed that writes collected rows (the tests' worlds, `bun run dev:db` and the demo deploy).
 export { DrizzleLoteRepository } from "./repos/lote/DrizzleLoteRepository.server.js";
 
 export { DrizzleRecolhaRepository } from "./repos/recolha/DrizzleRecolhaRepository.server.js";

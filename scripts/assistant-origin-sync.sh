@@ -1,15 +1,4 @@
 #!/usr/bin/env bash
-# Keeps one stage's assistant origin listener on the revision that stage has deployed (#396).
-#
-# Usage: scripts/assistant-origin-sync.sh <testing|production>
-#
-# Each stage has its own checkout, ${ASSISTANT_ORIGIN_HOME:-$HOME/.local/share/assistant-origin}/<stage>,
-# which the systemd user unit assistant-origin-<stage>.service runs from (WorkingDirectory=<checkout>/apps/assistant).
-# The script reads the revision from the stage's /healthz, moves the checkout to that commit (detached),
-# installs the locked dependencies and restarts the unit. When the checkout is already on that revision it
-# changes nothing, so a timer can run it often. It never touches a work checkout.
-#
-# Exit status: 0 when the listener runs the deployed revision, 1 otherwise.
 
 set -euo pipefail
 
@@ -26,8 +15,6 @@ esac
 repository="${ASSISTANT_ORIGIN_REPOSITORY:-https://github.com/prumod/prumod.git}"
 checkout="${ASSISTANT_ORIGIN_HOME:-$HOME/.local/share/assistant-origin}/$stage"
 unit="assistant-origin-$stage.service"
-# Written only after the listener has restarted on a revision, so a fresh clone or a failed install
-# never reads as synced.
 stamp="$checkout/.git/assistant-origin-revision"
 
 revision="$(curl -fsS -m 20 "$healthz" | jq -r '.revision // empty')"

@@ -50,7 +50,6 @@ describe("ChangeAccessUseCase", () => {
       "approved",
       "approved",
     ]);
-    // Both read "pending" before either wrote; the loser re-reads once and finds its goal done.
     expect(repository.callsTo("transitionStatus")).toHaveLength(2);
     expect(repository.callsTo("findAccess")).toHaveLength(3);
   });

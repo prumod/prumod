@@ -23,15 +23,12 @@ import { enforceRateLimit } from "../../../../../../shared/api/rateLimit.server.
 
 export type ConfirmChangesOutputDto = {
   readonly message: ConversationMessageView;
-  /** The view after the resumed run's view actions: the browser applies it unless the person changed theirs meanwhile. */
   readonly view: DiscoveryViewDto;
-  /** The screen the resumed run opened, if it did. */
   readonly screen: Screen | null;
   readonly nextPosition: number;
   readonly summarizedThrough: number | null;
 };
 
-/** The person's answers to the pending data changes of the last message; the request then continues. */
 export const confirmChanges = createServerFn({ method: "POST" })
   .validator((raw: ConfirmChangesInputDto) => raw)
   .handler(async ({ data }): Promise<ConfirmChangesOutputDto> => {

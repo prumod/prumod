@@ -5,9 +5,6 @@ import type { Database } from "@prumod/db";
 import { createDisposableDatabase } from "../support/disposableDatabase.ts";
 import type { DisposableDatabase } from "../support/disposableDatabase.ts";
 
-// The role the assistant connects as: it reads the columns its checks use and nothing else. The
-// grants test in apps/collector lists the privileges; this one shows what the role can and cannot do.
-
 let database: DisposableDatabase;
 let assistant: Database;
 
@@ -20,7 +17,6 @@ afterAll(async () => {
   await database?.close();
 });
 
-// The message of a failure and of its cause, where the driver wraps the database's error.
 const refusal = async (statement: string) => {
   try {
     await assistant.execute(sql.raw(statement));
@@ -71,7 +67,6 @@ describe("the cairn_assistant role", () => {
     expect(await refusal(statement)).toMatch(/permission denied/);
   });
 
-  // The test template gives cairn_assistant a login in the test cluster, so only inheritance is checked.
   it("does not inherit the privileges of the roles it belongs to", async () => {
     const { rows } = await database.admin.query(
       `SELECT rolinherit FROM pg_roles WHERE rolname = 'cairn_assistant'`,

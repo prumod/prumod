@@ -1,7 +1,6 @@
 import { sql } from "drizzle-orm";
 import type { TestApplication } from "./testSupport.js";
 
-/** What a write would change: the company, the accesses, the categorias and the assistant's rows. */
 export async function storedState(application: TestApplication) {
   const { rows } = await application.db.execute(sql`
     SELECT

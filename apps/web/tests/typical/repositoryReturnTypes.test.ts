@@ -52,7 +52,6 @@ type AssertRepository<Repo, ReadModels = never> =
     ? true
     : never;
 
-// Decision 7: every web repository interface returns only Entity, *ReadModel, primitive, void, or Result<one of those, Exception> in a Promise.
 const _accessRepository: AssertRepository<AccessRepository, PersonAccessReadModel> = true;
 
 const _companyRepository: AssertRepository<CompanyRepository> = true;
@@ -104,7 +103,6 @@ interface NonCompliantPlainObjectResultRepository {
 // @ts-expect-error Decision 7: repository method returns a plain object that is neither an Entity, *ReadModel, primitive, nor void.
 const _badPlainObject: AssertRepository<NonCompliantPlainObjectRepository> = true;
 
-// Decision 7 (#324): a repository may return Result<allowed value, Exception>.
 const _resultWithException: AssertRepository<ResultWithExceptionRepository> = true;
 
 // @ts-expect-error Decision 7: a Result error must extend Exception from @prumod/shared/model, not any tagged object.
@@ -136,7 +134,6 @@ describe("Decision 7: web repository return types", () => {
   });
 
   it("asserts every repository interface that the web sources declare", () => {
-    // The inventory above is written by hand, so the sources are searched for any interface it misses.
     const sourceRoot = fileURLToPath(new URL("../../src/", import.meta.url));
 
     const declared = globSync("**/repos/*/*.repository.ts", { cwd: sourceRoot }).flatMap((file) =>
@@ -158,11 +155,9 @@ describe("Decision 7: web repository return types", () => {
   });
 
   it("names every read model it allows with the ReadModel suffix (decision 7)", () => {
-    // A type's name is not visible to the compiler, so the test reads its own `AssertRepository` lines.
     const source = readFileSync(fileURLToPath(import.meta.url), "utf8");
 
     const allowed = [...source.matchAll(/AssertRepository<\s*\w+\s*,\s*([^=]+?)\s*>\s*=/g)].flatMap(
-      // A union the formatter wraps starts with `|`, so the text before it is empty, not a name.
       (match) =>
         (match[1] ?? "")
           .split("|")

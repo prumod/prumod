@@ -7,10 +7,6 @@ import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { parse } from "yaml";
 
-// The workflows are checked by reading them, and by running the shell of the steps that decide what
-// runs: the step that picks the commit, and the step that checks the PostgreSQL version. Those steps
-// have no `${{ }}` expressions, so the test runs the text of the YAML itself.
-
 type Step = {
   name?: string;
   id?: string;
@@ -119,7 +115,6 @@ describe("#270 the backup workflow's permissions and sources", () => {
   });
 });
 
-/** What `gh release view --json assets` returns for one asset. */
 type ReleaseAsset = {
   readonly name: string;
   readonly state: string;
@@ -127,7 +122,6 @@ type ReleaseAsset = {
   readonly digest: string | undefined;
 };
 
-/** The part of `gh release view --json isDraft,assets` that the steps read. */
 type Release = { readonly isDraft: boolean; readonly assets: readonly ReleaseAsset[] };
 
 const sha256 = (text: string) => createHash("sha256").update(text).digest("hex");
@@ -142,7 +136,6 @@ const uploaded = (name: string, content: string, withDigest = true): ReleaseAsse
   digest: withDigest ? `sha256:${sha256(content)}` : undefined,
 });
 
-/** A fake `gh` for `release view` (the JSON of `release`) and `release download` (files of `remote`). */
 function writeFakeGh(bin: string, remote: string, release: Release | null) {
   writeFileSync(join(remote, "release.json"), JSON.stringify(release));
   writeFileSync(
@@ -169,7 +162,6 @@ esac
 describe("#270 today's release stops the run only when it is published, complete and intact", () => {
   const todayStep = stepWith(backupJob?.steps ?? [], "today");
 
-  // Runs the step's own shell with a fake `gh`, and returns what the step wrote to GITHUB_OUTPUT.
   const runToday = (
     release: Release | null,
     remote: { readonly dump?: string; readonly manifest?: string } = {},
@@ -310,8 +302,6 @@ describe("#270 the draft is published only when its files are the staged ones", 
     /Check that both files are on the draft/.test(step.name ?? ""),
   );
 
-  // Runs the step's shell over a staged folder (the local files) and a fake `gh` (the draft).
-  // `released` holds the bytes the draft really has, for the files whose digest the API leaves out.
   const runCheck = (
     draft: Release,
     staged: { dump: string; manifest: string },
@@ -575,7 +565,6 @@ describe("#270 the deployed commit is taken only when it is a commit of main", (
     branchSha = git(origin, ["rev-parse", "HEAD"]);
     git(origin, ["checkout", "-q", "main"]);
 
-    // curl prints the body the test gives in FAKE_HEALTHZ, whatever its arguments.
     writeFileSync(join(bin, "curl"), "#!/usr/bin/env bash\nprintf '%s' \"$FAKE_HEALTHZ\"\n");
     chmodSync(join(bin, "curl"), 0o755);
 

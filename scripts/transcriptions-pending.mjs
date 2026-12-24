@@ -4,12 +4,8 @@ import { pathToFileURL } from "node:url";
 
 export const transcriptionsDir = "docs/product/transcriptions";
 
-// The product README links every incorporated source in "Estatuto das fontes e
-// convenções", so a link there is the record that a transcription was incorporated.
 export const markerDoc = "docs/product/README.md";
 
-// Sensor and controller in one pass: list sources the marker document does not
-// link yet, and select the oldest one as the next interview to incorporate.
 export function pendingTranscriptions({ files, marker, addedAt }) {
   const linked = (file) =>
     marker.includes(`transcriptions/${file}`) ||
@@ -28,7 +24,6 @@ export function pendingTranscriptions({ files, marker, addedAt }) {
   };
 }
 
-// Untracked files (dropped locally, not yet committed) sort after committed ones.
 function gitAddedAt(file) {
   const out = execFileSync(
     "git",

@@ -26,9 +26,6 @@ async function discoveryIsShown(page: Page) {
   await expect(page.getByRole("status").filter({ hasText: /lotes?$/ })).toBeVisible(SHOW);
 }
 
-// Preconditions
-
-// A table without «data de publicação» keeps each concurso's default publication date.
 Given(/^que o Prumod tem os concursos:$/, async ({}, table: DataTable) => {
   for (const row of table.hashes()) {
     await insertLote(row["concurso"]!, { ...row, lote: "1" });
@@ -120,8 +117,6 @@ Given(
   },
 );
 
-// Actions
-
 When(/^(?:a|o) (\p{L}+) filtra os lotes por:$/u, async ({ browser }, name, table: DataTable) => {
   const { page } = await actorFor(browser, name);
 
@@ -156,8 +151,6 @@ When(
     await discoveryIsShown(page);
   },
 );
-
-// Observations
 
 async function expectDistance(
   browser: Parameters<typeof actorFor>[0],
@@ -236,8 +229,6 @@ Then(/^o endereço da descoberta só indica a ordem por prazo de entrega$/, asyn
     .toEqual([["sort", "deadline"]]);
 });
 
-// Each change is dispatched in the page in one task, so the router has not yet answered the first
-// when the second arrives: the case of a person who changes two controls in quick succession.
 When(
   /^(?:a|o) (\p{L}+) filtra de seguida, sem esperar entre uma e outra, os lotes por:$/u,
   async ({ browser }, name, table: DataTable) => {

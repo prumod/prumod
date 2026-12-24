@@ -15,11 +15,9 @@ import { ENV } from "../../../../../env.server.js";
 export type SetLoteCategoriaOutputDto = {
   readonly outcome: StepOutcome;
   readonly reason?: RefusalReason;
-  /** The Portuguese text of what happened; for a refusal, why. */
   readonly message: string;
 };
 
-/** The company's own categoria of a lote, or «Repor categoria do CPV» with a null categoria. */
 export const setLoteCategoria = createServerFn({ method: "POST" })
   .validator(setLoteCategoriaInputSchema)
   .handler(async ({ data }): Promise<SetLoteCategoriaOutputDto> => {
@@ -40,7 +38,6 @@ export const setLoteCategoria = createServerFn({ method: "POST" })
       data,
     );
 
-    // A refusal sets its HTTP status and returns its typed body: the step the page already shows.
     const step = result.match({
       ok: ({ step }) => step,
       err: (exception) => {

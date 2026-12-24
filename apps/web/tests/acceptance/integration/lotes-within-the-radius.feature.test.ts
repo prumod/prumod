@@ -14,11 +14,6 @@ import type { LoteStore } from "../../support/discoveryWorld.js";
 import { applyFilters } from "../../support/filters.js";
 import { centsOf, fields, isoDate, kilometres } from "../../support/tables.js";
 
-// High-value unit tests: ListLotesUseCase through its entry point with a real RadiusFilter and
-// PlaceCatalogue. Every scenario runs on both adapters of LoteRepository: the in-memory one, and
-// the Drizzle one on the disposable database, read as cairn_web (so its grants are exercised).
-// tests/system/ binds the @system scenario; the browser suite binds the others.
-
 type World = { world: DiscoveryWorld };
 
 type Opened = World & { list: LoteList };
@@ -111,7 +106,6 @@ function bind(createStore: () => Promise<LoteStore>) {
     })
     .when("a Ana abre a descoberta")(open)
     .then("a tabela lista os lotes:")(({ list }: Opened, { table }) => {
-      // result verification
       const listed = listedRows(list).map(({ group, lote }) => ({
         concurso: group.titulo,
         lote: String(lote.numero),
@@ -138,7 +132,6 @@ function bind(createStore: () => Promise<LoteStore>) {
     })
     .when("a Ana abre a descoberta")(open)
     .then("a tabela lista os lotes:")(({ list }: Opened, { table }) => {
-      // result verification
       expect(
         listedRows(list).map(({ group, lote }) => [
           group.titulo,
@@ -158,7 +151,6 @@ function bind(createStore: () => Promise<LoteStore>) {
     )
     .when("a Ana abre a descoberta")(open)
     .then("a tabela lista os lotes:")(({ list }: Opened, { table }) => {
-      // result verification
       expect(
         listedRows(list).map(({ group, lote }) => [
           group.titulo,
@@ -178,7 +170,6 @@ function bind(createStore: () => Promise<LoteStore>) {
     )
     .when("a Ana abre a descoberta")(open)
     .then("a tabela não lista nenhum lote")(({ list }: Opened) => {
-      // result verification
       expect(list.count).toBe(0);
     })
     .scenario(
@@ -189,7 +180,6 @@ function bind(createStore: () => Promise<LoteStore>) {
     })
     .when("a Ana abre a descoberta")(open)
     .then("a tabela lista os lotes:")(({ list }: Opened, { table }) => {
-      // result verification
       expect(
         listedRows(list).map(({ group, lote }) => [
           group.titulo,
@@ -208,7 +198,6 @@ function bind(createStore: () => Promise<LoteStore>) {
     .then(
       "a tabela lista o lote 1 do concurso «Reabilitação de caminhos agrícolas» em «Todo o distrito», sem distância e sem ⚠",
     )((opened: Opened) => {
-      // result verification
       const { lote } = rowOf(opened, "Reabilitação de caminhos agrícolas", 1);
 
       expect([lote.distrito, lote.concelho]).toEqual(["Coimbra", "Todo o distrito"]);
@@ -223,7 +212,6 @@ function bind(createStore: () => Promise<LoteStore>) {
     .then(
       "a tabela lista o lote 1 do concurso «Manutenção de edifícios do Estado» em «Todo o país», sem distância e sem ⚠",
     )((opened: Opened) => {
-      // result verification
       const { lote } = rowOf(opened, "Manutenção de edifícios do Estado", 1);
 
       expect(lote.distrito).toBe("Todo o país");
@@ -247,7 +235,6 @@ function bind(createStore: () => Promise<LoteStore>) {
     .when("a Ana abre a descoberta")(open)
     .then("a tabela lista o lote 1 do concurso «Obra de teste» sem distância e com ⚠ «<local>»")(
       (opened: Opened, { rawExample }) => {
-        // result verification
         const { lote } = rowOf(opened, "Obra de teste", 1);
 
         expect(lote.distancia).toBe("—");
@@ -262,7 +249,6 @@ function bind(createStore: () => Promise<LoteStore>) {
     .then(
       "a linha do lote 1 do concurso «Obra de teste» mostra o valor «—», com ⚠ «Valor não indicado no anúncio»",
     )((opened: Opened) => {
-      // result verification
       const { lote } = rowOf(opened, "Obra de teste", 1);
 
       expect(lote.valor).toBe("—");
@@ -282,7 +268,6 @@ function bind(createStore: () => Promise<LoteStore>) {
     .when("a Ana abre a descoberta")(open)
     .then("a linha do lote 1 do concurso «Obra de teste» mostra o ⚠ «Lotes alterados no anúncio»")(
       (opened: Opened) => {
-        // result verification
         expect(rowOf(opened, "Obra de teste", 1).lote.avisos).toEqual([
           "Lotes alterados no anúncio",
         ]);
@@ -310,7 +295,6 @@ function bind(createStore: () => Promise<LoteStore>) {
     .when("a Ana abre a descoberta")(open)
     .then("a linha do lote 1 do concurso «Requalificação da Escola Básica de Marrazes» mostra:")(
       (opened: Opened, { table }) => {
-        // result verification
         const expected = fields(table);
         const { lote } = rowOf(opened, "Requalificação da Escola Básica de Marrazes", 1);
 
@@ -341,7 +325,6 @@ function bind(createStore: () => Promise<LoteStore>) {
     .when("a Ana abre a descoberta")(open)
     .then("a linha do lote 1 do concurso «Obra de teste» mostra a categoria «Por classificar»")(
       (opened: Opened) => {
-        // result verification
         expect(rowOf(opened, "Obra de teste", 1).lote.categoria.nome).toBe("Por classificar");
       },
     )
@@ -354,7 +337,6 @@ function bind(createStore: () => Promise<LoteStore>) {
     .when("a Ana abre a descoberta")(open)
     .then("o concurso «Requalificação do Moinho» aparece com os lotes 1 e 2, por esta ordem")(
       ({ list }: Opened) => {
-        // result verification
         const group = LoteTableViewModel.fromDomain(list).groups.find(
           (each) => each.titulo === "Requalificação do Moinho",
         );
@@ -380,7 +362,6 @@ function bind(createStore: () => Promise<LoteStore>) {
     })
     .when("a Ana abre a descoberta")(open)
     .then("a tabela lista os concursos por esta ordem:")(({ list }: Opened, { table }) => {
-      // result verification
       expect(LoteTableViewModel.fromDomain(list).groups.map((group) => group.titulo)).toEqual(
         table.map((row) => row["concurso"]),
       );
@@ -406,7 +387,6 @@ function bind(createStore: () => Promise<LoteStore>) {
     })
     .then("o concurso «Obra de teste» aparece com o estado «<estado>»")(
       ({ list }: Opened, { rawExample }) => {
-        // result verification
         expect(
           LoteTableViewModel.fromDomain(list).groups.find(
             (group) => group.titulo === "Obra de teste",
@@ -428,7 +408,6 @@ function bind(createStore: () => Promise<LoteStore>) {
     .when("a Ana abre a descoberta")(open)
     .then("o concurso «Obra de teste» mostra «<prazo mostrado>»")(
       ({ list }: Opened, { rawExample }) => {
-        // result verification
         expect(
           LoteTableViewModel.fromDomain(list).groups.find(
             (group) => group.titulo === "Obra de teste",
@@ -442,10 +421,8 @@ function bind(createStore: () => Promise<LoteStore>) {
     })
     .when("a Ana abre a descoberta")(open)
     .then("a descoberta mostra a contagem «3 lotes»")(({ list }: Opened) => {
-      // result verification
       expect(LoteTableViewModel.fromDomain(list).count).toBe("3 lotes");
     })
-    // The controlled Diário da República and the collector need a real database: tests/system/.
     .scenario("Os anúncios recolhidos do Diário da República aparecem na tabela dentro do raio")
     .skip()
     .run({ includeTags: ["@backend"] });

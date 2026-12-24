@@ -3,33 +3,6 @@ import { existsSync, readFileSync } from "node:fs";
 import { posix, resolve } from "node:path";
 import { parseSync } from "@swc/core";
 
-// Two guards on the test suite itself (retrospective of spec #337). Both read the working tree
-// (tracked files plus new files that are not ignored), so a file you have not yet staged counts.
-// `scripts/prove-test-guards.mjs` proves the rules on in-memory fixtures.
-//
-// 1. Every repository port with both adapters has a shared contract test (TESTING.md). The guard
-//    fails closed on the repository conventions instead of supporting every syntax form. Under every
-//    `repos/<name>/` folder, at any depth, each class with an `implements` clause (non-test files)
-//    must be a named exported class declaration (`export class X implements Port`) that implements at
-//    least one port by its own name: an interface exported by a `*.repository.ts` file of that
-//    folder, imported without an alias straight from that file. A default export, a class
-//    expression, a class exported later, a nested class, a qualified `Ports.X`, an alias, an
-//    interface that extends a port or a port imported through a barrel is reported with the file,
-//    never skipped. Other interfaces next to the port (`implements Port, Restorable`) are fine.
-//    Ports are told apart by their declaration (file plus name). `InMemory*` classes are in-memory
-//    spies and `Drizzle*` classes are Drizzle repositories. A port with at least one of each needs
-//    one `*.repository.contract.test.ts` in that folder whose runtime imports (named or namespace;
-//    not `import type`, not comments) reach every one of its adapters. A re-export through a barrel
-//    counts when it resolves to the adapter's class. A mapper that implements no port is not an
-//    adapter. Only relative specifiers resolve.
-// 2. No orphan test files: every `*.test.ts(x)` / `*.spec.ts(x)` is listed by Vitest, through the
-//    root `vitest.config.ts` or the learning config. Vitest's own listing decides, so there is no
-//    second list of globs. Playwright discovers only the specs that playwright-bdd generates into the
-//    untracked `.features-gen`, so it claims no source file.
-
-// Ports that lack a contract test today, keyed `<repos folder>#<port interface name>`. Each entry
-// names the issue that adds it; remove the entry in the pull request that adds the test. Any other
-// uncovered port, even in the same folder, fails. Never add an entry for a new port.
 export const withoutContractTest = new Map([
   [
     "apps/web/src/shared/modules/discovery/repos/lote#LoteRepository",
@@ -65,7 +38,6 @@ function parse(file, source) {
   }
 }
 
-/** Reads source files, parses each once and resolves relative specifiers among `files`. */
 function createProgram(files, read) {
   const known = new Set(files);
   const parsed = new Map();
@@ -95,7 +67,6 @@ function createProgram(files, read) {
     );
   };
 
-  /** The classes declared at the top level of a file, exported or not. */
   const classesOf = (file) =>
     body(file).flatMap((node) => {
       const declaration = node.type === "ExportDeclaration" ? node.declaration : node;
@@ -103,7 +74,6 @@ function createProgram(files, read) {
       return declaration.type === "ClassDeclaration" ? [bindingName(declaration.identifier)] : [];
     });
 
-  /** The interfaces a file exports, with the names they extend. */
   const interfacesOf = (file) =>
     body(file).flatMap((node) =>
       node.type === "ExportDeclaration" && node.declaration.type === "TsInterfaceDeclaration"
@@ -118,11 +88,6 @@ function createProgram(files, read) {
         : [],
     );
 
-  /**
-   * The adapters of a file and the conventions it breaks. `ports` maps the files of the folder's
-   * `*.repository.ts` to the interface names they export. Every class with an `implements` clause,
-   * wherever it sits, must be a named exported class declaration that implements a port.
-   */
   const adaptersOf = (file, ports) => {
     const nodes = body(file);
 
@@ -194,7 +159,6 @@ function createProgram(files, read) {
     );
   };
 
-  /** Maps each name a module exports at runtime to the `file#Class` that defines it. */
   const exportsOf = (file, visiting = new Set()) => {
     if (exported.has(file)) return exported.get(file);
 
@@ -255,7 +219,6 @@ function createProgram(files, read) {
     return result;
   };
 
-  /** The `file#Class` origins that a file imports at runtime. */
   const importedAtRuntime = (file) =>
     new Set(
       body(file)
@@ -280,7 +243,6 @@ function createProgram(files, read) {
   return { interfacesOf, adaptersOf, importedAtRuntime };
 }
 
-/** Every class with an `implements` clause in a syntax tree, wherever it is nested. */
 function implementingClasses(tree) {
   if (Array.isArray(tree)) return tree.flatMap(implementingClasses);
 
@@ -294,11 +256,6 @@ function implementingClasses(tree) {
     : nested;
 }
 
-/**
- * The ports with both adapters, whether a contract test reaches all of them, and the conventions
- * that the repos/ classes break. `allowed` maps `<repos folder>#<port name>` to the issue that adds
- * the port's missing contract test.
- */
 export function contractReport({ files, read, allowed = withoutContractTest }) {
   const program = createProgram(files, read);
 
@@ -387,7 +344,6 @@ export function contractReport({ files, read, allowed = withoutContractTest }) {
   };
 }
 
-/** The test files that no Vitest config lists. `listed` holds repo-relative paths. */
 export function orphanProblems({ files, listed }) {
   return files
     .filter((file) => testFile.test(file) && !listed.has(file))

@@ -33,7 +33,6 @@ jobs:
         run: bun install --frozen-lockfile --ignore-scripts
       - name: Check that migrations match the table files
         env:
-          # drizzle-kit generate reads no database; the config only requires a URL.
           DATABASE_URL: postgres://generate-only@127.0.0.1:5432/unused
         run: |
           bun run db:generate < /dev/null
@@ -59,9 +58,6 @@ jobs:
             scripts/check-secrets.sh history
           fi
       - name: Install the PostgreSQL 18 client for the backup tests
-        # apps/backup's tests run the real pg_dump and pg_restore against the PostgreSQL 18.6 test server.
-        # ubuntu-24.04 preinstalls PostgreSQL 16, and its pg_wrapper picks that version, so the 18
-        # binaries go first on the PATH of the later steps.
         run: |
           sudo apt-get update
           sudo apt-get install -y postgresql-common

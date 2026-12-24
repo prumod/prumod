@@ -35,7 +35,6 @@ type AssertRepository<Repo, ReadModels = never> =
     ? true
     : never;
 
-// Decision 7: collector repositories return Concurso (Entity), *ReadModel types, primitives, or void (WriteBatch-queued writes).
 const _concursoRepository: AssertRepository<ConcursoRepository, EntidadeAdjudicanteReadModel> =
   true;
 
@@ -72,7 +71,6 @@ describe("Decision 7: collector repository return types", () => {
   });
 
   it("asserts every repository interface that the collector sources declare", () => {
-    // The inventory above is written by hand, so the sources are searched for any interface it misses.
     const sourceRoot = fileURLToPath(new URL("../../src/", import.meta.url));
 
     const declared = globSync("**/repos/*/*.repository.ts", { cwd: sourceRoot }).flatMap((file) =>
@@ -94,7 +92,6 @@ describe("Decision 7: collector repository return types", () => {
   });
 
   it("names every read model it allows with the ReadModel suffix (decision 7)", () => {
-    // A type's name is not visible to the compiler, so the test reads its own `AssertRepository` lines.
     const source = readFileSync(fileURLToPath(import.meta.url), "utf8");
 
     const allowed = [...source.matchAll(/AssertRepository<\s*\w+\s*,\s*([^=]+?)\s*>\s*=/g)].flatMap(
