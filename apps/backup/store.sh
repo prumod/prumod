@@ -17,6 +17,8 @@ export AWS_REQUEST_CHECKSUM_CALCULATION=when_required AWS_RESPONSE_CHECKSUM_VALI
 
 keep_daily=30
 keep_monthly=12
+# R2 is free up to 10 GB a month, and the owner does not want to pay. This stays below it.
+max_stored_bytes=9000000000
 
 s3() { aws --endpoint-url "$R2_ENDPOINT" s3 "$@" --only-show-errors; }
 
@@ -25,6 +27,18 @@ folders_with() {
   aws --endpoint-url "$R2_ENDPOINT" s3api list-objects-v2 --bucket "$R2_BUCKET" --prefix "$1/" \
     --query 'Contents[].[Key]' --output text \
     | awk -F / -v kind="$1" -v file="$2" '$1 == kind && $3 ~ file { print $2 }' | sort -u
+}
+
+# Fails before an upload that could take the bucket past the limit. Counts the new dump twice: day and month.
+assert_free() {
+  local stored new
+  stored=$(aws --endpoint-url "$R2_ENDPOINT" s3api list-objects-v2 --bucket "$R2_BUCKET" \
+    --query 'Contents[].[Size]' --output text | awk '{ total += $1 } END { printf "%.0f", total }')
+  new=$(wc -c < "$folder/database.dump.age")
+  if ((stored + 2 * new > max_stored_bytes)); then
+    echo "The bucket holds $stored bytes and this backup has $new: over the free limit of $max_stored_bytes. Nothing was uploaded." >&2
+    exit 1
+  fi
 }
 
 upload() {
@@ -65,6 +79,7 @@ case "${1:-}" in
     day=$3
     [[ "$day" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || { echo "Not a day: $day" >&2; exit 1; }
     age --encrypt --recipient "$BACKUP_AGE_RECIPIENT" --output "$folder/database.dump.age" "$folder/database.dump"
+    assert_free
     upload "daily/$day"
     echo "Stored daily/$day."
     month=${day%-*}

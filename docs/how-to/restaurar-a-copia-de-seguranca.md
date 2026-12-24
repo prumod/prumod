@@ -7,6 +7,8 @@ A cópia de segurança diária guarda a base de dados de produção inteira, inc
 | `daily/<AAAA-MM-DD>/` | A cópia do dia          | 30            |
 | `monthly/<AAAA-MM>/`  | A primeira cópia do mês | 12            |
 
+**Custo: 0 €.** O R2 é gratuito até 10 GB guardados por mês. Antes de enviar uma cópia, o workflow soma o que está no bucket e falha se puder passar dos 9 GB.
+
 Cada pasta tem `database.dump.age` (a cópia cifrada) e `manifest.json` (o dia, as contagens de linhas e a soma). O `manifest.json` é enviado no fim: uma pasta sem ele não é uma cópia completa.
 
 A reposição em produção é só do responsável do produto, à mão. Um agente nunca repõe produção ([Verificações dos agentes](../agents/checks.md#irreversible-changes)).
@@ -120,11 +122,12 @@ rm -r ~/copias/AAAA-MM-DD
 
 ## Se a execução falhar
 
-| Mensagem                                                          | Causa                                                                     | O que fazer                                                                                      |
-| ----------------------------------------------------------------- | ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| `permission denied for table …`                                   | Uma migração criou uma tabela sem `GRANT SELECT … TO cairn_backup`.       | Acrescente a permissão numa migração nova.                                                       |
-| `The dump's checksum does not match its manifest.`                | O ficheiro foi alterado ou descarregado mal.                              | Descarregue a cópia de novo.                                                                     |
-| `pg_restore exited with …. Its message is withheld: …`            | A reposição falhou. Os registos são públicos e a mensagem pode ter dados. | Faça as secções 1 e 2 à mão com uma cópia recente, com `pg_restore` direto, para ver a mensagem. |
-| `The restored row counts differ from the manifest: …`             | A cópia não repõe as linhas que o manifest diz.                           | Não use a cópia. Abra uma issue com a mensagem completa.                                         |
-| `The row counts fell below the previous backup: …`                | Há menos linhas da recolha do que na cópia anterior.                      | Investigue primeiro a causa.                                                                     |
-| `The database uses … MB, above the 400.0 MB limit of the backup.` | A base de dados ocupa mais de 400 MB. Nesse dia não há cópia.             | Veja o que ocupa o espaço, ou mude de plano, antes de o Neon Free chegar a 0,5 GB.               |
+| Mensagem                                                          | Causa                                                                     | O que fazer                                                                                           |
+| ----------------------------------------------------------------- | ------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `permission denied for table …`                                   | Uma migração criou uma tabela sem `GRANT SELECT … TO cairn_backup`.       | Acrescente a permissão numa migração nova.                                                            |
+| `The dump's checksum does not match its manifest.`                | O ficheiro foi alterado ou descarregado mal.                              | Descarregue a cópia de novo.                                                                          |
+| `pg_restore exited with …. Its message is withheld: …`            | A reposição falhou. Os registos são públicos e a mensagem pode ter dados. | Faça as secções 1 e 2 à mão com uma cópia recente, com `pg_restore` direto, para ver a mensagem.      |
+| `The restored row counts differ from the manifest: …`             | A cópia não repõe as linhas que o manifest diz.                           | Não use a cópia. Abra uma issue com a mensagem completa.                                              |
+| `The row counts fell below the previous backup: …`                | Há menos linhas da recolha do que na cópia anterior.                      | Investigue primeiro a causa.                                                                          |
+| `The database uses … MB, above the 400.0 MB limit of the backup.` | A base de dados ocupa mais de 400 MB. Nesse dia não há cópia.             | Veja o que ocupa o espaço, ou mude de plano, antes de o Neon Free chegar a 0,5 GB.                    |
+| `… over the free limit of 9000000000. Nothing was uploaded.`      | As cópias podiam passar o espaço gratuito do R2. Nesse dia não há cópia.  | Guarde menos cópias: baixe `keep_daily` em `apps/backup/store.sh` e apague as mais antigas no bucket. |

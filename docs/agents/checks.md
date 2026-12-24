@@ -96,6 +96,6 @@ The checklist:
 2. No code in production still reads what is removed or narrowed.
 3. A backup newer than 24 h exists.
 4. The Alchemy plan shows no replace or delete of `Neon.Project`, which is retained with `RemovalPolicy.retain()` in testing, demo and production.
-5. The change keeps the backup's guards: pruning only after a successful upload, 30 daily and 12 monthly copies kept, and collection counts never drop.
+5. The change keeps the backup's guards: pruning only after a successful upload, 30 daily and 12 monthly copies kept, no upload that could take the bucket past R2's free storage, and collection counts never drop.
 
 Only the product owner restores into production, by hand, from the backup runbook. An agent never restores production.

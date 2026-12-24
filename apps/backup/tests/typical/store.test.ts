@@ -7,6 +7,7 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
+  truncateSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -28,6 +29,9 @@ case "$1 $2" in
     if [[ -n "\${BREAK_UPLOAD:-}" && "$4" == s3://*.age ]]; then echo damaged > "$to"; fi ;;
   "s3 rm") rm -r "$(path "$3")" ;;
   "s3api list-objects-v2")
+    if [[ "$*" == *"[Size]"* ]]; then
+      sizes=$(find "$BUCKET_FOLDER" -type f -printf '%s\\n'); echo "\${sizes:-None}"; exit
+    fi
     found=$(cd "$BUCKET_FOLDER" && find . -type f | sed 's|^\\./||' | grep "^$6" || true)
     echo "\${found:-None}" ;;
   *) echo "unexpected: $*" >&2; exit 9 ;;
@@ -132,6 +136,26 @@ describe("#497 the backups in the R2 bucket", () => {
     expect(save("2026-12-01", { BREAK_UPLOAD: "1" }).status).not.toBe(0);
     expect(existsSync(join(bucket, "daily/2026-12-01/manifest.json"))).toBe(false);
     expect(stored("daily")).toContain("2026-11-01");
+  });
+
+  test("a backup that could pass R2's free storage fails, uploads nothing and deletes nothing", () => {
+    addBackup("daily/2026-12-23");
+    truncateSync(join(bucket, "daily/2026-12-23/database.dump.age"), 8_999_999_900);
+
+    const result = save("2026-12-24");
+
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("over the free limit");
+    expect(stored("daily")).toEqual(["2026-12-23"]);
+    expect(existsSync(join(bucket, "monthly"))).toBe(false);
+  });
+
+  test("a backup that stays inside R2's free storage is stored", () => {
+    addBackup("daily/2026-12-23");
+    truncateSync(join(bucket, "daily/2026-12-23/database.dump.age"), 8_900_000_000);
+
+    expect(save("2026-12-24").status).toBe(0);
+    expect(stored("daily")).toEqual(["2026-12-23", "2026-12-24"]);
   });
 
   test("the previous manifest is the newest complete backup's", () => {
