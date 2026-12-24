@@ -2,6 +2,7 @@ import { expect, type Page } from "@playwright/test";
 import { createBdd } from "playwright-bdd";
 import { insertLote } from "./discovery.steps.js";
 import { actorFor } from "./support/actors.js";
+import { holdRequests } from "./support/browsers.js";
 
 const SHOW = { timeout: 30_000 };
 
@@ -31,9 +32,9 @@ function panelOf(page: Page) {
 }
 
 async function holdTheServer(page: Page) {
-  const released = new Promise<void>((resolve) => {
-    releaseHeldRequest = resolve;
-  });
+  const { released, release } = holdRequests();
+
+  releaseHeldRequest = release;
 
   await page.route("**/_serverFn/**", async (route) => {
     if (route.request().method() === "POST") await released;
@@ -59,9 +60,9 @@ const isDeadlineListing = (request: { method(): string; url(): string }) =>
   request.url().includes("deadline");
 
 async function holdTheDeadlineListing(page: Page) {
-  const released = new Promise<void>((resolve) => {
-    releaseHeldListing = resolve;
-  });
+  const { released, release } = holdRequests();
+
+  releaseHeldListing = release;
 
   await page.route("**/_serverFn/**", async (route) => {
     if (!isDeadlineListing(route.request())) return route.fallback();

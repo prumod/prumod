@@ -35,7 +35,7 @@ export default Alchemy.Stack(
         directory: fileURLToPath(new URL("../../../apps/web/dist/client", import.meta.url)),
       },
       compatibility: { date: "2026-10-09", flags: [] },
-      dev: { port: Number(required("PORT")) },
+      dev: { port: Number(required("PORT")), strictPort: true },
       env: {
         DATABASE_URL: required("DATABASE_URL"),
         APP_ORIGIN: required("APP_ORIGIN"),

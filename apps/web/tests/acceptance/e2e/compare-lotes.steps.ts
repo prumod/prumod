@@ -1,7 +1,8 @@
 import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { createBdd } from "playwright-bdd";
-import { actorFor, ORIGIN } from "./support/actors.js";
+import { actorFor } from "./support/actors.js";
+import { ORIGIN } from "./support/browsers.js";
 import { database } from "./support/database.js";
 import { concursoId, insertLote } from "./discovery.steps.js";
 

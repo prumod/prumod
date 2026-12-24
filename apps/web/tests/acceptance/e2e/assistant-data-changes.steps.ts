@@ -1,7 +1,8 @@
 import { expect, type APIRequestContext, type Browser, type Page } from "@playwright/test";
 import { createBdd } from "playwright-bdd";
 import { withLearnerPage } from "./assistant.steps.js";
-import { actorFor, ORIGIN } from "./support/actors.js";
+import { actorFor } from "./support/actors.js";
+import { ORIGIN } from "./support/browsers.js";
 import { database } from "./support/database.js";
 import { recordRefusalStatus, resetRefusalStatus } from "./support/refusal.js";
 
@@ -80,11 +81,11 @@ Then(
     const { page } = await actorFor(browser, name);
     const steps = panelOf(page).getByRole("list", { name: "Passos dados" });
 
+    await expect(steps.getByText("Confirmar?", { exact: true })).toHaveCount(0, SHOW);
     await expect(steps.getByRole("list", { name: "Alterações" })).toContainText(
       `de ${before} para ${after}`,
       SHOW,
     );
-    await expect(steps.getByText("Confirmar?", { exact: true })).toHaveCount(0);
   },
 );
 
@@ -143,7 +144,7 @@ async function learnConfirmationRequest(browser: Browser, request: APIRequestCon
     await panel.getByRole("button", { name: "Enviar" }).click();
     await expect(panel.getByRole("button", { name: "Confirmar", exact: true })).toBeVisible(SHOW);
 
-    const stepId = await pendingStepIdOf("user-assistant-learner");
+    const stepId = await pendingStepIdOf("Assistant Learner");
 
     const found = await captureNextWrite(page, () =>
       panel.getByRole("button", { name: "Confirmar", exact: true }).click(),
@@ -160,14 +161,15 @@ async function learnConfirmationRequest(browser: Browser, request: APIRequestCon
   });
 }
 
-async function pendingStepIdOf(userId: string) {
+async function pendingStepIdOf(person: string) {
   const { rows } = await database().query(
     `SELECT step.id FROM assistant_step step
        JOIN assistant_run run ON run.id = step.run_id
        JOIN conversation_message message ON message.id = run.message_id
        JOIN conversation ON conversation.id = message.conversation_id
-      WHERE conversation.owner_user_id = $1 AND step.confirmation = 'pending'`,
-    [userId],
+       JOIN "user" ON "user".id = conversation.owner_user_id
+      WHERE "user".name = $1 AND step.confirmation = 'pending'`,
+    [person],
   );
 
   return String(rows[0]?.id);
@@ -238,7 +240,7 @@ When(
   /^(?:a|o) (\p{L}+) envia ao servidor, diretamente, a confirmação da alteração pendente d(?:a|o) (\p{L}+)$/u,
   async ({ browser, request }, name, owner) => {
     const known = await confirmationRequest(browser, request);
-    const ownerStepId = await pendingStepIdOf("user-" + owner.toLowerCase());
+    const ownerStepId = await pendingStepIdOf(owner);
 
     await sendDirectly(
       browser,
@@ -255,7 +257,7 @@ Then(
   async ({}, owner) => {
     const company = await database().query("SELECT name FROM company");
 
-    expect(await pendingStepIdOf("user-" + owner.toLowerCase())).not.toBe("undefined");
+    expect(await pendingStepIdOf(owner)).not.toBe("undefined");
     expect(company.rows[0]?.name).toBe("Prumod de teste");
   },
 );

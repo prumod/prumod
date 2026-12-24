@@ -66,7 +66,15 @@ const cancellation = new AbortController();
 
 const terminate = () => {
   cancellation.abort(new Error("Test run interrupted."));
-  child?.kill("SIGTERM");
+
+  if (child?.pid === undefined || child.exitCode !== null || child.signalCode !== null) return;
+
+  try {
+    if (process.platform === "win32") child.kill("SIGINT");
+    else process.kill(-child.pid, "SIGINT");
+  } catch (error) {
+    if (error.code !== "ESRCH") throw error;
+  }
 };
 
 process.on("SIGTERM", terminate);
@@ -77,7 +85,7 @@ try {
   started = true;
   compose("up", "-d", "--wait", "--wait-timeout", "60");
   const pgPort = port("postgres", "5432");
-  const neonPort = port("neon", "4444");
+  const neonPort = port("postgres", "4444");
   await waitForNeon(neonPort, cancellation.signal);
 
   const environment = {
@@ -97,7 +105,12 @@ try {
 
   if (template.status !== 0) throw new Error("Could not create the test template database.");
 
-  child = spawn(command, args, { cwd: root, stdio: "inherit", env: environment });
+  child = spawn(command, args, {
+    cwd: root,
+    stdio: "inherit",
+    env: environment,
+    detached: process.platform !== "win32",
+  });
   process.exitCode = await new Promise((resolve, reject) => {
     child.once("error", reject);
     child.once("exit", (status) => resolve(status ?? 1));

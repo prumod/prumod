@@ -224,7 +224,11 @@ Both `bun run test:fast` and `bun run test:browser` build the app before executi
 
 - PostgreSQL 18.6 uses a pinned image digest, a temporary data volume, and a loopback-only dynamic port.
 - A pinned local Neon HTTP proxy connects the test app's Neon serverless HTTP driver to that PostgreSQL container.
-- The wrapper passes `TEST_DATABASE_URL` and `TEST_NEON_PORT` to the test process, then removes the Compose project and volumes.
+- The proxy checks the database password again for every query, so PostgreSQL stores it with one SCRAM iteration. With the default 4096, each query costs the proxy over 200 ms of CPU, and tests time out under load.
+- Both containers share one network namespace on Docker's default bridge, so a run creates no Docker network.
+- The wrapper passes `TEST_DATABASE_URL` and `TEST_NEON_PORT` to the test process, then removes the Compose project and volumes. When it is interrupted, it first interrupts the whole test process group, so no test server or Worker is left running.
+
+Browser scenarios share one Worker and one database, one after the other. Open a person's browser with `openBrowser` and close it with `closeBrowser` (`apps/web/tests/acceptance/e2e/support/browsers.ts`), which lets the page ask for nothing new and waits until the server has answered everything it already asked for: a request that outlives its scenario changes the next one's rows or deadlocks with its reset. Hold a request back with `holdRequests`, so that closing lets it go. Give people an id of their own in each scenario, because the Worker counts requests per person. Wait for something that only the awaited answer can show; text that is already on the page, or the absence of text that never appeared, passes at once.
 
 Test support creates a uniquely named database for each application fixture, applies `packages/db/migrations/` through the Neon HTTP migrator, and starts the compiled Worker with the test-only Alchemy stack in `packages/infra/test/alchemy.run.ts`. The Worker runs in `workerd`, serves the built client assets, and uses a unique local test stage.
 

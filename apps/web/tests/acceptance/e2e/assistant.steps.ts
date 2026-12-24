@@ -3,18 +3,18 @@ import { createBdd, type DataTable } from "playwright-bdd";
 import { z } from "zod";
 import { addSessionCookies, signInWithFakeGoogle } from "../../support/testAuth.js";
 import { concursoId, insertLote } from "./discovery.steps.js";
-import { actorFor, ORIGIN } from "./support/actors.js";
+import { actorFor } from "./support/actors.js";
+import { closeBrowser, holdRequests, openBrowser, ORIGIN } from "./support/browsers.js";
 import { database } from "./support/database.js";
 import {
   lastRefusalCacheControl,
   recordRefusalStatus,
   resetRefusalStatus,
 } from "./support/refusal.js";
-import { ownClientAddress } from "../../support/clientAddress.js";
 
 const SHOW = { timeout: 30_000 };
 
-const { Before, After, Given, When, Then } = createBdd();
+const { Before, Given, When, Then } = createBdd();
 
 let sendMessageRequest:
   | { url: string; headers: Record<string, string>; postData: string }
@@ -27,23 +27,15 @@ export function releaseHeldAssistantRequest() {
   releaseHeldRequest = undefined;
 }
 
-async function clearAssistantTables() {
-  await database().query(
-    "DELETE FROM assistant_step; DELETE FROM assistant_run; DELETE FROM conversation_message; DELETE FROM conversation; DELETE FROM assistant_usage",
-  );
-}
-
-Before(async () => {
+Before(() => {
   resetRefusalStatus();
   releaseHeldRequest = undefined;
-  await clearAssistantTables();
 });
 
-After(async () => {
-  releaseHeldRequest?.();
-  releaseHeldRequest = undefined;
-  await clearAssistantTables();
-});
+export async function forgetLearnerConversation() {
+  await database().query("DELETE FROM conversation WHERE owner_user_id = 'user-assistant-learner'");
+  await database().query("DELETE FROM assistant_usage WHERE user_id = 'user-assistant-learner'");
+}
 
 export async function withLearnerPage<T>(
   browser: Browser,
@@ -75,10 +67,7 @@ export async function withLearnerPage<T>(
 
   const cookies = await signInWithFakeGoogle(request, ORIGIN, identity);
 
-  const context = await browser.newContext({
-    baseURL: ORIGIN,
-    extraHTTPHeaders: ownClientAddress(),
-  });
+  const context = await openBrowser(browser);
 
   try {
     await addSessionCookies(context, ORIGIN, cookies);
@@ -89,7 +78,7 @@ export async function withLearnerPage<T>(
 
     return await work(page);
   } finally {
-    await context.close();
+    await closeBrowser(context);
   }
 }
 
@@ -115,10 +104,17 @@ async function learnSendMessageRequest(
     const postData = found.postData() ?? "";
 
     await expect(panel.getByRole("list", { name: "Passos dados" })).toBeVisible(SHOW);
-    await clearAssistantTables();
+    await forgetLearnerConversation();
 
     return { url: found.url(), headers, postData };
   });
+}
+
+async function expectSummaryMarkAfter(page: Page, text: string) {
+  const panel = page.getByRole("region", { name: "Assistente" });
+  const turn = panel.locator("[data-turn-position]", { hasText: text });
+
+  await expect(turn.locator("xpath=following-sibling::*[1]")).toHaveText("Conversa resumida", SHOW);
 }
 
 Given(
@@ -156,13 +152,18 @@ Given(
 
 Given(
   /^que a conversa d(?:a|o) (\p{L}+) ficou resumida até ao pedido «([^»]+)»$/u,
-  async ({}, _name, text) => {
+  async ({ browser }, name, text) => {
     await database().query(
       `INSERT INTO conversation_summary (conversation_id, message_id, text)
        SELECT conversation_id, id, 'Resumo do que foi pedido antes.'
          FROM conversation_message WHERE text = $1`,
       [text],
     );
+
+    const { page } = await actorFor(browser, name);
+
+    await page.reload();
+    await expectSummaryMarkAfter(page, text);
   },
 );
 
@@ -194,14 +195,15 @@ When(
     const { page } = await actorFor(browser, name);
     const panel = page.getByRole("region", { name: "Assistente" });
 
+    const gate = holdRequests();
     let heldRoute: Route | undefined;
+
+    releaseHeldRequest = gate.release;
 
     await page.route("**/_serverFn/**", async (route) => {
       if (route.request().method() === "POST" && heldRoute === undefined) {
         heldRoute = route;
-        await new Promise<void>((resolve) => {
-          releaseHeldRequest = resolve;
-        });
+        await gate.released;
       }
 
       await route.continue();
@@ -217,9 +219,9 @@ When(
   async ({ browser }, name) => {
     const { page } = await actorFor(browser, name);
 
-    const released = new Promise<void>((resolve) => {
-      releaseHeldRequest = resolve;
-    });
+    const { released, release } = holdRequests();
+
+    releaseHeldRequest = release;
 
     await page.route("**/_serverFn/**", async (route) => {
       if (route.request().method() !== "GET") return route.continue();
@@ -369,13 +371,8 @@ Then(
   /^(?:a|o) (\p{L}+) vê «Conversa resumida» no painel do assistente depois do pedido «([^»]+)»$/u,
   async ({ browser }, name, text) => {
     const { page } = await actorFor(browser, name);
-    const panel = page.getByRole("region", { name: "Assistente" });
-    const turn = panel.locator("[data-turn-position]", { hasText: text });
 
-    await expect(turn.locator("xpath=following-sibling::*[1]")).toHaveText(
-      "Conversa resumida",
-      SHOW,
-    );
+    await expectSummaryMarkAfter(page, text);
   },
 );
 

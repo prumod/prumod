@@ -2,26 +2,46 @@ import { spawnSync } from "node:child_process";
 import { readdirSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 
 const pluginDir = dirname(fileURLToPath(import.meta.url));
 const repoRoot = join(pluginDir, "../../..");
 const oxlintBin = join(repoRoot, "node_modules/oxlint/bin/oxlint");
 const configPath = join(pluginDir, "test-oxlint.config.ts");
+const fixturesDir = join(pluginDir, "fixtures");
 
-function runOxlint(target: string, rule: string) {
+type OxlintReport = {
+  readonly number_of_files: number;
+  readonly diagnostics: readonly {
+    readonly message: string;
+    readonly code: string;
+    readonly filename: string;
+  }[];
+};
+
+function lintFixtures(rules: readonly string[]): OxlintReport {
   const result = spawnSync(
     process.execPath,
-    [oxlintBin, "--config", configPath, "--no-ignore", "-A", "all", "-D", rule, target],
+    [
+      oxlintBin,
+      "--config",
+      configPath,
+      "--no-ignore",
+      "--format",
+      "json",
+      "-A",
+      "all",
+      ...rules.flatMap((rule) => ["-D", rule]),
+      fixturesDir,
+    ],
     { cwd: repoRoot, encoding: "utf8" },
   );
 
   if (result.error) throw result.error;
 
-  return {
-    status: result.status,
-    output: `${result.stdout}\n${result.stderr}`,
-  };
+  expect(result.status, result.stderr).toBe(1);
+
+  return JSON.parse(result.stdout);
 }
 
 function fixtureFiles(dir: string): string[] {
@@ -96,28 +116,43 @@ const ruleFixtures: readonly RuleFixture[] = [
 ];
 
 describe("pattern-naming oxlint rules", () => {
+  let report: OxlintReport;
+
+  beforeAll(() => {
+    report = lintFixtures(ruleFixtures.map(({ rule }) => rule));
+  });
+
+  const violationsIn = (target: string, rule: string) =>
+    report.diagnostics.filter(
+      ({ code, filename }) =>
+        code === rule.replace("/", "(") + ")" &&
+        !relative(target, join(repoRoot, filename)).startsWith(".."),
+    );
+
+  it("lints every fixture", () => {
+    expect(report.number_of_files).toBe(fixtureFiles(fixturesDir).length);
+    expect(report.diagnostics.filter(({ filename }) => /[/\\]pass[/\\]/.test(filename))).toEqual(
+      [],
+    );
+  });
+
   for (const { rule, decision, fixtureDir } of ruleFixtures) {
     describe(rule, () => {
       it("passes on passing fixtures", () => {
-        const result = runOxlint(join(pluginDir, "fixtures", fixtureDir, "pass"), rule);
+        const passDir = join(fixturesDir, fixtureDir, "pass");
 
-        expect(result.status, result.output).toBe(0);
+        expect(fixtureFiles(passDir)).not.toEqual([]);
+        expect(violationsIn(passDir, rule)).toEqual([]);
       });
 
-      const failDir = join(pluginDir, "fixtures", fixtureDir, "fail");
+      const failDir = join(fixturesDir, fixtureDir, "fail");
 
       for (const file of fixtureFiles(failDir)) {
         it(`fails on failing fixture ${relative(failDir, file)} with the decision number, for one violation`, () => {
-          const result = runOxlint(file, rule);
+          const violations = violationsIn(file, rule);
 
-          const [, ruleName] = rule.split("/");
-
-          expect(result.status, result.output).not.toBe(0);
-          expect(result.output).toContain(`pattern-naming(${ruleName})`);
-          expect(result.output).toContain(decision);
-          expect(result.output.split(`pattern-naming(${ruleName})`).length - 1, result.output).toBe(
-            1,
-          );
+          expect(violations).toHaveLength(1);
+          expect(violations[0]?.message).toContain(decision);
         });
       }
     });
