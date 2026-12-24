@@ -14,7 +14,7 @@ export function SearchProfileHeader({ profile }: { profile: SearchProfile }) {
   const view = SearchProfileViewModel.fromDomain(profile);
 
   return (
-    <div className="mb-4 rounded-lg border border-line bg-panel px-4 py-3">
+    <div data-size-name="profile" className="mb-4 rounded-lg border border-line bg-panel px-4 py-3">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <dl
           aria-label="Perfil da empresa"

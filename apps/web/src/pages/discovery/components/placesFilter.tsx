@@ -145,7 +145,12 @@ export function PlacesFilter(props: PlacesFilterProps) {
   });
 
   return (
-    <section aria-label="Locais" ref={container} className="relative mb-4 grid gap-2">
+    <section
+      aria-label="Locais"
+      ref={container}
+      data-size-name="places"
+      className="relative mb-4 grid gap-2"
+    >
       <div className="flex flex-wrap items-center gap-2">
         <button
           type="button"

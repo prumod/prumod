@@ -10,7 +10,8 @@ export function AppLayout() {
         <Link className="text-2xl font-bold no-underline" to="/" search={defaultSearch}>
           Prumod
         </Link>
-        <div className="flex items-center gap-3">
+        {/* It spans the line, so the account that arrives after the page does not move its start. */}
+        <div className="flex items-center gap-3 min-[601px]:grow min-[601px]:justify-end">
           <AccountMenu />
           <ThemeToggle />
         </div>

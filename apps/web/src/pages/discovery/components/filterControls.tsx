@@ -245,6 +245,7 @@ export function FilterControls(props: {
   return (
     <form
       aria-label="Filtros"
+      data-size-name="filters"
       className="mt-0 mb-4 flex max-w-none flex-wrap gap-x-3.5 gap-y-2.5 rounded-lg border border-line bg-panel p-3"
       onSubmit={(event) => event.preventDefault()}
     >
@@ -462,7 +463,10 @@ export function FilterControls(props: {
               : `${entidadeIds.length} ${entidadeIds.length === 1 ? "escolhida" : "escolhidas"}`}
           </span>
         </legend>
-        <div className="max-h-40 overflow-y-auto rounded-[7px] border border-line bg-panel2 p-1.5">
+        <div
+          data-size-name="entidades"
+          className="max-h-40 overflow-y-auto rounded-[7px] border border-line bg-panel2 p-1.5"
+        >
           {entidadeOptions.length === 0 ? (
             <p className="m-0 px-1 py-0.5 text-xs text-muted">Nenhuma entidade</p>
           ) : (

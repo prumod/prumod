@@ -1,5 +1,11 @@
+import { useEffect, useRef } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { PersonOutputDto } from "../../shared/modules/access/useCases/listPeople/listPeople.controller.js";
+import {
+  rememberSizes,
+  rememberedHeight,
+  sizesIn,
+} from "../../shared/rememberedSizes/rememberedSizes.js";
 import { box, primaryButton, secondaryButton } from "./accessStyles.js";
 
 const statusLabels = { pending: "pendente", approved: "aprovado", revoked: "revogado" } as const;
@@ -14,7 +20,30 @@ type ChangeAccess = (input: {
 }) => Promise<{ readonly userId: string; readonly status: PersonOutputDto["status"] }>;
 
 const peopleQueryKey = ["listPeople"] as const;
+
+/** The access list. The sign-in gate reads it too, when it needs the table's height before the page shows. */
+export const peopleQuery = (listPeopleFn: ListPeople) => ({
+  queryKey: peopleQueryKey,
+  queryFn: () => listPeopleFn(),
+  retry: false,
+});
+
 const changeMutationKey = ["changeAccess"] as const;
+
+/** The space of the access table while the sign-in gate loads: none, unless this device last showed one. */
+export function ManageAccessPlaceholder() {
+  return (
+    <div
+      aria-hidden="true"
+      className="overflow-hidden"
+      style={{ height: `calc(${rememberedHeight("access", "-1rem")} + 1rem)` }}
+    >
+      <div className={box} style={{ height: rememberedHeight("access") }}>
+        <span className="mt-4 block h-4 w-32 rounded bg-line" />
+      </div>
+    </div>
+  );
+}
 
 /** The alert to show, if any. */
 function failureMessage(changeFailed: boolean, loadFailed: boolean) {
@@ -35,17 +64,13 @@ export function ManageAccess({
   changeAccessFn,
 }: {
   currentUserId: string;
-  readOnly: boolean | undefined;
+  readOnly: boolean;
   listPeopleFn: ListPeople;
   changeAccessFn: ChangeAccess;
 }) {
   const queryClient = useQueryClient();
 
-  const people = useQuery({
-    queryKey: peopleQueryKey,
-    queryFn: () => listPeopleFn(),
-    retry: false,
-  });
+  const people = useQuery(peopleQuery(listPeopleFn));
 
   const change = useMutation({
     mutationKey: changeMutationKey,
@@ -63,10 +88,23 @@ export function ManageAccess({
     change.mutate({ userId, action });
   }
 
+  const root = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    if (root.current !== null && people.data !== undefined)
+      rememberSizes("access", sizesIn(root.current));
+  }, [people.data]);
+
   const message = failureMessage(change.isError, people.isError);
 
   return (
-    <section className={box} aria-labelledby="manage-access-title">
+    <section
+      ref={root}
+      data-size-name="access"
+      className={box}
+      style={people.isPending ? { height: rememberedHeight("access") } : undefined}
+      aria-labelledby="manage-access-title"
+    >
       <h2 id="manage-access-title">Gerir acessos</h2>
       {message ? <p role="alert">{message}</p> : null}
       {people.data === undefined ? null : (
@@ -89,7 +127,7 @@ export function ManageAccess({
                   <td>{person.email}</td>
                   <td>{statusLabels[person.status]}</td>
                   <td>
-                    {isSelf || readOnly !== false ? null : (
+                    {isSelf || readOnly ? null : (
                       <>
                         {person.status === "approved" ? null : (
                           <button

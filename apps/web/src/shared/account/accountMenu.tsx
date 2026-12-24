@@ -1,5 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { authClient } from "./accessAuthClient.js";
+import { usePageHints } from "./pageHints.js";
 
 /**
  * The signed-in person in the header: their Google picture, their name and «Sair». It renders
@@ -9,6 +10,17 @@ export function AccountMenu() {
   const queryClient = useQueryClient();
   const session = authClient.useSession();
   const user = session.data?.user;
+
+  const { hasSessionCookie } = usePageHints();
+
+  // The room of the picture and of «Sair», so the theme toggle beside them stays in its place.
+  if (session.isPending && hasSessionCookie)
+    return (
+      <div key="room" aria-hidden="true" className="flex items-center gap-2">
+        <span className="size-7" />
+        <span className="size-9" />
+      </div>
+    );
 
   if (!user) return null;
 
@@ -21,7 +33,7 @@ export function AccountMenu() {
   }
 
   return (
-    <div className="flex items-center gap-2 text-sm">
+    <div key="account" className="flex items-center gap-2 text-sm">
       {user.image ? (
         <img
           src={user.image}

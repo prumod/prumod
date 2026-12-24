@@ -26,6 +26,7 @@ export function SuggestedRequests({
     <div
       role="group"
       aria-label="Pedidos sugeridos"
+      data-size-name="suggestions"
       className="flex flex-wrap gap-[5px] px-3 pt-2.5 pb-2"
     >
       {SUGGESTED_REQUESTS.map((text) => (

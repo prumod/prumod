@@ -21,6 +21,9 @@ const columns = [
   "Distância",
 ] as const;
 
+/** How many rows the page remembers the height of, for the next load's placeholder: a full screen of them. */
+export const REMEMBERED_ROWS = 8;
+
 // The recolha message, or one warning with a link for each failed date of the range.
 function RecolhaNoticeView({ notice }: { notice: RecolhaNoticeViewModel }) {
   if (notice.kind === "day")
@@ -121,7 +124,7 @@ export function LoteTableView({
       {table.recolha === null ? null : <RecolhaNoticeView notice={table.recolha} />}
       {table.empty === null ? null : <p>{table.empty}</p>}
       {table.groups.length === 0 ? null : (
-        <div className="overflow-x-auto">
+        <div data-size-name="table" className="overflow-x-auto">
           <table
             ref={tableRef}
             role="grid"
@@ -130,11 +133,16 @@ export function LoteTableView({
             onKeyDown={handleKeyDown}
             className="min-w-full rounded-lg border border-line bg-panel text-sm"
           >
-            {table.groups.map((group) => {
+            {table.groups.map((group, index) => {
               const collapsed = !selection.expanded.has(group.concursoId);
 
               return (
-                <tbody key={group.concursoId} aria-label={group.titulo}>
+                <tbody
+                  key={group.concursoId}
+                  aria-label={group.titulo}
+                  // A page loads with every group collapsed, so only that height is remembered.
+                  data-size-name={collapsed && index < REMEMBERED_ROWS ? `row-${index}` : undefined}
+                >
                   <tr className="bg-panel2">
                     <th scope="rowgroup" colSpan={columns.length}>
                       <span className="flex flex-wrap items-baseline justify-between gap-x-4">

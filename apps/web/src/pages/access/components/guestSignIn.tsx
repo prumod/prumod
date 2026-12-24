@@ -1,9 +1,9 @@
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@ui-sdk/react/popover";
 import { useState } from "react";
-import type { SignInOptionsOutputDto } from "../../../shared/modules/access/useCases/getSignInOptions/getSignInOptions.controller.js";
+import type { StageOptionsOutputDto } from "../../../shared/modules/access/useCases/getPageHints/getPageHints.controller.js";
 import { signInAsGuest } from "../../../shared/modules/access/useCases/signInAsGuest/signInAsGuest.controller.js";
 
-type GuestRole = SignInOptionsOutputDto["guestRoles"][number];
+type GuestRole = StageOptionsOutputDto["guestRoles"][number];
 
 const labels = { administrator: "Administrador", user: "Utilizador" } as const;
 

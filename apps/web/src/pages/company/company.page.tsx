@@ -2,8 +2,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import type { AlvaraEntry } from "../../shared/modules/company/company.js";
-import { useStageOptions } from "../../shared/account/stageOptions.js";
-import { getSignInOptions } from "../../shared/modules/access/useCases/getSignInOptions/getSignInOptions.controller.js";
+import { usePageHints } from "../../shared/account/pageHints.js";
+import { Placeholder, barsForValues } from "../../shared/placeholder/placeholder.js";
 import { defaultSearch } from "../../shared/modules/discovery/discovery.js";
 import { AlvaraEditor } from "./components/alvaraEditor.js";
 import {
@@ -34,9 +34,20 @@ function sameAlvara(one: readonly AlvaraEntry[], other: readonly AlvaraEntry[]) 
   return one.every((entry) => bySubcategoria.get(entry.subcategoria) === entry.classe);
 }
 
+const signInFirst = "Inicie sessão para aceder ao perfil da empresa.";
+
+// The form's own fields hold no text until the profile arrives.
+const unreadProfile: CompanyProfileOutputDto = {
+  name: "",
+  morada: "",
+  locationLabel: "Localização",
+  radiusKm: 50,
+  alvara: [],
+};
+
 function errorMessageFrom(error: Error | Response) {
   if (error instanceof Response) {
-    if (error.status === 401) return "Inicie sessão para aceder ao perfil da empresa.";
+    if (error.status === 401) return signInFirst;
 
     if (error.status === 403) return "O seu acesso ainda não está aprovado.";
   }
@@ -44,10 +55,24 @@ function errorMessageFrom(error: Error | Response) {
   return "Não foi possível carregar o perfil da empresa.";
 }
 
+function ProfileUnavailable({ message }: { message: string }) {
+  return (
+    <section className="max-w-xl rounded-lg border border-line bg-panel p-5">
+      <p role="alert" className="mt-0">
+        {message}
+      </p>
+      <Link to="/" search={defaultSearch} className={secondaryLink}>
+        Voltar ao início
+      </Link>
+    </section>
+  );
+}
+
 export function CompanyProfilePage() {
   const queryClient = useQueryClient();
   // A read-only stage (testing, demo) shows the profile and refuses to save it.
-  const writable = useStageOptions(getSignInOptions)?.readOnly === false;
+  const { stage, hasSessionCookie } = usePageHints();
+  const writable = !stage.readOnly;
 
   const profileQuery = useQuery({
     queryKey: ["companyProfile"],
@@ -55,19 +80,23 @@ export function CompanyProfilePage() {
     retry: false,
   });
 
-  if (profileQuery.isPending) return <p>A carregar o perfil da empresa…</p>;
+  if (profileQuery.isPending)
+    return (
+      <Placeholder label="A carregar o perfil da empresa…">
+        {hasSessionCookie ? (
+          <div className={barsForValues}>
+            <CompanyProfileForm profile={unreadProfile} writable={writable} onSaved={() => {}} />
+          </div>
+        ) : (
+          <div className="invisible">
+            <ProfileUnavailable message={signInFirst} />
+          </div>
+        )}
+      </Placeholder>
+    );
 
   if (profileQuery.isError) {
-    return (
-      <section className="max-w-xl rounded-lg border border-line bg-panel p-5">
-        <p role="alert" className="mt-0">
-          {errorMessageFrom(profileQuery.error)}
-        </p>
-        <Link to="/" search={defaultSearch} className={secondaryLink}>
-          Voltar ao início
-        </Link>
-      </section>
-    );
+    return <ProfileUnavailable message={errorMessageFrom(profileQuery.error)} />;
   }
 
   return (

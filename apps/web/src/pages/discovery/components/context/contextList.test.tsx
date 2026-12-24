@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type {
@@ -8,7 +8,7 @@ import type {
   ContextItemView,
   ContextView,
 } from "../../modules/assistant/assistant.js";
-import { ContextList, type ContextOperations } from "./contextList.js";
+import { ContextList, contextQueryKey, type ContextOperations } from "./contextList.js";
 
 // Typical test (risk decision; CODING_STANDARDS «Make failure behavior explicit»): the list of the
 // person's unsent comments says when the server refused or failed a load, a delete or «Limpar
@@ -58,6 +58,13 @@ function show(operations: ContextOperations) {
   );
 }
 
+/** The panel around the list: it reads the same context, and the list keeps its room until then. */
+function PanelAround({ operations }: { operations: ContextOperations }) {
+  const context = useQuery({ queryKey: contextQueryKey, queryFn: () => operations.load() });
+
+  return <ContextList operations={operations} unread={context.isPending} />;
+}
+
 async function openMenuAndChoose(choice: "Editar" | "Apagar") {
   // A comment without text is listed as a citação, so its trigger carries that name.
   const trigger = await screen.findByRole("button", {
@@ -91,6 +98,24 @@ describe("the list of unsent comments", () => {
     expect((await screen.findByRole("alert")).textContent).toBe(
       "Não foi possível carregar o contexto.",
     );
+  });
+
+  it("reads a context that cannot be loaded only once, and keeps saying so", async () => {
+    const load = vi.fn(async () => Promise.reject(new Error("offline")));
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+
+    render(
+      <QueryClientProvider client={client}>
+        <PanelAround operations={operationsOf({ load })} />
+      </QueryClientProvider>,
+    );
+
+    await screen.findByRole("alert");
+    // Time for a read that starts again because the last one failed.
+    await new Promise((resolve) => setTimeout(resolve, 100));
+
+    expect(load).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("alert").textContent).toBe("Não foi possível carregar o contexto.");
   });
 
   it("says so when «Limpar tudo» fails", async () => {

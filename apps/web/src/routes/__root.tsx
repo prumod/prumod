@@ -2,6 +2,8 @@ import { HeadContent, createRootRoute, Scripts } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { AppLayout } from "../AppLayout.js";
 import { Preferences } from "@ui-sdk/react/preferences";
+import { getPageHints } from "../shared/modules/access/useCases/getPageHints/getPageHints.controller.js";
+import { rememberedSizesScript } from "../shared/rememberedSizes/rememberedSizes.js";
 import { colorScheme, themeInitScript } from "../shared/theme/theme.js";
 import "@ui-sdk/core/web.css";
 import "../style.css";
@@ -15,6 +17,9 @@ export const Route = createRootRoute({
       { title: "Prumod | Perfil da empresa" },
     ],
   }),
+  // Read once, for the first HTML: signing in and out both load the page again.
+  loader: () => getPageHints(),
+  staleTime: Number.POSITIVE_INFINITY,
   component: AppLayout,
   shellComponent: RootDocument,
 });
@@ -25,6 +30,7 @@ function RootDocument({ children }: { children: ReactNode }) {
       <head>
         {/* First in <head>, so data-color-scheme is set before the first paint. */}
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
+        <script dangerouslySetInnerHTML={{ __html: rememberedSizesScript }} />
         <HeadContent />
       </head>
       <body>

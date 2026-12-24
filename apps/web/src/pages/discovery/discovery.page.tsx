@@ -4,6 +4,9 @@ import { useEffect, useRef, useState } from "react";
 import { AssistantOptions } from "./components/assistantOptions.js";
 import { AssistantPanel, type AssistantViewChange } from "./components/assistantPanel.js";
 import { ComparisonPanel } from "./components/comparisonPanel.js";
+import { ComparisonPlaceholder, ConsultaPlaceholder } from "./components/openPanelPlaceholders.js";
+import { DiscoveryLayout } from "./components/discoveryLayout.js";
+import { DiscoveryPlaceholder } from "./components/discoveryPlaceholder.js";
 import { ConcursoConsultaView } from "./components/consultaPanel.js";
 import { FilterControls } from "./components/filterControls.js";
 import type { ViewChange } from "./components/filterControls.js";
@@ -46,8 +49,11 @@ import type { CiteInputDto } from "./modules/assistant/assistant.js";
 import { cite } from "./modules/assistant/useCases/cite/cite.controller.js";
 import { comment } from "./modules/assistant/useCases/comment/comment.controller.js";
 import { getContext } from "./modules/assistant/useCases/getContext/getContext.controller.js";
-import { useStageOptions } from "../../shared/account/stageOptions.js";
-import { getSignInOptions } from "../../shared/modules/access/useCases/getSignInOptions/getSignInOptions.controller.js";
+import { usePageHints } from "../../shared/account/pageHints.js";
+import { rememberSizes, sizesIn } from "../../shared/rememberedSizes/rememberedSizes.js";
+
+// The route shows it while the sign-in gate loads, and this page while the listing does.
+export { DiscoveryPlaceholder };
 
 type Commenting = "lotes" | "places";
 
@@ -65,6 +71,18 @@ const listingQuery = (listing: ReturnType<typeof DiscoveryView.listing>) => ({
 /** Whether two selections hold the same lotes, in the same order (the focus does not count). */
 const sameLotes = (one: { readonly loteIds: readonly string[] }, other: typeof one) =>
   one.loteIds.join(",") === other.loteIds.join(",");
+
+/** The heights of the loaded page's parts, and the gap that a recolha message opens above the table. */
+function loadedSizesOf(content: HTMLElement) {
+  const count = content.querySelector("[data-listing-count]")?.getBoundingClientRect();
+  const table = content.querySelector("[data-size-name=table]")?.getBoundingClientRect();
+
+  const sizes = sizesIn(content);
+
+  if (count === undefined || table === undefined) return sizes;
+
+  return { ...sizes, "table-gap": table.top - count.bottom };
+}
 
 // The first screen of Now: the lotes within the company's radius in one table, and the concurso
 // open in the consulta and the comparison open beside it. The filters, the sort, the consulta and
@@ -89,9 +107,9 @@ export function DiscoveryPage() {
 
   const navigate = route.useNavigate();
   const router = useRouter();
-  const stage = useStageOptions(getSignInOptions);
-  const writable = stage?.readOnly === false;
-  const demo = stage?.demoAssistant === true;
+  const { stage } = usePageHints();
+  const writable = !stage.readOnly;
+  const demo = stage.demoAssistant;
 
   const view = DiscoveryView.make({
     distanceKm,
@@ -288,9 +306,26 @@ export function DiscoveryPage() {
     };
   }, []);
 
+  const content = useRef<HTMLDivElement>(null);
+  const settled = !result.isPlaceholderData && !consulta.isLoading && !comparison.isLoading;
+
+  // What the page measures once everything it opened with is there, the next load's placeholder uses.
+  useEffect(() => {
+    if (content.current === null || result.data === undefined || !settled) return;
+
+    rememberSizes("discovery", loadedSizesOf(content.current));
+
+    // Kept apart, because it also serves the other concursos after this one closes. The description of
+    // an alteração squeezes the rows, so only a concurso with a single anúncio tells their usual height.
+    const [anuncio, ...others] = content.current.querySelectorAll("[data-anuncio-row]");
+
+    if (anuncio !== undefined && others.length === 0)
+      rememberSizes("anuncio", { anuncio: anuncio.getBoundingClientRect().height });
+  }, [result.data, consulta.data, comparison.data, settled]);
+
   const listingState = listingStatusOf(result);
 
-  if (listingState === "loading") return <p>A carregar os lotes…</p>;
+  if (listingState === "loading") return <DiscoveryPlaceholder />;
 
   if (listingState === "failed" || result.data === undefined)
     return <p role="alert">Não foi possível carregar os lotes.</p>;
@@ -521,20 +556,15 @@ export function DiscoveryPage() {
   };
 
   return (
-    <div
-      className={
-        writable || demo
-          ? "grid gap-4 lg:grid-cols-[minmax(0,1fr)_24rem] lg:items-start"
-          : "grid gap-4"
+    <DiscoveryLayout
+      options={writable ? <AssistantOptions /> : null}
+      assistant={
+        writable || demo ? (
+          <AssistantPanel demo={demo} view={shown} onShow={showAssistantView} />
+        ) : null
       }
     >
-      <section aria-labelledby="discovery-title" className="min-w-0">
-        <div className="mb-3 flex items-center justify-between gap-3">
-          <h1 id="discovery-title" className="m-0 text-xl font-semibold">
-            Concursos dentro do raio
-          </h1>
-          {writable ? <AssistantOptions /> : null}
-        </div>
+      <div ref={content}>
         <SearchProfileHeader profile={result.data.profile} />
         {refusal === null ? null : (
           <p role="alert" className="mb-4 text-amber">
@@ -565,9 +595,11 @@ export function DiscoveryPage() {
           </p>
         ) : null}
         {consultaId !== undefined && consulta.isPending ? (
-          <p role="status" className="mb-4 text-muted">
-            A carregar o concurso…
-          </p>
+          <ConsultaPlaceholder
+            concursoId={consultaId}
+            group={result.data.list.groups.find((group) => group.concursoId === consultaId)}
+            writable={writable}
+          />
         ) : null}
         {comparisonLoteIds !== undefined && comparisonOutcome?.outcome === "shown" ? (
           <ComparisonPanel
@@ -581,9 +613,7 @@ export function DiscoveryPage() {
           </p>
         ) : null}
         {comparisonLoteIds !== undefined && comparison.isPending ? (
-          <p role="status" className="mb-4 text-muted">
-            A comparar os lotes…
-          </p>
+          <ComparisonPlaceholder loteIds={comparisonLoteIds} groups={result.data.list.groups} />
         ) : null}
         <FilterControls
           search={view.search}
@@ -610,7 +640,7 @@ export function DiscoveryPage() {
           }}
           onRemove={() => change((latest) => DiscoveryView.filterByPlaces(latest, []))}
         />
-        <p role="status" className="mb-2 text-muted">
+        <p role="status" data-listing-count className="mb-2 text-muted">
           {table.count}
         </p>
         {loteSelection.loteIds.length === 0 ? null : (
@@ -639,10 +669,7 @@ export function DiscoveryPage() {
             onCancel={() => setCommenting(null)}
           />
         )}
-      </section>
-      {writable || demo ? (
-        <AssistantPanel demo={demo} view={shown} onShow={showAssistantView} />
-      ) : null}
-    </div>
+      </div>
+    </DiscoveryLayout>
   );
 }

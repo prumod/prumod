@@ -39,6 +39,12 @@ import { contextOperations } from "./context/contextOperations.js";
 import { ContextList, contextQueryKey } from "./context/contextList.js";
 import { CommentMessage, SentItems } from "./sentItems.js";
 import { SuggestedRequests } from "./suggestedRequests.js";
+import {
+  rememberSizes,
+  rememberedHeight,
+  visibleIfRemembered,
+  sizesIn,
+} from "../../../shared/rememberedSizes/rememberedSizes.js";
 
 const stepOutcomeTone = {
   applied: "text-accent",
@@ -290,10 +296,13 @@ export type AssistantViewChange = {
  * person keeps theirs and the panel offers «Mostrar o resultado do assistente».
  */
 export function AssistantPanel({
+  loading = false,
   demo,
   view,
   onShow,
 }: {
+  /** True in the page's placeholder: the panel reads nothing and sends nothing. */
+  readonly loading?: boolean;
   readonly demo: boolean;
   readonly view: DiscoveryView;
   readonly onShow: (result: AssistantViewChange) => void | Promise<void>;
@@ -346,17 +355,31 @@ export function AssistantPanel({
   }, [demoMessages, pendingText]);
 
   const conversation = useQuery({
-    enabled: !demo,
+    enabled: !demo && !loading,
     queryKey: ["assistantConversation"],
     queryFn: () => getConversation(),
   });
 
   // The unsent list a request sends with it: until it has loaded, the page does not send without it.
   const context = useQuery({
-    enabled: !demo,
+    enabled: !demo && !loading,
     queryKey: contextQueryKey,
     queryFn: () => contextOperations.load(),
   });
+
+  // Until the conversation and the context are read, the panel keeps the heights it had last time on
+  // this device. One that has none keeps the room of an empty conversation and shows only the message
+  // box, so a conversation that turns out to have messages can still move that box once.
+  const unread = !demo && (conversation.isPending || context.isPending);
+  const root = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    if (root.current === null || conversation.data === undefined || context.data === undefined)
+      return;
+
+    // A conversation with messages has no suggested requests: their height is then 0.
+    rememberSizes("assistant", { suggestions: 0, ...sizesIn(root.current) });
+  }, [conversation.data, context.data]);
 
   // A reply's view goes to the page when the person's view is still the one the request carried;
   // otherwise the person keeps theirs and the panel offers the result (PRD story 37).
@@ -576,7 +599,9 @@ export function AssistantPanel({
 
   // Until the conversation is read, its next position is unknown: sending now would claim
   // position 1 and be refused with a conflict.
-  const cannotSend = isWorking || (!demo && (conversation.isPending || context.isPending));
+  const cannotSend =
+    loading || isWorking || (!demo && (conversation.isPending || context.isPending));
+
   const saved = demo ? undefined : conversation.data;
   const messages = demo ? demoMessages : (saved?.messages ?? []);
   const nextPosition = saved?.nextPosition ?? 1;
@@ -665,11 +690,14 @@ export function AssistantPanel({
   }
 
   const showSuggestions =
-    (demo || conversation.isSuccess) && messages.length === 0 && pendingText === null;
+    !unread && (demo || conversation.isSuccess) && messages.length === 0 && pendingText === null;
 
   return (
     <section
+      ref={root}
       aria-label="Assistente"
+      data-size-name="assistant"
+      style={unread ? { height: rememberedHeight("assistant") } : undefined}
       className={`flex min-h-[26rem] flex-col overflow-hidden rounded-lg border border-line bg-panel lg:sticky lg:top-4 lg:max-h-[calc(100dvh-6rem)] ${demo ? "order-first lg:order-last" : ""}`}
     >
       <div className="flex items-baseline justify-between gap-2 border-b border-line px-3 py-2.5">
@@ -688,13 +716,25 @@ export function AssistantPanel({
         <SuggestedRequests disabled={cannotSend} onChoose={chooseSuggestion} />
       ) : null}
 
+      {unread ? (
+        <div
+          className="shrink-0 overflow-hidden"
+          style={{
+            height: rememberedHeight("suggestions"),
+            visibility: visibleIfRemembered("assistant"),
+          }}
+        >
+          <SuggestedRequests disabled onChoose={chooseSuggestion} />
+        </div>
+      ) : null}
+
       {demo ? (
         <p className="m-0 px-3 py-2 text-xs text-muted">
           Demonstração com respostas programadas. Cada pedido é independente. A conversa desaparece
           ao sair da página.
         </p>
       ) : (
-        <ContextList operations={contextOperations} />
+        <ContextList operations={contextOperations} loading={loading} unread={unread} />
       )}
 
       {asking === null ? null : (
@@ -724,6 +764,7 @@ export function AssistantPanel({
         aria-live="polite"
         tabIndex={0}
         className="flex min-h-[16rem] flex-1 flex-col gap-2.5 overflow-auto p-3"
+        style={unread ? { visibility: visibleIfRemembered("assistant") } : undefined}
       >
         {!demo && conversation.isError ? (
           <p role="alert" className="m-0 text-xs">
@@ -731,7 +772,7 @@ export function AssistantPanel({
           </p>
         ) : null}
 
-        {!demo && messages.length === 0 && pendingText === null ? (
+        {!demo && !unread && messages.length === 0 && pendingText === null ? (
           <p className="m-0 text-xs text-muted">
             Faça uma pergunta sobre os concursos dentro do raio, por exemplo «o que há hoje até 30
             km?».

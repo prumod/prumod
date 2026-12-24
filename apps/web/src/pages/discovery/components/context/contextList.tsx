@@ -7,6 +7,10 @@ import { ContextViewModel, type ContextItemViewModel } from "../../viewModels/co
 import { CommentBox, citationCopy, commentCopy } from "./commentBox.js";
 import { ConfirmDelete } from "./confirmDelete.js";
 import { refusalMessage } from "./refusalMessage.js";
+import {
+  rememberedHeight,
+  visibleIfRemembered,
+} from "../../../../shared/rememberedSizes/rememberedSizes.js";
 
 /** A comment without text is listed, edited and named as a citação (see `commentOf`). */
 function isShownAsCitation(item: ContextItemViewModel) {
@@ -30,6 +34,12 @@ export type ContextOperations = {
   clear(): Promise<void>;
   edit(id: string, text: string): Promise<void>;
 };
+
+// Its text gives the placeholder the height of an empty list.
+const emptyContext = ContextViewModel.fromDomain({
+  items: [],
+  marks: { loteIds: [], placeIds: [] },
+});
 
 type Asking =
   | { readonly kind: "edit"; readonly item: ContextItemViewModel }
@@ -126,19 +136,47 @@ function ContextItemRow({
  * comments, each with a «…» menu to edit or delete it, and «Limpar tudo». Only comments with text
  * ask for confirmation before they are lost (PRD rule 8). Nothing here reaches the assistant.
  */
-export function ContextList({ operations }: { operations: ContextOperations }) {
+export function ContextList({
+  operations,
+  loading = false,
+  unread = false,
+}: {
+  operations: ContextOperations;
+  /** True in the page's placeholder: nothing is read. */
+  loading?: boolean;
+  /**
+   * True until the panel around it has read all it shows: the list then only keeps its room. It must not
+   * switch the read off: a failed read would start again as soon as it failed, without end.
+   */
+  unread?: boolean;
+}) {
   const queryClient = useQueryClient();
   const [asking, setAsking] = useState<Asking | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
 
-  const context = useQuery({ queryKey: contextQueryKey, queryFn: () => operations.load() });
+  const context = useQuery({
+    queryKey: contextQueryKey,
+    queryFn: () => operations.load(),
+    enabled: !loading,
+  });
 
-  if (context.data === undefined) {
+  if (unread || context.data === undefined) {
     return context.isError ? (
       <p role="alert" className="m-0 border-b border-line bg-panel px-3 py-2.5 text-xs">
         Não foi possível carregar o contexto.
       </p>
-    ) : null;
+    ) : (
+      <div
+        aria-hidden="true"
+        className="shrink-0 overflow-hidden border-b border-line bg-panel px-3 py-2.5 text-xs"
+        style={{
+          height: rememberedHeight("context"),
+          visibility: visibleIfRemembered("assistant"),
+        }}
+      >
+        <p className="m-0 text-transparent">{emptyContext.empty}</p>
+      </div>
+    );
   }
 
   const view = ContextViewModel.fromDomain(context.data);
@@ -186,6 +224,7 @@ export function ContextList({ operations }: { operations: ContextOperations }) {
   return (
     <section
       aria-label="Contexto por enviar"
+      data-size-name="context"
       className="border-b border-line bg-panel px-3 py-2.5 text-xs"
     >
       {view.items.length === 0 ? (

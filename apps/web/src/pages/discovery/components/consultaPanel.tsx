@@ -83,10 +83,14 @@ export function ConcursoConsultaView({
     <section
       ref={root}
       data-concurso-id={panel.id}
+      data-size-name={`consulta-${panel.id}`}
       aria-labelledby="consulta-title"
       className="mb-4 rounded-lg border border-line bg-panel p-4"
     >
-      <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
+      <div
+        data-size-name={`consulta-${panel.id}-head`}
+        className="mb-3 flex flex-wrap items-start justify-between gap-3"
+      >
         <div className="min-w-0">
           <h2 id="consulta-title" data-citable="titulo" className="m-0 text-base font-semibold">
             {panel.titulo}
@@ -109,7 +113,10 @@ export function ConcursoConsultaView({
         </div>
       </div>
 
-      <dl className="m-0 mb-4 grid gap-x-8 gap-y-2 sm:grid-cols-3">
+      <dl
+        data-size-name={`consulta-${panel.id}-facts`}
+        className="m-0 mb-4 grid gap-x-8 gap-y-2 sm:grid-cols-3"
+      >
         {panel.facts.map((fact) => (
           <div key={fact.label} className="min-w-0">
             <dt className="text-xs text-muted">{fact.label}</dt>
@@ -121,7 +128,7 @@ export function ConcursoConsultaView({
       </dl>
 
       <h3 className="mb-2 text-sm font-semibold">Anúncios</h3>
-      <div className="mb-4 overflow-x-auto">
+      <div data-size-name={`consulta-${panel.id}-anuncios`} className="mb-4 overflow-x-auto">
         <table className="min-w-full text-sm">
           <thead>
             <tr>
@@ -134,7 +141,7 @@ export function ConcursoConsultaView({
           </thead>
           <tbody>
             {panel.anuncios.map((anuncio, index) => (
-              <tr key={`${index}:${anuncio.data}:${anuncio.numero}`}>
+              <tr key={`${index}:${anuncio.data}:${anuncio.numero}`} data-anuncio-row>
                 <td className="whitespace-nowrap">{anuncio.tipo}</td>
                 <td className="whitespace-nowrap tabular-nums">{anuncio.numero}</td>
                 <td className="tabular-nums whitespace-nowrap">{anuncio.data}</td>
