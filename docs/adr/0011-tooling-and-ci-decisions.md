@@ -182,9 +182,9 @@ The settings live in the GitHub environment `backup-production`, which only `mai
 
 Applies to: `.github/workflows/daily-backup.yml`
 
-### A backup counts only when its manifest is in the bucket
+### A backup counts only when its dump and manifest are in the bucket
 
-The bucket holds `daily/<YYYY-MM-DD>/` and `monthly/<YYYY-MM>/`, each with `database.dump.age` and `manifest.json`. The manifest goes up last, after the uploaded dump was read back and compared, so a folder without one is not a backup and does not count when old copies are deleted. A complete copy is never overwritten: a second run on the same day keeps the first copy, because a damaged upload over it would leave the old manifest beside a bad dump. Copies are deleted only after the new one is stored. R2 does not accept every checksum that newer AWS clients add on their own, so they add one only when it is required.
+The bucket holds `daily/<YYYY-MM-DD>/` and `monthly/<YYYY-MM>/`, each with `database.dump.age` and `manifest.json`. The manifest goes up last, after the uploaded dump was read back and compared, so a folder without both files is not a backup and does not count when old copies are deleted. A complete copy is never overwritten: a second run on the same day keeps the first copy, because a damaged upload over it would leave the old manifest beside a bad dump. Copies are deleted only after the new one is stored. R2 does not accept every checksum that newer AWS clients add on their own, so they add one only when it is required.
 
 Applies to: `apps/backup/store.sh` (`upload`, `store_once`, `prune`)
 

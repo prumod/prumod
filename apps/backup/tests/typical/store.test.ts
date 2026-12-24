@@ -30,6 +30,7 @@ case "$1 $2" in
     if [[ "$*" == *"[Size]"* ]]; then
       sizes=$(find "$BUCKET_FOLDER" -type f -printf '%s\\n'); echo "\${sizes:-None}"; exit
     fi
+    if [[ -n "\${BREAK_LIST:-}" ]]; then exit 1; fi
     found=$(cd "$BUCKET_FOLDER" && find . -type f | sed 's|^\\./||' | grep "^$6" || true)
     echo "\${found:-None}" ;;
   *) echo "unexpected: $*" >&2; exit 9 ;;
@@ -169,13 +170,25 @@ describe("#497 the backups in the R2 bucket", () => {
     expect(kept).toEqual(["daily/2026-12-24", "daily/2026-12-24"]);
   });
 
-  test("a second run on the same day replaces an unfinished copy", () => {
-    addBackup("daily/2026-12-24", ["database.dump.age"]);
+  test.each([["database.dump.age"], ["manifest.json"]])(
+    "a second run on the same day replaces a copy that has only its %s",
+    (file) => {
+      addBackup("daily/2026-12-24", [file]);
 
-    expect(save("2026-12-24").status).toBe(0);
-    expect(stored("daily/2026-12-24")).toEqual(["database.dump.age", "manifest.json"]);
-    expect(readFileSync(join(bucket, "daily/2026-12-24/database.dump.age"), "utf8")).toContain(
-      "encrypted for age1public",
+      expect(save("2026-12-24").status).toBe(0);
+      expect(stored("daily/2026-12-24")).toEqual(["database.dump.age", "manifest.json"]);
+      expect(readFileSync(join(bucket, "daily/2026-12-24/database.dump.age"), "utf8")).toContain(
+        "encrypted for age1public",
+      );
+    },
+  );
+
+  test("a run that cannot list the bucket fails and overwrites nothing", () => {
+    addBackup("daily/2026-12-24");
+
+    expect(save("2026-12-24", { BREAK_LIST: "1" }).status).not.toBe(0);
+    expect(readFileSync(join(bucket, "daily/2026-12-24/database.dump.age"), "utf8")).toBe(
+      "daily/2026-12-24",
     );
   });
 
@@ -183,6 +196,7 @@ describe("#497 the backups in the R2 bucket", () => {
     addBackup("daily/2026-12-22");
     addBackup("daily/2026-12-23");
     addBackup("daily/2026-12-24", ["database.dump.age"]);
+    addBackup("daily/2026-12-25", ["manifest.json"]);
 
     const target = join(root, "previous.json");
 

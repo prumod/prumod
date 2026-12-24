@@ -9,10 +9,18 @@ max_stored_bytes=9000000000
 
 s3() { aws --endpoint-url "$R2_ENDPOINT" s3 "$@" --only-show-errors; }
 
-folders_with() {
+files_in() {
   aws --endpoint-url "$R2_ENDPOINT" s3api list-objects-v2 --bucket "$R2_BUCKET" --prefix "$1/" \
-    --query 'Contents[].[Key]' --output text \
-    | awk -F / -v kind="$1" -v file="$2" '$1 == kind && $3 ~ file { print $2 }' | sort -u
+    --query 'Contents[].[Key]' --output text | awk -F / -v kind="$1" '$1 == kind'
+}
+
+folders_in() { files_in "$1" | awk -F / '{ print $2 }' | sort -u; }
+
+complete_in() {
+  files_in "$1" | awk -F / '
+    $3 == "manifest.json" { manifest[$2] }
+    $3 == "database.dump.age" { dump[$2] }
+    END { for (name in manifest) if (name in dump) print name }' | sort
 }
 
 assert_free() {
@@ -37,7 +45,7 @@ upload() {
 
 store_once() {
   local complete
-  complete=$(folders_with "$1" '^manifest[.]json$')
+  complete=$(complete_in "$1")
   if grep -qx "$2" <<< "$complete"; then
     echo "Kept $1/$2, which is already complete."
     return
@@ -48,10 +56,10 @@ store_once() {
 
 prune() {
   local complete oldest_kept name
-  complete=$(folders_with "$1" '^manifest[.]json$')
+  complete=$(complete_in "$1")
   if (($(wc -l <<< "$complete") <= $2)); then return; fi
   oldest_kept=$(tail -n "$2" <<< "$complete" | head -n 1)
-  for name in $(folders_with "$1" .); do
+  for name in $(folders_in "$1"); do
     if [[ "$name" < "$oldest_kept" ]]; then
       s3 rm "s3://$R2_BUCKET/$1/$name/" --recursive
       echo "Deleted $1/$name."
@@ -61,7 +69,7 @@ prune() {
 
 case "${1:-}" in
   previous)
-    newest=$(folders_with daily '^manifest[.]json$' | tail -n 1)
+    newest=$(complete_in daily | tail -n 1)
     if [[ -z "$newest" ]]; then
       echo "No earlier backup; the counts are not compared."
     else
