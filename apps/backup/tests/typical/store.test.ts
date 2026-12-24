@@ -156,6 +156,29 @@ describe("#497 the backups in the R2 bucket", () => {
     expect(stored("daily")).toEqual(["2026-12-23", "2026-12-24"]);
   });
 
+  test("a second run on the same day leaves the day's complete copy as it is", () => {
+    addBackup("daily/2026-12-24");
+    addBackup("monthly/2026-12");
+
+    expect(save("2026-12-24", { BREAK_UPLOAD: "1" }).status).toBe(0);
+
+    const kept = ["database.dump.age", "manifest.json"].map((file) =>
+      readFileSync(join(bucket, "daily/2026-12-24", file), "utf8"),
+    );
+
+    expect(kept).toEqual(["daily/2026-12-24", "daily/2026-12-24"]);
+  });
+
+  test("a second run on the same day replaces an unfinished copy", () => {
+    addBackup("daily/2026-12-24", ["database.dump.age"]);
+
+    expect(save("2026-12-24").status).toBe(0);
+    expect(stored("daily/2026-12-24")).toEqual(["database.dump.age", "manifest.json"]);
+    expect(readFileSync(join(bucket, "daily/2026-12-24/database.dump.age"), "utf8")).toContain(
+      "encrypted for age1public",
+    );
+  });
+
   test("the previous manifest is the newest complete backup's", () => {
     addBackup("daily/2026-12-22");
     addBackup("daily/2026-12-23");

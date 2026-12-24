@@ -35,6 +35,17 @@ upload() {
   s3 cp "$folder/manifest.json" "$target/manifest.json"
 }
 
+store_once() {
+  local complete
+  complete=$(folders_with "$1" '^manifest[.]json$')
+  if grep -qx "$2" <<< "$complete"; then
+    echo "Kept $1/$2, which is already complete."
+    return
+  fi
+  upload "$1/$2"
+  echo "Stored $1/$2."
+}
+
 prune() {
   local complete oldest_kept name
   complete=$(folders_with "$1" '^manifest[.]json$')
@@ -64,14 +75,8 @@ case "${1:-}" in
     [[ "$day" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || { echo "Not a day: $day" >&2; exit 1; }
     age --encrypt --recipient "$BACKUP_AGE_RECIPIENT" --output "$folder/database.dump.age" "$folder/database.dump"
     assert_free
-    upload "daily/$day"
-    echo "Stored daily/$day."
-    month=${day%-*}
-    months=$(folders_with monthly '^manifest[.]json$')
-    if ! grep -qx "$month" <<< "$months"; then
-      upload "monthly/$month"
-      echo "Stored monthly/$month."
-    fi
+    store_once daily "$day"
+    store_once monthly "${day%-*}"
     prune daily "$keep_daily"
     prune monthly "$keep_monthly"
     ;;

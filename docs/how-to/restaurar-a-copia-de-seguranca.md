@@ -119,6 +119,7 @@ rm -r ~/copias/AAAA-MM-DD
 - **Falha.** Um dia que falha deixa a execução em erro, e o GitHub envia o seu e-mail. Com `HEALTHCHECKS_PING_URL`, o workflow também envia `/fail` ao Healthchecks.io.
 - **Falta.** Só o Healthchecks.io avisa de um dia em que o workflow nem chegou a correr, 26 h depois do último ping. Sem o segredo, nada avisa desse caso.
 - **Poda.** As cópias antigas só são apagadas depois de a nova estar guardada e lida de volta. Se as cópias pararem, nada é apagado.
+- **Repetição.** Uma segunda execução no mesmo dia não substitui a cópia completa desse dia. Se a primeira falhou a meio, a segunda refaz a cópia.
 
 ## Se a execução falhar
 
