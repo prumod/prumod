@@ -2,15 +2,20 @@
 set -euo pipefail
 
 export AWS_REQUEST_CHECKSUM_CALCULATION=when_required AWS_RESPONSE_CHECKSUM_VALIDATION=when_required
+export AWS_MAX_ATTEMPTS=2 AWS_RETRY_MODE=standard
+
+aws_r2() {
+  aws --cli-connect-timeout 10 --cli-read-timeout 30 --endpoint-url "$R2_ENDPOINT" "$@"
+}
 
 keep_daily=30
 keep_monthly=12
 max_stored_bytes=9000000000
 
-s3() { aws --endpoint-url "$R2_ENDPOINT" s3 "$@" --only-show-errors; }
+s3() { aws_r2 s3 "$@" --only-show-errors; }
 
 files_in() {
-  aws --endpoint-url "$R2_ENDPOINT" s3api list-objects-v2 --bucket "$R2_BUCKET" --prefix "$1/" \
+  aws_r2 s3api list-objects-v2 --bucket "$R2_BUCKET" --prefix "$1/" \
     --query 'Contents[].[Key]' --output text | awk -F / -v kind="$1" '$1 == kind'
 }
 
@@ -25,7 +30,7 @@ complete_in() {
 
 assert_free() {
   local stored new
-  stored=$(aws --endpoint-url "$R2_ENDPOINT" s3api list-objects-v2 --bucket "$R2_BUCKET" \
+  stored=$(aws_r2 s3api list-objects-v2 --bucket "$R2_BUCKET" \
     --query 'Contents[].[Size]' --output text | awk '{ total += $1 } END { printf "%.0f", total }')
   new=$(wc -c < "$folder/database.dump.age")
   if ((stored + 2 * new > max_stored_bytes)); then

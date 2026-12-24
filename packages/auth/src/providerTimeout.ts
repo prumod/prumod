@@ -14,6 +14,11 @@ function withTimeout(provider: SocialProvider, ms: number): SocialProvider {
       untilAborted(provider.validateAuthorizationCode(data), AbortSignal.timeout(ms)),
   };
 
+  if (provider.refreshAccessToken !== undefined) {
+    bounded.refreshAccessToken = (data) =>
+      untilAborted(provider.refreshAccessToken!(data), AbortSignal.timeout(ms));
+  }
+
   if (idToken === undefined || !("jwks" in idToken)) return bounded;
 
   return {
