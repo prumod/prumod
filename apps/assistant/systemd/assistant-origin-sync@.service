@@ -1,0 +1,13 @@
+[Unit]
+Description=Move the %i assistant origin listener to the revision its stage has deployed
+
+[Service]
+Type=oneshot
+Environment=PATH=%h/.bun/bin:/usr/local/bin:/usr/bin:/bin
+# HEALTHCHECKS_PING_URL, and PATH when bun is elsewhere. Without the file the sync still runs, and the
+# report fails the unit.
+EnvironmentFile=-%h/.config/assistant-origin/sync.env
+ExecStart=%h/.local/bin/assistant-origin-sync %i
+ExecStopPost=%h/.local/bin/assistant-origin-sync-report %i
+# A oneshot has no time limit of its own: a git or bun that hangs would block every later run.
+TimeoutStartSec=5min

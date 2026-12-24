@@ -113,10 +113,6 @@ describe("#270 the backup workflow's permissions and sources", () => {
     expect(run).toContain("--exclude-drafts");
     expect(run).toContain("--exclude-pre-releases");
   });
-
-  test("the Healthchecks.io period and grace give an alert 26 h after the last ping", () => {
-    expect(readText(backupFile)).toMatch(/period 24 h, grace 2 h/);
-  });
 });
 
 /** What `gh release view --json assets` returns for one asset. */

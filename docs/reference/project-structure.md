@@ -121,6 +121,9 @@ packages/
   infra/assistantOrigin.run.ts        # the assistant origin's Cloudflare tunnel stack (stage `assistant-origin`); deployed
   infra/src/assistantOrigin.ts        # its plain-data configuration: two hostnames, each with its own port, audience, key id, credential name and Access application; `publicKeyId` is declared, and `apps/assistant` does not read it
   infra/test/alchemy.run.ts           # local acceptance Worker stack
+  infra/src/jobMonitors.ts            # the scheduled jobs' Healthchecks.io checks (slug, period, grace), with its colocated test
+  infra/scripts/jobMonitors.ts        # the CLI of `monitors:register` and `monitors:status`
+  infra/scripts/proveJobAlerts.ts     # the CLI of `monitors:prove`: broken jobs against a throwaway Healthchecks.io and mail catcher
   config/                             # workspace configuration package
 packages/shared/src/<module>/        # runtime-independent cross-workspace code (places, categorias, model)
 packages/shared/scripts/             # the CAOP import, run by hand; not part of the package's public code
@@ -147,11 +150,13 @@ apps/assistant/                       # the assistant origin: a local Bun servic
   tests/typical/                      # the role's grants and the handler against the test PostgreSQL
   tests/support/disposableDatabase.ts # its own copy of the disposable-database helper; no other app's source is imported
   dist/                               # `bun run --cwd apps/assistant build`; git-ignored
+  systemd/                            # assistant-origin-sync@.service and @.timer: the PC's sync, one template for both stages ([how-to](../how-to/run-assistant-origin.md))
 apps/backup/                          # the daily backup, a GitHub Actions job in prumod/cairn-backups (its workflow: workflow/daily-backup.yml)
   src/dump.ts, src/restoreCheck.ts    # the two CLIs; manifest, migrations, pgTool, collectionCounts, cli are their helpers
   tests/typical/                      # manifest, migration copy, dump and restore check against the test PostgreSQL
   tests/support/disposableDatabase.ts # clones the wrapper's migrated template as cairn_backup
 tests/system/                         # system tests that cross both apps (`lotes-within-the-radius.feature.test.ts`, `alteracoes-and-warnings.feature.test.ts`)
+scripts/assistant-origin-sync-report.sh  # the PC sync's reporter: saves a good run's time and pings its monitor ([how-to](../how-to/run-assistant-origin.md))
 features/<capability>/<use-case>.feature  # root contracts (Playwright-BDD; @backend ones in Vitest)
 ```
 

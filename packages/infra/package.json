@@ -10,7 +10,10 @@
     "deploy:production": "bun node_modules/alchemy/bin/cli.js deploy --stage production",
     "destroy:testing": "bun node_modules/alchemy/bin/cli.js destroy --stage testing",
     "destroy:demo": "bun node_modules/alchemy/bin/cli.js destroy --stage demo",
-    "destroy:production": "bun node_modules/alchemy/bin/cli.js destroy --stage production"
+    "destroy:production": "bun node_modules/alchemy/bin/cli.js destroy --stage production",
+    "monitors:register": "bun scripts/jobMonitors.ts register",
+    "monitors:status": "bun scripts/jobMonitors.ts status",
+    "monitors:prove": "bun scripts/proveJobAlerts.ts"
   },
   "devDependencies": {
     "@effect/platform-bun": "4.0.6",
@@ -19,6 +22,8 @@
     "alchemy": "2.0.0-beta.83",
     "effect": "4.0.6",
     "typescript": "catalog:",
-    "varlock": "catalog:"
+    "varlock": "catalog:",
+    "yaml": "2.9.1",
+    "zod": "catalog:"
   }
 }

@@ -28,6 +28,7 @@ jobs:
       deployed-environment: testing
       healthz-url: https://testing.prumod.eu/healthz
       collector-environment: collector-testing
+      monitor: collect-testing
     secrets: inherit
 
   production:
@@ -40,4 +41,5 @@ jobs:
       deployed-environment: production
       healthz-url: https://prumod.eu/healthz
       collector-environment: collector-production
+      monitor: collect-production
     secrets: inherit

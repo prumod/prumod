@@ -11,6 +11,7 @@ Never commit these. Each is mode `0600`.
 | `~/.config/assistant-origin-connector/token`    | the tunnel's connector token (`.attr.token.__redacted__` in the stack's Alchemy state)                                                                                                                            |
 | `~/.config/assistant-origin/<stage>.env`        | `ASSISTANT_STAGE=<stage>` and `ASSISTANT_DATABASE_URL` (the stage's pooled Neon URL, signing in as `assistant_<stage>` with the password stored as `CAIRN_ASSISTANT_PASSWORD` in that stage's GitHub environment) |
 | `~/.config/assistant-origin/<stage>-public.pem` | the stage's Ed25519 public key; the private key is the Worker's `ASSISTANT_ORIGIN_PRIVATE_KEY` secret                                                                                                             |
+| `~/.config/assistant-origin/sync.env`           | `HEALTHCHECKS_PING_URL`, the project's ping URL (a credential), and, when bun is not in `~/.bun/bin`, `PATH`                                                                                                      |
 
 ## Units
 
@@ -54,45 +55,39 @@ The listener runs from its own checkout, never from a work checkout, so removing
 
 ```sh
 install -m 0755 scripts/assistant-origin-sync.sh ~/.local/bin/assistant-origin-sync
+install -m 0755 scripts/assistant-origin-sync-report.sh ~/.local/bin/assistant-origin-sync-report
 ```
 
-`~/.config/systemd/user/assistant-origin-sync.service` and `assistant-origin-sync.timer` run it every 10 minutes:
+The sync is one template for both stages, `apps/assistant/systemd/assistant-origin-sync@.service` and `assistant-origin-sync@.timer`, instantiated once per stage. The timer starts a run every 10 minutes (`OnCalendar=*:0/10`), and the service stops a run that takes longer than 5 minutes. After every run, including a failed or stopped one, `assistant-origin-sync-report` pings that stage's monitor in [Monitor the scheduled jobs](monitor-scheduled-jobs.md). A good run also saves its time, in UTC, to `~/.local/share/assistant-origin/<stage>.last-success`.
 
-```ini
-[Unit]
-Description=Move the assistant origin listeners to the revision each stage has deployed
-After=network-online.target
-Wants=network-online.target
-
-[Service]
-Type=oneshot
-Environment=PATH=<directory of bun>:/usr/local/bin:/usr/bin:/bin
-ExecStart=%h/.local/bin/assistant-origin-sync testing
-ExecStart=%h/.local/bin/assistant-origin-sync production
-```
-
-```ini
-[Unit]
-Description=Check the assistant origin listeners against the deployed revisions every 10 minutes
-
-[Timer]
-OnBootSec=2min
-OnUnitActiveSec=10min
-Persistent=true
-
-[Install]
-WantedBy=timers.target
-```
-
-Then:
+Copy the two units into your user units folder, from the repository root:
 
 ```sh
-systemctl --user daemon-reload
-systemctl --user enable --now assistant-origin-connector.service assistant-origin-testing.service assistant-origin-production.service assistant-origin-sync.timer
-systemctl --user start assistant-origin-sync.service
+cp apps/assistant/systemd/assistant-origin-sync@.service apps/assistant/systemd/assistant-origin-sync@.timer ~/.config/systemd/user/
 ```
 
-The sync changes nothing when the checkout is already on the deployed revision. A listener may lag a deploy by up to 10 minutes; run `systemctl --user start assistant-origin-sync.service` to move it at once.
+Create `~/.config/assistant-origin/sync.env` with the project's ping URL. The file is a credential, so write it with mode `0600`:
+
+```sh
+(umask 077 && cat > ~/.config/assistant-origin/sync.env <<'EOF'
+HEALTHCHECKS_PING_URL=https://hc-ping.com/<ping key>
+EOF
+)
+```
+
+If bun is not in `~/.bun/bin`, also add this line to that file, with the directory of your bun: `PATH=<directory of bun>:/usr/local/bin:/usr/bin:/bin`.
+
+Disable and remove the old sync units, which the template replaces. Then load the units, and enable the connector, the listeners and both sync timers:
+
+```sh
+systemctl --user disable --now assistant-origin-sync.timer
+rm -f ~/.config/systemd/user/assistant-origin-sync.service ~/.config/systemd/user/assistant-origin-sync.timer
+systemctl --user daemon-reload
+systemctl --user enable --now assistant-origin-connector.service assistant-origin-testing.service assistant-origin-production.service
+systemctl --user enable --now assistant-origin-sync@testing.timer assistant-origin-sync@production.timer
+```
+
+The sync changes nothing when the checkout is already on the deployed revision. A listener may lag a deploy by up to 10 minutes; run `systemctl --user start assistant-origin-sync@testing.service` (or `@production.service`) to move it at once. Without `sync.env` the sync still runs, but no ping arrives, so its monitor alerts an hour after the last good run.
 
 ## Check the path
 

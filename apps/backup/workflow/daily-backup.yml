@@ -6,9 +6,10 @@
 # Secrets, set by hand in prumod/cairn-backups (Settings → Secrets and variables → Actions):
 #   BACKUP_DATABASE_URL    cairn_backup's connection string on production's direct Neon endpoint,
 #                          not the pooled one. The role needs a login first (runbook, section 0).
-#   HEALTHCHECKS_PING_URL  optional; pinged after each verified upload, /fail after a failed run.
-#                          Healthchecks.io: period 24 h, grace 2 h, so a missing backup alerts 26 h after
-#                          the last ping.
+#   HEALTHCHECKS_PING_URL  the Healthchecks.io project's ping URL, https://hc-ping.com/<ping key>.
+#                          The monitor daily-backup (packages/infra/src/jobMonitors.ts in prumod) is
+#                          pinged after each verified upload, and its /fail after a failed or cancelled
+#                          run. Without the secret the run fails, after the upload.
 #
 # Trust model: the backup job runs prumod's code, with the backup secret, and reads only this repository.
 # It runs the commit that prumod's /healthz names for production, and only after that commit is verified
@@ -153,6 +154,8 @@ jobs:
 
       - name: Dump the collection tables
         if: steps.today.outputs.exists == 'false'
+        # Both database steps end before the job's limit, so a hung one fails and is reported at once.
+        timeout-minutes: 15
         working-directory: prumod
         env:
           BACKUP_DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
@@ -176,6 +179,7 @@ jobs:
 
       - name: Restore the dump into a scratch database and check it
         if: steps.today.outputs.exists == 'false'
+        timeout-minutes: 15
         working-directory: prumod
         env:
           RESTORE_ADMIN_URL: postgresql://postgres@127.0.0.1:5432/postgres
@@ -196,10 +200,10 @@ jobs:
           retention-days: 1
 
       - name: Report the failure to Healthchecks.io
-        if: failure()
+        if: failure() || cancelled()
         env:
           PING_URL: ${{ secrets.HEALTHCHECKS_PING_URL }}
-        run: if [[ -n "$PING_URL" ]]; then curl -fsS -m 10 --retry 3 "${PING_URL%/}/fail" > /dev/null; fi
+        run: curl -fsS -m 10 --retry 3 "${PING_URL:?HEALTHCHECKS_PING_URL is not set}/daily-backup/fail" > /dev/null
 
   publish:
     name: Publish the backup as one release for the day
@@ -277,10 +281,9 @@ jobs:
         run: gh release edit "backup-$DAY" --repo "$GITHUB_REPOSITORY" --draft=false
 
       - name: Ping Healthchecks.io
-        if: success()
         env:
           PING_URL: ${{ secrets.HEALTHCHECKS_PING_URL }}
-        run: if [[ -n "$PING_URL" ]]; then curl -fsS -m 10 --retry 3 "$PING_URL" > /dev/null; fi
+        run: curl -fsS -m 10 --retry 3 "${PING_URL:?HEALTHCHECKS_PING_URL is not set}/daily-backup" > /dev/null
 
       - name: Remove the draft when the publish failed
         if: failure()
@@ -291,7 +294,7 @@ jobs:
           fi
 
       - name: Report the failure to Healthchecks.io
-        if: failure()
+        if: failure() || cancelled()
         env:
           PING_URL: ${{ secrets.HEALTHCHECKS_PING_URL }}
-        run: if [[ -n "$PING_URL" ]]; then curl -fsS -m 10 --retry 3 "${PING_URL%/}/fail" > /dev/null; fi
+        run: curl -fsS -m 10 --retry 3 "${PING_URL:?HEALTHCHECKS_PING_URL is not set}/daily-backup/fail" > /dev/null
