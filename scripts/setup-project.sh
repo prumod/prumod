@@ -264,9 +264,13 @@ run docker compose version
 stage "Instalar Bun 1.3.14 e verificar Node.js"
 TMP_SETUP=$(mktemp -d)
 trap 'rm -rf -- "$TMP_SETUP"' EXIT
+download() {
+  run curl --fail --silent --show-error --location \
+    --connect-timeout 10 --max-time 300 --retry 3 --retry-max-time 300 "$1" --output "$2"
+}
 if ! command -v bun >/dev/null 2>&1 || [[ "$(bun --version)" != 1.3.14 ]]; then
   say "A descarregar o instalador oficial do Bun."
-  run curl --fail --silent --show-error --location https://bun.sh/install --output "$TMP_SETUP/install-bun.sh"
+  download https://bun.sh/install "$TMP_SETUP/install-bun.sh"
   run env BUN_INSTALL="$HOME/.bun" bash "$TMP_SETUP/install-bun.sh" bun-v1.3.14
 fi
 [[ "$(bun --version)" == 1.3.14 ]] || fail "Não foi possível ativar o Bun 1.3.14."
@@ -277,8 +281,8 @@ if ! node_ready; then
   NODE_VERSION=24.22.0
   archive="node-v$NODE_VERSION-linux-$NODE_ARCH.tar.xz"
   base="https://nodejs.org/dist/v$NODE_VERSION"
-  run curl --fail --silent --show-error --location "$base/$archive" --output "$TMP_SETUP/$archive"
-  run curl --fail --silent --show-error --location "$base/SHASUMS256.txt" --output "$TMP_SETUP/SHASUMS256.txt"
+  download "$base/$archive" "$TMP_SETUP/$archive"
+  download "$base/SHASUMS256.txt" "$TMP_SETUP/SHASUMS256.txt"
   (
     cd "$TMP_SETUP"
     grep "  $archive$" SHASUMS256.txt | sha256sum --check

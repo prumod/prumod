@@ -3,6 +3,7 @@ import {
   generateText,
   stepCountIs,
   tool,
+  wrapLanguageModel,
   type LanguageModel,
   type LanguageModelUsage,
   type ModelMessage,
@@ -10,6 +11,7 @@ import {
   type SystemModelMessage,
   type ToolSet,
 } from "ai";
+import { untilAborted } from "@prumod/shared/deadline";
 import { describeError, Log } from "@prumod/shared/log";
 import { z } from "zod";
 import type { ActionInputPayload } from "../../../../../../../shared/actions/actions.js";
@@ -30,6 +32,51 @@ import type { AssistantModelMessage, AssistantToolCall } from "../../../domain/c
 const MAX_OUTPUT_TOKENS = 4_096;
 
 const SUMMARY_MAX_OUTPUT_TOKENS = 1_024;
+
+export type ModelTimeouts = {
+  readonly callMs: number;
+  readonly runMs: number;
+  readonly summarizeMs: number;
+};
+
+const DEFAULT_TIMEOUTS: ModelTimeouts = { callMs: 60_000, runMs: 120_000, summarizeMs: 30_000 };
+
+const RETRY_DELAY_MS = 1_000;
+
+const waitBeforeRetry = (signal: AbortSignal) => {
+  let timer: ReturnType<typeof setTimeout>;
+  const clear = () => clearTimeout(timer);
+
+  const waiting = new Promise<void>((resolve) => {
+    timer = setTimeout(resolve, RETRY_DELAY_MS * (0.5 + Math.random()));
+    signal.addEventListener("abort", clear, { once: true });
+  });
+
+  return waiting.finally(() => signal.removeEventListener("abort", clear));
+};
+
+function withTimeout(signal: AbortSignal | undefined, ms: number): AbortSignal {
+  const timeout = AbortSignal.timeout(ms);
+
+  return signal === undefined ? timeout : AbortSignal.any([signal, timeout]);
+}
+
+type ProviderModel = Exclude<LanguageModel, string>;
+
+function withCallTimeout(model: ProviderModel, callMs: number): ProviderModel {
+  return wrapLanguageModel({
+    model,
+    middleware: {
+      wrapGenerate: ({ model: provider, params }) => {
+        const signal = withTimeout(params.abortSignal, callMs);
+
+        signal.throwIfAborted();
+
+        return untilAborted(provider.doGenerate({ ...params, abortSignal: signal }), signal);
+      },
+    },
+  });
+}
 
 const jsonValueSchema: z.ZodType<ActionInputPayload[string]> = z.lazy(() =>
   z.union([
@@ -206,12 +253,17 @@ export type AiSdkModelSettings = {
 };
 
 export class AiSdkAssistantRuntime implements AssistantRuntime {
+  private readonly model: ProviderModel;
+
   constructor(
-    private readonly model: LanguageModel,
+    model: ProviderModel,
     private readonly settings: AiSdkModelSettings = {},
     private readonly now: () => Date = () => new Date(),
     private readonly log = new Log(),
-  ) {}
+    private readonly timeouts: ModelTimeouts = DEFAULT_TIMEOUTS,
+  ) {
+    this.model = withCallTimeout(model, timeouts.callMs);
+  }
 
   private logModelCall(call: "run" | "summarize", usage: LanguageModelUsage) {
     this.log.info("assistant_model_call", {
@@ -271,6 +323,7 @@ export class AiSdkAssistantRuntime implements AssistantRuntime {
     }
 
     const mappedMessages = this.messages(request.messages);
+    const signal = withTimeout(request.signal, this.timeouts.runMs);
 
     const stopIfToolFailed = () => {
       if (failedTool !== null) throw new ToolCallFailed(failedTool);
@@ -278,6 +331,7 @@ export class AiSdkAssistantRuntime implements AssistantRuntime {
 
     const attempted = await this.withOneRetry(
       request.signal,
+      signal,
       () => toolCallsRun === 0,
       async () => {
         const result = await generateText({
@@ -313,7 +367,7 @@ export class AiSdkAssistantRuntime implements AssistantRuntime {
           maxOutputTokens: MAX_OUTPUT_TOKENS,
           maxRetries: 0,
           providerOptions: this.settings.callOptions,
-          abortSignal: request.signal,
+          abortSignal: signal,
           onStepEnd: (step) => this.logModelCall("run", step.usage),
         });
 
@@ -340,9 +394,11 @@ export class AiSdkAssistantRuntime implements AssistantRuntime {
 
   async summarize(request: AssistantSummarizeRequest): Promise<AssistantSummarizeOutput> {
     const mappedMessages = toModelMessages(request.messages);
+    const signal = withTimeout(request.signal, this.timeouts.summarizeMs);
 
     const attempted = await this.withOneRetry(
       request.signal,
+      signal,
       () => true,
       async () => {
         const result = await generateText({
@@ -352,7 +408,7 @@ export class AiSdkAssistantRuntime implements AssistantRuntime {
           maxOutputTokens: SUMMARY_MAX_OUTPUT_TOKENS,
           maxRetries: 0,
           providerOptions: this.settings.callOptions,
-          abortSignal: request.signal,
+          abortSignal: signal,
           onStepEnd: (step) => this.logModelCall("summarize", step.usage),
         });
 
@@ -372,7 +428,8 @@ export class AiSdkAssistantRuntime implements AssistantRuntime {
   }
 
   private async withOneRetry<T>(
-    signal: AbortSignal | undefined,
+    caller: AbortSignal | undefined,
+    deadline: AbortSignal,
     canRestart: () => boolean,
     call: () => Promise<T>,
   ): Promise<Attempted<T>> {
@@ -380,14 +437,18 @@ export class AiSdkAssistantRuntime implements AssistantRuntime {
 
     for (let attempt = 1; attempt <= maxAttempts; attempt++) {
       try {
-        return { ok: true, value: await call() };
+        if (attempt > 1) await untilAborted(waitBeforeRetry(deadline), deadline);
+        deadline.throwIfAborted();
+
+        return { ok: true, value: await untilAborted(call(), deadline) };
       } catch (error) {
-        if (signal?.aborted) throw error;
+        if (caller?.aborted) throw error;
 
         const err = error instanceof Error ? error : new Error(String(error));
         const classified = classifyProviderError(err);
 
-        if (classified.retryable && attempt < maxAttempts && canRestart()) continue;
+        if (!deadline.aborted && classified.retryable && attempt < maxAttempts && canRestart())
+          continue;
 
         if (!(err instanceof ToolCallFailed))
           this.log.error("assistant_provider_failed", {

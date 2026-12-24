@@ -20,6 +20,7 @@ mkdir -p .tools
 archive=$(mktemp)
 trap 'rm -f "$archive"' EXIT
 curl --fail --silent --show-error --location \
+  --connect-timeout 10 --max-time 120 --retry 3 --retry-max-time 120 \
   "https://github.com/gitleaks/gitleaks/releases/download/v$version/gitleaks_${version}_${platform}.tar.gz" \
   --output "$archive"
 printf '%s  %s\n' "$checksum" "$archive" | sha256sum --check

@@ -22,7 +22,7 @@ export type CollectorConfig = {
 };
 
 export function composeCollector(config: CollectorConfig, clock: Clock) {
-  const db = createDb({ DATABASE_URL: config.databaseUrl });
+  const db = createDb({ DATABASE_URL: config.databaseUrl }, { queryTimeoutMs: 60_000 });
 
   const batches = new NeonWriteBatches(db);
   const concursos = new DrizzleConcursoRepository(db);

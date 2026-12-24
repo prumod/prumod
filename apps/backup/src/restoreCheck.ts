@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { parseArgs } from "node:util";
 import pg from "pg";
 import { exitWithError, requireEnv, requireOption } from "./cli";
-import { parseConnection } from "./connection";
+import { clientSettings, parseConnection } from "./connection";
 import {
   countsDiffering,
   countsDropped,
@@ -43,7 +43,7 @@ export async function restoreCheck(options: RestoreCheckOptions): Promise<Manife
   if (dropped.length > 0)
     throw new Error(`The row counts fell below the previous backup: ${dropped.join(", ")}.`);
 
-  const admin = new pg.Client({ connectionString: adminUrl });
+  const admin = new pg.Client(clientSettings(adminUrl));
 
   await admin.connect();
 
@@ -90,7 +90,7 @@ function databaseUrl(base: string, database: string): string {
 }
 
 async function countTables(url: string): Promise<RowCounts> {
-  const client = new pg.Client({ connectionString: url });
+  const client = new pg.Client(clientSettings(url));
 
   await client.connect();
 

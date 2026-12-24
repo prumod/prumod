@@ -14,8 +14,19 @@ neonConfig.fetchEndpoint = (host, port, options) => {
     : originalFetchEndpoint;
 };
 
-export function createDb(env: DatabaseConfig) {
-  const sql = neon(env.DATABASE_URL);
+const DEFAULT_QUERY_TIMEOUT_MS = 8_000;
+
+export function createDb(
+  env: DatabaseConfig,
+  { queryTimeoutMs = DEFAULT_QUERY_TIMEOUT_MS }: { readonly queryTimeoutMs?: number } = {},
+) {
+  const sql = neon(env.DATABASE_URL, {
+    fetchOptions: {
+      get signal() {
+        return AbortSignal.timeout(queryTimeoutMs);
+      },
+    },
+  });
 
   return drizzle({ client: sql, relations });
 }

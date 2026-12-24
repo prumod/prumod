@@ -6,8 +6,11 @@ import { betterAuth } from "better-auth";
 import { tanstackStartCookies } from "better-auth/tanstack-start";
 import { authLogging } from "./authLog.js";
 import { guestSignIn, type GuestRole } from "./guestSignIn.js";
+import { providerTimeout } from "./providerTimeout.js";
 
 export { guestIdentities, guestRoles, type GuestRole } from "./guestSignIn.js";
+
+const PROVIDER_TIMEOUT_MS = 10_000;
 
 export type AuthConfig = {
   APP_ORIGIN: string;
@@ -103,6 +106,7 @@ export function authOptions(env: AuthConfig, database: Database, log: Log) {
     socialProviders: google ? { google } : {},
     session: { cookieCache: { enabled: false } },
     plugins: [
+      providerTimeout(PROVIDER_TIMEOUT_MS),
       guestSignIn({ roles: env.GUEST_ROLES, onlyGuests: env.READ_ONLY }),
       tanstackStartCookies(),
     ],

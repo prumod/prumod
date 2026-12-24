@@ -3,6 +3,8 @@ import type { AlertClient, AssistantAlert } from "../../../domain/assistantAlert
 
 const CAPTURE_URL = "https://eu.i.posthog.com/i/v0/e/";
 
+const ALERT_TIMEOUT_MS = 3_000;
+
 const SERVER_DISTINCT_ID = "prumod-server";
 
 export function alertEventBody(token: string, alert: AssistantAlert) {
@@ -18,7 +20,7 @@ export class PostHogAlertClient implements AlertClient {
   constructor(
     private readonly token: string | undefined,
     private readonly post: (url: string, init: RequestInit) => Promise<Response> = (url, init) =>
-      fetch(url, init),
+      fetch(url, { ...init, signal: AbortSignal.timeout(ALERT_TIMEOUT_MS) }),
     private readonly log = new Log(),
   ) {}
 

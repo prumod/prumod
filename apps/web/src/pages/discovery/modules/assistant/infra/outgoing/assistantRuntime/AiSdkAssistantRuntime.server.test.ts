@@ -47,6 +47,53 @@ afterEach(() => {
 });
 
 describe("a Workers AI failure through the real provider", () => {
+  it("stops waiting for an unresponsive provider after one call", async () => {
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    const binding = { run: vi.fn(() => new Promise<never>(() => {})) };
+
+    // SAFETY: the provider calls only `run` on the binding.
+    const runtime = new AiSdkAssistantRuntime(
+      createWorkersAI({ binding: binding as never })("model"),
+      {},
+      undefined,
+      new Log(),
+      { callMs: 100, runMs: 5000, summarizeMs: 5000 },
+    );
+
+    const start = performance.now();
+
+    await expect(runtime.run(request)).resolves.toMatchObject({
+      outcome: "unavailable",
+      unavailableReason: "error",
+    });
+    expect(performance.now() - start).toBeLessThan(2000);
+    expect(binding.run).toHaveBeenCalledTimes(1);
+    expect(loggedStatusCodes(errors)).toHaveLength(1);
+  });
+
+  it("includes the wait before a retry in the run deadline", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+
+    const { binding, calls } = failingBinding(
+      "InferenceUpstreamError: 3040: Capacity temporarily exceeded, please try again.",
+    );
+
+    // SAFETY: the provider calls only `run` on the binding.
+    const runtime = new AiSdkAssistantRuntime(
+      createWorkersAI({ binding: binding as never })("model"),
+      {},
+      undefined,
+      new Log(),
+      { callMs: 5000, runMs: 100, summarizeMs: 5000 },
+    );
+
+    const start = performance.now();
+
+    await expect(runtime.run(request)).resolves.toMatchObject({ outcome: "unavailable" });
+    expect(calls.count).toBe(1);
+    expect(performance.now() - start).toBeLessThan(500);
+  });
+
   it("reaches the runtime as HTTP 429 for capacity (3040), which gets one retry", async () => {
     const errors = vi.spyOn(console, "error").mockImplementation(() => {});
 

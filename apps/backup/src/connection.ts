@@ -1,3 +1,13 @@
+export const connectTimeoutSeconds = 10;
+
+const queryTimeoutMs = 5 * 60_000;
+
+export const clientSettings = (databaseUrl: string) => ({
+  connectionString: databaseUrl,
+  connectionTimeoutMillis: connectTimeoutSeconds * 1_000,
+  query_timeout: queryTimeoutMs,
+});
+
 export type Connection = {
   readonly database: string;
   readonly environment: Readonly<Record<string, string>>;

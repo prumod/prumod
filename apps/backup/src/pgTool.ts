@@ -1,4 +1,7 @@
 import { spawn } from "node:child_process";
+import { connectTimeoutSeconds } from "./connection";
+
+const toolTimeoutMs = 15 * 60_000;
 
 export type ToolOptions = {
   readonly environment?: Readonly<Record<string, string>>;
@@ -10,7 +13,13 @@ export function runTool(tool: string, args: string[], options: ToolOptions = {})
   return new Promise((resolve, reject) => {
     const child = spawn(tool, args, {
       cwd: options.cwd,
-      env: { ...withoutPostgresVariables(process.env), ...options.environment },
+      env: {
+        ...withoutPostgresVariables(process.env),
+        PGCONNECT_TIMEOUT: String(connectTimeoutSeconds),
+        ...options.environment,
+      },
+      timeout: toolTimeoutMs,
+      killSignal: "SIGKILL",
       stdio: ["ignore", "pipe", "pipe"],
     });
 
@@ -20,13 +29,15 @@ export function runTool(tool: string, args: string[], options: ToolOptions = {})
     child.stdout.on("data", (chunk: Buffer) => stdout.push(chunk.toString("utf8")));
     child.stderr.on("data", (chunk: Buffer) => stderr.push(chunk.toString("utf8")));
     child.on("error", reject);
-    child.on("close", (code) => {
+    child.on("close", (code, signal) => {
       if (code === 0) resolve(stdout.join(""));
       else if (options.withholdMessage === true)
         reject(
-          new Error(`${tool} exited with ${code}. Its message is withheld: it can quote a row.`),
+          new Error(
+            `${tool} exited with ${code ?? signal}. Its message is withheld: it can quote a row.`,
+          ),
         );
-      else reject(new Error(`${tool} exited with ${code}: ${stderr.join("").trim()}`));
+      else reject(new Error(`${tool} exited with ${code ?? signal}: ${stderr.join("").trim()}`));
     });
   });
 }

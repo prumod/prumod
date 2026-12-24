@@ -11,6 +11,8 @@ export type EventProperties = { status?: number; request_id?: string };
 
 type AnalyticsSdk = Pick<PostHog, "init" | "identify" | "capture" | "captureException" | "reset">;
 
+const CONFIG_TIMEOUT_MS = 5_000;
+
 const AnalyticsConfig = z.object({
   token: z.string().regex(/^phc_[A-Za-z0-9]+$/),
   host: z.literal("https://eu.i.posthog.com"),
@@ -77,7 +79,10 @@ export function createAnalytics(loadSdk: () => Promise<AnalyticsSdk>) {
     if (!pending) {
       const generation = identityGeneration;
       pending = (async () => {
-        const response = await fetch("/api/analytics-config", { cache: "no-store" });
+        const response = await fetch("/api/analytics-config", {
+          cache: "no-store",
+          signal: AbortSignal.timeout(CONFIG_TIMEOUT_MS),
+        });
 
         if (!response.ok) throw new Error("Analytics configuration unavailable");
         const parsed = AnalyticsConfig.safeParse(await response.json());
