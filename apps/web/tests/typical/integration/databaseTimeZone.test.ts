@@ -119,6 +119,12 @@ describe.each(["Asia/Kolkata", "America/Los_Angeles"])(
         try {
           await useTimeZone(database, zone);
 
+          const { rows } = await database.db.execute<{ zone: string }>(
+            sql`SELECT current_setting('timezone') AS zone`,
+          );
+
+          expect(rows[0]!.zone).toBe(zone);
+
           await database.db.execute(sql`
             INSERT INTO "user" ("id", "name", "email", "createdAt", "updatedAt")
             VALUES ('ana', 'Ana', 'ana@exemplo.test', '2026-12-01 09:00:00.123', '2026-12-02 09:00:00')`);
@@ -128,8 +134,9 @@ describe.each(["Asia/Kolkata", "America/Los_Angeles"])(
           await database.db.execute(sql`
             INSERT INTO "account" ("id", "accountId", "providerId", "userId", "accessTokenExpiresAt",
               "refreshTokenExpiresAt", "createdAt", "updatedAt")
-            VALUES ('a', 'a', 'google', 'ana', '2026-12-05 09:00:00', NULL, '2026-12-06 09:00:00',
-              '2026-12-07 09:00:00')`);
+            VALUES ('a', 'a', 'google', 'ana', '2026-12-05 09:00:00', '2027-11-07 09:30:00',
+              '2026-12-06 09:00:00', '2026-12-07 09:00:00'),
+              ('b', 'b', 'google', 'ana', NULL, NULL, '2026-12-06 09:00:00', '2026-12-07 09:00:00')`);
           await database.db.execute(sql`
             INSERT INTO "verification" ("id", "identifier", "value", "expiresAt", "createdAt", "updatedAt")
             VALUES ('v', 'i', 'v', '2026-12-08 09:00:00', '2026-12-09 09:00:00', '2026-12-10 09:00:00')`);
@@ -149,13 +156,14 @@ describe.each(["Asia/Kolkata", "America/Los_Angeles"])(
               updatedAt: new Date("2026-12-04T09:00:00Z"),
             },
           ]);
-          expect(await database.db.select().from(account)).toMatchObject([
+          expect(await database.db.select().from(account).orderBy(account.id)).toMatchObject([
             {
               accessTokenExpiresAt: new Date("2026-12-05T09:00:00Z"),
-              refreshTokenExpiresAt: null,
+              refreshTokenExpiresAt: new Date("2027-11-07T09:30:00Z"),
               createdAt: new Date("2026-12-06T09:00:00Z"),
               updatedAt: new Date("2026-12-07T09:00:00Z"),
             },
+            { accessTokenExpiresAt: null, refreshTokenExpiresAt: null },
           ]);
           expect(await database.db.select().from(verification)).toMatchObject([
             {
