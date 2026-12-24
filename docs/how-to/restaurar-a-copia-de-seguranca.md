@@ -18,7 +18,7 @@ A reposição em produção é só do responsável do produto, à mão. Um agent
 ## 0. Preparar (uma vez)
 
 1. No Cloudflare R2, crie um bucket privado, na jurisdição «European Union (EU)» e na classe «Standard» (a única com espaço gratuito), e uma chave de acesso com «Object Read & Write» só para esse bucket.
-2. Instale o `age` e gere o par de chaves com `age-keygen`. Guarde a linha `AGE-SECRET-KEY-…` no gestor de senhas. A chave pública começa por `age1`.
+2. Instale o `age` e gere o par de chaves com `age-keygen`. Guarde a linha `AGE-SECRET-KEY-…` no gestor de senhas. A chave pública começa por `age1`. Num `age` recente, use `age-keygen -pq=false`: o workflow instala o 1.1.1, que recusa as chaves `age1pq1…`.
 3. Dê uma senha de entrada ao `cairn_backup`. Ligue-se com o `psql` como dono da base, no endpoint direto do Neon, e execute `\password cairn_backup`. O papel só lê.
 4. No GitHub, crie o ambiente `backup-production`, limitado ao branch `main`, com:
 
