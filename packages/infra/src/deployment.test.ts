@@ -4,7 +4,7 @@ import {
   assistantOriginSettings,
   assistantSettings,
   assistantLoginPassword,
-  collectorPassword,
+  rolePassword,
   companySeedEnvironment,
   deploymentConfig,
   fictionalCompany,
@@ -210,10 +210,10 @@ describe("assistantLoginPassword", () => {
   });
 });
 
-describe("collectorPassword", () => {
+describe.each(["CAIRN_COLLECTOR_PASSWORD", "CAIRN_BACKUP_PASSWORD"] as const)("%s", (name) => {
   it("accepts 32 to 128 letters, digits and hyphens", () => {
-    expect(collectorPassword("a".repeat(32))).toBe("a".repeat(32));
-    expect(collectorPassword(`A-9${"b".repeat(125)}`)).toHaveLength(128);
+    expect(rolePassword(name, "a".repeat(32))).toBe("a".repeat(32));
+    expect(rolePassword(name, `A-9${"b".repeat(125)}`)).toHaveLength(128);
   });
 
   it.each([
@@ -223,13 +223,13 @@ describe("collectorPassword", () => {
     ["a plus sign", `${"a".repeat(31)}+`],
     ["a slash", `${"a".repeat(31)}/`],
   ])("rejects %s", (_name, value) => {
-    expect(() => collectorPassword(value)).toThrow(/CAIRN_COLLECTOR_PASSWORD must be 32 to 128/);
+    expect(() => rolePassword(name, value)).toThrow(`${name} must be 32 to 128`);
   });
 
   it("never quotes the rejected value", () => {
     const value = `${"secret-".repeat(5)}+`;
 
-    expect(() => collectorPassword(value)).toThrow(
+    expect(() => rolePassword(name, value)).toThrow(
       expect.objectContaining({ message: expect.not.stringContaining("secret") }),
     );
   });

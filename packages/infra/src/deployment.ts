@@ -170,11 +170,12 @@ export function assistantLoginPassword(value: string) {
   return present;
 }
 
-export function collectorPassword(value: string) {
+export function rolePassword(
+  name: "CAIRN_BACKUP_PASSWORD" | "CAIRN_COLLECTOR_PASSWORD",
+  value: string,
+) {
   if (!/^[A-Za-z0-9-]{32,128}$/.test(value)) {
-    throw new Error(
-      "CAIRN_COLLECTOR_PASSWORD must be 32 to 128 characters: letters, digits or hyphens",
-    );
+    throw new Error(`${name} must be 32 to 128 characters: letters, digits or hyphens`);
   }
 
   return value;

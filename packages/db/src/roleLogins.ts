@@ -1,7 +1,7 @@
 import { sql } from "drizzle-orm";
 import type { Database } from "./index";
 
-export const loginRoles = ["cairn_web", "cairn_collector"] as const;
+export const loginRoles = ["cairn_web", "cairn_collector", "cairn_backup"] as const;
 
 export type LoginRole = (typeof loginRoles)[number];
 
