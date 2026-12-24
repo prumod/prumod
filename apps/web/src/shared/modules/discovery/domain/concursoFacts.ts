@@ -10,8 +10,13 @@ function distinctPlaces(lotes: readonly ListedLote[]) {
   return [...new Map(lotes.map(({ place }) => [JSON.stringify(place), place])).values()];
 }
 
-/** All siblings, before the search filters. An obra description alone cannot identify a shared obra. */
-export function concursoFacts(lotes: readonly ListedLote[]) {
+/**
+ * All siblings, before the search filters. An obra description alone cannot identify a shared obra.
+ * The categorias and places come in the order of the lotes' numbers, whatever order the siblings
+ * arrive in: the database returns them in no fixed order.
+ */
+export function concursoFacts(siblings: readonly ListedLote[]) {
+  const lotes = siblings.toSorted((one, other) => one.numero - other.numero);
   const values = lotes.flatMap((lote) => (lote.valorCents === null ? [] : [lote.valorCents]));
   const distances = lotes.filter((lote) => lote.distanceKm !== null);
   const categories = [...new Set(lotes.map((lote) => lote.categoria))];
