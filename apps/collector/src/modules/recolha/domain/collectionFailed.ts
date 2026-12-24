@@ -1,3 +1,5 @@
+import { sqlStateOf } from "@prumod/shared/log";
+
 export const collectionFailureReasons = [
   "feedUnavailable",
   "anuncioUnavailable",
@@ -9,21 +11,6 @@ export const collectionFailureReasons = [
 export type CollectionFailureReason = (typeof collectionFailureReasons)[number];
 
 const safeClassName = /^[A-Za-z][A-Za-z0-9_]{0,63}$/;
-const sqlStateCode = /^[0-9A-Z]{5}$/;
-
-type DriverError = Error & { readonly code?: string };
-
-export function sqlStateOf(error: Error): string | null {
-  let current: DriverError | undefined = error;
-
-  for (let depth = 0; depth < 5 && current !== undefined; depth += 1) {
-    if (current.code !== undefined && sqlStateCode.test(current.code)) return current.code;
-
-    current = current.cause instanceof Error ? current.cause : undefined;
-  }
-
-  return null;
-}
 
 type CollectionFailed = {
   event: "collection_failed";

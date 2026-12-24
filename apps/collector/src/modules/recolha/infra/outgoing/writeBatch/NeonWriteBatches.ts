@@ -1,6 +1,6 @@
 import type { Database } from "@prumod/db";
 import type { BatchItem } from "drizzle-orm/batch";
-import { sqlStateOf } from "../../../domain/collectionFailed";
+import { sqlStateOf } from "@prumod/shared/log";
 import { WriteConflict, WriteRejected } from "../../../domain/writeBatch.unitOfWork";
 import type { WriteBatch, WriteBatches } from "../../../domain/writeBatch.unitOfWork";
 

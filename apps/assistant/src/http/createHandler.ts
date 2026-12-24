@@ -1,14 +1,18 @@
 import { createHash } from "node:crypto";
 import type { Database } from "@prumod/db";
+import { describeError, type Log } from "@prumod/shared/log";
 import { verifyAssertion } from "../assertion/verifyAssertion.ts";
 import type { AssistantConfig } from "../config/loadConfig.ts";
 import { readOwnedConversation } from "../database/assistantReads.ts";
 
 export const assertionHeader = "x-assistant-assertion";
 
+const requestIdHeader = "x-request-id";
+
 export type HandlerDeps = {
   readonly now: () => Date;
   readonly db: Database;
+  readonly log: Log;
 };
 
 type Refusal = "unauthorized" | "not_found" | "payload_too_large" | "internal_error";
@@ -25,6 +29,14 @@ const internalError = () => refuse("internal_error", 500);
 
 const conversationRoute =
   /^\/v1\/conversations\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
+
+const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+const requestIdOf = (request: Request): string | undefined => {
+  const requestId = request.headers.get(requestIdHeader);
+
+  return requestId !== null && uuid.test(requestId) ? requestId : undefined;
+};
 
 const sha256Hex = (bytes: ArrayBuffer) =>
   createHash("sha256").update(new Uint8Array(bytes)).digest("hex");
@@ -77,7 +89,14 @@ export const createHandler =
       sessionId: verified.value.sid,
       conversationId,
       now: deps.now(),
-    }).catch(() => undefined);
+    }).catch((cause: unknown) => {
+      deps.log.error("conversation_read_failed", {
+        requestId: requestIdOf(request),
+        ...describeError(cause),
+      });
+
+      return undefined;
+    });
 
     if (read === undefined) return internalError();
 

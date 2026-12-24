@@ -9,12 +9,15 @@ export type OriginRequestSettings = {
 
 export const assertionHeader = "x-assistant-assertion";
 
+export const requestIdHeader = "x-request-id";
+
 const ASSERTION_SECONDS = 60;
 
 export async function conversationRequest(
   settings: OriginRequestSettings,
   key: CryptoKey,
   read: { readonly sessionId: string; readonly conversationId: string; readonly now: Date },
+  requestId?: string,
 ): Promise<Request> {
   const path = `/v1/conversations/${read.conversationId}`;
 
@@ -27,7 +30,7 @@ export async function conversationRequest(
     exp: read.now.getTime() / 1000 + ASSERTION_SECONDS,
   });
 
-  return new Request(`https://${settings.hostname}${path}`, {
+  const request = new Request(`https://${settings.hostname}${path}`, {
     method: "GET",
     redirect: "manual",
     headers: {
@@ -36,4 +39,8 @@ export async function conversationRequest(
       [assertionHeader]: assertion,
     },
   });
+
+  if (requestId !== undefined) request.headers.set(requestIdHeader, requestId);
+
+  return request;
 }

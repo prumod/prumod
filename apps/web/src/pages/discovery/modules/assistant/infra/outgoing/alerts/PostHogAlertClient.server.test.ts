@@ -70,7 +70,13 @@ describe("an assistant alert", () => {
 
     await expect(client.send("assistant_model_failed")).resolves.toBeUndefined();
     expect(failed.mock.calls).toEqual([
-      [JSON.stringify({ event: "alert_send_failed", alert: "assistant_model_failed" })],
+      [
+        JSON.stringify({
+          event: "alert_send_failed",
+          alert: "assistant_model_failed",
+          errorClass: "TypeError",
+        }),
+      ],
     ]);
   });
 });

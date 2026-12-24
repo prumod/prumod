@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, type MockInstance, vi } from "vitest";
 import { createWorkersAI } from "workers-ai-provider";
 import { z } from "zod";
+import { Log } from "@prumod/shared/log";
 import { AiSdkAssistantRuntime } from "./AiSdkAssistantRuntime.server.js";
 
 const request = {
@@ -84,5 +85,56 @@ describe("a Workers AI failure through the real provider", () => {
     });
     expect(calls.count).toBe(1);
     expect(loggedStatusCodes(errors)).toEqual([429]);
+  });
+});
+
+describe("a tool that throws", () => {
+  it("logs the tool's failure once, with the request id and without the error's text", async () => {
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    vi.spyOn(console, "log").mockImplementation(() => {});
+
+    const binding = {
+      run: async () => ({
+        response: "",
+        tool_calls: [{ id: "call-1", name: "listLotes", arguments: "{}" }],
+        usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
+      }),
+    };
+
+    // SAFETY: the provider calls only `run` on the binding.
+    const runtime = new AiSdkAssistantRuntime(
+      createWorkersAI({ binding: binding as never })("model"),
+      {},
+      undefined,
+      new Log({ requestId: "request-1" }),
+    );
+
+    const failing = {
+      ...request.tools,
+      definitions: () => [
+        { name: "listLotes", description: "", inputSchema: z.object({}), kind: "read" as const },
+      ],
+      call: async () =>
+        Promise.reject(
+          new Error("Failed query: select\nparams: Rua do Segredo", { cause: new TypeError("x") }),
+        ),
+    };
+
+    await expect(runtime.run({ ...request, tools: failing, maxSteps: 3 })).resolves.toMatchObject({
+      outcome: "unavailable",
+      unavailableReason: "error",
+    });
+    expect(errors.mock.calls).toEqual([
+      [
+        JSON.stringify({
+          event: "assistant_tool_failed",
+          requestId: "request-1",
+          toolName: "listLotes",
+          errorClass: "Error",
+          causeClass: "TypeError",
+        }),
+      ],
+    ]);
   });
 });

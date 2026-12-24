@@ -248,7 +248,7 @@ Run commands from the repository root with Bun 1.3.14:
 
 ## Observability test boundary
 
-No test covers analytics configuration gating, SDK privacy options, identity/reset behavior, or request-ID/error sanitization; their tests were deleted as helpers. Hosted ingestion, replay privacy in a real recording, Cloudflare trace lookup, and source-map remapping are also unverified. See the dated evidence below and the [diagnostic guide](docs/how-to/investigate-application-failure.md) for the live checks and their limits.
+Typical tests kept by the design's safeguard «an alert event or a log carries content»: `packages/shared/src/log/log.test.ts` (an error is described by its classes and SQLSTATE), `packages/auth/src/authLog.test.ts` (Better Auth's messages lose their values) and `apps/web/tests/typical/integration/failureLog.test.ts` (on the compiled Worker, a failed query leaves one line and one alert under the answer's `X-Request-ID`, and neither the log nor the answer holds its SQL or parameters). No test covers analytics configuration gating, SDK privacy options, or identity/reset behavior; their tests were deleted as helpers. Hosted ingestion, replay privacy in a real recording, Cloudflare trace lookup, and source-map remapping are also unverified. See the dated evidence below and the [diagnostic guide](docs/how-to/investigate-application-failure.md) for the live checks and their limits.
 
 ## Feature-structure verification limits
 
