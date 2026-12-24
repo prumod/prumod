@@ -1109,6 +1109,7 @@ export function makeConfirmUseCase(
     listLotes: makeListLotes(world),
     catalogue: makeCatalogue(world, makeListLotes(world)),
     runtime,
+    alerts: (world.alerts ??= new InMemoryAlertClientSpy()),
     modelInput: world.modelInput,
     subrequestLimit: world.subrequestLimit,
   });

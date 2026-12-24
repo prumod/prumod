@@ -6,6 +6,7 @@ import { changeAccessStatusOf } from "../../infra/incoming/http/refusalStatus.js
 import { createAccessContextRepositories } from "../../../../../compositionRoot.server.js";
 import { getRuntime } from "../../../../../runtime.server.js";
 import { ChangeAccessUseCase } from "./changeAccess.useCase.js";
+import { validInput } from "../../../../api/validInput.js";
 
 const ChangeAccessInput = z.object({
   userId: z.string().min(1).max(255),
@@ -17,7 +18,7 @@ function refused(status: HttpStatusCode, error: string) {
 }
 
 export const changeAccess = createServerFn({ method: "POST" })
-  .validator(ChangeAccessInput)
+  .validator(validInput(ChangeAccessInput))
   .handler(async ({ data }) => {
     const runtime = getRuntime();
 

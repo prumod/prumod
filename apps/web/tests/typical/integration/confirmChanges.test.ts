@@ -219,6 +219,115 @@ describe("a confirmed change applies against the data at that moment", () => {
   });
 });
 
+describe("a failure after the person confirms is not silent", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  const renameThen = (resumed: () => Promise<AssistantRunOutput>) =>
+    worldWith([], async (request) => {
+      if (isResumed(request)) return resumed();
+
+      await request.tools.call("updateCompanyProfile", { name: "Prumod Leiria" });
+
+      return waiting(request);
+    });
+
+  const errorsLogged = () => vi.spyOn(console, "error").mockImplementation(() => {});
+
+  it("logs an error that stops the resumed run and raises the alert, and keeps the applied change", async () => {
+    const logged = errorsLogged();
+
+    const world = renameThen(async () => {
+      throw new TypeError("Resumed run failed with private text.");
+    });
+
+    await askAna(world, "muda o nome da empresa para Prumod Leiria");
+
+    const message = await confirmAll(world);
+
+    // result verification
+    expect(message.outcome).toBe("unavailable");
+    expect(await companyName(world)).toBe("Prumod Leiria");
+    // communication verification: the error class only
+    expect(world.alerts?.sent).toEqual(["assistant_model_failed"]);
+    expect(logged.mock.calls).toEqual([
+      [JSON.stringify({ event: "assistant_loop_failed", errorClass: "TypeError" })],
+    ]);
+  });
+
+  it.each([
+    ["error", ["assistant_model_failed"]],
+    ["spendLimit", ["assistant_spend_limit_reached"]],
+    ["dailyLimit", []],
+  ] as const)("raises for a model unavailable by %s the alerts %j", async (reason, alerts) => {
+    const world = renameThen(async () => ({
+      outcome: "unavailable",
+      reply: "O assistente não está disponível agora.",
+      modelMessages: [],
+      unavailableReason: reason,
+    }));
+
+    await askAna(world, "muda o nome da empresa para Prumod Leiria");
+    await confirmAll(world);
+
+    // communication verification
+    expect(world.alerts?.sent).toEqual(alerts);
+  });
+
+  it("reports the work's own error when releasing the claim fails too, and logs the release", async () => {
+    const logged = errorsLogged();
+    const world = renameThen(async () => done());
+
+    await askAna(world, "muda o nome da empresa para Prumod Leiria");
+
+    const conversations = world.store.conversations();
+
+    vi.spyOn(conversations, "saveConfirmation").mockRejectedValueOnce(
+      new Error("The save failed."),
+    );
+    vi.spyOn(conversations, "releaseRequest").mockRejectedValueOnce(
+      new RangeError("The release failed."),
+    );
+
+    // result verification
+    await expect(confirmAll(world)).rejects.toThrow("The save failed.");
+    expect(logged.mock.calls).toEqual([
+      [JSON.stringify({ event: "assistant_claim_release_failed", errorClass: "RangeError" })],
+    ]);
+  });
+
+  it("reports a failed write's own error when settling it fails too, and logs the settling", async () => {
+    const logged = errorsLogged();
+    const world = renameThen(async () => done());
+
+    await askAna(world, "muda o nome da empresa para Prumod Leiria");
+    await ensureSeeded(world);
+
+    const companies = world.store.companies();
+    const get = companies.get.bind(companies);
+    let written = false;
+
+    vi.spyOn(companies, "save").mockImplementation(async () => {
+      written = true;
+
+      throw new Error("The write failed.");
+    });
+
+    vi.spyOn(companies, "get").mockImplementation(async (id) => {
+      if (written) throw new RangeError("The read failed.");
+
+      return get(id);
+    });
+
+    // result verification
+    await expect(confirmAll(world)).rejects.toThrow("The write failed.");
+    expect(logged.mock.calls).toEqual([
+      [JSON.stringify({ event: "assistant_settle_failed", errorClass: "RangeError" })],
+    ]);
+  });
+});
+
 describe("a confirmed change is recorded as soon as it is applied (risk gate 3, blocker 2)", () => {
   const rename = (...names: string[]) =>
     worldWith([], async (request) => {

@@ -310,9 +310,17 @@ export function assistantProviderOf(env: AssistantEnvironment): AssistantProvide
     return choice.kind === "anthropic" && choice.baseURL !== undefined
       ? "anthropic-compatible"
       : choice.kind;
-  } catch {
+  } catch (error) {
     // A configuration that cannot build a runtime sends nothing to any provider, and the page that
-    // describes it must still render (the assistant itself fails on that configuration).
+    // describes it must still render (the assistant itself fails on that configuration). The line
+    // names the error class only: the message may quote a configured value.
+    console.error(
+      JSON.stringify({
+        event: "assistant_misconfigured",
+        errorClass: error instanceof Error ? error.name : "unknown",
+      }),
+    );
+
     return "unconfigured";
   }
 }
@@ -604,6 +612,7 @@ export function createServices(database: Database, env: AssistantEnvironment, re
         listLotes,
         catalogue: assistantCatalogue(),
         runtime,
+        alerts: createAlertClient(env),
         modelInput: new ModelInput(historyTokenLimit),
       });
     },

@@ -4,6 +4,7 @@ import * as schema from "@prumod/db/schema/auth";
 import { betterAuth } from "better-auth";
 import { tanstackStartCookies } from "better-auth/tanstack-start";
 import { guestSignIn, type GuestRole } from "./guestSignIn.js";
+import { reliableSignOut } from "./reliableSignOut.js";
 
 export { guestIdentities, guestRoles, type GuestRole } from "./guestSignIn.js";
 
@@ -110,6 +111,7 @@ export function authOptions(env: AuthConfig, database: Database) {
     // The cookie plugin stays last, so it sees the cookies the other plugins set.
     plugins: [
       guestSignIn({ roles: env.GUEST_ROLES, onlyGuests: env.READ_ONLY }),
+      reliableSignOut(),
       tanstackStartCookies(),
     ],
   };

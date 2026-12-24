@@ -13,6 +13,7 @@ export const HttpStatus = {
   TooManyRequests: 429,
   /** Not standard: the status that Cloudflare and nginx log when the client closed the request. */
   ClientClosedRequest: 499,
+  InternalServerError: 500,
   ServiceUnavailable: 503,
 } as const;
 

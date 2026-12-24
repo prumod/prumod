@@ -37,6 +37,21 @@ function safeFrames(cause: unknown) {
     .slice(0, 5);
 }
 
+/** Logs an unexpected failure by its class and frames, without its message, which can hold data. */
+export function logRequestFailure(
+  request: { operation: string; requestId: string; revision?: string },
+  started: number,
+  cause: unknown,
+) {
+  console.error({
+    event: "request_failed",
+    ...request,
+    durationMs: Math.round(performance.now() - started),
+    errorType: errorType(cause),
+    stack: safeFrames(cause),
+  });
+}
+
 export async function handleRequest(
   operation: string,
   revision: string,
@@ -49,24 +64,15 @@ export async function handleRequest(
   try {
     response = await action();
   } catch (error) {
-    if (error instanceof SyntaxError) {
-      response = Response.json({ error: "Invalid JSON." }, { status: 400 });
-    } else {
-      const cause = error instanceof DependencyUnavailable ? error.cause : error;
-      console.error({
-        event: "request_failed",
-        operation,
-        requestId,
-        revision,
-        durationMs: Math.round(performance.now() - started),
-        errorType: errorType(cause),
-        stack: safeFrames(cause),
-      });
-      response =
-        error instanceof DependencyUnavailable
-          ? Response.json({ status: "unavailable" }, { status: 503 })
-          : Response.json({ error: "Request failed. Try again." }, { status: 500 });
-    }
+    logRequestFailure(
+      { operation, requestId, revision },
+      started,
+      error instanceof DependencyUnavailable ? error.cause : error,
+    );
+    response =
+      error instanceof DependencyUnavailable
+        ? Response.json({ status: "unavailable" }, { status: 503 })
+        : Response.json({ error: "Request failed. Try again." }, { status: 500 });
   }
 
   response.headers.set("Cache-Control", "no-store");
