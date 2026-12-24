@@ -12,11 +12,17 @@ function withTimeout(provider: SocialProvider, ms: number): SocialProvider {
     ...provider,
     validateAuthorizationCode: (data) =>
       untilAborted(provider.validateAuthorizationCode(data), AbortSignal.timeout(ms)),
+    getUserInfo: (data) => untilAborted(provider.getUserInfo(data), AbortSignal.timeout(ms)),
   };
 
   if (provider.refreshAccessToken !== undefined) {
-    bounded.refreshAccessToken = (data) =>
-      untilAborted(provider.refreshAccessToken!(data), AbortSignal.timeout(ms));
+    bounded.refreshAccessToken = (data, context) =>
+      untilAborted(provider.refreshAccessToken!(data, context), AbortSignal.timeout(ms));
+  }
+
+  if (provider.revokeToken !== undefined) {
+    bounded.revokeToken = (token) =>
+      untilAborted(provider.revokeToken!(token), AbortSignal.timeout(ms));
   }
 
   if (idToken === undefined || !("jwks" in idToken)) return bounded;

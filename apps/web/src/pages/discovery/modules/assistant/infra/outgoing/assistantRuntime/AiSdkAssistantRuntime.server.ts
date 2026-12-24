@@ -43,8 +43,17 @@ const DEFAULT_TIMEOUTS: ModelTimeouts = { callMs: 60_000, runMs: 120_000, summar
 
 const RETRY_DELAY_MS = 1_000;
 
-const waitBeforeRetry = () =>
-  new Promise<void>((resolve) => setTimeout(resolve, RETRY_DELAY_MS * (0.5 + Math.random())));
+const waitBeforeRetry = (signal: AbortSignal) => {
+  let timer: ReturnType<typeof setTimeout>;
+  const clear = () => clearTimeout(timer);
+
+  const waiting = new Promise<void>((resolve) => {
+    timer = setTimeout(resolve, RETRY_DELAY_MS * (0.5 + Math.random()));
+    signal.addEventListener("abort", clear, { once: true });
+  });
+
+  return waiting.finally(() => signal.removeEventListener("abort", clear));
+};
 
 function withTimeout(signal: AbortSignal | undefined, ms: number): AbortSignal {
   const timeout = AbortSignal.timeout(ms);
@@ -428,7 +437,7 @@ export class AiSdkAssistantRuntime implements AssistantRuntime {
 
     for (let attempt = 1; attempt <= maxAttempts; attempt++) {
       try {
-        if (attempt > 1) await untilAborted(waitBeforeRetry(), deadline);
+        if (attempt > 1) await untilAborted(waitBeforeRetry(deadline), deadline);
         deadline.throwIfAborted();
 
         return { ok: true, value: await untilAborted(call(), deadline) };

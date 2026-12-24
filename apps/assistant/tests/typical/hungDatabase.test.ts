@@ -75,4 +75,14 @@ it("answers 500 soon, after one query, when the database accepts the query and n
   expect(elapsedMs).toBeGreaterThanOrEqual(240);
   expect(elapsedMs).toBeLessThan(2_000);
   expect(queriesReceived).toBe(1);
+
+  const secondStarted = performance.now();
+
+  const secondResponse = await handle(
+    new Request(`https://assistant.invalid${path}`, { headers: { [assertionHeader]: token } }),
+  );
+
+  expect(secondResponse.status).toBe(500);
+  expect(performance.now() - secondStarted).toBeGreaterThanOrEqual(240);
+  expect(queriesReceived).toBe(2);
 });

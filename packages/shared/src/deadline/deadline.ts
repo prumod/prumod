@@ -8,5 +8,5 @@ export function untilAborted<T>(work: PromiseLike<T>, signal: AbortSignal): Prom
     else signal.addEventListener("abort", onAbort, { once: true });
   });
 
-  return Promise.race([work, aborted]).finally(() => signal.removeEventListener("abort", onAbort));
+  return Promise.race([aborted, work]).finally(() => signal.removeEventListener("abort", onAbort));
 }
