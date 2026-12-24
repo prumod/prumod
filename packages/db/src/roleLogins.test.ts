@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkedPassword } from "./roleLogins";
+import { checkedPassword, loginRoles } from "./roleLogins";
 
 const password = "a".repeat(31) + "-0";
 
@@ -19,5 +19,11 @@ describe("checkedPassword", () => {
 
   it("accepts a long password of letters, digits and hyphens", () => {
     expect(checkedPassword("cairn_collector", password)).toBe(password);
+  });
+});
+
+describe("loginRoles", () => {
+  it("includes the read-only backup role", () => {
+    expect(loginRoles).toContain("cairn_backup");
   });
 });

@@ -17,9 +17,9 @@ A reposição em produção é só do responsável do produto, à mão. Um agent
 
 ## 0. Preparar (uma vez)
 
-1. No Cloudflare R2, crie um bucket privado, na jurisdição «European Union (EU)» e na classe «Standard» (a única com espaço gratuito), e uma chave de acesso com «Object Read & Write» só para esse bucket.
+1. Faça o deploy do estágio `production` com `packages/infra/alchemy.run.ts`. Alchemy cria o bucket privado `prumod-production-backups`, na jurisdição «European Union (EU)» e na classe «Standard», e conserva-o quando a stack é destruída. Também remove uploads multipart incompletos com mais de sete dias. A contagem de 30 cópias diárias e 12 mensais continua em `apps/backup/store.sh`, porque as regras de ciclo de vida do R2 não expressam «manter os N mais recentes». Depois, no Cloudflare R2, crie uma chave de acesso com «Object Read & Write» só para esse bucket.
 2. Instale o `age` e gere o par de chaves com `age-keygen`. Guarde a linha `AGE-SECRET-KEY-…` no gestor de senhas. A chave pública começa por `age1`. Num `age` recente, use `age-keygen -pq=false`: o workflow instala o 1.1.1, que recusa as chaves `age1pq1…`.
-3. Dê uma senha de entrada ao `cairn_backup`. Ligue-se com o `psql` como dono da base, no endpoint direto do Neon, e execute `\password cairn_backup`. O papel só lê.
+3. Configure `CAIRN_BACKUP_PASSWORD` no ambiente GitHub usado pelo deploy de produção. O deploy Alchemy dá essa senha ao `cairn_backup` através de `packages/db/scripts/giveRoleLogins.ts`; o papel só lê. Use a mesma senha na URL que será guardada em `BACKUP_DATABASE_URL`.
 4. No GitHub, crie o ambiente `backup-production`, limitado ao branch `main`, com:
 
    | Tipo     | Nome                                       | Valor                                                                                       |
@@ -31,6 +31,8 @@ A reposição em produção é só do responsável do produto, à mão. Um agent
    | Variável | `BACKUP_AGE_RECIPIENT`                     | A chave pública `age1…`                                                                     |
 
 5. Execute o workflow «Daily backup» à mão, em **Actions**, e faça as secções 1 e 2 uma vez. Só isto prova que a chave privada abre as cópias.
+
+Alchemy não gere os segredos do ambiente GitHub, a chave privada `age` nem o monitor Healthchecks.io. Esses valores ficam no GitHub e no gestor de senhas, fora do estado Alchemy. O endpoint e as chaves de acesso R2 também continuam a ser configurados no ambiente `backup-production` do GitHub.
 
 ## 1. Abrir uma cópia
 

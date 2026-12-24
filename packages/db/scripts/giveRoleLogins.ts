@@ -8,6 +8,7 @@ const environment = z
     DATABASE_URL: z.string().min(1),
     CAIRN_WEB_PASSWORD: z.string().min(1),
     CAIRN_COLLECTOR_PASSWORD: z.string(),
+    CAIRN_BACKUP_PASSWORD: z.string(),
     ASSISTANT_LOGIN_ROLE: z.string(),
     CAIRN_ASSISTANT_PASSWORD: z.string(),
   })
@@ -19,6 +20,9 @@ await giveRoleLogin(db, "cairn_web", environment.CAIRN_WEB_PASSWORD);
 
 if (environment.CAIRN_COLLECTOR_PASSWORD !== "")
   await giveRoleLogin(db, "cairn_collector", environment.CAIRN_COLLECTOR_PASSWORD);
+
+if (environment.CAIRN_BACKUP_PASSWORD !== "")
+  await giveRoleLogin(db, "cairn_backup", environment.CAIRN_BACKUP_PASSWORD);
 
 if (environment.CAIRN_ASSISTANT_PASSWORD !== "")
   await giveAssistantLogin(
