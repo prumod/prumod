@@ -54,7 +54,20 @@ jobs:
           POSTHOG_PROJECT_TOKEN: ${{ secrets.POSTHOG_PROJECT_TOKEN }}
           GIT_SHA: ${{ github.sha }}
           CI: "true"
-        run: bun run --cwd packages/infra deploy:production --yes
+        working-directory: packages/infra
+        shell: bash
+        run: |
+          set -euo pipefail
+          NO_COLOR=1 bun node_modules/alchemy/bin/cli.js plan --stage production --no-input 2>&1 | awk '
+            { print }
+            /\[database\] / { database++; safe += ($0 ~ /\[database\] (noop|update)$/) }
+            END {
+              if (database != 1 || safe != 1) {
+                print "::error::Expected one database update or noop in the Alchemy plan."
+                exit 1
+              }
+            }'
+          bun run deploy:production --yes
       - name: Verify deployed revision is ready
         env:
           GIT_SHA: ${{ github.sha }}
