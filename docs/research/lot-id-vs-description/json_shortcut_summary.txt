@@ -1,0 +1,2 @@
+LOT-prefixed numLot only: notices 1856, lots 22178; flagged (B-E) notices 19 = 1.02%, lots 144 = 0.65%; classes {'CONSISTENT': 14629, 'NO_REF': 7395, 'F_CADASTRAL': 10, 'B_LABEL_DIFFERS': 101, 'C_SUBLABEL_DIFFERS': 38, 'D_EMBEDDED_DIFFERS': 4, 'E_LABEL_OK_PLUS_OTHER': 1}
+LOT-prefixed or plain-digit numLot: notices 19796, lots 176575; flagged (B-E) notices 201 = 1.02%, lots 1713 = 0.97%; classes {'CONSISTENT': 108630, 'NO_REF': 66161, 'B_LABEL_DIFFERS': 1152, 'D_EMBEDDED_DIFFERS': 364, 'F_CADASTRAL': 71, 'C_SUBLABEL_DIFFERS': 153, 'E_LABEL_OK_PLUS_OTHER': 44}
