@@ -1,4 +1,5 @@
 import { createDb } from "@prumod/db";
+import { Log } from "@prumod/shared/log";
 import { loadConfig } from "./config/loadConfig.ts";
 import { createHandler } from "./http/createHandler.ts";
 
@@ -24,5 +25,6 @@ Bun.serve({
   fetch: createHandler(config, {
     now: () => new Date(),
     db: createDb({ DATABASE_URL: config.databaseUrl }),
+    log: new Log({ stage: config.stage }),
   }),
 });

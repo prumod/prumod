@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { protect } from "../../../application.server.js";
 import { ENV } from "../../../env.server.js";
 import { getRuntime } from "../../../runtime.server.js";
 import { enforceRateLimit } from "../../../shared/api/rateLimit.server.js";
@@ -40,8 +41,8 @@ async function handle(request: Request) {
 export const Route = createFileRoute("/api/auth/$")({
   server: {
     handlers: {
-      GET: ({ request }) => handle(request),
-      POST: ({ request }) => handle(request),
+      GET: ({ request }) => protect("auth", request, () => handle(request)),
+      POST: ({ request }) => protect("auth", request, () => handle(request)),
       PUT: () => notFound(),
       PATCH: () => notFound(),
       DELETE: () => notFound(),

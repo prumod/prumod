@@ -1,8 +1,10 @@
 import { drizzleAdapter } from "@better-auth/drizzle-adapter/relations-v2";
 import type { Database } from "@prumod/db";
+import type { Log } from "@prumod/shared/log";
 import * as schema from "@prumod/db/schema/auth";
 import { betterAuth } from "better-auth";
 import { tanstackStartCookies } from "better-auth/tanstack-start";
+import { authLogging } from "./authLog.js";
 import { guestSignIn, type GuestRole } from "./guestSignIn.js";
 
 export { guestIdentities, guestRoles, type GuestRole } from "./guestSignIn.js";
@@ -71,7 +73,9 @@ async function verifyTestGoogleIdToken(token: string, secret: string, clientId: 
   );
 }
 
-export function authOptions(env: AuthConfig, database: Database) {
+export function authOptions(env: AuthConfig, database: Database, log: Log) {
+  const { logger, onError } = authLogging(log);
+
   const testSecret =
     env.APP_ENV === "test" && env.GOOGLE_TEST_ID_TOKEN_SECRET
       ? env.GOOGLE_TEST_ID_TOKEN_SECRET
@@ -94,7 +98,8 @@ export function authOptions(env: AuthConfig, database: Database) {
     trustedOrigins: [env.APP_ORIGIN],
     secret: env.BETTER_AUTH_SECRET,
     baseURL: env.APP_ORIGIN,
-    onAPIError: { errorURL: "/" },
+    onAPIError: { errorURL: "/", onError },
+    logger,
     socialProviders: google ? { google } : {},
     session: { cookieCache: { enabled: false } },
     plugins: [
@@ -104,8 +109,8 @@ export function authOptions(env: AuthConfig, database: Database) {
   };
 }
 
-export function createAuth(env: AuthConfig, database: Database) {
-  return betterAuth(authOptions(env, database));
+export function createAuth(env: AuthConfig, database: Database, log: Log) {
+  return betterAuth(authOptions(env, database, log));
 }
 
 export type Auth = ReturnType<typeof createAuth>;

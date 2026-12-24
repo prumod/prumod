@@ -10,6 +10,7 @@ import {
   type SystemModelMessage,
   type ToolSet,
 } from "ai";
+import { describeError, Log } from "@prumod/shared/log";
 import { z } from "zod";
 import type { ActionInputPayload } from "../../../../../../../shared/actions/actions.js";
 import type {
@@ -109,12 +110,10 @@ const REJECTED_CALL_RESULT: ActionInputPayload = {
   effect: "Os argumentos fornecidos para a ação são inválidos.",
 };
 
-function toolCallFailed(toolName: string): Error {
-  return Object.assign(new Error(`The tool call ${toolName} failed.`), { name: "ToolCallFailed" });
-}
-
-function logToolFailure(toolName: string, errorClass: string) {
-  console.error(JSON.stringify({ event: "assistant_tool_failed", toolName, errorClass }));
+class ToolCallFailed extends Error {
+  constructor(toolName: string) {
+    super(`The tool call ${toolName} failed.`);
+  }
 }
 
 const payloadOrEmpty = jsonPayloadSchema.catch({});
@@ -206,25 +205,23 @@ export type AiSdkModelSettings = {
   readonly cacheBreakpoint?: ProviderOptions;
 };
 
-function logModelCall(call: "run" | "summarize", usage: LanguageModelUsage) {
-  console.log(
-    JSON.stringify({
-      event: "assistant_model_call",
-      call,
-      inputTokens: usage.inputTokens ?? null,
-      cachedInputTokens: usage.inputTokenDetails.cacheReadTokens ?? null,
-      cacheWriteTokens: usage.inputTokenDetails.cacheWriteTokens ?? null,
-      outputTokens: usage.outputTokens ?? null,
-    }),
-  );
-}
-
 export class AiSdkAssistantRuntime implements AssistantRuntime {
   constructor(
     private readonly model: LanguageModel,
     private readonly settings: AiSdkModelSettings = {},
     private readonly now: () => Date = () => new Date(),
+    private readonly log = new Log(),
   ) {}
+
+  private logModelCall(call: "run" | "summarize", usage: LanguageModelUsage) {
+    this.log.info("assistant_model_call", {
+      call,
+      inputTokens: usage.inputTokens ?? null,
+      cachedInputTokens: usage.inputTokenDetails.cacheReadTokens ?? null,
+      cacheWriteTokens: usage.inputTokenDetails.cacheWriteTokens ?? null,
+      outputTokens: usage.outputTokens ?? null,
+    });
+  }
 
   private instructions(text: string): SystemModelMessage {
     return { role: "system", content: text, providerOptions: this.settings.cacheBreakpoint };
@@ -262,7 +259,10 @@ export class AiSdkAssistantRuntime implements AssistantRuntime {
             return result;
           } catch (error) {
             failedTool = definition.name;
-            logToolFailure(definition.name, error instanceof Error ? error.name : "unknown");
+            this.log.error("assistant_tool_failed", {
+              toolName: definition.name,
+              ...describeError(error),
+            });
 
             return TOOL_FAILED_RESULT;
           }
@@ -273,7 +273,7 @@ export class AiSdkAssistantRuntime implements AssistantRuntime {
     const mappedMessages = this.messages(request.messages);
 
     const stopIfToolFailed = () => {
-      if (failedTool !== null) throw toolCallFailed(failedTool);
+      if (failedTool !== null) throw new ToolCallFailed(failedTool);
     };
 
     const attempted = await this.withOneRetry(
@@ -314,7 +314,7 @@ export class AiSdkAssistantRuntime implements AssistantRuntime {
           maxRetries: 0,
           providerOptions: this.settings.callOptions,
           abortSignal: request.signal,
-          onStepEnd: (step) => logModelCall("run", step.usage),
+          onStepEnd: (step) => this.logModelCall("run", step.usage),
         });
 
         stopIfToolFailed();
@@ -353,7 +353,7 @@ export class AiSdkAssistantRuntime implements AssistantRuntime {
           maxRetries: 0,
           providerOptions: this.settings.callOptions,
           abortSignal: request.signal,
-          onStepEnd: (step) => logModelCall("summarize", step.usage),
+          onStepEnd: (step) => this.logModelCall("summarize", step.usage),
         });
 
         return result.text.trim();
@@ -389,15 +389,13 @@ export class AiSdkAssistantRuntime implements AssistantRuntime {
 
         if (classified.retryable && attempt < maxAttempts && canRestart()) continue;
 
-        console.error(
-          JSON.stringify({
-            event: "assistant_provider_failed",
+        if (!(err instanceof ToolCallFailed))
+          this.log.error("assistant_provider_failed", {
             statusCode: APICallError.isInstance(err) ? err.statusCode : undefined,
-            errorClass: err.name,
+            ...describeError(err),
             reason: classified.reason,
             attempt,
-          }),
-        );
+          });
 
         return { ok: false, classified };
       }

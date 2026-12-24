@@ -70,6 +70,14 @@ Every analytics and error-reporting call swallows its own errors. Error reportin
 
 Applies to: `analytics/analytics.ts`
 
+#### An unexpected failure leaves one line and never reaches the browser raw
+
+Without `start.ts`, Start logs nothing when a server function throws and sends the raw error to the browser, and a failed query's message holds its SQL and parameters. Start also protects server functions from cross-site requests by itself only while the app has no start instance, so `start.ts` registers that protection. `RequestFailed` has an HTTP status because Start prints an uncaught error that has none, message included. A validator's refusal reaches the app as a plain `Error` whose message is the JSON of the schema's issues, so only its text tells it apart. `Log` does not redact: an error reaches it only through `describeError`. A SQLSTATE always holds a digit, which tells it from a system code such as `EPIPE`.
+
+Better Auth prints raw errors by default, and what follows a colon, a quote or a bracket in its messages is a value, such as a session token, so only the fixed start is kept. Some of its calls pass the error itself as the message. A line without an error is a refusal that a caller can cause at will, so it is a warning.
+
+Applies to: `apps/web/src/start.ts`, `observability/observability.ts` (`RequestFailed`, `isInputRefusal`, `failureFields`, `requestLog`), `packages/shared/src/log/log.ts` (`Log`, `describeError`, `sqlStateOf`), `packages/auth/src/authLog.ts` (`authLogging`), `apps/web/tests/typical/integration/failureLog.test.ts`
+
 #### Controllers name HTTP statuses from one list
 
 A controller names a status by its entry in `HttpStatus`, never by its number ([#342](https://github.com/prumod/prumod/issues/342)), and only the statuses the app uses are listed. `ClientClosedRequest` (499) is not standard: it is the status Cloudflare and nginx log when the client closed the request.

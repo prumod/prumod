@@ -54,7 +54,11 @@ export const confirmChanges = createServerFn({ method: "POST" })
       );
     }
 
-    const result = await createServices(context.value.database, ENV).confirmChanges.execute(
+    const result = await createServices(
+      context.value.database,
+      ENV,
+      getRequest(),
+    ).confirmChanges.execute(
       {
         company: context.value.company,
         actor: { kind: "person", userId: context.value.user.id },

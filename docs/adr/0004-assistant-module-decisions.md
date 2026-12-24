@@ -232,7 +232,7 @@ Applies to: `infra/outgoing/assistantRuntime/providerUnavailability.ts` (`Record
 
 An unexpected tool failure, such as the database, is never shown to the model or the person. The tool returns a placeholder, the run stops before the next step, and the error that ends the run is named `ToolCallFailed` for the failure log.
 
-Applies to: `infra/outgoing/assistantRuntime/AiSdkAssistantRuntime.server.ts` (`TOOL_FAILED_RESULT`, `toolCallFailed`, `run`)
+Applies to: `infra/outgoing/assistantRuntime/AiSdkAssistantRuntime.server.ts` (`TOOL_FAILED_RESULT`, `ToolCallFailed`, `run`)
 
 #### A call the AI SDK rejects is refused by GuardedTools as a step
 
@@ -256,9 +256,9 @@ Applies to: `infra/outgoing/assistantRuntime/ScriptedAssistantRuntime.ts` (`Scri
 
 #### Logs and alerts carry no content and no person
 
-Every log line of the assistant is content-free: a model call logs token counts only; a tool or provider failure logs the tool, the status, the error class and the reason, never the message, the prompt or the reply, which may hold internal details or personal data. Alerts are content-free events that PostHog in the EU turns into an e-mail to the owner (design «Production monitoring», «A person's privacy»): the body holds only the project token and the event name, under one server distinct id so that no event names a person, and a test refuses any other key. Every alert is also a log line; with no project token (every stage but production) the log line is all it does. A failure to send is logged and never fails the request that raised it. The daily free allocation raises no alert.
+Every log line of the assistant is content-free: a model call logs token counts only; a tool or provider failure logs the tool, the status, the error class and the reason, never the message, the prompt or the reply, which may hold internal details or personal data. Alerts are content-free events that PostHog in the EU turns into an e-mail to the owner (design «Production monitoring», «A person's privacy»): the body holds only the project token and the event name, under one server distinct id so that no event names a person, and a test refuses any other key. Every alert is also a log line; with no project token (every stage but production) the log line is all it does. A failed tool is reported once, by its own line, and never as a provider failure. A person closing the page is not a failure. A failure to send is logged and never fails the request that raised it. The daily free allocation raises no alert.
 
-Applies to: `domain/assistantAlert.ts` (`AssistantAlert`, `AlertClient`), `infra/outgoing/alerts/PostHogAlertClient.server.ts` (`SERVER_DISTINCT_ID`, `alertEventBody`, `PostHogAlertClient`), `infra/outgoing/alerts/PostHogAlertClient.server.test.ts`, `infra/outgoing/assistantRuntime/AiSdkAssistantRuntime.server.ts` (`logToolFailure`, `logModelCall`, `withOneRetry`), `useCases/sendMessage/sendMessage.useCase.ts` (`ALERT_FOR`, `runTurn`)
+Applies to: `domain/assistantAlert.ts` (`AssistantAlert`, `AlertClient`), `infra/outgoing/alerts/PostHogAlertClient.server.ts` (`SERVER_DISTINCT_ID`, `alertEventBody`, `PostHogAlertClient`), `infra/outgoing/alerts/PostHogAlertClient.server.test.ts`, `infra/outgoing/assistantRuntime/AiSdkAssistantRuntime.server.ts` (`logModelCall`, `withOneRetry`), `useCases/sendMessage/sendMessage.useCase.ts` (`ALERT_FOR`, `runTurn`)
 
 #### The assistant origin is called with a signed assertion and never leaks its secrets
 

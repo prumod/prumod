@@ -1,3 +1,4 @@
+import { describeError, Log } from "@prumod/shared/log";
 import { err, Exception, ok, type Result } from "@prumod/shared/model";
 import type {
   Company,
@@ -51,6 +52,7 @@ export type ConfirmChangesDependencies = {
   readonly catalogue: ActionCatalogue<DiscoveryActionContext<Company>, DiscoveryView>;
   readonly runtime: AssistantRuntime;
   readonly modelInput?: ModelInput;
+  readonly log?: Log;
   readonly maxActions?: number;
   readonly subrequestLimit?: number;
 };
@@ -64,6 +66,7 @@ type Answered = StepAnswer;
 export class ConfirmChangesUseCase {
   private readonly loop: AssistantLoop;
   private readonly maxActions: number;
+  private readonly log: Log;
 
   constructor(private readonly dependencies: ConfirmChangesDependencies) {
     this.loop = new AssistantLoop(
@@ -71,6 +74,7 @@ export class ConfirmChangesUseCase {
       dependencies.modelInput ?? new ModelInput(),
     );
     this.maxActions = dependencies.maxActions ?? DEFAULT_MAX_ACTIONS;
+    this.log = dependencies.log ?? new Log();
   }
 
   async execute(
@@ -185,12 +189,17 @@ export class ConfirmChangesUseCase {
 
     const finished = await this.loop
       .resume({ conversation: loaded, answers, tools, maxActions: this.maxActions, signal })
-      .catch(() => ({
-        outcome: "unavailable" as const,
-        reply: ASSISTANT_UNAVAILABLE_NOW,
-        steps: storedSteps(tools.steps()),
-        modelMessages: [],
-      }));
+      .catch((cause: unknown) => {
+        if (!signal?.aborted)
+          this.log.error("assistant_loop_failed", { call: "confirm", ...describeError(cause) });
+
+        return {
+          outcome: "unavailable" as const,
+          reply: ASSISTANT_UNAVAILABLE_NOW,
+          steps: storedSteps(tools.steps()),
+          modelMessages: [],
+        };
+      });
 
     const runSteps = finished.steps.map((step, index): StoredAssistantStep => ({
       id: crypto.randomUUID(),
