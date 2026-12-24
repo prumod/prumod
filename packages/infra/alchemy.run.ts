@@ -12,7 +12,7 @@ import {
   assistantLoginPassword,
   assistantOriginSettings,
   assistantSettings,
-  collectorPassword as checkedCollectorPassword,
+  rolePassword,
   companySeedEnvironment,
   deploymentConfig,
   fictionalCompany,
@@ -34,13 +34,19 @@ const database = Effect.gen(function* () {
 
   if (!managed) return yield* Config.Redacted("DATABASE_URL");
 
-  const collectorPassword = collector
-    ? yield* Config.Redacted("CAIRN_COLLECTOR_PASSWORD").pipe(
-        Effect.map((secret) => Redacted.make(checkedCollectorPassword(Redacted.value(secret)))),
-      )
-    : Redacted.make("");
-
   const stage = yield* Alchemy.Stage;
+
+  const passwordFor = (name: "CAIRN_BACKUP_PASSWORD" | "CAIRN_COLLECTOR_PASSWORD") =>
+    Config.Redacted(name).pipe(
+      Effect.map((secret) => Redacted.make(rolePassword(name, Redacted.value(secret)))),
+    );
+
+  const backupPassword =
+    stage === "production" ? yield* passwordFor("CAIRN_BACKUP_PASSWORD") : Redacted.make("");
+
+  const collectorPassword = collector
+    ? yield* passwordFor("CAIRN_COLLECTOR_PASSWORD")
+    : Redacted.make("");
 
   const assistantPassword = readOnly
     ? Redacted.make("")
@@ -77,6 +83,7 @@ const database = Effect.gen(function* () {
       DATABASE_URL: Output.map(project.pooledConnectionUri, Redacted.make),
       CAIRN_WEB_PASSWORD: webPassword,
       CAIRN_COLLECTOR_PASSWORD: collectorPassword,
+      CAIRN_BACKUP_PASSWORD: backupPassword,
       ASSISTANT_LOGIN_ROLE: `assistant_${stage}`,
       CAIRN_ASSISTANT_PASSWORD: assistantPassword,
     },
@@ -262,6 +269,25 @@ const stateStore = Effect.gen(function* () {
     : Alchemy.localState();
 });
 
+const backupBucket = Effect.gen(function* () {
+  const stage = yield* Alchemy.Stage;
+
+  if (stage !== "production") return undefined;
+
+  return yield* Cloudflare.R2.Bucket("backup", {
+    name: "prumod-backups",
+    jurisdiction: "eu",
+    storageClass: "Standard",
+    publicAccess: false,
+    lifecycleRules: [
+      {
+        id: "abort-incomplete-multipart-uploads",
+        abortMultipartUploadsTransition: { condition: { type: "Age", maxAge: 7 * 24 * 60 * 60 } },
+      },
+    ],
+  }).pipe(Alchemy.RemovalPolicy.retain());
+});
+
 export default Alchemy.Stack(
   "cairn",
   {
@@ -270,9 +296,11 @@ export default Alchemy.Stack(
   },
   Effect.gen(function* () {
     const webWorker = yield* web;
+    const bucket = yield* backupBucket;
 
     return {
       web: webWorker.url,
+      backupBucket: bucket?.bucketName,
     };
   }),
 );

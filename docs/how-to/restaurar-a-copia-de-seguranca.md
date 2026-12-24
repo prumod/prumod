@@ -17,20 +17,22 @@ A reposição em produção é só do responsável do produto, à mão. Um agent
 
 ## 0. Preparar (uma vez)
 
-1. No Cloudflare R2, crie um bucket privado, na jurisdição «European Union (EU)» e na classe «Standard» (a única com espaço gratuito), e uma chave de acesso com «Object Read & Write» só para esse bucket.
-2. Instale o `age` e gere o par de chaves com `age-keygen`. Guarde a linha `AGE-SECRET-KEY-…` no gestor de senhas. A chave pública começa por `age1`. Num `age` recente, use `age-keygen -pq=false`: o workflow instala o 1.1.1, que recusa as chaves `age1pq1…`.
-3. Dê uma senha de entrada ao `cairn_backup`. Ligue-se com o `psql` como dono da base, no endpoint direto do Neon, e execute `\password cairn_backup`. O papel só lê.
-4. No GitHub, crie o ambiente `backup-production`, limitado ao branch `main`, com:
+1. No GitHub, no ambiente `production`, configure o segredo `CAIRN_BACKUP_PASSWORD` antes do deploy. Use a mesma senha do papel `cairn_backup` na URL `BACKUP_DATABASE_URL` do ambiente `backup-production`.
+2. Em **Actions**, execute «Deploy production» no branch `main`. O deploy só avança se o plano do Alchemy contiver uma única entrada para `[database]` com a ação `update` ou `noop`. O Alchemy atribui essa senha ao papel de leitura `cairn_backup` através de `packages/db/scripts/giveRoleLogins.ts`. Também reconcilia a configuração do bucket privado existente `prumod-backups` no Cloudflare R2 (jurisdição «European Union (EU)», classe «Standard»). O bucket é conservado quando a stack é destruída. O R2 remove uploads multipart incompletos após sete dias. A retenção das 30 cópias diárias e 12 mensais cabe a `apps/backup/store.sh`.
+3. Mantenha a chave privada `age` (`AGE-SECRET-KEY-…`) apenas no gestor de senhas do responsável do produto. Use a chave pública correspondente (`age1…`) no GitHub. Se ainda não houver um par de chaves, instale o `age` e gere um com `age-keygen`. Em versões recentes, use `age-keygen -pq=false` porque o workflow instala o 1.1.1, que recusa as chaves `age1pq1…`.
+4. No GitHub, confirme que o ambiente `backup-production` está limitado ao branch `main` e tem os valores seguintes. Reutilize as credenciais R2 existentes com «Object Read & Write» só para `prumod-backups`.
 
    | Tipo     | Nome                                       | Valor                                                                                       |
    | -------- | ------------------------------------------ | ------------------------------------------------------------------------------------------- |
    | Segredo  | `BACKUP_DATABASE_URL`                      | A URL do `cairn_backup` no endpoint direto, com `?sslmode=require`                          |
-   | Segredo  | `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | A chave de acesso do passo 1                                                                |
+   | Segredo  | `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | As credenciais R2 existentes                                                                |
    | Segredo  | `HEALTHCHECKS_PING_URL`                    | Opcional: o endereço da verificação no Healthchecks.io (período de 24 h, tolerância de 2 h) |
-   | Variável | `R2_BUCKET`, `R2_ENDPOINT`                 | O nome do bucket e `https://<conta>.eu.r2.cloudflarestorage.com`                            |
+   | Variável | `R2_BUCKET`, `R2_ENDPOINT`                 | `prumod-backups` e `https://<conta>.eu.r2.cloudflarestorage.com`                            |
    | Variável | `BACKUP_AGE_RECIPIENT`                     | A chave pública `age1…`                                                                     |
 
 5. Execute o workflow «Daily backup» à mão, em **Actions**, e faça as secções 1 e 2 uma vez. Só isto prova que a chave privada abre as cópias.
+
+O Alchemy lê `CAIRN_BACKUP_PASSWORD` durante o deploy. A configuração dos ambientes do GitHub, das credenciais R2 e do monitor Healthchecks.io é manual.
 
 ## 1. Abrir uma cópia
 
