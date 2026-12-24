@@ -5,7 +5,7 @@ export AWS_REQUEST_CHECKSUM_CALCULATION=when_required AWS_RESPONSE_CHECKSUM_VALI
 export AWS_MAX_ATTEMPTS=2 AWS_RETRY_MODE=standard
 
 aws_r2() {
-  aws --cli-connect-timeout 10 --cli-read-timeout 30 --endpoint-url "$R2_ENDPOINT" "$@"
+  aws --endpoint-url "$R2_ENDPOINT" "$@" --cli-connect-timeout 10 --cli-read-timeout 30
 }
 
 keep_daily=30
