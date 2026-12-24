@@ -1,5 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
-import { setResponseStatus } from "@tanstack/react-start/server";
+import { getRequest, setResponseStatus } from "@tanstack/react-start/server";
 import { ENV } from "../../../../../../env.server.js";
 import {
   createAccessContextRepositories,
@@ -14,7 +14,6 @@ import type { OriginConversationHeader } from "../../domain/assistantOrigin.js";
 import { readOriginConversationStatusOf } from "../../infra/incoming/http/refusalStatus.js";
 import { readOriginConversationInputSchema } from "./readOriginConversation.schema.js";
 
-/** What the page gets: the header the origin verified, or the reason the origin gave none. */
 export type ReadOriginConversationOutputDto =
   | { readonly outcome: "read"; readonly conversation: OriginConversationHeader }
   | {
@@ -26,7 +25,6 @@ const refused = (
   reason: Extract<ReadOriginConversationOutputDto, { outcome: "refused" }>["reason"],
 ): ReadOriginConversationOutputDto => ({ outcome: "refused", reason });
 
-/** The person's own conversation, read through the assistant origin. A person with no session gets 401. */
 export const readOriginConversation = createServerFn({ method: "GET" })
   .validator(readOriginConversationInputSchema)
   .handler(async ({ data }): Promise<ReadOriginConversationOutputDto> => {
@@ -35,7 +33,11 @@ export const readOriginConversation = createServerFn({ method: "GET" })
 
     if (!context.isOk) throw accessRefusalResponse(context.error);
 
-    const result = await createServices(context.value.database, ENV).readOriginConversation.execute(
+    const result = await createServices(
+      context.value.database,
+      ENV,
+      getRequest(),
+    ).readOriginConversation.execute(
       {
         company: context.value.company,
         actor: { kind: "person", userId: context.value.user.id },
@@ -45,7 +47,6 @@ export const readOriginConversation = createServerFn({ method: "GET" })
       data,
     );
 
-    // A refusal sets its HTTP status and returns its typed body, so the query resolves and does not retry.
     return result.match({
       ok: (conversation): ReadOriginConversationOutputDto => ({ outcome: "read", conversation }),
       err: (exception): ReadOriginConversationOutputDto => {

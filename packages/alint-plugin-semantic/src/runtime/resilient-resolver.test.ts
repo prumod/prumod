@@ -24,7 +24,6 @@ const providerFailure = (retryable: boolean) =>
 
 const tick = () => new Promise((done) => setTimeout(done, 5));
 
-/** A provider that throws `failure` for its first `failures` calls, then answers. */
 const flaky = (failure: Error, failures: number) => {
   const calls = { count: 0 };
 
@@ -48,7 +47,6 @@ describe("the resilient resolver's retries", () => {
   it("retries a retryable failure and returns the answer that follows it", async () => {
     const { provider, calls } = flaky(providerFailure(true), 2);
 
-    // result verification
     await expect(resolverFor(provider).evaluate(evaluation())).resolves.toEqual(answer);
     expect(calls.count).toBe(3);
   });
@@ -57,7 +55,6 @@ describe("the resilient resolver's retries", () => {
     const failure = providerFailure(true);
     const { provider, calls } = flaky(failure, Infinity);
 
-    // result verification
     await expect(resolverFor(provider).evaluate(evaluation())).rejects.toBe(failure);
     expect(calls.count).toBe(settings.retries + 1);
   });
@@ -66,7 +63,6 @@ describe("the resilient resolver's retries", () => {
     const failure = providerFailure(false);
     const { provider, calls } = flaky(failure, Infinity);
 
-    // result verification
     await expect(resolverFor(provider).evaluate(evaluation())).rejects.toBe(failure);
     expect(calls.count).toBe(1);
   });
@@ -75,7 +71,6 @@ describe("the resilient resolver's retries", () => {
     const failure = new Error("The provider crashed.");
     const { provider, calls } = flaky(failure, Infinity);
 
-    // result verification
     await expect(resolverFor(provider).evaluate(evaluation())).rejects.toBe(failure);
     expect(calls.count).toBe(1);
   });
@@ -89,9 +84,7 @@ describe("the resilient resolver's retries", () => {
     await tick();
     controller.abort();
 
-    // result verification
     await expect(pending).rejects.toMatchObject({ kind: "cancelled" });
-    // state verification
     expect(calls.count).toBe(1);
   });
 });
@@ -114,13 +107,11 @@ describe("the resilient resolver's concurrency", () => {
 
     await tick();
 
-    // result verification
     expect(started).toEqual(["1", "2"]);
 
     finishers.shift()?.();
     await tick();
 
-    // result verification
     expect(started).toEqual(["1", "2", "3"]);
 
     finishers.splice(0).forEach((finish) => finish());
@@ -144,19 +135,16 @@ describe("the resilient resolver's concurrency", () => {
 
     await tick();
 
-    // result verification
     expect(started).toEqual(["1"]);
 
     finishers.shift()?.();
     await tick();
 
-    // result verification
     expect(started).toEqual(["1", "2"]);
 
     finishers.shift()?.();
     await tick();
 
-    // result verification
     expect(started).toEqual(["1", "2", "3"]);
 
     finishers.shift()?.();

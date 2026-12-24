@@ -4,7 +4,6 @@ import type { ESTree } from "@oxlint/plugins";
 const ROW_SUFFIX = /Row$/;
 const RESULT_SUFFIX = /Result$/;
 
-/** Decisions 1 and 7: No type name ends in Row; Result is reserved for the ok/err type. */
 export const noRowOrResultTypeSuffixRule = defineRule({
   meta: {
     type: "problem",

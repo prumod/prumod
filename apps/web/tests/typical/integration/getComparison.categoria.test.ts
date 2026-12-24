@@ -8,12 +8,6 @@ import {
 } from "../../support/discoveryWorld.js";
 import type { LoteStore } from "../../support/discoveryWorld.js";
 
-// Typical test (PRD rule 13, «Categoria do lote»): a manual categoria is one company's, and every
-// reader shows the company's effective categoria. The comparison reads its lotes apart from the
-// listing and the consulta, so only a comparison of the same lotes by two companies shows that it
-// takes the manual categoria of the company that asks and never another company's. It runs on both
-// adapters of LoteRepository, because the Drizzle one joins the company's table in its own query.
-
 const MARRAZES = {
   distrito: "Leiria",
   concelho: "Leiria",
@@ -23,7 +17,6 @@ const MARRAZES = {
 const ESCOLA = "Escola Básica de Marrazes";
 const MOINHO = "Requalificação do Moinho";
 
-/** The categoria and its origin of each lote of a comparison, in the order the person chose. */
 async function comparedBy(world: DiscoveryWorld, company = world.company) {
   const outcome = await (
     await world.getComparisonUseCase()
@@ -60,7 +53,6 @@ function bind(createStore: () => Promise<LoteStore>) {
     await world.setLoteCategoria(ESCOLA, 1, "3");
     await world.setLoteCategoria(MOINHO, 1, "5", other);
 
-    // result verification
     expect(await comparedBy(world)).toEqual([
       { categoria: "3", categoriaOrigem: "manual" },
       { categoria: "2", categoriaOrigem: "cpv" },

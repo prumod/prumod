@@ -40,7 +40,6 @@ export type SendMessageOutputDto =
       readonly screen: Screen | null;
       readonly nextPosition: number;
       readonly summarizedThrough: number | null;
-      /** Whether this request settled an earlier change, so the data the page shows may have changed. */
       readonly changedData: boolean;
     }
   | {
@@ -53,7 +52,6 @@ export type SendMessageOutputDto =
       readonly message: string;
     };
 
-/** A refusal the person is told about: its status, and its typed body as the reply. */
 function answered(
   exception: SendMessageException,
   body: SendMessageOutputDto,
@@ -72,7 +70,6 @@ export const sendMessage = createServerFn({ method: "POST" })
     const request = getRequest();
     const standalone = runtime.config.demoAssistant;
 
-    // The demo POST is a read, but must still come from the same origin as an ordinary send.
     if (standalone && request.headers.get("origin") !== runtime.config.origin)
       throw accessRefusalResponse(new OriginNotAllowed());
 
@@ -132,7 +129,6 @@ export const sendMessage = createServerFn({ method: "POST" })
             answered(e, { kind: "refused", reason: "tooLarge", message: e.message }),
           AssistantUnavailable: (e) => answered(e, { kind: "unavailable", message: e.message }),
           RequestAborted: (e) => answered(e, { kind: "unavailable", message: e.message }),
-          // A comment message («Enviar ao assistente») refused as the comment itself would be.
           InvalidContextText: (e): SendMessageOutputDto => {
             throw contextItemRefusalResponse(e);
           },

@@ -10,7 +10,6 @@ import {
   approvedContext,
 } from "../../../../../../shared/modules/access/access.server.js";
 
-/** The person clears everything they prepared and have not sent. */
 export const clearUnsentContext = createServerFn({ method: "POST" }).handler(
   async (): Promise<void> => {
     const runtime = getRuntime();

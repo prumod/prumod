@@ -21,7 +21,6 @@ const columns = [
   "Distância",
 ] as const;
 
-// The recolha message, or one warning with a link for each failed date of the range.
 function RecolhaNoticeView({ notice }: { notice: RecolhaNoticeViewModel }) {
   if (notice.kind === "day")
     return (
@@ -46,14 +45,12 @@ function RecolhaNoticeView({ notice }: { notice: RecolhaNoticeViewModel }) {
   );
 }
 
-/** What the table needs to show and change the lote selection; the page holds the state. */
 export type TableSelection = {
   readonly selected: ReadonlySet<string>;
   readonly focus: string | null;
   readonly expanded: ReadonlySet<string>;
   onClick(loteId: string, modifiers: Modifiers): void;
   onFocus(loteId: string): void;
-  /** A key pressed on a lote row; true when it was a selection key, so the browser does nothing else. */
   onKey(key: string, modifiers: Modifiers): boolean;
   onDoubleClick(concursoId: string): void;
   onToggleGroup(concursoId: string): void;
@@ -68,10 +65,6 @@ const rowTone = {
   idle: "hover:bg-panel2",
 };
 
-// One table: each concurso is a group with its estado and prazo de entrega, then its lotes. The
-// group's «Consultar» button opens the concurso in the consulta. A lote row is selected like a file
-// (PRD story 24); every group starts collapsed. The selection keys act only on a
-// lote row with the focus, so they never reach a text field.
 export function LoteTableView({
   table,
   onOpen,
@@ -81,17 +74,13 @@ export function LoteTableView({
 }: {
   table: LoteTableViewModel;
   onOpen: (concursoId: string) => void;
-  /** Absent on a read-only stage: the categoria is shown and cannot be changed. */
   onSetCategoria?: SetCategoria;
   selection: TableSelection;
-  /** The lotes that one of the person's comments refers to. */
   commentedLoteIds: ReadonlySet<string>;
 }) {
   const tableRef = useRef<HTMLTableElement>(null);
   const { focus } = selection;
 
-  // The keyboard moves the focus in the selection; the browser's focus follows it while it is in
-  // the table, so the arrows never pull it from a field elsewhere.
   useEffect(() => {
     const element = tableRef.current;
 
@@ -199,7 +188,6 @@ export function LoteTableView({
                             tabIndex={lote.id === tabStop ? 0 : -1}
                             className={`cursor-default select-none ${selected ? rowTone.selected : rowTone.idle}`}
                             onMouseDown={(event) => {
-                              // Shift+click selects a range of rows, not the text between them.
                               if (event.shiftKey) event.preventDefault();
                             }}
                             onClick={(event) => selection.onClick(lote.id, modifiersOf(event))}

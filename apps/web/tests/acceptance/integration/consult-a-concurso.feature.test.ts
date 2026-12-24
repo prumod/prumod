@@ -17,11 +17,6 @@ import type { AnuncioSeed, LoteStore, PlaceSeed } from "../../support/discoveryW
 import { deadlineOf } from "../../support/filters.js";
 import { centsOf, fields, isoDate, kilometres } from "../../support/tables.js";
 
-// High-value tests: GetConcursoUseCase and the view models through their entry points, with a real
-// RadiusFilter and PlaceCatalogue. Every scenario runs on both adapters of LoteRepository: the
-// in-memory one, and the Drizzle one on the disposable database, read as cairn_web. The browser
-// suite binds the scenarios that have no @backend tag.
-
 type Rows = readonly Readonly<Record<string, string>>[];
 
 type World = { world: DiscoveryWorld };
@@ -45,7 +40,6 @@ function concursoOf({ outcome }: Opened) {
   return ConcursoPanelViewModel.fromDomain(outcome.concurso);
 }
 
-/** The [label, value] pairs of a two-column table: its first row arrives as the header. */
 function pairsOf(rows: Rows): [string, string][] {
   const [first] = rows;
 
@@ -62,7 +56,6 @@ function factsOf(panel: ConcursoPanelViewModel) {
   return new Map(panel.facts.map((fact) => [fact.label.toLowerCase(), fact.value]));
 }
 
-/** The table's «campo» names in the consulta's Portuguese labels of a lote row. */
 const loteFieldOf = {
   obra: (row: ConcursoPanelViewModel["lotes"][number]) => row.obra,
   categoria: (row: ConcursoPanelViewModel["lotes"][number]) => row.categoria.nome,
@@ -98,7 +91,6 @@ function addLotes(world: DiscoveryWorld, table: Rows) {
   }
 }
 
-/** The Given that names a concurso's anúncios: the origin, then each alteração, in any order. */
 function anunciosOf(table: Rows): AnuncioSeed[] {
   return table.map((row) => ({
     altera: row["tipo"] === "Alteração",
@@ -171,14 +163,12 @@ function bind(createStore: () => Promise<LoteStore>) {
       open("Requalificação da Escola Básica de Marrazes"),
     )
     .then("a consulta mostra o concurso:")((opened: Opened, { table }) => {
-      // result verification
       const facts = factsOf(concursoOf(opened));
 
       for (const [label, value] of pairsOf(table)) expect(facts.get(label)).toBe(value);
     })
     .and("a linha do lote 1 do concurso «Requalificação da Escola Básica de Marrazes» mostra:")(
       (opened: Opened, { table }) => {
-        // result verification
         const lote = loteOf(concursoOf(opened), 1);
 
         for (const [label, value] of pairsOf(table)) {
@@ -201,7 +191,6 @@ function bind(createStore: () => Promise<LoteStore>) {
     )
     .when("a Ana abre o concurso «Requalificação do Moinho»")(open("Requalificação do Moinho"))
     .then("a consulta lista os anúncios por esta ordem:")((opened: Opened, { table }) => {
-      // result verification
       expect(
         concursoOf(opened).anuncios.map((anuncio) => [
           anuncio.tipo,
@@ -221,7 +210,6 @@ function bind(createStore: () => Promise<LoteStore>) {
       );
     })
     .and("a consulta marca o concurso como «Alterado»")((opened: Opened) => {
-      // state verification
       expect(concursoOf(opened).alterado).toBe(true);
     })
     .scenario("A consulta mostra o estado do concurso")
@@ -239,7 +227,6 @@ function bind(createStore: () => Promise<LoteStore>) {
     .when("a Ana abre o concurso «Obra de teste»")(open("Obra de teste"))
     .then("a consulta mostra o estado «<estado>»")(
       (opened: Opened, { rawExample }: { rawExample: Record<string, string> }) => {
-        // result verification
         expect(factsOf(concursoOf(opened)).get("estado")).toBe(rawExample["estado"]);
       },
     )
@@ -251,13 +238,11 @@ function bind(createStore: () => Promise<LoteStore>) {
     })
     .when("a Ana abre o concurso «Obra de teste»")(open("Obra de teste"))
     .then("a consulta lista os lotes:")((opened: Opened, { table }) => {
-      // result verification
       expect(concursoOf(opened).lotes.map((lote) => [String(lote.numero), lote.distancia])).toEqual(
         table.map((row) => [row["lote"], row["distância"]]),
       );
     })
     .but("a consulta não lista o lote 2")((opened: Opened) => {
-      // result verification
       expect(concursoOf(opened).lotes.map((lote) => lote.numero)).not.toContain(2);
     })
     .scenario("Um concurso sem lotes dentro do raio não abre, e a descoberta diz porquê")
@@ -273,7 +258,6 @@ function bind(createStore: () => Promise<LoteStore>) {
     .then(
       "a descoberta recusa abrir o concurso com a mensagem «O concurso está fora do raio de pesquisa de 50 km»",
     )((opened: Opened) => {
-      // result verification
       if (opened.outcome.outcome !== "refused")
         throw new Error("The consulta opened the concurso.");
 
@@ -282,13 +266,11 @@ function bind(createStore: () => Promise<LoteStore>) {
       );
     })
     .and("a consulta não abre nenhum concurso")((opened: Opened) => {
-      // state verification
       expect(opened.world.view.search.consultaId).toBeUndefined();
     })
     .run({ includeTags: ["@backend"] });
 }
 
-// Each adapter has its own store, so the scenarios run on both.
 describe("Consult a concurso: in-memory LoteRepository", () => {
   bind(async () => new MemoryLoteStore());
 });

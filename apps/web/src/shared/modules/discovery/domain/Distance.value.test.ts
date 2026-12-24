@@ -5,7 +5,6 @@ const leiria = { latitude: 39.7436, longitude: -8.8071 };
 
 describe("Distance", () => {
   it("measures the great-circle distance between two points of Portugal", () => {
-    // result verification: Lisbon to Porto is about 274 km in a straight line
     const lisboa = { latitude: 38.7223, longitude: -9.1393 };
     const porto = { latitude: 41.1579, longitude: -8.6291 };
 
@@ -21,7 +20,6 @@ describe("Distance", () => {
     [0.4, 0],
     [0.5, 1],
   ])("rounds %s km to %s whole km, half up", (km, expected) => {
-    // result verification
     const north = {
       latitude: leiria.latitude + ((km / 6371.0088) * 180) / Math.PI,
       longitude: leiria.longitude,
@@ -31,7 +29,6 @@ describe("Distance", () => {
   });
 
   it("is the same value when it is the same distance", () => {
-    // result verification
     expect(
       Distance.between(leiria, { latitude: 40, longitude: -8 }) ===
         Distance.between(leiria, { latitude: 40, longitude: -8 }),
@@ -41,7 +38,6 @@ describe("Distance", () => {
   it.each([-1, Number.NaN, Number.POSITIVE_INFINITY])(
     "refuses a distance that is not a finite non-negative number: %s",
     (km) => {
-      // result verification
       const result = Distance.make.result(km);
 
       expect(result.isOk).toBe(false);

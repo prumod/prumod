@@ -9,11 +9,6 @@ import type { ConversationRepository } from "../../repos/conversation/conversati
 import type { GetContextUseCase } from "../getContext/getContext.useCase.js";
 import { stepViewOf } from "../conversationView.js";
 
-/**
- * Loads the signed-in person's private conversation in their company, with their mode, and the
- * comments and citations that went with each message, named as the page names them (a lote outside
- * the radius shows only its concurso's title, its distance and the radius).
- */
 export class GetConversationUseCase {
   constructor(
     private readonly dependencies: {
@@ -35,7 +30,6 @@ export class GetConversationUseCase {
 
     const views = await contextViews.viewsOf(context, sent);
 
-    // Each sent item with its view, in the order the items were listed: the views keep that order.
     const pairs = sent.flatMap((item, index) => {
       const view = views.at(index);
 
@@ -61,7 +55,6 @@ export class GetConversationUseCase {
         createdAt: message.createdAt.toISOString(),
         reply: latestRun?.reply ?? "",
         outcome: latestRun?.outcome ?? "completed",
-        // A confirmation adds a run to its message: the steps of every run, in order.
         steps: message.runs.flatMap((run) => run.steps).map(stepViewOf),
         nextRunPosition: (latestRun?.position ?? 0) + 1,
       };

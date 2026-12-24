@@ -1,13 +1,32 @@
-function errorType(cause: unknown) {
-  if (cause instanceof TypeError) return "TypeError";
+import { describeError, Log } from "@prumod/shared/log";
+import { z } from "zod";
 
-  if (cause instanceof RangeError) return "RangeError";
+const REQUEST_FAILED_MESSAGE = "Request failed. Try again.";
 
-  if (cause instanceof SyntaxError) return "SyntaxError";
+export class RequestFailed extends Error {
+  readonly status = 500;
 
-  if (cause instanceof Error) return "Error";
+  constructor() {
+    super(REQUEST_FAILED_MESSAGE);
+  }
+}
 
-  return "Unknown";
+const httpRefusal = z.object({ statusCode: z.int().min(400).max(499) });
+
+export function isHttpRefusal(cause: unknown): boolean {
+  return httpRefusal.safeParse(cause).success;
+}
+
+const inputIssues = z.array(z.object({ message: z.string(), path: z.array(z.any()) })).min(1);
+
+export function isInputRefusal(cause: unknown): boolean {
+  if (!(cause instanceof Error)) return false;
+
+  try {
+    return inputIssues.safeParse(JSON.parse(cause.message)).success;
+  } catch {
+    return false;
+  }
 }
 
 export class DependencyUnavailable extends Error {
@@ -37,40 +56,61 @@ function safeFrames(cause: unknown) {
     .slice(0, 5);
 }
 
+export function failureFields(cause: unknown) {
+  return { ...describeError(cause), stack: safeFrames(cause) };
+}
+
+const requestIds = new WeakMap<Request, string>();
+
+export function requestIdOf(request: Request): string {
+  const known = requestIds.get(request);
+
+  if (known !== undefined) return known;
+
+  const requestId = crypto.randomUUID();
+
+  requestIds.set(request, requestId);
+
+  return requestId;
+}
+
+export function requestLog(request: Request | undefined): Log {
+  return new Log(request === undefined ? {} : { requestId: requestIdOf(request) });
+}
+
 export async function handleRequest(
   operation: string,
   revision: string,
+  request: Request,
   action: () => Promise<Response>,
 ) {
-  const requestId = crypto.randomUUID();
   const started = performance.now();
   let response: Response;
 
   try {
     response = await action();
   } catch (error) {
-    if (error instanceof SyntaxError) {
+    if (error instanceof Response) {
+      response = error;
+    } else if (error instanceof SyntaxError) {
       response = Response.json({ error: "Invalid JSON." }, { status: 400 });
     } else {
-      const cause = error instanceof DependencyUnavailable ? error.cause : error;
-      console.error({
-        event: "request_failed",
+      requestLog(request).error("request_failed", {
         operation,
-        requestId,
         revision,
         durationMs: Math.round(performance.now() - started),
-        errorType: errorType(cause),
-        stack: safeFrames(cause),
+        ...failureFields(error instanceof DependencyUnavailable ? error.cause : error),
       });
+
       response =
         error instanceof DependencyUnavailable
           ? Response.json({ status: "unavailable" }, { status: 503 })
-          : Response.json({ error: "Request failed. Try again." }, { status: 500 });
+          : Response.json({ error: REQUEST_FAILED_MESSAGE }, { status: 500 });
     }
   }
 
   response.headers.set("Cache-Control", "no-store");
-  response.headers.set("X-Request-ID", requestId);
+  response.headers.set("X-Request-ID", requestIdOf(request));
 
   return response;
 }

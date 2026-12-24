@@ -18,10 +18,6 @@ import {
   guardedPaths,
 } from "./check-irreversible-changes.mjs";
 
-// The script decides whether a pull request needs the «Revisão irreversível» (docs/agents/checks.md,
-// «Irreversible changes»). These tests give it the SQL a migration holds and the paths a diff changes,
-// and run it against a throwaway Git repository for the whole diff-to-exit-code path.
-
 const root = fileURLToPath(new URL("..", import.meta.url));
 const script = join(root, "scripts/check-irreversible-changes.mjs");
 
@@ -218,8 +214,9 @@ describe("findGuardedPaths", () => {
     "packages/infra/alchemy.run.ts",
     "apps/backup/src/manifest.ts",
     "apps/backup/src/restoreCheck.ts",
-    "apps/backup/src/collectionCounts.ts",
-    "apps/backup/workflow/daily-backup.yml",
+    "apps/backup/src/rowCounts.ts",
+    "apps/backup/store.sh",
+    ".github/workflows/daily-backup.yml",
     "scripts/check-irreversible-changes.mjs",
     ".github/workflows/irreversible-changes.yml",
   ])("flags a change to %s", (path) => {
@@ -253,10 +250,6 @@ describe("the command", () => {
 
   const migration = "packages/db/migrations/20261207193604_silly_banshee/migration.sql";
 
-  /**
-   * A repository whose `main` holds one migration, and a branch that applies `changes` on top of it
-   * deletes the `removed` paths and makes each `links` path a symlink to its target.
-   */
   function pullRequest(
     changes: Record<string, string>,
     { removed = [], links = {} }: { removed?: string[]; links?: Record<string, string> } = {},

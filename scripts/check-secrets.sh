@@ -3,7 +3,6 @@ set -euo pipefail
 root=$(git rev-parse --show-toplevel)
 scanner="${GITLEAKS_BIN:-$root/.tools/gitleaks}"
 
-# A new linked worktree has no .tools/, so fetch the pinned scanner once.
 if [[ ! -x "$scanner" && "$scanner" == "$root/.tools/gitleaks" ]]; then
   bash "$(dirname "${BASH_SOURCE[0]}")/install-gitleaks.sh" >&2
 fi
@@ -20,7 +19,6 @@ staged)
   ;;
 history)
   range=${2:---all}
-  # Gitleaks can exit successfully after Git rejects an unavailable scan base.
   if ! git -C "$root" rev-list "$range" -- >/dev/null; then
     printf 'Cannot scan unavailable Git history: %s\n' "$range" >&2
     exit 2

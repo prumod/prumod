@@ -4,10 +4,10 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { createDb } from "@prumod/db";
+import { Log } from "@prumod/shared/log";
 import { loadConfig } from "../../src/config/loadConfig.ts";
 import { assertionHeader, createHandler } from "../../src/http/createHandler.ts";
 
-/** A database that accepts every connection and request and never answers. */
 let hungDatabase: Server;
 let queriesReceived = 0;
 
@@ -54,7 +54,7 @@ it("answers 500 soon, after one query, when the database accepts the query and n
     }),
     {
       now: () => now,
-      // createDb sends this host to the local port, as it does for the test Neon proxy.
+      log: new Log({ stage: "testing" }),
       db: createDb(
         { DATABASE_URL: `postgres://user:password@db.localtest.me:${port}/cairn` },
         { queryTimeoutMs: 250 },
@@ -70,10 +70,9 @@ it("answers 500 soon, after one query, when the database accepts the query and n
 
   const elapsedMs = performance.now() - started;
 
-  // result verification
   expect(response.status).toBe(500);
+  expect(await response.json()).toEqual({ error: "internal_error" });
   expect(elapsedMs).toBeGreaterThanOrEqual(240);
   expect(elapsedMs).toBeLessThan(2_000);
-  // communication verification
   expect(queriesReceived).toBe(1);
 });

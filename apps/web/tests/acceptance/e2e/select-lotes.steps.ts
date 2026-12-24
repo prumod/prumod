@@ -19,7 +19,6 @@ const MARRAZES = {
   freguesia: "União das freguesias de Marrazes e Barosa",
 };
 
-// The keys the scenarios name, as Playwright presses them.
 const keys = new Map([
   ["↓", "ArrowDown"],
   ["↑", "ArrowUp"],
@@ -31,7 +30,6 @@ const keys = new Map([
   ["Enter", "Enter"],
 ]);
 
-// Each person's browser counts the dialogs it was shown, so a step can say that none appeared.
 const dialogsShown = new WeakMap<Page, number>();
 
 function watchDialogs(page: Page) {
@@ -56,7 +54,6 @@ function selectionBar(page: Page) {
   return page.getByRole("toolbar", { name: "Seleção de lotes" });
 }
 
-/** The names of the selected lote rows, once the table has loaded. */
 async function selectedLotes(page: Page) {
   await expect(page.locator("tr[data-lote-id]").first()).toBeVisible(SHOW);
 
@@ -76,19 +73,16 @@ async function clickLote(
   modifier?: "Control" | "Shift",
 ) {
   watchDialogs(page);
-  // The places popover covers the table's first rows.
   await closePlaces(page);
   await loteRow(page, numero, titulo).click(
     modifier === undefined ? undefined : { modifiers: [modifier] },
   );
 }
 
-/** «os de «A», «B» e «C»»: lote 1 of each concurso named, in the table's order. */
 function lote1Of(text: string) {
   return [...text.matchAll(/«([^»]+)»/g)].map(([, titulo]) => loteName("1", titulo!));
 }
 
-/** Selects the named lotes the way a person does: a click, then Ctrl+click on each other one. */
 async function selectLotes(page: Page, lotes: readonly (readonly [string, string])[]) {
   for (const [index, [numero, titulo]] of lotes.entries())
     await clickLote(page, numero, titulo, index === 0 ? undefined : "Control");
@@ -112,11 +106,6 @@ async function insertConcursoAtMarrazes(titulo: string, publicationDate?: string
       isoDate(publicationDate),
     ]);
 }
-
-// Preconditions
-
-// playwright-bdd reads the fixtures from a destructured first argument, so the steps that need
-// none name the auto-injected «$testInfo» instead of destructuring an empty object.
 
 Given(
   /^que o Prumod tem o concurso «([^»]+)» com o lote 1 em Leiria, Leiria, Marrazes e Barosa$/,
@@ -242,8 +231,6 @@ Given(/^(?:a|o) (\p{L}+) selecionou os lotes de (.+)$/u, async ({ browser }, nam
   await expectSelected(page, await inTableOrder(page, lote1Of(text)));
 });
 
-// Actions
-
 When(
   /^(?:a|o) (\p{L}+) clica no lote (\d+) de «([^»]+)»$/u,
   async ({ browser }, name, numero, titulo) => {
@@ -300,7 +287,6 @@ When(
 
     watchDialogs(page);
 
-    // An optional group that did not match arrives as null.
     if (!inAssistantField) await page.keyboard.press(pressed);
     else await page.getByRole("textbox", { name: "Mensagem" }).press(pressed);
   },
@@ -316,18 +302,12 @@ When(
   },
 );
 
-// Observations
-
 Then(
   /^os lotes selecionados são o lote (\d+) de «([^»]+)» e o lote (\d+) de «([^»]+)»$/,
   async ({ browser }, numero, titulo, otherNumero, otherTitulo) => {
     const { page } = await actorFor(browser, "Ana");
     const names = [loteName(numero, titulo), loteName(otherNumero, otherTitulo)];
 
-    // Both lotes are expected on screen and selected, in the order the table lists them. The table
-    // order is read again on every attempt together with the selection: a row that the table shows
-    // a moment later cannot fix the expectation to one lote, as a single earlier read did (CI run
-    // 48259962912).
     await expect(async () => {
       const listed = await inTableOrder(page, names);
 
@@ -443,7 +423,6 @@ Then(/^(?:a|o) (\p{L}+) vê «Comentar» ativo na barra de seleção$/u, async (
 Then(/^o concelho de Leiria continua selecionado na seleção de locais$/, async ({ browser }) => {
   const { page } = await actorFor(browser, "Ana");
 
-  // Clicking a lote closes the places popover; the selection stays and shows when it reopens.
   await openPlaces(page);
   await expect(page.getByRole("checkbox", { name: "concelho de Leiria", exact: true })).toBeChecked(
     SHOW,
@@ -467,7 +446,6 @@ Then(
   },
 );
 
-/** The given lote names in the order the table lists them. */
 async function inTableOrder(page: Page, names: readonly string[]) {
   await expect(page.locator("tr[data-lote-id]").first()).toBeVisible(SHOW);
 

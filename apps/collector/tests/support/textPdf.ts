@@ -1,7 +1,3 @@
-// Builds a plain PDF that holds `text`, one line per text line, so a controlled server can serve a
-// committed anúncio text as the Diário da República serves its PDFs. Helvetica with WinAnsi
-// encoding covers the Portuguese letters; a character outside Latin-1 becomes «?».
-
 const linesPerPage = 60;
 
 function escaped(line: string) {

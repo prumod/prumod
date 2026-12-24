@@ -6,10 +6,6 @@ import type { AssistantPreferenceRepository } from "./assistantPreference.reposi
 import { DrizzleAssistantPreferenceRepository } from "./DrizzleAssistantPreferenceRepository.server.js";
 import { InMemoryAssistantPreferenceRepositorySpy } from "./InMemoryAssistantPreferenceRepositorySpy.js";
 
-// Shared contract test for both AssistantPreferenceRepository adapters (design «Seams»): runs
-// against InMemoryAssistantPreferenceRepositorySpy and DrizzleAssistantPreferenceRepository as
-// cairn_web.
-
 type Fixture = {
   companyA: string;
   companyB: string;
@@ -101,7 +97,6 @@ function contract(name: string, create: () => Promise<Fixture>) {
     });
 
     it("gives «Confirmar» to a person who never chose a mode", async () => {
-      // result verification
       expect(await fixture.repository.modeOf(fixture.companyA, fixture.userA)).toBe("confirm");
     });
 
@@ -110,21 +105,18 @@ function contract(name: string, create: () => Promise<Fixture>) {
       await fixture.repository.setMode(fixture.companyA, fixture.userA, "confirm");
       await fixture.repository.setMode(fixture.companyA, fixture.userA, "off");
 
-      // state verification
       expect(await fixture.repository.modeOf(fixture.companyA, fixture.userA)).toBe("off");
     });
 
     it("keeps each person's mode apart", async () => {
       await fixture.repository.setMode(fixture.companyA, fixture.userA, "off");
 
-      // state verification
       expect(await fixture.repository.modeOf(fixture.companyA, fixture.userB)).toBe("confirm");
     });
 
     it("does not give a person's mode to another company", async () => {
       await fixture.repository.setMode(fixture.companyA, fixture.userA, "off");
 
-      // state verification
       expect(await fixture.repository.modeOf(fixture.companyB, fixture.userA)).toBe("confirm");
     });
 
@@ -132,7 +124,6 @@ function contract(name: string, create: () => Promise<Fixture>) {
       await fixture.repository.setMode(fixture.companyA, fixture.userA, "off");
       await fixture.repository.setMode(fixture.companyB, fixture.userA, "off");
 
-      // state verification: the table holds one row for the person, now for company B
       expect(await fixture.repository.modeOf(fixture.companyB, fixture.userA)).toBe("off");
       expect(await fixture.repository.modeOf(fixture.companyA, fixture.userA)).toBe("confirm");
     });
@@ -141,7 +132,6 @@ function contract(name: string, create: () => Promise<Fixture>) {
       await fixture.repository.setMode(fixture.companyA, fixture.userA, "off");
       await fixture.removeUser(fixture.userA);
 
-      // state verification
       expect(await fixture.repository.modeOf(fixture.companyA, fixture.userA)).toBe("confirm");
     });
   });

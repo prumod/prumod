@@ -1,29 +1,23 @@
 import { sha256Hex, signAssertion } from "./originAssertion.js";
 
-/** What the Worker needs to address and authenticate to its stage's origin. */
 export type OriginRequestSettings = {
-  /** The stage's hostname behind the tunnel, with no scheme. */
   readonly hostname: string;
-  /** What the stage's listener expects in the assertion's `aud`. */
   readonly audience: string;
-  /** Cloudflare Access service token, sent on every request in front of the tunnel. */
   readonly accessClientId: string;
   readonly accessClientSecret: string;
 };
 
 export const assertionHeader = "x-assistant-assertion";
 
-/** How long an assertion lives. The listener refuses one at or past its expiry. */
+export const requestIdHeader = "x-request-id";
+
 const ASSERTION_SECONDS = 60;
 
-/**
- * The signed GET of one conversation. A redirect is not followed: a redirect (such as the Access
- * login) must not carry the service token anywhere else.
- */
 export async function conversationRequest(
   settings: OriginRequestSettings,
   key: CryptoKey,
   read: { readonly sessionId: string; readonly conversationId: string; readonly now: Date },
+  requestId?: string,
 ): Promise<Request> {
   const path = `/v1/conversations/${read.conversationId}`;
 
@@ -36,7 +30,7 @@ export async function conversationRequest(
     exp: read.now.getTime() / 1000 + ASSERTION_SECONDS,
   });
 
-  return new Request(`https://${settings.hostname}${path}`, {
+  const request = new Request(`https://${settings.hostname}${path}`, {
     method: "GET",
     redirect: "manual",
     headers: {
@@ -45,4 +39,8 @@ export async function conversationRequest(
       [assertionHeader]: assertion,
     },
   });
+
+  if (requestId !== undefined) request.headers.set(requestIdHeader, requestId);
+
+  return request;
 }

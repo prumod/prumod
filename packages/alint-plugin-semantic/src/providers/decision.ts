@@ -19,17 +19,9 @@ export const DEFAULT_TIMEOUT_MS = 30_000;
 
 const SemanticInput = Schema.Struct({ content: Schema.String });
 
-/**
- * Phrases the rule as a yes/no question where yes means a violation. A provider answers the
- * question text it receives, so the bare rule would make yes mean "the rule is satisfied".
- */
 const violationQuestion = (instruction: string): string =>
   `Does the content violate the following rule? Answer yes only if it does.\n\nRule: ${instruction}`;
 
-/**
- * One probability decision: the provider estimates how likely the content violates the rule's
- * instruction. The `violation` key names the answer that `resultFromProbability` reads.
- */
 const violationDecision = (instruction: string) =>
   Decision.make({
     input: SemanticInput,
@@ -44,10 +36,6 @@ const violationDecision = (instruction: string) =>
     },
   });
 
-/**
- * Turns the probability of a violation into a status. `confidence` is the probability of the
- * status that was chosen, so a 0.5 tie becomes `violation` with confidence 0.5.
- */
 export const resultFromProbability = (
   probability: number,
   provider: ProviderId,
@@ -66,12 +54,7 @@ export const resultFromProbability = (
 export interface DecisionProviderOptions {
   readonly id: ProviderId;
   readonly timeoutMs: number;
-  /** Builds the decision service for one model. Credentials and HTTP are already provided. */
   readonly layerFor: (model: string) => Layer.Layer<DecisionModel.DecisionModel>;
-  /**
-   * Fails when the provider does not offer the model. Runs before each decision and shares its
-   * timeout and cancellation. Omit it when the provider cannot check model identifiers.
-   */
   readonly checkModel?: (
     model: string,
   ) => Effect.Effect<void, AiError.AiError | SemanticProviderError>;
@@ -119,7 +102,6 @@ const runDecision = async (
   throw Cause.squash(exit.cause);
 };
 
-/** Wraps a decision service as a semantic provider. Each provider adapter supplies its layers. */
 export const createDecisionProvider = (options: DecisionProviderOptions): SemanticProvider => ({
   evaluate: (input) => runDecision(options, input),
 });

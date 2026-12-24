@@ -3,7 +3,6 @@ import type { ESTree } from "@oxlint/plugins";
 
 const ADAPTER_PREFIX = /^(?:Drizzle|Neon|AiSdk|DiarioDaRepublica|InMemory|Scripted|Fixture)[A-Z]/;
 
-/** Every adapter pattern word (Decision 12), so a new adapter cannot escape by its prefix. */
 const ADAPTER_SUFFIX = /(?:Repository|Source|Runtime|Client|UnitOfWork|WriteBatches|Spy)$/;
 
 const TEST_FILE =
@@ -13,10 +12,6 @@ const WEB_COMPOSITION_ROOT = /(?:^|\/)apps\/web\/src\/compositionRoot\.server\.t
 
 const COLLECTOR_COMPOSITION_ROOT = /(?:^|\/)apps\/collector\/src\/compositionRoot\.ts$/;
 
-/**
- * Library classes whose names look like adapters, by the package that exports them. Only these are
- * exempt: a package path could re-export one of this repository's adapters under its own name.
- */
 const LIBRARY_CLASSES: ReadonlyMap<string, ReadonlySet<string>> = new Map([
   ["@tanstack/react-query", new Set(["QueryClient"])],
 ]);
@@ -47,7 +42,6 @@ function isAdapterClassName(name: string): boolean {
   return ADAPTER_PREFIX.test(name) || ADAPTER_SUFFIX.test(name);
 }
 
-/** Local names bound to a known library class, such as `QueryClient` from @tanstack/react-query. */
 function libraryImports(program: ESTree.Program): Set<string> {
   return new Set(
     program.body
@@ -69,10 +63,6 @@ function libraryImports(program: ESTree.Program): Set<string> {
   );
 }
 
-/**
- * The adapter class whose method (not constructor) holds `node`, such as `NeonWriteBatches` for
- * `open() { return new NeonWriteBatch(db) }`. A factory adapter creates its per-unit object at run time.
- */
 function enclosingAdapterMethodClass(node: ESTree.Node): string | null {
   let child: ESTree.Node = node;
 
@@ -91,10 +81,6 @@ function enclosingAdapterMethodClass(node: ESTree.Node): string | null {
   return null;
 }
 
-/**
- * Decision 5: The composition root is exactly apps/web/src/compositionRoot.server.ts and
- * apps/collector/src/compositionRoot.ts; adapters are constructed with `new` only there and in tests.
- */
 export const compositionRootOnlyRule = defineRule({
   meta: {
     type: "problem",
@@ -141,7 +127,6 @@ export const compositionRootOnlyRule = defineRule({
 
         if (!isAdapterClassName(name) || libraryNames.has(name)) return;
 
-        // A factory adapter (such as NeonWriteBatches) may create a class of its own file in its methods.
         const factory = enclosingAdapterMethodClass(node);
 
         if (factory && declaredClasses.has(factory) && declaredClasses.has(name)) return;

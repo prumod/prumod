@@ -5,10 +5,8 @@ import type { MouseEvent, ReactNode } from "react";
 import { categoriaFilterLabel } from "../../../shared/modules/discovery/discovery.js";
 import type { LoteCategoriaViewModel } from "../viewModels/loteCategoria.viewModel.js";
 
-/** Sets the company's categoria of a lote, or removes it with null: «Repor categoria do CPV». */
 export type SetCategoria = (loteId: string, categoria: CategoriaId | null) => void;
 
-// The same small button as the filters', in initial-visual's look.
 function CategoriaButton({
   label,
   expanded,
@@ -33,19 +31,11 @@ function CategoriaButton({
   );
 }
 
-// A click on one of the editor's buttons is not a selection gesture, so it stops before the row;
-// a click on the categoria's text is, like a click anywhere else in the row.
 function keepButtonClicks(event: MouseEvent) {
   if (event.target instanceof Element && event.target.closest("button") !== null)
     event.stopPropagation();
 }
 
-/**
- * The categoria of a lote with its origin («manual» or «CPV»), the editor that offers the 5
- * categorias of annex I, and, only for the company's own choice, «Repor categoria do CPV», which
- * resets with no confirmation (design «Concurso and its lotes», Categoria). Without `onSet` (a
- * read-only stage) it shows the categoria and its origin only.
- */
 export function LoteCategoriaCell({
   categoria,
   onSet,

@@ -35,10 +35,6 @@ import {
   EVERY_CONCURSO,
 } from "../../support/assistantWorld.js";
 
-// High-value acceptance tests binding the @backend scenarios of
-// features/assistant/cite-an-excerpt.feature on both ContextItemRepository adapters: in-memory, and
-// Drizzle on disposable Postgres accessed as cairn_web. The browser suite binds the other scenarios.
-
 const ESCOLA = "Escola Básica de Marrazes";
 const PAVILHAO = "Pavilhão Desportivo";
 const BIBLIOTECA = "Biblioteca Municipal de Coimbra";
@@ -53,7 +49,6 @@ const COIMBRA = { distrito: "Coimbra", concelho: "Coimbra", freguesia: "Todas" }
 
 const LONG_TEXT = "Concurso público para requalificação da cobertura da escola. ".repeat(20);
 
-/** The folded words of a título, as the discovery repositories search them: no case, no accents. */
 function nameWords(titulo: string) {
   return titulo
     .normalize("NFD")
@@ -63,7 +58,6 @@ function nameWords(titulo: string) {
     .filter((word) => word.length > 0);
 }
 
-/** The Gherkin name of each citable field, as the scenarios write it. */
 const FIELD_OF = new Map<string, CitableField>([
   ["título", "titulo"],
   ["entidade adjudicante", "entidade"],
@@ -83,7 +77,6 @@ function fieldOf(campo: string): CitableField {
 
 type CiteWorld = World & {
   step?: Step;
-  /** The title of the concurso the last Given added: the one «a Ana cita» refers to. */
   currentTitulo?: string;
   brunoContext?: ContextView;
 };
@@ -106,7 +99,6 @@ function addConcurso(
   world.currentTitulo = titulo;
 }
 
-/** Sets the text of a citable field of the concurso or lote it names: what the Given describes. */
 function setField(world: CiteWorld, campo: string, texto: string) {
   const field = fieldOf(campo);
   const titulo = world.currentTitulo!;
@@ -149,7 +141,6 @@ function services(world: CiteWorld) {
   };
 }
 
-/** The concurso the assistant's reads see, by its título, inside or outside the radius. */
 async function concursoIdOf(world: CiteWorld, titulo: string) {
   await ensureSeeded(world);
 
@@ -186,7 +177,6 @@ async function loteIdOf(world: CiteWorld, titulo: string, numero = 1) {
   return lote.id;
 }
 
-/** One citation of Ana's, as the page reads it: its excerpt, note and origin. */
 async function citationsOf(world: CiteWorld, userId = ANA_ID): Promise<CitationItemView[]> {
   await ensureSeeded(world);
 
@@ -212,7 +202,6 @@ async function cite(
     excerpt: string;
     note?: string;
     loteTitulo?: string;
-    /** The lote of `loteTitulo`; lote 1 when the scenario names none. */
     loteNumero?: number;
     anuncioNumero?: string;
   },
@@ -228,13 +217,11 @@ async function cite(
       : (await shownOf(world, titulo)).anuncios.find((each) => each.numero === input.anuncioNumero)
           ?.id;
 
-  // The obra cites the lote it belongs to: the lote 1 of the concurso, unless the scenario names one.
   const loteTitulo = input.loteTitulo ?? (field === "obra" ? titulo : undefined);
 
   const loteId =
     loteTitulo === undefined ? undefined : await loteIdOf(world, loteTitulo, input.loteNumero);
 
-  // A key the scenario leaves out is left out of the input, not sent empty.
   const given = [
     ["concursoId", concursoId],
     ["field", field],
@@ -310,7 +297,6 @@ function bind(createStore: () => Promise<AssistantStore>) {
     .then(
       "a citação fica por enviar com o excerto «<excerto>», a nota «<nota>» e a origem «<origem>»",
     )(async (world: CiteWorld, { rawExample }: { rawExample: Record<string, string> }) => {
-      // state verification
       const item = await onlyCitationOf(world);
 
       expect(item.excerpt).toBe(rawExample["excerto"]);
@@ -428,7 +414,6 @@ function bind(createStore: () => Promise<AssistantStore>) {
       },
     )
     .then("o passo é recusado com o motivo «invalidInput»")((world: CiteWorld) => {
-      // result verification
       expect(world.step).toMatchObject({ outcome: "refused", reason: "invalidInput" });
     })
     .when(
@@ -441,7 +426,6 @@ function bind(createStore: () => Promise<AssistantStore>) {
       });
     })
     .then("o passo é recusado com o motivo «invalidInput»")((world: CiteWorld) => {
-      // result verification
       expect(world.step).toMatchObject({ outcome: "refused", reason: "invalidInput" });
     })
     .scenario("Um excerto que não está no campo é recusado e não fica nenhuma citação")
@@ -463,11 +447,9 @@ function bind(createStore: () => Promise<AssistantStore>) {
       });
     })
     .then("o passo é recusado com o motivo «excerptNotInField»")((world: CiteWorld) => {
-      // result verification
       expect(world.step).toMatchObject({ outcome: "refused", reason: "excerptNotInField" });
     })
     .and("a Ana não tem citações por enviar")(async (world: CiteWorld) => {
-      // state verification
       expect(await citationsOf(world)).toEqual([]);
     })
     .scenario("Citar um concurso fora do raio é recusado")
@@ -482,11 +464,9 @@ function bind(createStore: () => Promise<AssistantStore>) {
       await cite(world, BIBLIOTECA, { field: "título", excerpt: BIBLIOTECA });
     })
     .then("o passo é recusado com o motivo «outsideRadius»")((world: CiteWorld) => {
-      // result verification
       expect(world.step).toMatchObject({ outcome: "refused", reason: "outsideRadius" });
     })
     .and("nenhuma citação fica guardada")(async (world: CiteWorld) => {
-      // state verification
       expect(await citationsOf(world)).toEqual([]);
     })
     .scenario(
@@ -504,7 +484,6 @@ function bind(createStore: () => Promise<AssistantStore>) {
     )(async (world: CiteWorld) => {
       await ensureSeeded(world);
 
-      // fixture verification: the concurso is inside the radius through its lote 1
       expect((await shownOf(world, ESCOLA)).lotes.map((lote) => lote.numero)).toEqual([1]);
 
       await cite(world, ESCOLA, {
@@ -515,15 +494,12 @@ function bind(createStore: () => Promise<AssistantStore>) {
       });
     })
     .then("o passo é recusado com o motivo «outsideRadius»")((world: CiteWorld) => {
-      // result verification
       expect(world.step).toMatchObject({ outcome: "refused", reason: "outsideRadius" });
     })
     .and("o passo diz que o lote está fora do raio de pesquisa da empresa")((world: CiteWorld) => {
-      // result verification
       expect(world.step?.effect).toBe("O lote está fora do raio de pesquisa da empresa.");
     })
     .and("nenhuma citação fica guardada")(async (world: CiteWorld) => {
-      // state verification
       expect(await citationsOf(world)).toEqual([]);
     })
     .scenario("Citar um lote que não pertence ao concurso é recusado com «notFound»")
@@ -539,11 +515,9 @@ function bind(createStore: () => Promise<AssistantStore>) {
       await cite(world, ESCOLA, { field: "obra", excerpt: PAVILHAO, loteTitulo: PAVILHAO });
     })
     .then("o passo é recusado com o motivo «notFound»")((world: CiteWorld) => {
-      // result verification
       expect(world.step).toMatchObject({ outcome: "refused", reason: "notFound" });
     })
     .and("nenhuma citação fica guardada")(async (world: CiteWorld) => {
-      // state verification
       expect(await citationsOf(world)).toEqual([]);
     })
     .scenario("Uma citação é só da pessoa que a fez")
@@ -567,7 +541,6 @@ function bind(createStore: () => Promise<AssistantStore>) {
       ).getOrThrow();
     })
     .then("o Bruno não vê a citação")((world: CiteWorld) => {
-      // result verification
       expect(world.brunoContext?.items.filter((item) => item.kind === "citation")).toEqual([]);
     })
     .run({ includeTags: ["@backend"] });

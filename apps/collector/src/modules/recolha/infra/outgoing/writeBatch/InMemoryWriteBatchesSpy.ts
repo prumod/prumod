@@ -1,17 +1,14 @@
 import { Spy } from "@prumod/shared/model";
 import type { WriteBatch, WriteBatches } from "../../../domain/writeBatch.unitOfWork";
 
-/** An in-memory store a batch can put back as it was when one of the batch's writes fails. */
 export interface Restorable {
   snapshot(): () => void;
 }
 
-/** A write batch that in-memory repositories queue their writes on, each with the store it changes. */
 export interface InMemoryWriteBatch extends WriteBatch {
   add(store: Restorable, write: () => void): void;
 }
 
-/** Applies its queued writes in order on commit; when one throws, it undoes them all. */
 export class InMemoryWriteBatchSpy extends Spy<InMemoryWriteBatch> implements InMemoryWriteBatch {
   private readonly writes: { store: Restorable; write: () => void }[] = [];
   private committed = false;

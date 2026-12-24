@@ -27,10 +27,8 @@ const cancelClass =
 const saveClass =
   "m-0 cursor-pointer rounded-[7px] border border-accent bg-accent px-3 py-1 text-xs font-medium text-onaccent disabled:opacity-60";
 
-/** The words a box uses for its text: a comment's, or a citation's note. */
 export type BoxCopy = {
   readonly placeholder: string;
-  /** Said when saving fails with something that is not a reason the server gave. */
   readonly saveFailure: string;
   readonly tooLong: string;
 };
@@ -47,12 +45,6 @@ export const citationCopy: BoxCopy = {
   tooLong: "A nota pode ter no máximo 2 000 caracteres.",
 };
 
-/**
- * The box where a person writes or changes a comment or a citation's note: a text field with
- * «Cancelar» and «Guardar» (PRD story 30a). It names the lotes, places or excerpt it is about.
- * Nothing leaves the page until «Guardar»; the text may be empty. A `blockedReason` says why the
- * box cannot save what it would save, and keeps «Guardar» disabled.
- */
 export function CommentBox({
   title,
   fieldLabel = "Texto do comentário",
@@ -65,19 +57,12 @@ export function CommentBox({
   onCancel,
 }: {
   title: string;
-  /** The name of the text field: «Texto do comentário», or «Nota da citação» for a citation's note. */
   fieldLabel?: string;
-  /** The lotes or places the comment is about, or the excerpt the citation takes, as the person reads them. */
   about: readonly string[];
   initialText: string;
   copy?: BoxCopy;
   blockedReason?: string;
-  /**
-   * When given, the box offers «Enviar ao assistente», unticked: «Guardar» with it ticked sends the
-   * comment to the assistant on its own, instead of keeping it as unsent context (story 30a).
-   */
   sendToAssistant?: (text: string) => Promise<void>;
-  /** Resolves when the comment is saved and the box can close; rejects with the reason to show. */
   onSave: (text: string) => Promise<void>;
   onCancel: () => void;
 }) {

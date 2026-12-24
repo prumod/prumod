@@ -12,10 +12,8 @@ const SHOW = { timeout: 30_000 };
 
 const { Given, Then } = createBdd();
 
-// The concurso that the scenario seeded, which its observations are about.
 let seeded = "";
 
-/** «02/12/2026» → «2026-12-02». */
 function isoDate(portuguese: string) {
   const [day, month, year] = portuguese.split("/");
 
@@ -30,12 +28,9 @@ function byDate(one: string, other: string) {
   return isoDate(one).localeCompare(isoDate(other));
 }
 
-/** The words between « and » in a list: «A», «B» e «C» → [A, B, C]. */
 function quoted(text: string) {
   return [...text.matchAll(/«([^»]+)»/g)].map((match) => match[1]!);
 }
-
-// Preconditions
 
 Given(
   /^que o Prumod tem o concurso «([^»]+)» com o lote 1 em Leiria, Leiria, Marrazes e Barosa e os anúncios:$/,
@@ -55,10 +50,8 @@ Given(
     const ids = rows.map(() => randomUUID());
     const first = rows.find((row) => row["tipo"] === "Anúncio");
 
-    // The chain head is the last alteração; the original is the one it alters.
     const head = rows.findLastIndex((row) => row["tipo"] === "Alteração");
 
-    // The concurso's publication date is the earliest anúncio's.
     await database().query(
       "UPDATE concurso SET alterado = true, publication_date = $2 WHERE id = $1",
       [id, isoDate(rows.map((row) => row["data de publicação"]!).toSorted(byDate)[0]!)],
@@ -112,7 +105,6 @@ Given(
       [randomUUID(), id, titulo + " (lote 1)"],
     );
 
-    // Every concurso has its anúncio: the consulta lists it.
     await database().query(
       `INSERT INTO anuncio (id, concurso_id, fonte, identificacao, numero, publication_date, link,
                             collected_at, is_current)
@@ -123,14 +115,11 @@ Given(
   },
 );
 
-// Observations
-
 Then(
   /^(?:a|o) (\p{L}+) vê a marca «Alterado» na linha do concurso na tabela$/u,
   async ({ browser }, name: string) => {
     const { page } = await actorFor(browser, name);
 
-    // The table's group header holds the titulo, the estado, the prazo and the marks.
     await expect(page.locator("th[scope=rowgroup]", { hasText: seeded })).toContainText(
       "Alterado",
       SHOW,
@@ -150,7 +139,6 @@ Then(
     const { page } = await actorFor(browser, name);
     const rows = consultaOf(page).getByRole("table").first().getByRole("row");
 
-    // The header row, then one row per anúncio, oldest first.
     await expect(rows).toHaveCount(3, SHOW);
     await expect(rows.nth(1).getByRole("cell")).toHaveText(
       ["Anúncio", "1001/2026", "25/11/2026", "", "sem ligação"],
@@ -167,7 +155,6 @@ Then(
   },
 );
 
-/** The valor cell and the ⚠ lines of the first lote row of a table: the same cells in both tables. */
 async function expectValorAndAvisos(
   cellRole: "cell" | "gridcell",
   row: ReturnType<Page["getByRole"]>,
@@ -180,7 +167,6 @@ async function expectValorAndAvisos(
 
   for (const aviso of avisos) await expect(cell).toContainText("⚠ " + aviso, SHOW);
 
-  // The ⚠ lines follow the lote's obra, in the order the scenario lists them.
   const text = (await cell.innerText()).replaceAll(/\s+/g, " ");
   const positions = avisos.map((aviso) => text.indexOf("⚠ " + aviso));
 

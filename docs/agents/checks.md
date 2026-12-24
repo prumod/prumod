@@ -26,7 +26,7 @@ The gates need Bash, Git, Bun 1.3.14, Node.js 24.11+, and Gitleaks 8.30.0. On Li
 
 Install Chromium with `PLAYWRIGHT_SKIP_BROWSER_GC=1 bunx --no-install playwright install chromium` before running browser scenarios. This preserves browsers used by other local tools. CI installs its system dependencies too.
 
-Each agent commit or push that needs code checks runs `bun install --frozen-lockfile` in a clean snapshot. Recorded runs range from 1 s, with warm caches, to 12 minutes after the Bun cache was purged or the lockfile changed. The hook prints a notice before it starts. Run `bun run checks:timings` to see where a run spent its time, and do not pipe the Git command through `tail`, which hides its exit status.
+Each agent commit or push that needs code checks validates a clean snapshot. When the lockfile and workspace manifests match the current worktree, it hard-links the existing worktree installs into that snapshot. A changed manifest or missing install falls back to `bun install --frozen-lockfile`. Recorded runs range from 1 s, with warm caches, to 12 minutes after the Bun cache was purged or the lockfile changed. The hook prints which path it took. Run `bun run checks:timings` to see where a run spent its time, and do not pipe the Git command through `tail`, which hides its exit status.
 
 The full check also runs `bun run check:test-guards` (`scripts/check-test-guards.mjs`), which reads the working tree, not a snapshot. It fails when a repository port that has an `InMemory*` and a `Drizzle*` adapter class under `repos/<name>/` has no `*.repository.contract.test.ts` whose runtime imports reach every adapter, when a class with an `implements` clause under `repos/` is not a named exported class that implements a port by its own interface name (the message names the file and the convention), and when a `*.test.ts(x)` or `*.spec.ts(x)` file is outside every Vitest config (`vitest.config.ts` and the learning config). To fix an orphan, add its path or glob to the `include` of `vitest.config.ts` (or the learning config); to fix a pair, write the contract test. The script allow-lists only the two discovery ports that predate it (`LoteRepository`, `RecolhaRepository`); see [Testing](../../TESTING.md).
 
@@ -65,7 +65,7 @@ The check `irreversible-changes` ([`.github/workflows/irreversible-changes.yml`]
 - adds a migration under `packages/db/migrations` that holds destructive SQL: `DROP`, `RENAME`, `ALTER … TYPE` (a column's type, or any `ALTER TYPE` except `ADD VALUE`), `SET NOT NULL`, `DELETE FROM` or `TRUNCATE`. Matching ignores case, comments, string literals (including `E'…'` with backslash escapes and `U&'…'`) and quoted names; `ON DELETE` in a foreign key and `GRANT … DELETE` do not match. The bodies of `DO` blocks and of `CREATE [OR REPLACE] FUNCTION` and `PROCEDURE` are read as SQL, and an `EXECUTE` inside one is reported as an «uninspectable executable body» whatever it runs. A dollar-quoted body in any other statement, except a value stored by `COMMENT ON`, `INSERT`, `CREATE TABLE` or `ALTER TABLE`, is reported as an «uninspectable executable body» and fails the same way;
 - changes in any way a migration `.sql` file that the base already holds (an edit, a deletion, a move or a symlink in its place): databases that applied it never run the edit;
 - changes `packages/infra/alchemy.run.ts`;
-- changes the backup's count guard: `apps/backup/src/manifest.ts` (`countsDropped`), `restoreCheck.ts` and `collectionCounts.ts`, or `apps/backup/workflow/daily-backup.yml`, where pruning will live. Pruning is not built yet; a change that moves the guard elsewhere must add that file to `guardedPaths` in the script, and its test fails when a guarded path no longer exists;
+- changes the backup's count guard: `apps/backup/src/manifest.ts` (`countsDropped`), `restoreCheck.ts` and `rowCounts.ts`, or its pruning: `apps/backup/store.sh` and `.github/workflows/daily-backup.yml`. A change that moves the guard elsewhere must add that file to `guardedPaths` in the script, and its test fails when a guarded path no longer exists;
 - changes the check itself (the script or the workflow).
 
 The output names each file and the matched statement or reason. To run it locally, run `node scripts/check-irreversible-changes.mjs origin/main`; it exits 1 on a finding, 2 when it cannot diff.
@@ -96,6 +96,6 @@ The checklist:
 2. No code in production still reads what is removed or narrowed.
 3. A backup newer than 24 h exists.
 4. The Alchemy plan shows no replace or delete of `Neon.Project`, which is retained with `RemovalPolicy.retain()` in testing, demo and production.
-5. The change keeps the backup's guards: pruning only after a successful upload, monthly backups never pruned, and counts never drop.
+5. The change keeps the backup's guards: pruning only after a successful upload, 30 daily and 12 monthly copies kept, no upload that could take the bucket past R2's free storage, and collection counts never drop.
 
 Only the product owner restores into production, by hand, from the backup runbook. An agent never restores production.

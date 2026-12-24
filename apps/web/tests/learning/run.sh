@@ -1,7 +1,4 @@
 #!/usr/bin/env bash
-# Runs the learning tests against the real systems they describe (issue #337). On demand only:
-# `bun run test:learning`. They are not part of `bun run check`, `bun run test` or the Git hooks.
-# A test whose tool or credential is missing skips with a message. The PostgreSQL container is removed on exit.
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 cd "$HERE/../../../.." || exit 1
@@ -21,7 +18,6 @@ if docker info >/dev/null 2>&1; then
   export LEARNING_PG_HOST=127.0.0.1
   LEARNING_PG_PORT="$(docker port "$NAME" 5432/tcp | sed -n 1p | awk -F: '{print $NF}')"
   export LEARNING_PG_PORT
-  # The official image starts a temporary server during initdb, then restarts; wait for the final one.
   for _ in $(seq 1 90); do
     pg_isready -h 127.0.0.1 -p "$LEARNING_PG_PORT" -U postgres >/dev/null 2>&1 && break
     sleep 1

@@ -5,7 +5,6 @@ import type { AccessRepository } from "./access.repository.js";
 
 type FakePerson = { userId: string; name: string; email: string };
 
-// In-memory adapter for the same contract as DrizzleAccessRepository (access.repository.contract.test.ts).
 export class InMemoryAccessRepositorySpy extends Spy<AccessRepository> implements AccessRepository {
   private readonly accesses = new Map<string, Access>();
   private readonly people = new Map<string, FakePerson>();
@@ -78,7 +77,6 @@ export class InMemoryAccessRepositorySpy extends Spy<AccessRepository> implement
     return true;
   }
 
-  // Same order as DrizzleAccessRepository.listPeople: pending first, then by name.
   async listPeople(): Promise<PersonAccessReadModel[]> {
     this.record("listPeople");
 

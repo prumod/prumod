@@ -15,13 +15,11 @@ const MAX_ZOOM = 8;
 const BUTTON_ZOOM_STEP = 1.5;
 const WHEEL_ZOOM_STEP = 1.2;
 
-/** A press that moves less than this, in screen pixels, is a click and not a drag. */
 const DRAG_THRESHOLD_PX = 4;
 
 const controlButton =
   "m-0 cursor-pointer rounded-[7px] border border-line bg-panel2 px-2 py-0.5 text-xs text-fg hover:border-accent";
 
-/** The view that opens: the radius and every marker, with a margin. */
 function fitOf(map: PlacesMapViewModel) {
   const xs = [-map.radiusKm, map.radiusKm, ...map.markers.map((marker) => marker.x)];
   const ys = [-map.radiusKm, map.radiusKm, ...map.markers.map((marker) => marker.y)];
@@ -37,7 +35,6 @@ function fitOf(map: PlacesMapViewModel) {
   };
 }
 
-/** A press on the map: where it started, and whether it has moved far enough to be a drag. */
 type MapDrag = {
   readonly x: number;
   readonly y: number;
@@ -46,18 +43,12 @@ type MapDrag = {
   moving: boolean;
 };
 
-/** A marker's radius on the screen does not change with the zoom: it is a share of the view. */
 function radiusOf(marker: PlaceMarkerViewModel, width: number) {
   const share = marker.empty ? 0.011 : Math.min(0.06, 0.011 + 0.0045 * Math.sqrt(marker.lotes));
 
   return share * width;
 }
 
-/**
- * The edge label is written beside its marker only when that marker is selected or the map is
- * zoomed to at least 2×: at the view that opens, several of them would overlap. The same text is
- * always the marker's name and its hover title.
- */
 function showsEdgeLabel(marker: PlaceMarkerViewModel, zoom: number) {
   return marker.edgeLabel !== null && (marker.selected || zoom >= 2);
 }
@@ -115,12 +106,6 @@ function MarkerView({
   );
 }
 
-/**
- * The places map: the CAOP outline, the radius circle around the company, and one marker per
- * concelho of the place tree. Clicking a marker toggles the concelho in the place selection, the
- * same as its checkbox in the tree. The view pans with a drag or the wheel and zooms with «+», «−»
- * and the wheel; «Repor» gives back the view that opens.
- */
 export function PlacesMap({
   map,
   location,
@@ -141,7 +126,6 @@ export function PlacesMap({
   const svgRef = useRef<SVGSVGElement>(null);
   const drag = useRef<MapDrag | null>(null);
 
-  // Whether the last press moved the view: the click that ends it then selects nothing.
   const dragged = useRef(false);
 
   useEffect(() => {
@@ -167,7 +151,6 @@ export function PlacesMap({
 
     if (svg === null) return;
 
-    // A native listener, so the wheel can be stopped from scrolling the page.
     function onWheel(event: WheelEvent) {
       event.preventDefault();
       const factor = event.deltaY < 0 ? WHEEL_ZOOM_STEP : 1 / WHEEL_ZOOM_STEP;
@@ -207,7 +190,6 @@ export function PlacesMap({
 
     if (start === null || svg === null) return;
 
-    // A move with no button pressed means the release was missed: the drag is over.
     if (event.buttons === 0) {
       endDrag();
 
@@ -219,14 +201,11 @@ export function PlacesMap({
 
       if (distance < DRAG_THRESHOLD_PX) return;
 
-      // Only a real drag captures the pointer, so the release ends it even outside the map. A
-      // click does not capture: capture would retarget a click that ends on a marker to the map.
       start.moving = true;
       dragged.current = true;
       svg.setPointerCapture(start.pointerId);
     }
 
-    // One screen pixel is this many map units: the view's width over the SVG's width in pixels.
     const unitsPerPixel = width / svg.getBoundingClientRect().width;
 
     setCenter({
@@ -239,7 +218,6 @@ export function PlacesMap({
     drag.current = null;
   }
 
-  // The click that ends a drag reaches no marker, so a drag never toggles a concelho.
   function stopClickAfterDrag(event: ReactMouseEvent<SVGSVGElement>) {
     if (!dragged.current) return;
 

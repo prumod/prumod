@@ -1,33 +1,19 @@
-import { appendFile, cp, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { appendFile, cp, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
-import { parseConnection } from "../../src/connection";
-import { dumpCollection } from "../../src/dump";
-import {
-  collectionTables,
-  dumpFileName,
-  manifestFileName,
-  sha256Of,
-  type Manifest,
-} from "../../src/manifest";
-import { migrationFolders, copyMigrationsUpTo } from "../../src/migrations";
-import { runTool } from "../../src/pgTool";
+import { dumpDatabase } from "../../src/dump";
+import { dumpFileName, manifestFileName, sha256Of, type Manifest } from "../../src/manifest";
 import { restoreCheck } from "../../src/restoreCheck";
 import {
   adminUrl,
   createTestDatabase,
   dropDatabase,
-  migrationsFolder,
-  newestMigration,
   seedCollection,
   withAdmin,
   type TestDatabase,
 } from "../support/disposableDatabase";
 
-const collectionTablesMigration = "20261202170524_collection_tables";
-
-/** How many scratch databases the restore check has left behind. */
 async function scratchDatabases(): Promise<number> {
   const { rows } = await withAdmin((client) =>
     client.query<{ n: number }>(
@@ -49,9 +35,8 @@ describe("#270 restore check", () => {
     await seedCollection(database.ownerUrl);
     root = await mkdtemp(join(tmpdir(), "backup-restore-"));
     dumpFolder = join(root, "dump");
-    manifest = await dumpCollection({
+    manifest = await dumpDatabase({
       databaseUrl: database.backupUrl,
-      migrationsFolder,
       outFolder: dumpFolder,
       date: "2026-12-06",
     });
@@ -63,7 +48,7 @@ describe("#270 restore check", () => {
   });
 
   const check = (folder: string, previous?: Manifest) =>
-    restoreCheck({ dumpFolder: folder, migrationsFolder, adminUrl: adminUrl(), previous });
+    restoreCheck({ dumpFolder: folder, adminUrl: adminUrl(), previous });
 
   const copyDump = async (name: string) => {
     const target = join(root, name);
@@ -73,37 +58,14 @@ describe("#270 restore check", () => {
     return target;
   };
 
-  test("restores the dump into a database migrated to the manifest's last migration, and passes", async () => {
-    const result = await check(dumpFolder);
-
-    expect(result.manifest).toEqual(manifest);
-    expect(result.migrations).toEqual(await migrationFolders(migrationsFolder));
-    expect(result.migrations.at(-1)).toBe(newestMigration);
+  test("restores the dump into an empty database, and passes", async () => {
+    await expect(check(dumpFolder)).resolves.toEqual(manifest);
+    expect(await scratchDatabases()).toBe(0);
   });
 
-  test("migrates only up to the manifest's last migration, not the newer folders", async () => {
-    const oldFolder = join(root, "migrations-to-collection-tables");
-    const oldDump = join(root, "dump-of-the-older-schema");
-
-    await copyMigrationsUpTo(migrationsFolder, collectionTablesMigration, oldFolder);
-    await dumpCollection({
-      databaseUrl: database.backupUrl,
-      migrationsFolder: oldFolder,
-      outFolder: oldDump,
-      date: "2026-12-05",
-    });
-
-    const result = await check(oldDump);
-
-    expect(result.manifest.lastMigration).toBe(collectionTablesMigration);
-    expect(result.migrations.at(-1)).toBe(collectionTablesMigration);
-    expect(result.migrations).not.toContain(newestMigration);
-  });
-
-  /** The message of the rejected restore check, or an empty string when it passes. */
   const failureOf = async (adminUrlValue: string): Promise<string> => {
     try {
-      await restoreCheck({ dumpFolder, migrationsFolder, adminUrl: adminUrlValue });
+      await restoreCheck({ dumpFolder, adminUrl: adminUrlValue });
 
       return "";
     } catch (error) {
@@ -144,7 +106,7 @@ describe("#270 restore check", () => {
       join(tampered, manifestFileName),
       JSON.stringify({
         ...manifest,
-        rowCounts: { ...manifest.rowCounts, lote: manifest.rowCounts.lote + 1 },
+        rowCounts: { ...manifest.rowCounts, "public.lote": 3 },
       }),
     );
 
@@ -155,48 +117,31 @@ describe("#270 restore check", () => {
   test("refuses counts that fall below the previous backup's", async () => {
     const previous = {
       ...manifest,
-      rowCounts: { ...manifest.rowCounts, lote: manifest.rowCounts.lote + 1 },
+      rowCounts: { ...manifest.rowCounts, "public.lote": 3 },
     };
 
     await expect(check(dumpFolder, previous)).rejects.toThrow(/lote/);
   });
 
   test("passes when the counts equal or exceed the previous backup's", async () => {
-    const previous = { ...manifest, rowCounts: { ...manifest.rowCounts, lote: 1 } };
+    const previous = { ...manifest, rowCounts: { ...manifest.rowCounts, "public.lote": 1 } };
 
-    await expect(check(dumpFolder, previous)).resolves.toMatchObject({ manifest });
+    await expect(check(dumpFolder, previous)).resolves.toEqual(manifest);
     expect(await scratchDatabases()).toBe(0);
   });
 
-  test("refuses a dump that holds a private table's data, before it creates a scratch database", async () => {
-    const withPrivate = join(root, "dump-with-session");
+  test("a failed restore names the tool and withholds its message, which can quote a row", async () => {
+    const broken = await copyDump("broken-dump");
 
-    await mkdir(withPrivate);
-    await runTool(
-      "pg_dump",
-      [
-        "--data-only",
-        "--format=custom",
-        "--no-owner",
-        "--file",
-        join(withPrivate, dumpFileName),
-        ...collectionTables.flatMap((table) => ["-t", `public.${table}`]),
-        "-t",
-        "public.session",
-        "--dbname",
-        parseConnection(database.ownerUrl).database,
-      ],
-      { environment: parseConnection(database.ownerUrl).environment },
-    );
+    await writeFile(join(broken, dumpFileName), "person@example.invalid");
     await writeFile(
-      join(withPrivate, manifestFileName),
-      JSON.stringify({
-        ...manifest,
-        checksum: await sha256Of(join(withPrivate, dumpFileName)),
-      }),
+      join(broken, manifestFileName),
+      JSON.stringify({ ...manifest, checksum: await sha256Of(join(broken, dumpFileName)) }),
     );
 
-    await expect(check(withPrivate)).rejects.toThrow(/session/);
+    await expect(check(broken)).rejects.toThrow(
+      /^pg_restore exited with \d+\. Its message is withheld: it can quote a row\.$/,
+    );
     expect(await scratchDatabases()).toBe(0);
   });
 });

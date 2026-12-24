@@ -26,10 +26,6 @@ import { createDisposableDatabase } from "../../support/disposableDatabase.js";
 import type { DisposableDatabase } from "../../support/disposableDatabase.js";
 import { fields } from "../../support/tables.js";
 
-// High-value acceptance tests for UpdateCompanyProfileUseCase and ActionCatalogue registration.
-// Every @backend scenario runs on both adapters of CompanyRepository: the in-memory one, and the
-// Drizzle one on the disposable database accessed as cairn_web (exercising its grants).
-
 interface CompanyStore {
   reset(companies: readonly Company[]): Promise<void>;
   repository(): CompanyRepository;
@@ -153,7 +149,6 @@ async function reloadCompany(world: World) {
   return reloaded!;
 }
 
-/** Runs the use case and returns the step the call records; a refusal records the assistant's step for it. */
 async function run(
   useCase: UpdateCompanyProfileUseCase,
   company: Company,
@@ -213,7 +208,6 @@ function bind(createStore: () => Promise<CompanyStore>) {
       const saved = await reloadCompany(world);
       const map = fields(table);
 
-      // state verification
       expect(saved.name).toBe(map.get("nome"));
       expect(saved.morada).toBe(map.get("morada"));
       expect(saved.location.value).toBe(map.get("localização"));
@@ -222,7 +216,6 @@ function bind(createStore: () => Promise<CompanyStore>) {
     })
     .and("são registadas 4 alterações de dados nos campos «name», «morada», «radiusKm» e «alvara»")(
       (world: World) => {
-        // result verification
         expect(world.step?.outcome).toBe("applied");
         expect(world.step?.dataChanges?.map((change) => change.field)).toEqual([
           "name",
@@ -247,7 +240,6 @@ function bind(createStore: () => Promise<CompanyStore>) {
       const saved = await reloadCompany(world);
       const map = fields(table);
 
-      // state verification
       expect(saved.name).toBe(map.get("nome"));
       expect(saved.morada).toBe(map.get("morada"));
       expect(saved.location.value).toBe(map.get("localização"));
@@ -255,7 +247,6 @@ function bind(createStore: () => Promise<CompanyStore>) {
       expect(formatAlvara(saved)).toBe(map.get("alvará"));
     })
     .and("é registada 1 alteração de dados no campo «radiusKm» de 50 para 25")((world: World) => {
-      // result verification
       expect(world.step?.outcome).toBe("applied");
       expect(world.step?.dataChanges).toHaveLength(1);
       expect(world.step?.dataChanges?.[0]?.field).toBe("radiusKm");
@@ -268,12 +259,10 @@ function bind(createStore: () => Promise<CompanyStore>) {
       world.step = await run(useCase, world.company, { radiusKm: 50 });
     })
     .then("a atualização do perfil é recusada com o motivo «nothingToChange»")((world: World) => {
-      // result verification
       expect(world.step?.outcome).toBe("refused");
       expect(world.step?.reason).toBe("nothingToChange");
     })
     .and("não é registada nenhuma alteração de dados")((world: World) => {
-      // result verification
       expect(world.step?.dataChanges ?? []).toHaveLength(0);
     })
     .scenario("Um raio fora de 1 a 200 km ou não inteiro é recusado")
@@ -287,12 +276,10 @@ function bind(createStore: () => Promise<CompanyStore>) {
       },
     )
     .then("a atualização do perfil é recusada com o motivo «invalidInput»")((world: World) => {
-      // result verification
       expect(world.step?.outcome).toBe("refused");
       expect(world.step?.reason).toBe("invalidInput");
     })
     .and("o raio da empresa continua a ser 50 km")(async (world: World) => {
-      // state verification
       expect((await reloadCompany(world)).radius).toBe(50);
     })
     .scenario("Um nome ou morada vazios são recusados")
@@ -307,12 +294,10 @@ function bind(createStore: () => Promise<CompanyStore>) {
       },
     )
     .then("a atualização do perfil é recusada com o motivo «invalidInput»")((world: World) => {
-      // result verification
       expect(world.step?.outcome).toBe("refused");
       expect(world.step?.reason).toBe("invalidInput");
     })
     .and("o nome da empresa continua a ser «Prumod de teste»")(async (world: World) => {
-      // state verification
       expect((await reloadCompany(world)).name).toBe("Prumod de teste");
     })
     .scenario("Um alvará inválido é recusado sem alterar o perfil")
@@ -332,12 +317,10 @@ function bind(createStore: () => Promise<CompanyStore>) {
       },
     )
     .then("a atualização do perfil é recusada com o motivo «invalidInput»")((world: World) => {
-      // result verification
       expect(world.step?.outcome).toBe("refused");
       expect(world.step?.reason).toBe("invalidInput");
     })
     .and("o alvará da empresa continua a ser «1.1:5»")(async (world: World) => {
-      // state verification
       expect(formatAlvara(await reloadCompany(world))).toBe("1.1:5");
     })
     .scenario("Alterar o perfil de uma empresa não altera o de outra empresa")
@@ -359,13 +342,11 @@ function bind(createStore: () => Promise<CompanyStore>) {
       world.step = await run(useCase, world.company, { radiusKm: 20 });
     })
     .then("o raio da empresa continua a ser 20 km")(async (world: World) => {
-      // state verification
       expect((await reloadCompany(world)).radius).toBe(20);
     })
     .but("a empresa «Obras do Sul» mantém o raio de pesquisa de 40 km")(async (world: World) => {
       const other = await world.store.repository().get(world.otherCompany!.id);
 
-      // state verification
       expect(other?.radius).toBe(40);
     })
     .scenario(
@@ -412,7 +393,6 @@ function bind(createStore: () => Promise<CompanyStore>) {
       const saved = await reloadCompany(world);
       const map = fields(table);
 
-      // state verification
       expect(saved.name).toBe(map.get("nome"));
       expect(saved.morada).toBe(map.get("morada"));
       expect(saved.location.value).toBe(map.get("localização"));
@@ -432,13 +412,11 @@ function bind(createStore: () => Promise<CompanyStore>) {
       },
     )
     .then("a ação do catálogo tem o tipo «data» e o resultado «applied»")((world: World) => {
-      // result verification
       expect(world.actionKind).toBe("data");
       expect(world.step?.outcome).toBe("applied");
       expect(world.step?.dataChanges).toHaveLength(1);
     })
     .and("o raio da empresa continua a ser 35 km")(async (world: World) => {
-      // state verification
       expect((await reloadCompany(world)).radius).toBe(35);
     })
     .run({ includeTags: ["@backend"] });

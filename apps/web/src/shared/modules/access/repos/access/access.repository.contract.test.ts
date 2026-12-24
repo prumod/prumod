@@ -8,7 +8,6 @@ import type { AccessRepository } from "./access.repository.js";
 import { DrizzleAccessRepository } from "./DrizzleAccessRepository.server.js";
 import { InMemoryAccessRepositorySpy } from "./InMemoryAccessRepositorySpy.js";
 
-// The one kept non-scenario test: both adapters must honour the same behaviour.
 type Harness = {
   repository: AccessRepository;
   companyId: string;
@@ -86,7 +85,6 @@ function contract(name: string, createHarness: () => Promise<Harness>) {
         new Access(ana.userId, false, "revoked", harness.companyId),
       );
 
-      // The company on the argument applies only to a new row.
       expect(
         await harness.repository.grantGuestAccess(
           new Access(ana.userId, false, "approved", randomUUID()),

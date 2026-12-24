@@ -1,14 +1,12 @@
+import { describeError, Log } from "@prumod/shared/log";
 import type { AlertClient, AssistantAlert } from "../../../domain/assistantAlert.js";
 
 const CAPTURE_URL = "https://eu.i.posthog.com/i/v0/e/";
 
-/** How long an alert may hold the request that sends it, which waits for it. */
 const ALERT_TIMEOUT_MS = 3_000;
 
-/** The one distinct id of the server's events, so that no event names a person. */
 const SERVER_DISTINCT_ID = "prumod-server";
 
-/** The body PostHog's capture endpoint receives: the project token, the event name, nothing else. */
 export function alertEventBody(token: string, alert: AssistantAlert) {
   return {
     api_key: token,
@@ -18,20 +16,16 @@ export function alertEventBody(token: string, alert: AssistantAlert) {
   };
 }
 
-/**
- * Sends alert events to PostHog in the EU (design «Production monitoring»), where the production
- * alerts e-mail the owner. Every alert is also a log line; with no project token (every stage but
- * production) the log line is all it does.
- */
 export class PostHogAlertClient implements AlertClient {
   constructor(
     private readonly token: string | undefined,
     private readonly post: (url: string, init: RequestInit) => Promise<Response> = (url, init) =>
       fetch(url, { ...init, signal: AbortSignal.timeout(ALERT_TIMEOUT_MS) }),
+    private readonly log = new Log(),
   ) {}
 
   async send(alert: AssistantAlert): Promise<void> {
-    console.warn(JSON.stringify({ event: "assistant_alert", alert }));
+    this.log.warn("assistant_alert", { alert });
 
     if (this.token === undefined) return;
 
@@ -43,12 +37,10 @@ export class PostHogAlertClient implements AlertClient {
       });
 
       if (!response.ok) {
-        console.error(
-          JSON.stringify({ event: "alert_send_failed", alert, statusCode: response.status }),
-        );
+        this.log.error("alert_send_failed", { alert, statusCode: response.status });
       }
-    } catch {
-      console.error(JSON.stringify({ event: "alert_send_failed", alert }));
+    } catch (error) {
+      this.log.error("alert_send_failed", { alert, ...describeError(error) });
     }
   }
 }

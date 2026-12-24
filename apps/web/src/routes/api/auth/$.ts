@@ -1,11 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { protect } from "../../../application.server.js";
 import { ENV } from "../../../env.server.js";
 import { getRuntime } from "../../../runtime.server.js";
 import { enforceRateLimit } from "../../../shared/api/rateLimit.server.js";
 
-// Only these method and path pairs reach better-auth. Every other path answers 404, and so do the
-// Google ones on a read-only stage, which has no Google sign-in: a Google callback there never
-// reaches better-auth, so it cannot consume a pending sign-in's state.
 const allowedRoutes = [
   { method: "POST", path: "/api/auth/sign-in/social", google: true },
   { method: "GET", path: "/api/auth/callback/google", google: true },
@@ -43,8 +41,8 @@ async function handle(request: Request) {
 export const Route = createFileRoute("/api/auth/$")({
   server: {
     handlers: {
-      GET: ({ request }) => handle(request),
-      POST: ({ request }) => handle(request),
+      GET: ({ request }) => protect("auth", request, () => handle(request)),
+      POST: ({ request }) => protect("auth", request, () => handle(request)),
       PUT: () => notFound(),
       PATCH: () => notFound(),
       DELETE: () => notFound(),

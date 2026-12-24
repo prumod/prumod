@@ -34,7 +34,6 @@ import type { LoteRepository, Narrowing } from "../../repos/lote/lote.repository
 import type { RecolhaRepository } from "../../repos/recolha/recolha.repository.js";
 
 export type ListLotesContext = {
-  /** The company the request is for: its location, radius and alvará. */
   readonly company: ListingCompany;
   readonly now: Date;
 };
@@ -47,10 +46,8 @@ function shiftedByDays(date: string, days: number) {
   return new Date(Date.parse(`${date}T00:00:00Z`) + days * DAY).toISOString().slice(0, 10);
 }
 
-/** A range of more than a year has no recolha states: the listing reads the table within a bounded range only. */
 const MAX_RECOLHA_DAYS = 366;
 
-/** Every date from `from` to `to`, both included; none when `to` is before `from`. */
 function datesBetween(from: string, to: string) {
   const days =
     Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY) + 1;
@@ -60,7 +57,6 @@ function datesBetween(from: string, to: string) {
   return Array.from({ length: days }, (_, offset) => shiftedByDays(from, offset));
 }
 
-/** What the database may drop: a loose bound that never removes a lote the filters admit. */
 function narrowingOf(area: SearchArea, search: DiscoverySearch, now: Date): Narrowing {
   const { from, to } = search.publicationDate;
 
@@ -80,7 +76,6 @@ function narrowingOf(area: SearchArea, search: DiscoverySearch, now: Date): Narr
 
 type Group = { concurso: CandidateLoteReadModel["concurso"]; listed: ListedLote[] };
 
-/** The soonest prazo first and the concursos without one last, or the newest publication first. */
 function byOrder(sort: DiscoverySearch["sort"]) {
   const byTitle = (one: Group, other: Group) =>
     collator.compare(one.concurso.titulo, other.concurso.titulo) ||
@@ -99,10 +94,6 @@ function byOrder(sort: DiscoverySearch["sort"]) {
   };
 }
 
-/**
- * The lotes within the company's radius, grouped by concurso: one narrowing query, then one pure
- * pass that decides the radius, the filters, the estado and the order.
- */
 export class ListLotesUseCase {
   constructor(
     private readonly dependencies: {
@@ -112,7 +103,6 @@ export class ListLotesUseCase {
     },
   ) {}
 
-  /** The state of each date of a bounded publication range, read from the recolha table once. */
   private async recolhaDates(search: DiscoverySearch, now: Date): Promise<RecolhaDate[]> {
     const { from, to } = search.publicationDate;
 
@@ -148,12 +138,10 @@ export class ListLotesUseCase {
       POR_CLASSIFICAR,
     ];
 
-    // A categoria id outside the company's alvará (nor «Por classificar») drops out of the filter.
     const offeredCategorias = new Set<CategoriaOfCpv>(categoriaOptions);
     const appliedCategorias = search.categorias.filter((id) => offeredCategorias.has(id));
     const valorFilter = new ValorFilter(search.valor);
 
-    // Every filter except PlaceFilter and EntidadeFilter (which cross-count against each other).
     const commonFilters: LoteFilter[] = [
       radius,
       new DistanceFilter(radius, distanceKm),
@@ -169,7 +157,6 @@ export class ListLotesUseCase {
       narrowingOf(context.company, search, context.now),
     );
 
-    // Known entidades seen in candidates, plus a lookup for any chosen id narrowed out by SQL.
     const knownEntidades = new Map<string, string>();
 
     for (const lote of candidates) {
@@ -184,7 +171,6 @@ export class ListLotesUseCase {
       }
     }
 
-    // An id matching no entidade drops out of the filter; a known chosen id stays even with 0 lotes.
     const appliedEntidadeIds = search.entidadeIds.filter((id) => knownEntidades.has(id));
     const entidadeFilter = new EntidadeFilter(appliedEntidadeIds);
 
@@ -200,7 +186,6 @@ export class ListLotesUseCase {
       commonFilters.every((filter) => filter.admits(lote)),
     );
 
-    // Place counts include every active filter except PlaceFilter (design #195 Q1).
     const lotesByPlace = new Map<string, number>();
 
     for (const lote of commonPassing) {
@@ -211,11 +196,9 @@ export class ListLotesUseCase {
 
     const placeTree = placeTreeOf(places, radius, lotesByPlace);
 
-    // A chosen place that is no longer inside the radius drops out of the filter.
     const placeIds = search.placeIds.filter((id) => containsPlace(placeTree, id));
     const placeFilter = new PlaceFilter(placeIds, places);
 
-    // Entidade options include every active filter except EntidadeFilter (design #214).
     const entidadeCounts = new Map<string, { designacao: string; lotes: number }>();
     const groups = new Map<string, Group>();
 

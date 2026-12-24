@@ -1,7 +1,3 @@
-/**
- * The HTTP statuses that the server functions answer with (#342). A controller names a status by
- * its entry here, never by its number. Only the statuses the app uses are listed.
- */
 export const HttpStatus = {
   BadRequest: 400,
   Unauthorized: 401,
@@ -11,7 +7,6 @@ export const HttpStatus = {
   PayloadTooLarge: 413,
   UnprocessableContent: 422,
   TooManyRequests: 429,
-  /** Not standard: the status that Cloudflare and nginx log when the client closed the request. */
   ClientClosedRequest: 499,
   ServiceUnavailable: 503,
 } as const;

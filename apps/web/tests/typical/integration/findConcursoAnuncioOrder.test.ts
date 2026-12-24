@@ -4,9 +4,6 @@ import { DrizzleLoteRepository } from "../../../src/shared/modules/discovery/dis
 import { createDisposableDatabase } from "../../support/disposableDatabase.js";
 import type { DisposableDatabase } from "../../support/disposableDatabase.js";
 
-// Typical test: the consulta lists a concurso's anúncios oldest first, comparing the IdIncm as a
-// number, as the collector reads them back: 99999 comes before 100000, though not as text.
-
 let database: DisposableDatabase;
 
 beforeEach(async () => {
@@ -19,7 +16,6 @@ afterEach(async () => {
 
 describe("DrizzleLoteRepository.findConcurso", () => {
   it("lists the anúncios of one day by the IdIncm as a number", async () => {
-    // result verification
     const entidade = "00000000-0000-4000-8000-000000000001";
     const concurso = "00000000-0000-4000-8000-000000000002";
     const original = "00000000-0000-4000-8000-000000000003";
@@ -37,8 +33,6 @@ describe("DrizzleLoteRepository.findConcurso", () => {
       [concurso, entidade],
     );
 
-    // The 10-digit IdIncm sorts first as text, and is the later anúncio (the original goes in first
-    // only because the alteração's foreign key needs it).
     for (const [id, identificacao, numero, altera, current] of [
       [original, "419999999", "99999/2026", null, false],
       [alteracao, "4199100000", "100000/2026", original, true],

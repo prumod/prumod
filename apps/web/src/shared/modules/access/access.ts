@@ -1,5 +1,3 @@
-// The access module's public entry, framework-free: the Access entity, the signed-in person, the
-// repository interface and its in-memory adapter.
 export {
   Access,
   accessStatuses,

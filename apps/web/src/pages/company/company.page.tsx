@@ -46,7 +46,6 @@ function errorMessageFrom(error: Error | Response) {
 
 export function CompanyProfilePage() {
   const queryClient = useQueryClient();
-  // A read-only stage (testing, demo) shows the profile and refuses to save it.
   const writable = useStageOptions(getSignInOptions)?.readOnly === false;
 
   const profileQuery = useQuery({
@@ -77,7 +76,6 @@ export function CompanyProfilePage() {
       onSaved={(updated) => {
         queryClient.setQueryData(["companyProfile"], updated);
         void queryClient.invalidateQueries({ queryKey: ["listLotes"] });
-        // A consulta answered under the old radius, shown or refused, is not true under the new one.
         queryClient.removeQueries({ queryKey: ["getConcurso"] });
       }}
     />
@@ -90,11 +88,9 @@ function CompanyProfileForm({
   onSaved,
 }: {
   readonly profile: CompanyProfileOutputDto;
-  /** False on a read-only stage, or until the server says: the fields are then disabled, with no «Guardar perfil». */
   readonly writable: boolean;
   readonly onSaved: (updated: CompanyProfileOutputDto) => void;
 }) {
-  // One view model per answer: the fields below reset when it changes.
   const initial = useMemo(() => CompanyProfileViewModel.fromDto(profile), [profile]);
 
   const [name, setName] = useState(initial.name);

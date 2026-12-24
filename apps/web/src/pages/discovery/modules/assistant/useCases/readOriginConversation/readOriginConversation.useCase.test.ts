@@ -23,7 +23,6 @@ const header = {
   updatedAt: "2026-12-10T11:00:00.000Z",
 };
 
-// The real client, with the answer of the origin controlled.
 const originAnswering = (answer: () => Response, sent: Request[] = []) =>
   new AssistantOriginClient(
     {
@@ -56,7 +55,6 @@ describe("reading a conversation through the assistant origin", () => {
       new UnconfiguredAssistantOrigin(),
     ).execute(context, { conversationId });
 
-    // result verification
     expect(!result.isOk && result.error).toBeInstanceOf(OriginNotConfigured);
   });
 
@@ -67,7 +65,6 @@ describe("reading a conversation through the assistant origin", () => {
       originAnswering(() => Response.json(header), sent),
     ).execute(context, { conversationId });
 
-    // result verification
     expect(result.isOk && result.value).toEqual(header);
 
     expect(claimsOf(sent[0])).toMatchObject({
@@ -82,7 +79,6 @@ describe("reading a conversation through the assistant origin", () => {
       originAnswering(() => Response.json({ error: "unauthorized" }, { status: 401 })),
     ).execute(context, { conversationId });
 
-    // result verification
     expect(!result.isOk && result.error).toBeInstanceOf(OriginUnauthorized);
   });
 });

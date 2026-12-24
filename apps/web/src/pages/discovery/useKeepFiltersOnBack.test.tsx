@@ -11,10 +11,6 @@ import { afterEach, describe, expect, it } from "vitest";
 import { DiscoveryView, discoverySearchSchema } from "../../shared/modules/discovery/discovery.js";
 import { useKeepFiltersOnBack } from "./useKeepFiltersOnBack.js";
 
-// Typical test (risk decision; PRD story 23 «Voltar atrás … não desfaz os filtros nem a ordem»):
-// the real router with a memory history, because what matters is how Back meets the entry that a
-// filter replaced. The browser scenarios cover the same for the comparison and the sort.
-
 const concurso = "5d3c1b0e-8a4f-4c2e-9b7d-1f6a2e3c4d5e";
 
 const opened = DiscoveryView.openConcurso(DiscoveryView.initial(), concurso).search;
@@ -47,7 +43,6 @@ function mounted() {
   return router;
 }
 
-/** The consulta and the filter that the router shows once Back has been handled. */
 const shownAfterBack = (router: ReturnType<typeof mounted>) => {
   const view = DiscoveryView.make(discoverySearchSchema.parse(router.state.location.search));
 
@@ -67,7 +62,6 @@ describe("Back with a consulta open", () => {
 
     await waitFor(() => expect(router.state.status).toBe("idle"));
 
-    // A consulta opens (pushes an entry) and then the person sets a distance (replaces it).
     await act(() => router.navigate({ to: "/", search: opened }));
     await act(() =>
       router.navigate({ to: "/", search: { ...opened, distanceKm: 30 }, replace: true }),

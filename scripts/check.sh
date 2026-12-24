@@ -7,9 +7,6 @@ scope=${1:-full}
 step=scope
 signal=
 
-# The last line check.sh itself prints, on every exit path. Steps run in the foreground, so bash
-# runs this trap only after the step has returned and cleaned up. SIGKILL cannot be trapped: a log
-# without this line did not finish and is not a pass.
 verdict() {
   local code=$? duration="${SECONDS}s"
   trap - EXIT
@@ -38,13 +35,8 @@ run() {
   fi
 }
 
-# Scopes route each check to the earliest layer that fits its cost:
-# commit runs seconds-long checks, push adds the medium-cost compile checks,
-# and full (required "Agent checks" CI and `bun run check`) runs everything.
-# Tests stay in full only: CI repeats them authoritatively for every PR, and
-# test-first work already runs the relevant tests while changing behaviour.
 case "$scope" in
-commit | push | full) ;;
+commit | push | static | full) ;;
 *)
   printf 'Expected commit, push, or full check scope.\n' >&2
   exit 2
@@ -53,6 +45,7 @@ esac
 
 run bun run format:check
 run bun run lint
+run bun run lint:comments
 run bun run lint:boundaries
 [[ "$scope" == commit ]] && exit 0
 
@@ -60,15 +53,11 @@ run bun run typecheck
 run bun run build
 [[ "$scope" == push ]] && exit 0
 
-# The hooks check links at commit and push; the snapshots they validate have no Git data.
 run bun run check:links
-# Every repository pair has a contract test, and Vitest lists every test file; both read the tree and take seconds.
 run bun run check:test-guards
-# Proves the test guards' own rules on in-memory fixtures.
 run bun run test:test-guards
-# Proves the boundary rules themselves; they change rarely, so CI suffices.
 run bun run test:boundaries
-# Advisory data requires the network.
 run bun run audit
+[[ "$scope" == static ]] && exit 0
 run bun run test:fast:run
 run bun run test:browser:run

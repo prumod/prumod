@@ -1,19 +1,16 @@
 import { sql } from "drizzle-orm";
 import type { Database } from "./index";
 
-/** The rows of the people of a database, and the assistant content they wrote. */
 export type AccountCounts = {
   user: number;
   session: number;
   account: number;
   verification: number;
   user_access: number;
-  /** Assistant conversations and context items: what people wrote, so they go too. */
   conversation: number;
   context_item: number;
 };
 
-/** How many rows each table that holds a person has. */
 export async function accountCounts(db: Database): Promise<AccountCounts> {
   const { rows } = await db.execute<Record<keyof AccountCounts, string>>(sql`
     SELECT
@@ -40,13 +37,6 @@ export async function accountCounts(db: Database): Promise<AccountCounts> {
   };
 }
 
-/**
- * Deletes every person and what they wrote: assistant context items and conversations (their
- * messages and runs cascade), sessions, Google accounts, pending verifications, accesses and
- * person rows, in one batch, so a failure deletes nothing. Rows that reference a person with
- * ON DELETE CASCADE go with them (their assistant preferences and usage). A manual lote category
- * keeps its value with no author. Run it only through `scripts/deleteAccounts.ts`.
- */
 export async function deleteAccounts(db: Database) {
   await db.batch([
     db.execute(sql`DELETE FROM context_item`),

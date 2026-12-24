@@ -96,8 +96,6 @@ async function learnUpdateCompanyRequest(
   }
 }
 
-// Actions
-
 When(/^(?:a|o) (\p{L}+) abre o perfil da empresa$/u, async ({ browser }, name) => {
   const { page } = await actorFor(browser, name);
 
@@ -169,8 +167,6 @@ When(
     await response.dispose();
   },
 );
-
-// Observations
 
 Then(
   /^(?:a|o) (\p{L}+) vê no formulário do perfil:$/u,

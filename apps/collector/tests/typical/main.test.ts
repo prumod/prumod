@@ -4,10 +4,6 @@ import { main } from "../../src/main";
 import { FixedClock } from "../../src/modules/recolha/recolha";
 import { expectContentFreeAlert } from "../support/alerts";
 
-// Typical test: main.ts, as the scheduled job runs it, reports a failure it does not expect as
-// the content-free `collection_failed` event and an exit code, and writes nothing else to the
-// job's public log: no error message, stack, SQL statement or parameter.
-
 const clock = new FixedClock(new Date("2026-12-02T10:25:00Z"));
 let printed: MockInstance[];
 

@@ -17,7 +17,8 @@ function run(binary, args) {
   if (result.status !== 0) process.exit(result.status ?? 1);
 }
 
-const suite = process.argv[2];
+const [suite, shard] = process.argv.slice(2);
+const shardArgs = shard === undefined ? [] : ["--shard", shard];
 
 if (suite === "fast") {
   const tests = globSync([
@@ -28,18 +29,17 @@ if (suite === "fast") {
     "apps/web/tests/{acceptance,typical}/integration/**/*.{spec,test}.{ts,tsx}",
   ]);
 
-  run("vitest", ["run", ...(tests.length === 0 ? ["--passWithNoTests"] : [])]);
+  run("vitest", ["run", ...shardArgs, ...(tests.length === 0 ? ["--passWithNoTests"] : [])]);
 
   if (tests.length === 0) console.log("SKIPPED: no Vitest tests yet; no behavior verified.");
 } else if (suite === "browser") {
   run("bddgen", []);
 
   if (globSync("features/**/*.feature").length === 0) {
-    // Listing still loads Playwright's configuration, without requiring a browser.
-    run("playwright", ["test", "--list", "--pass-with-no-tests"]);
+    run("playwright", ["test", "--list", "--pass-with-no-tests", ...shardArgs]);
     console.log("SKIPPED: no Playwright-BDD scenarios yet; no browser behavior verified.");
   } else {
-    run("playwright", ["test"]);
+    run("playwright", ["test", ...shardArgs]);
   }
 } else {
   throw new Error("Expected fast or browser suite.");

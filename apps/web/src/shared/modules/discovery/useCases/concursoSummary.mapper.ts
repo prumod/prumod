@@ -55,10 +55,6 @@ export type PresentedGetConcurso = {
   readonly result: ActionInputPayload;
 };
 
-/**
- * The Portuguese effect and the structured result of one `getConcurso` call. A refusal says only
- * why, never the concurso's data (design «Action catalogue», radius guard).
- */
 export function presentGetConcurso(
   outcome: Result<ConcursoDetail, ConcursoNotFound | ConcursoOutsideRadius>,
 ): PresentedGetConcurso {
@@ -75,7 +71,6 @@ export function presentGetConcurso(
   });
 }
 
-/** The assistant's refusal of a concurso outside the radius: its distance too, when it has one. */
 function outsideRadiusText(refusal: ConcursoOutsideRadius): string {
   return refusal.distanceKm === null
     ? refusal.message

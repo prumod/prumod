@@ -8,7 +8,6 @@ const parts = new Intl.DateTimeFormat("pt-PT", {
   hourCycle: "h23",
 });
 
-/** An instant as Lisbon's clocks show it: «28/12/2026 17:00». */
 export function lisbonDateTime(instant: Date) {
   const shown = Object.fromEntries(
     parts.formatToParts(instant).map((part) => [part.type, part.value]),
@@ -17,7 +16,6 @@ export function lisbonDateTime(instant: Date) {
   return `${shown.day}/${shown.month}/${shown.year} ${shown.hour}:${shown.minute}`;
 }
 
-/** The Lisbon calendar day of an instant: «2026-12-28». */
 export function lisbonDate(instant: Date) {
   const shown = Object.fromEntries(
     parts.formatToParts(instant).map((part) => [part.type, part.value]),

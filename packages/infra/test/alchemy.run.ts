@@ -13,7 +13,6 @@ function required(name: string) {
   return value;
 }
 
-// Test only: serve the compiled application in workerd, not a Node server or Vite dev server.
 export default Alchemy.Stack(
   "CairnAcceptance",
   {
@@ -21,18 +20,13 @@ export default Alchemy.Stack(
     state: Alchemy.localState(),
   },
   Effect.gen(function* () {
-    // Start exports shared chunk symbols; workerd entrypoints must expose only handlers.
     const entry = new URL("../../../apps/web/dist/server/worker.js", import.meta.url);
     const entrySource = 'export { default } from "./server.js";\n';
 
-    // Written only when it differs: the suite runs several of these Workers at once, and each one
-    // watches this file, so rewriting it, even unchanged, makes every running Worker rebuild and
-    // drop the requests it is serving (#425).
     if (!existsSync(entry) || readFileSync(entry, "utf8") !== entrySource) {
       writeFileSync(entry, entrySource);
     }
 
-    // The acceptance tests start a read-only Worker to exercise the read-only stages.
     const readOnly = process.env.READ_ONLY === "true";
 
     const worker = yield* Cloudflare.Worker("app", {
@@ -45,11 +39,8 @@ export default Alchemy.Stack(
       env: {
         DATABASE_URL: required("DATABASE_URL"),
         APP_ORIGIN: required("APP_ORIGIN"),
-        // The acceptance tests start a development Worker only to exercise the guest sign-in.
         APP_ENV: process.env.APP_ENV === "development" ? "development" : "test",
         BETTER_AUTH_SECRET: required("BETTER_AUTH_SECRET"),
-        // A read-only Worker, like testing's and demo's, has no Google client and no bootstrap
-        // administrator; the application refuses to start read-only with them.
         GOOGLE_CLIENT_ID: readOnly ? "" : required("GOOGLE_CLIENT_ID"),
         GOOGLE_CLIENT_SECRET: readOnly ? "" : required("GOOGLE_CLIENT_SECRET"),
         GOOGLE_TEST_ID_TOKEN_SECRET: readOnly ? "" : required("GOOGLE_TEST_ID_TOKEN_SECRET"),

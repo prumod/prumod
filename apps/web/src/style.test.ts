@@ -3,11 +3,8 @@ import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
-// Typical test: the styling rules of CODING_STANDARDS.md («Styling») that a pattern can check.
-
 const source = fileURLToPath(new URL(".", import.meta.url));
 
-/** The web app's files that Git tracks or would add, relative to `apps/web/src/`. */
 const files = execFileSync(
   "git",
   ["ls-files", "-z", "--cached", "--others", "--exclude-standard", "."],

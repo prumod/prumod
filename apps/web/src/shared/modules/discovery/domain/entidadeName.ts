@@ -5,16 +5,10 @@ export type EntidadeResolution =
   | { readonly kind: "ambiguous"; readonly candidates: readonly EntidadeOption[] }
   | { readonly kind: "unknown"; readonly offered: readonly EntidadeOption[] };
 
-/** Lowercase, without accents, with single spaces, for matching Portuguese names. */
 function fold(name: string): string {
   return name.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/\s+/g, " ").trim();
 }
 
-/**
- * Resolves an entidade adjudicante name or id against the options offered under the other active
- * filters (design «Entidade options», #214). An exact id wins, then an exact folded designação,
- * then a substring match against the folded designações; multiple matches are ambiguous.
- */
 export function resolveEntidade(
   text: string,
   offered: readonly EntidadeOption[],

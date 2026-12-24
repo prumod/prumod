@@ -13,7 +13,6 @@ afterAll(async () => {
   await application?.close();
 }, 60_000);
 
-/** Sends the requests in batches of ten: all at once overloads the local Worker. */
 async function sendInBatches(count: number, send: () => Promise<Response>) {
   return Array.from({ length: count / 10 }).reduce<Promise<Response[]>>(
     async (previous) => [
@@ -27,7 +26,6 @@ async function sendInBatches(count: number, send: () => Promise<Response>) {
 const withStatus = (responses: readonly Response[], status: number) =>
   responses.filter((response) => response.status === status);
 
-// Through the compiled Worker and its rate limit bindings, with the caps the cloud stages use.
 describe("request rate limits", () => {
   it("caps 100 guest sign-ins from one client at ten per minute", async () => {
     const responses = await sendInBatches(100, () =>

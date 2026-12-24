@@ -11,9 +11,6 @@ import {
   timestamp,
 } from "drizzle-orm/pg-core";
 
-// Public collection data (design #233): the collector writes it, the web app reads it.
-
-/** The latest run for one publication date; its state is derived, never stored. */
 export const recolhaTable = pgTable(
   "recolha",
   {
@@ -21,7 +18,6 @@ export const recolhaTable = pgTable(
     lastOutcome: text("last_outcome").notNull(),
     lastRunAt: timestamp("last_run_at", { withTimezone: true }).notNull(),
     empreitadaAnuncios: integer("empreitada_anuncios").notNull(),
-    // Set when a run sees the feed on a later day.
     closedAt: timestamp("closed_at", { withTimezone: true }),
   },
   (table) => [
@@ -30,7 +26,6 @@ export const recolhaTable = pgTable(
   ],
 );
 
-/** Every feed item the recolha has seen: the empreitadas, the other contracts and the unread. */
 export const recolhaItemTable = pgTable(
   "recolha_item",
   {
@@ -42,7 +37,6 @@ export const recolhaItemTable = pgTable(
     link: text("link").notNull(),
     status: text("status").notNull(),
     attempts: smallint("attempts").notNull(),
-    // A short reason code for a «por ler» item; never anúncio content.
     lastError: text("last_error"),
     firstSeenAt: timestamp("first_seen_at", { withTimezone: true }).notNull(),
     lastAttemptAt: timestamp("last_attempt_at", { withTimezone: true }).notNull(),

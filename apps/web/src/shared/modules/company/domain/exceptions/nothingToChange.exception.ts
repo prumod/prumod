@@ -1,6 +1,5 @@
 import { Exception } from "@prumod/shared/model";
 
-/** Refused when a profile update changes no field of the company. */
 export class NothingToChange extends Exception("NothingToChange")<{
   message: string;
 }> {

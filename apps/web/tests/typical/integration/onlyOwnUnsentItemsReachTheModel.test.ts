@@ -15,11 +15,6 @@ import {
 } from "../../support/assistantWorld.js";
 import { escolaIds, turnInputOf, worldWithEscola } from "../../support/contextWorld.js";
 
-// A request names the items it attaches by id, and the page's ids are not trusted: only the
-// person's own items that are still unsent reach the model (spec review B MED 2). A comment sent
-// on its own with «Enviar ao assistente» takes no other unsent item with it (spec review B MED 3).
-// The repository contract tests check the stored side; these tests check the model input.
-
 async function comment(
   world: World,
   loteId: string,
@@ -43,7 +38,6 @@ async function comment(
   return made.value;
 }
 
-/** Everything the last model call received: the instructions and every message, tool results too. */
 function wholeInputOf(runtime: ScriptedAssistantRuntime): string {
   const call = runtime.calls.at(-1);
 
@@ -87,7 +81,6 @@ describe("a request's itemIds reach the model only for the person's own unsent i
       position: 2,
     });
 
-    // result verification
     expect(first.isOk && second.isOk).toBe(true);
 
     const turn = turnInputOf(runtime.calls.at(-1));
@@ -106,7 +99,6 @@ describe("a request's itemIds reach the model only for the person's own unsent i
       expect(wholeInputOf(runtime)).not.toContain(outside);
     }
 
-    // state verification
     const brunoUnsent = await world.store.contexts().unsentOf(world.company.id, BRUNO_ID);
 
     expect(brunoUnsent.map((item) => item.id)).toEqual([bruno.id]);
@@ -133,12 +125,10 @@ describe("a comment sent with «Enviar ao assistente» takes no other unsent ite
       position: 1,
     });
 
-    // result verification
     expect(sent.isOk).toBe(true);
     expect(turnInputOf(runtime.calls.at(-1))).toContain("Compara estes dois");
     expect(wholeInputOf(runtime)).not.toContain("Ver com a equipa");
 
-    // state verification
     const unsent = await world.store.contexts().unsentOf(world.company.id, ANA_ID);
 
     expect(unsent.map((item) => item.id)).toEqual([other.id]);

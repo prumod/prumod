@@ -2,13 +2,11 @@ import { createPublicKey, generateKeyPairSync, sign } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import * as assertionVerifier from "./verifyAssertion.ts";
 
-// Test-only key pair, generated in memory. No live key is created or stored.
 const { privateKey, publicKey } = generateKeyPairSync("ed25519");
 
 const audience = "assistant-origin-testing.prumod.eu";
 const nowSeconds = Date.parse("2026-12-10T12:00:00Z") / 1000;
 
-// Signs the payload bytes; the token is base64url(payload) + "." + base64url(signature).
 const signAssertion = (payload: typeof validPayload) => {
   const body = Buffer.from(JSON.stringify(payload));
   const signature = sign(null, body, privateKey);
@@ -108,7 +106,6 @@ describe("verifyAssertion", () => {
   });
 
   it("refuses an exp that JSON reads as infinite, as malformed", () => {
-    // JSON.parse reads 1e309 as Infinity. The schema must refuse it, not compare the clock against it.
     const body = Buffer.from(
       `{"aud":"${audience}","sid":"session-1","method":"POST","path":"/assistant/send","bodyDigest":"sha256:abc","exp":1e309}`,
     );
@@ -118,7 +115,6 @@ describe("verifyAssertion", () => {
 
     const result = assertionVerifier.verifyAssertion(token, expectation);
 
-    // Reads the rejection only on the error branch, so an accepted result also fails this check.
     expect(result.isOk ? undefined : result.error).toBe("malformed");
   });
 

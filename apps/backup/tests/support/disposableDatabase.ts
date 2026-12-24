@@ -1,51 +1,22 @@
 import { randomUUID } from "node:crypto";
-import { readdir } from "node:fs/promises";
-import { fileURLToPath } from "node:url";
 import pg from "pg";
 
-export const migrationsFolder = fileURLToPath(
-  new URL("../../../../packages/db/migrations", import.meta.url),
-);
-
-/**
- * The newest folder of packages/db/migrations, read from the folder itself: a new migration needs no
- * edit here. The test reads the folder directly, not through src/migrations.ts, so the expectation
- * does not reuse the code it checks.
- */
-export const newestMigration = await (async () => {
-  const entries = await readdir(migrationsFolder, { withFileTypes: true });
-
-  const newest = entries
-    .filter((entry) => entry.isDirectory() && /^\d{14}_.+$/.test(entry.name))
-    .map((entry) => entry.name)
-    .sort()
-    .at(-1);
-
-  if (newest === undefined) throw new Error("packages/db/migrations holds no migration folder.");
-
-  return newest;
-})();
-
-/** The password the test wrapper gives the program roles (createTestTemplate.ts). */
 const rolePassword = "local-test-only";
 
 export type TestDatabase = {
   readonly name: string;
-  /** The database owner's connection, for seeding and checks. */
   readonly ownerUrl: string;
-  /** cairn_backup's connection, the role the dump runs as. */
   readonly backupUrl: string;
 };
 
-/** Rows per collection table after seedCollection; lote has two, so a count can differ by one. */
 export const seededCounts = {
-  entidade_adjudicante: 1,
-  entidade_designacao: 1,
-  concurso: 1,
-  anuncio: 1,
-  lote: 2,
-  recolha: 1,
-  recolha_item: 1,
+  "public.entidade_adjudicante": 1,
+  "public.entidade_designacao": 1,
+  "public.concurso": 1,
+  "public.anuncio": 1,
+  "public.lote": 2,
+  "public.recolha": 1,
+  "public.recolha_item": 1,
 };
 
 function clusterUrl(database: string, role?: { name: string; password: string }): string {
@@ -65,12 +36,10 @@ function clusterUrl(database: string, role?: { name: string; password: string })
   return url.toString();
 }
 
-/** The superuser's connection to the maintenance database, which creates and drops test databases. */
 export function adminUrl(): string {
   return clusterUrl("postgres");
 }
 
-/** Runs one statement on the maintenance database, not on a test database. */
 export async function withAdmin<T>(run: (client: pg.Client) => Promise<T>): Promise<T> {
   const client = new pg.Client({ connectionString: adminUrl() });
 
@@ -83,12 +52,19 @@ export async function withAdmin<T>(run: (client: pg.Client) => Promise<T>): Prom
   }
 }
 
-/** A database cloned from the wrapper's migrated template, so it has every migration and the roles. */
 export async function createTestDatabase(): Promise<TestDatabase> {
   const template = process.env.TEST_TEMPLATE_DATABASE;
 
   if (!template) throw new Error("Run tests via the PostgreSQL test wrapper.");
 
+  return createDatabaseFrom(template);
+}
+
+export async function createEmptyDatabase(): Promise<TestDatabase> {
+  return createDatabaseFrom("template0");
+}
+
+async function createDatabaseFrom(template: string): Promise<TestDatabase> {
   const name = `prumod_backup_${randomUUID().replaceAll("-", "")}`;
 
   await withAdmin((client) =>
@@ -110,7 +86,6 @@ export async function dropDatabase(name: string): Promise<void> {
   );
 }
 
-/** Inserts one valid row into each collection table, in foreign-key order. */
 export async function seedCollection(url: string): Promise<void> {
   const client = new pg.Client({ connectionString: url });
 

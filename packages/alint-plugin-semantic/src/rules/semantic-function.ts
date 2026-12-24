@@ -3,10 +3,6 @@ import { semanticRuleOptions } from "../config";
 import type { ProviderResolver } from "../registry";
 import { evaluateSemantic } from "../runtime/evaluate";
 
-/**
- * Evaluates the source of each function that Alint extracts. The rule reads the function's range
- * from the file and reports at the location Alint gives, so it never parses code itself.
- */
 export const createSemanticFunctionRule = (resolve: ProviderResolver) =>
   defineRule({
     languages: "any",

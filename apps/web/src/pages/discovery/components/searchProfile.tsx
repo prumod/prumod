@@ -9,7 +9,6 @@ const fields = [
   ["Alvará", "alvara"],
 ] as const;
 
-// The profile the search uses: always present on the discovery screen (PRD story 2).
 export function SearchProfileHeader({ profile }: { profile: SearchProfile }) {
   const view = SearchProfileViewModel.fromDomain(profile);
 

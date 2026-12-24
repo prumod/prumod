@@ -31,23 +31,17 @@ export type ConcursoGroupViewModel = {
   concursoId: string;
   titulo: string;
   estado: string;
-  /** The mark «Alterado» of a concurso with more than one anúncio. */
   alterado: boolean;
   prazo: string;
   lotes: LoteRowViewModel[];
 };
 
-/** A link to a publication date's anúncios in the Diário da República. */
 export type DiarioLinkViewModel = {
   readonly date: string;
   readonly label: string;
   readonly href: string;
 };
 
-/**
- * The recolha message above the table: one line for a single date, or one warning for a range whose
- * recolhas failed, with a link for each failed date.
- */
 export type RecolhaNoticeViewModel =
   | { readonly kind: "day"; readonly text: string }
   | {
@@ -57,17 +51,12 @@ export type RecolhaNoticeViewModel =
     };
 
 export type LoteTableViewModel = {
-  /** «3 lotes». */
   count: string;
   groups: ConcursoGroupViewModel[];
-  /** The recolha message, or null when no date's recolha calls for one. */
   recolha: RecolhaNoticeViewModel | null;
-  /** «Não há concursos para mostrar», the one message of an empty table with no recolha message; else null. */
   empty: string | null;
 };
 
-// The Diário da República has no per-date address that the project has checked, so every link opens
-// its home page, and the label names the date.
 const DIARIO_HOME = "https://diariodarepublica.pt/dr/home";
 
 function diarioLinkOf(date: string): DiarioLinkViewModel {
@@ -87,7 +76,6 @@ function dayText({ date, state }: RecolhaDate): string | null {
   return null;
 }
 
-/** The message for the publication range: a single date speaks for itself, a range warns about its failed dates. */
 function recolhaNoticeOf(recolhas: readonly RecolhaDate[]): RecolhaNoticeViewModel | null {
   const [only] = recolhas;
 
@@ -109,7 +97,6 @@ function recolhaNoticeOf(recolhas: readonly RecolhaDate[]): RecolhaNoticeViewMod
 }
 
 export const LoteTableViewModel = {
-  /** The Portuguese text of the table that the discovery page draws. */
   fromDomain(list: LoteList): LoteTableViewModel {
     const recolha = recolhaNoticeOf(list.recolhas);
 

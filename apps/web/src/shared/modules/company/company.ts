@@ -1,5 +1,3 @@
-// The company module's public entry: the domain, framework-free. The Drizzle repository and the
-// seed are in company.server.ts.
 export type { AlvaraEntry } from "./domain/Alvara.value.js";
 
 export { Alvara } from "./domain/Alvara.value.js";

@@ -38,9 +38,6 @@ type ExecuteReturn<UseCase> = UseCase extends { execute(...args: never[]): infer
 
 type IsAny<Type> = 0 extends 1 & Type ? true : false;
 
-// Decision 8: every use case's execute returns a Promise of a Result whose error is an Exception.
-// A class with no execute method gives never, and never extends every type, so it is rejected
-// first. A Promise of any or of never would pass the checks after it, so those are rejected too.
 type AssertUseCaseReturn<UseCase> = [ExecuteReturn<UseCase>] extends [never]
   ? { readonly decision: 8; readonly missingExecute: UseCase }
   : IsAny<ExecuteReturn<UseCase>> extends true

@@ -43,11 +43,6 @@ import {
 } from "../../support/controlledModelResponses.js";
 import { winterInstant } from "../../support/discoveryWorld.js";
 
-// Typical tests of the assistant's production runtime (#268): the per-call token log and the
-// prompt cache on the wire, and the alert each unavailable reason raises. The model is the
-// composition's Anthropic runtime; its HTTP calls reach the controlled model's answers in process
-// (a stubbed `fetch`).
-
 const NOW = winterInstant(2, 12, 10, 0);
 
 const company = defaultCompany();
@@ -84,10 +79,6 @@ function messagesBody(request: RecordedAnthropicRequest): MessagesBody {
   return messagesBodySchema.parse(request.body);
 }
 
-/**
- * What the Messages API refuses with HTTP 400 that a stored history could hold: a `tool_use` with
- * no `tool_result` in the next message, or tool blocks in a request that declares no tools.
- */
 function refusedHistory(body: MessagesBody): string | null {
   const blocks = body.messages.flatMap((each) => each.content);
 
@@ -111,10 +102,6 @@ function refusedHistory(body: MessagesBody): string | null {
 
 type ControlledModel = { readonly requests: RecordedAnthropicRequest[] };
 
-/**
- * Answers the runtime's HTTP calls with `respond`, in process, as the controlled server would. Like
- * the Messages API, it refuses a request whose history it cannot read.
- */
 function stubModel(respond: ScriptedResponder): ControlledModel {
   const model: ControlledModel = { requests: [] };
 
@@ -136,7 +123,6 @@ function stubModel(respond: ScriptedResponder): ControlledModel {
   return model;
 }
 
-/** Where `cache_control` sits among the instructions, the tools and the messages («system.0»). */
 function cacheControlPaths(request: RecordedAnthropicRequest): string[] {
   const body = messagesBody(request);
   const marked = (block: { readonly cache_control?: unknown }) => block.cache_control !== undefined;
@@ -152,7 +138,6 @@ function cacheControlPaths(request: RecordedAnthropicRequest): string[] {
   ];
 }
 
-/** The text of every tool result the model read in `request`. */
 function toolResultsRead(request: RecordedAnthropicRequest): string[] {
   return messagesBody(request)
     .messages.flatMap((each) => each.content)
@@ -162,7 +147,6 @@ function toolResultsRead(request: RecordedAnthropicRequest): string[] {
 
 const validSearch = { publicationDate: { from: "2026-12-02", to: "2026-12-02" } };
 
-/** A model that asks for one search per step until the request forbids tools, then writes `last`. */
 function searchesUntilToolsAreOff(last: string): ScriptedResponder {
   return (request, call) =>
     messagesBody(request).tool_choice?.type === "none"
@@ -247,7 +231,6 @@ describe("the production model runtime", () => {
   it("caches the prefix and the history, asks for low effort, and logs each call's tokens", async () => {
     const logged = vi.spyOn(console, "log").mockImplementation(() => {});
 
-    // The second call reads the prefix the first one wrote.
     const model = stubModel(
       answersEverySearchThenCountsThem(1, (call) =>
         call === 1
@@ -266,22 +249,16 @@ describe("the production model runtime", () => {
       position: 1,
     });
 
-    // result verification
     expect(sent.isOk).toBe(true);
 
     const bodies = model.requests.map((request) => JSON.stringify(request.body));
 
-    // communication verification
     expect(model.requests.map((request) => request.body.output_config)).toEqual([
       { effort: "low" },
       { effort: "low" },
     ]);
-    // The instructions and the last message of the request each end a cached prefix.
     expect(bodies.map((body) => body.split('"cache_control"').length - 1)).toEqual([2, 2]);
 
-    // Exactly there: on the instructions and on the last block of the person's current turn (the
-    // last message the request brought), never on the tools, the earlier history or the run's own
-    // tool calls and results.
     for (const request of model.requests) {
       const { messages } = messagesBody(request);
 
@@ -341,7 +318,6 @@ describe("an unavailable model", () => {
       position: 1,
     });
 
-    // communication verification
     expect(sent.isOk).toBe(false);
     expect(alerts.sent).toEqual(alertsSent);
     expect((await conversations.load(company.id, ANA_ID, "2026-12-02")).messages).toEqual([]);
@@ -370,7 +346,6 @@ describe("a model runtime that throws", () => {
       position: 1,
     });
 
-    // communication verification
     expect(sent.isOk).toBe(false);
     expect(alerts.sent).toEqual(["assistant_model_failed"]);
     expect((await conversations.load(company.id, ANA_ID, "2026-12-02")).messages).toEqual([]);
@@ -397,7 +372,6 @@ describe("a model runtime that throws", () => {
       controller.signal,
     );
 
-    // communication verification
     expect(sent.isOk).toBe(false);
     expect(alerts.sent).toEqual([]);
   });
@@ -412,7 +386,6 @@ describe("a tool call the model makes", () => {
     const findCandidates = lotes.findCandidates.bind(lotes);
     let queries = 0;
 
-    // The turn block's listing reads the lotes; the tool's search then loses the database.
     vi.spyOn(lotes, "findCandidates").mockImplementation(async (...args) => {
       queries += 1;
 
@@ -446,12 +419,10 @@ describe("a tool call the model makes", () => {
       position: 1,
     });
 
-    // communication verification
     expect(model.requests.map((request) => JSON.stringify(request.body))).not.toEqual(
       expect.arrayContaining([expect.stringContaining("hunter2")]),
     );
     expect(alerts.sent).toEqual(["assistant_model_failed"]);
-    // result verification
     expect(sent.isOk).toBe(false);
     expect(sent.isOk ? null : sent.error.message).toBe("O assistente não está disponível agora.");
   });
@@ -501,7 +472,6 @@ describe("a tool call the model makes", () => {
       position: 2,
     });
 
-    // result verification
     if (!first.isOk) throw new Error(first.error.message);
 
     expect(first.value.message.steps).toMatchObject([
@@ -511,7 +481,6 @@ describe("a tool call the model makes", () => {
     ]);
     expect(second.isOk).toBe(true);
 
-    // communication verification: the model read Prumod's refusals, never the framework's errors.
     const read = model.requests.flatMap(toolResultsRead).join("\n");
 
     expect(read).toContain("Ação desconhecida: apagarTudo.");
@@ -542,16 +511,13 @@ describe("a tool call the model makes", () => {
       position: 1,
     });
 
-    // communication verification
     expect(model.requests).toHaveLength(2);
-    // result verification
     expect(sent.isOk ? sent.value.message.outcome : sent.error.message).toBe("unavailable");
   });
 });
 
 describe("the end of a request's tool calls", () => {
   it("stops tool calls once refused calls spend the subrequest budget down to the reserve", () => {
-    // Each refused call pays for the model call that reads it; 3 stay reserved, so 7 fill 10.
     const lotes = new InMemoryLoteRepositorySpy([]);
 
     const listLotes = new ListLotesUseCase({
@@ -576,7 +542,6 @@ describe("the end of a request's tool calls", () => {
   });
 
   describe("the subrequests a confirmation spends outside a tool call", () => {
-    // The limit is 10 and 3 stay reserved: the budget is spent once 7 are.
     function toolsSpending(spent: number) {
       const lotes = new InMemoryLoteRepositorySpy([]);
 
@@ -613,7 +578,6 @@ describe("the end of a request's tool calls", () => {
 
       await spend(tools);
 
-      // result verification
       expect(tools.limitRefused()).toBe(true);
       expect(tools.remainingActions()).toBe(0);
       expect(tools.exhaustedBy()).toBe("subrequestLimit");
@@ -626,7 +590,6 @@ describe("the end of a request's tool calls", () => {
       tools.spend(2);
       await tools.prepare("updateCompanyProfile", { name: "Novo nome" });
 
-      // result verification: 1 + 2 + 3 = 6, and 6 + 3 < 10
       expect(tools.limitRefused()).toBe(false);
     });
   });
@@ -636,7 +599,6 @@ describe("the end of a request's tool calls", () => {
 
     const model = stubModel(searchesUntilToolsAreOff("Fiz o que pude."));
 
-    // 10 before the loop; each search takes 3 and 3 stay reserved: two searches fit in 20.
     const sent = await sendMessage({
       lotes: new InMemoryLoteRepositorySpy(toCandidateLotes(concursos(1))),
       conversations: new InMemoryConversationRepositorySpy(),
@@ -648,7 +610,6 @@ describe("the end of a request's tool calls", () => {
       position: 1,
     });
 
-    // result verification
     if (!sent.isOk) throw new Error(sent.error.message);
 
     expect(sent.value.message.steps.map((step) => step.outcome)).toEqual([
@@ -658,7 +619,6 @@ describe("the end of a request's tool calls", () => {
     ]);
     expect(sent.value.message.reply).toBe("Fiz o que pude.");
 
-    // communication verification
     const bodies = model.requests.map(messagesBody);
 
     expect(bodies).toHaveLength(4);
@@ -696,26 +656,20 @@ describe("the end of a request's tool calls", () => {
       position: 1,
     });
 
-    // result verification
     if (!sent.isOk) throw new Error(sent.error.message);
 
     expect(sent.value.message.outcome).toBe("unavailable");
     expect(sent.value.message.reply).toBe("O assistente não está disponível agora.");
-    // 10 searches ran; the 11th was refused before the final reply.
     expect(sent.value.message.steps.map((step) => step.outcome)).toEqual([
       ...Array.from({ length: 10 }, () => "applied"),
       "refused",
     ]);
-    // communication verification
     expect(alerts.sent).toEqual(["assistant_model_failed"]);
     expect(
       model.requests.filter((request) => messagesBody(request).tool_choice?.type === "none"),
     ).toHaveLength(1);
   });
 
-  // Spec review A MED 2: the reply says which limit ended the request, what ran, and what the limit
-  // left undone. 11 subrequests go before the loop; a search takes 3 and 3 stay reserved, so a limit
-  // of 20 runs 2 searches and refuses the 3rd.
   it.each([
     [
       undefined,
@@ -742,7 +696,6 @@ describe("the end of a request's tool calls", () => {
         position: 1,
       });
 
-      // result verification
       expect(sent.isOk ? sent.value.message.reply : sent.error.message).toBe(reply);
     },
   );
@@ -768,7 +721,6 @@ describe("the end of a request's tool calls", () => {
       position: 1,
     });
 
-    // result verification
     expect(sent.isOk ? sent.value.message.reply : sent.error.message).toBe(
       "Fiz 10 ações, que os passos acima mostram. Atingi o limite de 10 ações neste pedido, por isso não fiz mais nenhuma ação, e o que faltava do pedido ficou por fazer.",
     );
@@ -791,8 +743,6 @@ describe("the end of a request's tool calls", () => {
           : message([{ type: "text", text: "Feito." }], "end_turn"),
       );
 
-      // 11 before the loop (the person's mode is one), plus the entidade lookup; a search takes 3 and 3
-      // stay reserved.
       const sent = await sendMessage({
         lotes: new InMemoryLoteRepositorySpy(toCandidateLotes(concursos(1))),
         conversations: new InMemoryConversationRepositorySpy(),
@@ -804,7 +754,6 @@ describe("the end of a request's tool calls", () => {
         position: 1,
       });
 
-      // result verification
       expect(sent.isOk ? sent.value.message.steps.map((step) => step.outcome) : []).toEqual([
         outcome,
       ]);
@@ -815,7 +764,6 @@ describe("the end of a request's tool calls", () => {
 describe("the subrequest budget of a view action", () => {
   const forgedEntidade = "00000000-0000-4000-8000-000000000001";
 
-  /** A view that makes a listing as dear as it gets: a bounded date range and a chosen entidade. */
   const dearView = DiscoveryView.make({
     ...defaultSearch,
     publicationDate: { from: "2026-12-02", to: "2026-12-02" },
@@ -861,10 +809,8 @@ describe("the subrequest budget of a view action", () => {
 
     await tools.call(name, inputOf(candidates));
 
-    // The model call that reads the result is one more.
     const made = lotes.calls.length + recolhas.calls.length + 1;
 
-    // result verification
     expect(tools.subrequests()).toBeGreaterThanOrEqual(made);
   });
 
@@ -893,7 +839,6 @@ describe("the subrequest budget of a view action", () => {
 
     const { step } = await tools.call(name, input);
 
-    // result verification
     expect(step.outcome).toBe("applied");
     expect(lotes.calls).toHaveLength(0);
     expect(recolhas.calls).toHaveLength(0);
@@ -912,7 +857,6 @@ describe("the subrequest budget of a view action", () => {
 
     const made = lotes.calls.length + recolhas.calls.length + tools.steps().length;
 
-    // result verification
     expect(tools.subrequests()).toBeGreaterThanOrEqual(made);
     expect(tools.subrequests() + 3).toBeLessThanOrEqual(50);
   });

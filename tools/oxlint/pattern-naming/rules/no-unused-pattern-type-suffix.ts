@@ -3,7 +3,6 @@ import type { ESTree } from "@oxlint/plugins";
 
 const UNUSED_PATTERN_SUFFIX = /(?:Aggregate|Policy|DomainEvent)$/;
 
-/** Unused pattern names (#339 / CODING_STANDARDS.md): No type ends in Aggregate, Policy or DomainEvent. */
 export const noUnusedPatternTypeSuffixRule = defineRule({
   meta: {
     type: "problem",

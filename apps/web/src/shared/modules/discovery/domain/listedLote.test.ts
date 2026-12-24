@@ -4,8 +4,6 @@ import type { CandidateLoteReadModel } from "./candidateLote.readModel.js";
 import { listedLoteOf } from "./listedLote.js";
 import { RadiusFilter } from "./RadiusFilter.js";
 
-// Typical tests: the ⚠ reasons of a lote, from the facts the collector stores.
-
 const places = PlaceCatalogue.caop2025();
 
 const lote: CandidateLoteReadModel = {
@@ -54,12 +52,10 @@ function warningsOf(
 
 describe("the ⚠ reasons of a lote", () => {
   it("has none when the anúncio gives the place, the valor and the deadline", () => {
-    // result verification
     expect(warningsOf({})).toEqual([]);
   });
 
   it("lists, in this order, the place, the missing valor, the changed lotes and the missing deadline", () => {
-    // result verification
     expect(
       warningsOf({
         placeKind: "variosLocais",
@@ -71,7 +67,6 @@ describe("the ⚠ reasons of a lote", () => {
   });
 
   it("never marks the estado «Intenção de cancelamento» as a ⚠", () => {
-    // result verification
     expect(warningsOf({ concurso: { intencaoCancelamento: true } })).toEqual([]);
   });
 });

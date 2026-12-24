@@ -7,7 +7,6 @@ import { presentComment } from "./useCases/comment/comment.mapper.js";
 import { commentInputSchema, type CommentInputDto } from "./useCases/commentInput.js";
 import type { CommentUseCase } from "./useCases/comment/comment.useCase.js";
 
-/** Registers the context actions for the shared ActionCatalogue: `comment` and `cite`. */
 export function contextActions(
   comment: CommentUseCase,
   cite: CiteUseCase,

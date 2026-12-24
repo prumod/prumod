@@ -3,10 +3,6 @@ import { check, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
 import { user } from "@prumod/db/schema/auth";
 import { companyTable } from "../../../../../../../shared/modules/company/company.server.js";
 
-/**
- * One row per person who chose a mode; no row means «Confirmar» (design «Data model»). The row
- * goes with the account, since it is a setting of that person alone.
- */
 export const assistantPreferenceTable = pgTable(
   "assistant_preference",
   {

@@ -40,16 +40,13 @@ const sortLabels = {
 
 const VALOR_SUGGESTIONS = [50_000, 100_000, 200_000, 500_000] as const;
 
-// The panel of initial-visual's «Filtros»: a field is a label with its value, then the control.
 const field = "min-w-40 flex-[1_1_180px]";
 
-// The base rules give every label, input, form and button a roomy look; the panel is compact.
 const fieldLabel = "mx-0 mt-0 mb-1 flex items-baseline justify-between gap-2 text-xs font-semibold";
 
 const input =
   "h-8 w-full rounded-[7px] border border-line bg-panel2 px-2.5 py-0 text-xs focus:border-accent";
 
-/** The value of a control that the URL owns, kept locally so that a change shows at once. */
 function useMirrored<T>(value: T) {
   const key = JSON.stringify(value);
   const [shown, setShown] = useState({ key, value });
@@ -125,10 +122,8 @@ function DateField(props: {
   );
 }
 
-/** What the valor field says when it cannot read its text as a whole number of euros. */
 const UNREADABLE_VALOR = "Valor não reconhecido: escreva só algarismos, em euros inteiros.";
 
-/** Text that is not empty and is not a whole number of euros, such as «100.000» or «100,5». */
 function isUnreadableValor(text: string): boolean {
   return text.trim() !== "" && parseWholeEuros(text) === undefined;
 }
@@ -156,7 +151,6 @@ function ValorEndField(props: {
   const unreadable = isUnreadableValor(state.text);
   const messageId = `${props.id}-unreadable`;
 
-  // An unreadable text changes no end: the field says why, and the end that was applied stays.
   return (
     <div className="grid gap-1">
       <Autocomplete
@@ -166,13 +160,10 @@ function ValorEndField(props: {
         onValueChange={(next) => {
           setState({ propValue: props.value, text: next });
 
-          // A blank field clears the end and a whole number sets it. Text that is neither leaves the
-          // end that is applied as it is; the message under the field says so.
           if (isUnreadableValor(next)) return;
 
           const amount = parseWholeEuros(next);
 
-          // Only a new end changes the filters: a change of filters also closes the comparison.
           if (amount !== props.value) props.onChange(amount);
         }}
       >
@@ -217,13 +208,8 @@ function ValorEndField(props: {
   );
 }
 
-/** A change to the view. The page applies it to the latest view, not to the one this render saw. */
 export type ViewChange = (latest: DiscoveryView) => DiscoveryView;
 
-/**
- * The controls of the filters and the sort: each change is a function from the latest view to the
- * next, so two quick changes to different controls both land. The distance goes from 1 km to the radius and starts at the radius.
- */
 export function FilterControls(props: {
   search: DiscoverySearch;
   radiusKm: number;

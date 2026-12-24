@@ -20,7 +20,6 @@ import {
 import type { AnuncioRead, ParsedAnuncio, RecolhaState } from "../../src/modules/recolha/recolha";
 import { idIncmOf } from "./anuncios";
 
-/** The recolha with its in-memory adapters and a fixture feed, on 2026-12-02 at 10:25 UTC. */
 export class RecolhaWorld {
   readonly clock = new FixedClock(new Date("2026-12-02T10:25:00Z"));
   readonly source = new FixtureAnuncioSource("2026-12-02");
@@ -46,16 +45,10 @@ export class RecolhaWorld {
     });
   }
 
-  /** The CPV table of the next run: the fixed table changed, as a release of the table does. */
   useCpvTable(table: CpvTable) {
     this.cpvTable = table;
   }
 
-  /**
-   * The concurso an earlier recolha stored from these anúncios, the first an original or an
-   * alteração and each other joined in turn. The earlier run is not replayed: its result is put
-   * in the repository, as the database holds it.
-   */
   async holds(anuncios: readonly [ParsedAnuncio, ...ParsedAnuncio[]], collectedAt: Date) {
     const [first, ...others] = anuncios;
 
@@ -85,10 +78,6 @@ export class RecolhaWorld {
     return concurso;
   }
 
-  /**
-   * An item an earlier recolha stored as «por ler» for `reason`, with the anúncio the Diário would
-   * give if it were read again.
-   */
   leaveUnread(numero: string, reason: string, publicationDate: string, anuncio: ParsedAnuncio) {
     const identificacao = idIncmOf(numero);
     const at = new Date(publicationDate + "T10:00:00Z");
@@ -117,7 +106,6 @@ export class RecolhaWorld {
     return batch.commit();
   }
 
-  /** Puts a date's count of empreitadas back to 0, as an interrupted replay leaves it. */
   async forgetCount(publicationDate: string) {
     const recolha = (await this.recolhas.find(publicationDate))!;
     const batch = this.batches.open();
@@ -126,7 +114,6 @@ export class RecolhaWorld {
     await batch.commit();
   }
 
-  /** The replay of the «por ler» items, as the job runs it: the exit code. */
   async replay() {
     return runReplay(
       new ReplayUnreadUseCase({
@@ -167,7 +154,6 @@ const estados = {
   "ainda não correu": "aindaNaoCorreu",
 } as const satisfies Record<string, RecolhaState>;
 
-/** The state a scenario names, as «correu com concursos». */
 export function estadoNamed(text: string): RecolhaState {
   const found = Object.entries(estados).find(([name]) => name === text);
 

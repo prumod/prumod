@@ -5,10 +5,6 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createDisposableDatabase, migrationsFolder } from "../support/disposableDatabase";
 import type { DisposableDatabase } from "../support/disposableDatabase";
 
-// Typical test (design «Data model», Database roles): every table's grants to the three program
-// roles, read from the migrated database, equal the design's list. A new table must be added to
-// one of the lists below, and its migration must grant it explicitly.
-
 const publicCollection = [
   "anuncio",
   "concurso",
@@ -40,11 +36,8 @@ const web = [
   "verification",
 ];
 
-// Written by the web app, deleted only through the CASCADE of its message.
 const webWriteOnly = ["conversation_summary"];
 
-// The assistant's first read-only path: the browser session and its user, the person's approved
-// access to the company, and the ownership of the conversation. Only these columns, and no write.
 const assistantReads = {
   conversation: ["company_id", "created_at", "id", "owner_user_id", "updated_at"],
   session: ["expiresAt", "id", "userId"],
@@ -62,7 +55,6 @@ function grants(tables: readonly string[], privileges: readonly string[], schema
   );
 }
 
-// A column grant reads as `schema.table.column: PRIVILEGE`, so it cannot match a table grant.
 function columnGrants(columns: Record<string, readonly string[]>, schema = "public") {
   return Object.entries(columns).flatMap(([table, names]) =>
     names.map((column) => `${schema}.${table}.${column}: SELECT`),
@@ -80,14 +72,15 @@ const expected = {
     ...grants(collectorOnly, write),
     ...grants(["__drizzle_migrations"], read, "drizzle"),
   ].sort(),
-  cairn_backup: grants(publicCollection, read).sort(),
+  cairn_backup: [
+    ...grants([...publicCollection, ...collectorOnly, ...web, ...webWriteOnly], read),
+    ...grants(["__drizzle_migrations", "__drizzle_migrations_id_seq"], read, "drizzle"),
+  ].sort(),
   cairn_assistant: columnGrants(assistantReads).sort(),
 } satisfies Record<string, string[]>;
 
 let database: DisposableDatabase;
 
-// The table grants and the column grants of one role, as `schema.table: PRIVILEGE` and
-// `schema.table.column: PRIVILEGE`.
 async function grantsOf(on: DisposableDatabase, role: string) {
   const { rows } = await on.admin.query<{ grant: string }>(
     `SELECT n.nspname || '.' || c.relname || ': ' || a.privilege_type AS grant
@@ -137,8 +130,6 @@ describe("database roles", () => {
   );
 
   it("creates the program roles without a login of their own and without superuser rights", async () => {
-    // The test database gave them a login; the attributes the migration sets are the rest. cairn_assistant
-    // is NOINHERIT: it takes no privilege from a role it is made a member of.
     const { rows } = await database.admin.query(
       `SELECT rolname, rolsuper, rolcreaterole, rolcreatedb, rolbypassrls, rolinherit
          FROM pg_roles WHERE rolname LIKE 'cairn\\_%' ORDER BY rolname`,
@@ -157,8 +148,6 @@ describe("database roles", () => {
   });
 
   it("creates each program role with NOLOGIN, before any test gives it a login", async () => {
-    // The roles are shared by every database of the cluster, and the test databases give them a
-    // login. So run the migration's role statement again under fresh names and read those roles.
     const [createRoles] = readFileSync(
       join(migrationsFolder, "20261202170543_database_roles", "migration.sql"),
       "utf8",
@@ -235,8 +224,6 @@ describe("database roles", () => {
   });
 });
 
-// The deploy applies the migrations with Alchemy's Neon.Project, which journals in
-// public.__alchemy_migrations and creates that table before it applies any migration.
 describe("database roles on a database the deploy migrates", () => {
   let deployed: DisposableDatabase;
 
@@ -258,12 +245,17 @@ describe("database roles on a database the deploy migrates", () => {
     await deployed?.close();
   });
 
-  it("lets the collector read the deploy's migration journal, and no other role", async () => {
+  it("lets the collector and the backup read the deploy's migration journal, and no other role", async () => {
     expect(await grantsOf(deployed, "cairn_collector")).toEqual(
       [...expected.cairn_collector, "public.__alchemy_migrations: SELECT"].sort(),
     );
     expect(await grantsOf(deployed, "cairn_web")).toEqual(expected.cairn_web);
-    expect(await grantsOf(deployed, "cairn_backup")).toEqual(expected.cairn_backup);
+    expect(await grantsOf(deployed, "cairn_backup")).toEqual(
+      [
+        ...expected.cairn_backup,
+        ...grants(["__alchemy_migrations", "__alchemy_migrations_id_seq"], read),
+      ].sort(),
+    );
     expect(await grantsOf(deployed, "cairn_assistant")).toEqual(expected.cairn_assistant);
   });
 });

@@ -7,10 +7,6 @@ import { DiscoveryView, viewDtoOf } from "../../../src/shared/modules/discovery/
 import { ANA_ID, contextFor, makeSendUseCase } from "../../support/assistantWorld.js";
 import { escolaIds, turnInputOf, worldWithEscola } from "../../support/contextWorld.js";
 
-// «Enviar ao assistente» sends one comment on its own (story 30a). The comment is the message: the
-// sent context carries it once, and the request line says only that no question came with it.
-
-/** The request line of a comment message: the person asked nothing beyond the comment. */
 const COMMENT_REQUEST_LINE = "(comentário enviado sem pedido à parte)";
 
 describe("a comment message carries its comment once", () => {

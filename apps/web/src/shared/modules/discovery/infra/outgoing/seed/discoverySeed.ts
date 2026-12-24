@@ -6,12 +6,10 @@ import type { AnuncioRecord } from "../../../domain/concurso.js";
 import type { ConcursoReadModel } from "../../../domain/concurso.readModel.js";
 import type { RecolhaReadModel } from "../../../domain/recolha.readModel.js";
 
-// The mean Earth radius the listing measures on, in km.
 const EARTH_RADIUS_KM = 6371.0088;
 
 const places = PlaceCatalogue.caop2025();
 
-/** Where a lote is: the names an anúncio prints, a distance from the company, or no known place. */
 export type PlaceSeed =
   | { distrito: string; concelho: string; freguesia: string }
   | { kmFromCompany: number }
@@ -22,29 +20,23 @@ export type LoteSeed = {
   numero: number;
   obra: string;
   place: PlaceSeed;
-  /** Null is «Valor não indicado no anúncio». */
   valorCents: number | null;
-  /** Null is «Prazo de execução não indicado no anúncio». */
   prazoExecucaoDias: number | null;
   categoria: CategoriaId | null;
 };
 
-/** One anúncio of a concurso as the Given table names it. */
 export type AnuncioSeed = {
-  /** True when this anúncio alters the concurso's original one: an alteração. */
   altera: boolean;
   numero: string | null;
   publicationDate: string;
   link: string | null;
   motivo: string | null;
-  /** The alteração's «descrição das alterações», when it has one. */
   descricaoAlteracoes?: string | null;
 };
 
 export type ConcursoSeed = {
   entidade: string;
   plataforma: string | null;
-  /** The current anúncio's text, without section 28. */
   texto?: string;
   publicationDate: string;
   deadline: Date | null;
@@ -53,7 +45,6 @@ export type ConcursoSeed = {
   anuncios: AnuncioSeed[];
 };
 
-/** The ids a seed's rows carry: random in the tests' worlds, derived from the names in the dev seed. */
 export type SeedIds = {
   concurso(titulo: string): string;
   lote(titulo: string, numero: number): string;
@@ -61,16 +52,13 @@ export type SeedIds = {
   entidade(designacao: string): string;
 };
 
-/** What a seed describes, by the names a person reads. */
 export type DiscoverySeed = {
-  /** Where the company is: a lote seeded by `kmFromCompany` lies due north of it. */
   company: { location: { latitude: number; longitude: number } };
   concursos: ReadonlyMap<string, ConcursoSeed>;
   lotes: readonly LoteSeed[];
   recolhas: ReadonlyMap<string, RecolhaRun>;
 };
 
-/** What the repositories read, and what `insertDiscoveryRows` writes. */
 export type DiscoveryRows = {
   lotes: PublicLoteReadModel[];
   concursos: ConcursoReadModel[];
@@ -85,7 +73,6 @@ type Resolved = Pick<
 const todos = /^todos$/i;
 const todas = /^todas$/i;
 
-/** Places a lote like the collector does, from the names an anúncio prints. */
 function resolve(place: PlaceSeed, company: DiscoverySeed["company"]): Resolved {
   if ("unplaced" in place)
     return {
@@ -98,7 +85,6 @@ function resolve(place: PlaceSeed, company: DiscoverySeed["company"]): Resolved 
     };
 
   if ("kmFromCompany" in place) {
-    // A lote due north of the company: a meridian arc is exactly distance / radius radians long.
     const degrees = ((place.kmFromCompany / EARTH_RADIUS_KM) * 180) / Math.PI;
 
     return {
@@ -154,7 +140,6 @@ function resolve(place: PlaceSeed, company: DiscoverySeed["company"]): Resolved 
   const freguesia = places.findFreguesia(concelho.id, place.freguesia);
   const freguesiaPoint = freguesia && places.pointOf(freguesia.id);
 
-  // A freguesia that the CAOP does not have, such as a união das freguesias, uses the concelho's point.
   if (freguesia === undefined || freguesiaPoint === undefined)
     return {
       placeKind: "freguesiaPorIdentificar",
@@ -175,7 +160,6 @@ function resolve(place: PlaceSeed, company: DiscoverySeed["company"]): Resolved 
   };
 }
 
-/** The rows a seed describes, with the ids `ids` gives them: concursos, their anúncios, lotes and recolhas. */
 export function discoveryRowsOf(seed: DiscoverySeed, ids: SeedIds): DiscoveryRows {
   const concursos = [...seed.concursos].map(([titulo, concurso]) => ({
     id: ids.concurso(titulo),
@@ -192,7 +176,6 @@ export function discoveryRowsOf(seed: DiscoverySeed, ids: SeedIds): DiscoveryRow
       .toSorted((one, other) => one.publicationDate.localeCompare(other.publicationDate))
       .map((anuncio, index, all): AnuncioRecord => ({
         id: ids.anuncio(titulo, anuncio.numero),
-        // The chain head: the last anúncio in publication order (the insert marks the same one).
         isCurrent: index === all.length - 1,
         numero: anuncio.numero,
         publicationDate: anuncio.publicationDate,

@@ -9,7 +9,6 @@ import {
   type UpdateCompanyProfileUseCase,
 } from "./updateCompanyProfile.useCase.js";
 
-/** Registers the company module's actions for the shared ActionCatalogue. */
 export function companyActions(
   updateCompanyProfile: UpdateCompanyProfileUseCase,
 ): readonly ActionEntry<ActionContext<Company>, unknown>[] {

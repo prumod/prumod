@@ -9,9 +9,7 @@ import type { WriteBatch } from "../../domain/writeBatch.unitOfWork";
 import { inMemoryBatch } from "../../infra/outgoing/writeBatch/InMemoryWriteBatchesSpy";
 import type { Restorable } from "../../infra/outgoing/writeBatch/InMemoryWriteBatchesSpy";
 
-/** The SQLSTATE PostgreSQL gives the first value of `concurso` its columns cannot hold, if any. */
 function rejectedBy(concurso: Concurso): string | null {
-  // JSON writes a NUL character as \u0000; a printed backslash before it would be written \\.
   if (/(?:^|[^\\])(?:\\\\)*\\u0000/.test(JSON.stringify(concurso.props))) return "22021";
 
   const numeros = concurso.props.lotes.map((lote) => lote.numero);
@@ -31,7 +29,6 @@ export class InMemoryConcursoRepositorySpy
   private readonly entidades = new Map<string, EntidadeAdjudicanteReadModel>();
   private lostConnection: Error | null = null;
 
-  /** Test control: from now on, saving a concurso fails with `error`, as a lost connection does. */
   failSavesWith(error: Error) {
     this.lostConnection = error;
   }
@@ -62,7 +59,6 @@ export class InMemoryConcursoRepositorySpy
 
       if (rejected !== null) throw new WriteRejected(rejected);
 
-      // Each unique key of the database: 23505 when a row already holds it.
       const numeros = concurso.props.lotes.map((lote) => lote.numero);
 
       if (new Set(numeros).size !== numeros.length) throw new WriteConflict("23505");
@@ -86,7 +82,6 @@ export class InMemoryConcursoRepositorySpy
 
       if (clash !== undefined) throw new WriteConflict("23505");
 
-      // As the database's upsert does: an existing entidade keeps its key and takes the new names.
       this.entidades.set(
         entidade.id,
         existing === undefined
@@ -116,7 +111,6 @@ export class InMemoryConcursoRepositorySpy
 
       if (new Set(numeros).size !== numeros.length) throw new WriteConflict("23505");
 
-      // The partial unique key: one current anúncio per concurso.
       if (concurso.props.anuncios.filter((anuncio) => anuncio.isCurrent).length > 1)
         throw new WriteConflict("23505");
 
@@ -141,7 +135,6 @@ export class InMemoryConcursoRepositorySpy
     });
   }
 
-  /** Every stored concurso, for tests that count them. */
   all(): readonly Concurso[] {
     return [...this.stored.values()];
   }

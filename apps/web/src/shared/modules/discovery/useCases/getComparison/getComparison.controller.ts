@@ -12,7 +12,6 @@ import { comparisonStatusOf } from "../../infra/incoming/http/refusalStatus.js";
 import type { ComparisonOutcome } from "./getComparison.useCase.js";
 import { getComparisonInputSchema } from "./getComparison.schema.js";
 
-/** The lotes of a comparison for an approved person, limited by the company's radius. */
 export const getComparison = createServerFn({ method: "GET" })
   .validator(getComparisonInputSchema)
   .handler(async ({ data }): Promise<ComparisonOutcome> => {
@@ -23,12 +22,9 @@ export const getComparison = createServerFn({ method: "GET" })
 
     const result = await createServices(context.value.database, ENV).getComparison.execute(
       { company: context.value.company, now: new Date() },
-      // The boundary schema already keeps 2 to 4 distinct ids, so the value object accepts them.
       LoteComparison.make(data.loteIds),
     );
 
-    // A refusal sets its HTTP status and returns its typed body. The page branches on outcome, so
-    // the query resolves with the refusal rather than failing and retrying.
     return result.match({
       ok: (lotes): ComparisonOutcome => ({ outcome: "shown", lotes }),
       err: (exception): ComparisonOutcome => {
