@@ -16,6 +16,10 @@ export class DependencyUnavailable extends Error {
   }
 }
 
+export type RequestFailureOptions = {
+  readonly onFailure?: () => Promise<void> | void;
+};
+
 function safeFrames(cause: unknown) {
   if (!(cause instanceof Error) || !cause.stack) return [];
 
@@ -41,6 +45,7 @@ export async function handleRequest(
   operation: string,
   revision: string,
   action: () => Promise<Response>,
+  options: RequestFailureOptions = {},
 ) {
   const requestId = crypto.randomUUID();
   const started = performance.now();
@@ -62,6 +67,13 @@ export async function handleRequest(
         errorType: errorType(cause),
         stack: safeFrames(cause),
       });
+
+      try {
+        await options.onFailure?.();
+      } catch {
+        console.error({ event: "alert_send_failed", alert: "server_request_failed" });
+      }
+
       response =
         error instanceof DependencyUnavailable
           ? Response.json({ status: "unavailable" }, { status: 503 })
