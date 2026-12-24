@@ -101,12 +101,6 @@ function collectExportedTypeNames(program: ESTree.Program): string[] {
   return names;
 }
 
-/**
- * Decision 12:
- * - Domain concepts (Entity, Value object, Exception(tag)) use bare domain words without Entity/Value/ValueObject/Exception/Error suffixes.
- * - A file x.<pattern>.ts exports a type ending in that pattern word.
- * - A class implementing a *<Pattern> interface ends in <Pattern> (or <Pattern>Spy).
- */
 export const domainAndPatternTypeNamesRule = defineRule({
   meta: {
     type: "problem",
@@ -124,7 +118,6 @@ export const domainAndPatternTypeNamesRule = defineRule({
     },
   },
   createOnce(context) {
-    // A named class expression (`const adapter = class SqlCompanyRepository …`) follows the same rule.
     const checkClass = (node: ESTree.Class) => {
       if (!node.id) return;
 

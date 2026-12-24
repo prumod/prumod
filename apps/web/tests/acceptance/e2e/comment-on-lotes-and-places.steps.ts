@@ -35,7 +35,6 @@ function commentItems(page: Page) {
   return contextList(page).locator("li[data-context-item-id]");
 }
 
-/** The lotes the scenario names, as `[numero, titulo]`, in the order the sentence gives them. */
 function lotesNamed(text: string) {
   return [...text.matchAll(/lote (\d+) de «([^»]+)»/g)].map(
     ([, numero, titulo]) => [numero!, titulo!] as const,
@@ -56,10 +55,6 @@ async function openCommentBoxOnSelection(page: Page) {
     .click();
 }
 
-/**
- * Presses the key until the focus is on the control or inside it, as a person who uses only the
- * keyboard does: Tab or Shift+Tab between tab stops, an arrow inside a toolbar.
- */
 async function pressUntilFocused(
   page: Page,
   control: Locator,
@@ -80,10 +75,6 @@ async function saveComment(page: Page, text: string) {
   await expect(commentBox(page)).toHaveCount(0, SHOW);
 }
 
-/**
- * Prepares a person's comment in the database, as an earlier visit would have left it, then loads
- * the page again so that it shows what is stored.
- */
 async function seedComment(
   page: Page,
   person: string,
@@ -117,8 +108,6 @@ async function seedComment(
   await expect(contextList(page)).toBeVisible(SHOW);
 }
 
-// Preconditions
-
 Given(
   /^(?:a|o) (\p{L}+) abriu a caixa do comentário sobre (o lote .+)$/u,
   async ({ browser }, name, text) => {
@@ -148,8 +137,6 @@ Given(
   },
 );
 
-// Actions
-
 When(
   /^(?:a|o) (\p{L}+) escreve «([^»]+)» e clica em «Guardar»$/u,
   async ({ browser }, name, text) => {
@@ -173,7 +160,6 @@ When(
 );
 
 async function chooseFromMenu(page: Page, option: string) {
-  // A comment without text is listed as a citação, so its menu carries that name.
   await commentItems(page)
     .first()
     .getByRole("button", { name: /^Opções d[oa] (comentário|citação)$/ })
@@ -235,8 +221,6 @@ When(/^(?:a|o) (\p{L}+) clica em «Cancelar»$/u, async ({ browser }, name) => {
   await confirmation(page).getByRole("button", { name: "Cancelar", exact: true }).click();
   await expect(confirmation(page)).toHaveCount(0, SHOW);
 });
-
-// Observations
 
 Then(
   /^(?:a|o) (\p{L}+) vê a caixa do comentário com um campo de texto, «Cancelar» e «Guardar»$/u,
@@ -337,7 +321,6 @@ Then(
       await showLotes(page, eachTitulo!);
       const row = loteRow(page, each!, eachTitulo!);
 
-      // The row must be listed: a missing row has no mark either.
       await expect(row).toBeVisible(SHOW);
       await expect(row.getByRole("img", { name: "Comentado" })).toHaveCount(
         shows === "não mostra" ? 0 : 1,
@@ -350,7 +333,6 @@ Then(
 Then(/^a árvore de locais marca o concelho de Leiria como comentado$/, async ({ browser }) => {
   const { page } = await actorFor(browser, "Ana");
 
-  // The places popover closes when the person works outside it, as in the comment box.
   await openPlaces(page);
   await expect(concelhoRow(page, "Leiria").getByRole("img", { name: "Comentado" })).toBeVisible(
     SHOW,

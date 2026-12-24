@@ -21,30 +21,20 @@ import { DrizzleContextItemRepository } from "../contextItem/DrizzleContextItemR
 import { InMemoryConversationRepositorySpy } from "./InMemoryConversationRepositorySpy.js";
 import { DrizzleConversationRepository } from "./DrizzleConversationRepository.server.js";
 
-// Shared contract test for both ConversationRepository adapters (design «Seams», A28, A3, R3):
-// runs against InMemoryConversationRepositorySpy and DrizzleConversationRepository as cairn_web.
-
 interface ConversationFixture {
   companyA: string;
   companyB: string;
   userA: string;
   userB: string;
   repository(): ConversationRepository;
-  /** The context items of the same adapter: Reverter and «Nova conversa» change them in their batch. */
   contexts(): ContextItemRepository;
   reset(): Promise<void>;
   removeUser(userId: string): Promise<void>;
-  /** The context items whose owner's account was removed: stored, and no longer anyone's. */
   orphanedItemCount(): Promise<number>;
-  /** The database requests the callback makes; only an adapter that reaches a network has them. */
   countRequests?<T>(work: () => Promise<T>): Promise<number>;
-  /** Makes a message's stored model messages unreadable, so a read that parses them fails. */
   corruptModelMessagesOf?(messageId: string): Promise<void>;
-  /** Makes every deletion of a message fail until the returned function runs; only a real database can fail mid-batch. */
   refuseMessageDeletes?(): Promise<() => Promise<void>>;
-  /** Makes every deletion of a conversation fail until the returned function runs: «Nova conversa»'s last statement. */
   refuseConversationDeletes?(): Promise<() => Promise<void>>;
-  /** Puts a message's data changes back to waiting for the person, as a later turn would not leave them. */
   reopenPendingStepsOf(messageId: string): Promise<void>;
   close(): Promise<void>;
 }
@@ -113,7 +103,6 @@ async function createDrizzleFixture(): Promise<ConversationFixture> {
 
   await seed();
 
-  // Each deletion of the table's rows fails until the returned function runs.
   const refuseDeletesOf = async (table: "conversation" | "conversation_message") => {
     const trigger = `refuse_${table}_delete`;
 
@@ -227,12 +216,10 @@ function sampleTurn(
       },
     ],
     usageDay,
-    // The claim of a request sent at 10:00.
     claimUntil: new Date("2026-12-02T10:03:00Z"),
   };
 }
 
-/** A turn whose one step is a data change waiting for the person's answer. */
 function pendingTurn(companyId: string, ownerUserId: string, conversationId: string, position = 1) {
   const turn = sampleTurn(companyId, ownerUserId, conversationId, position, position === 1);
 
@@ -255,7 +242,6 @@ function pendingTurn(companyId: string, ownerUserId: string, conversationId: str
   };
 }
 
-/** The person's confirmation of the turn's pending step, as the use case stores it. */
 function confirmationOf(
   turn: ReturnType<typeof pendingTurn>,
   as: { companyId: string; ownerUserId: string },
@@ -273,15 +259,10 @@ function confirmationOf(
       createdAt: new Date("2026-12-02T10:01:00Z"),
     },
     steps: [],
-    // The claim of a confirmation clicked at 10:00.
     claimUntil: new Date("2026-12-02T10:03:00Z"),
   };
 }
 
-/**
- * The person's answer to the turn's pending step, as the use case records it once the change
- * applied, under the claim `claimOfConfirmation` takes.
- */
 function answerOf(
   turn: ReturnType<typeof pendingTurn>,
   as: { companyId: string; ownerUserId: string },
@@ -300,7 +281,6 @@ function answerOf(
   };
 }
 
-/** The data change the confirmation of `pendingTurn`'s step plans, from its old to its new name. */
 const RENAME = {
   entity: "company",
   entityId: "company-a",
@@ -312,7 +292,6 @@ const RENAME = {
   to: { text: "Prumod Leiria" },
 };
 
-/** The intent a confirmation records before it writes: the planned outcome, `applying`. */
 function intentOf(
   turn: ReturnType<typeof pendingTurn>,
   as: { companyId: string; ownerUserId: string },
@@ -330,7 +309,6 @@ function intentOf(
   };
 }
 
-/** The claim that `confirmationOf` was made under: taken at 10:00, held until 10:03. */
 function claimOfConfirmation(
   repo: ConversationRepository,
   as: { companyId: string; ownerUserId: string },
@@ -360,7 +338,6 @@ function describeContract(name: string, createFixture: () => Promise<Conversatio
       const repo = fixture.repository();
       const empty = await repo.load(fixture.companyA, fixture.userA, "2026-12-02");
 
-      // state verification
       expect(empty.conversationId).toBeNull();
       expect(empty.messages).toEqual([]);
       expect(empty.nextPosition).toBe(1);
@@ -398,7 +375,6 @@ function describeContract(name: string, createFixture: () => Promise<Conversatio
 
       const [message] = (await repo.load(fixture.companyA, fixture.userA, "2026-12-02")).messages;
 
-      // state verification
       expect(saved.isOk).toBe(true);
       expect(message?.runs.map((run) => run.reply)).toEqual(["Resposta 1", "Feito."]);
       expect(message?.runs[0]?.steps[0]).toMatchObject({
@@ -420,9 +396,7 @@ function describeContract(name: string, createFixture: () => Promise<Conversatio
 
       const [message] = (await repo.load(fixture.companyA, fixture.userA, "2026-12-02")).messages;
 
-      // result verification
       expect(conflict.isOk ? null : conflict.error).toBeInstanceOf(ConversationPositionConflict);
-      // state verification
       expect(message?.runs).toHaveLength(1);
       expect(message?.runs[0]?.steps[0]?.confirmation).toBe("pending");
     });
@@ -444,9 +418,7 @@ function describeContract(name: string, createFixture: () => Promise<Conversatio
 
         const [message] = (await repo.load(fixture.companyA, fixture.userA, "2026-12-02")).messages;
 
-        // result verification
         expect(refused.isOk ? null : refused.error).toBeInstanceOf(ConversationPositionConflict);
-        // state verification
         expect(message?.runs).toHaveLength(1);
         expect(message?.runs[0]?.steps[0]).toMatchObject({
           confirmation: "pending",
@@ -468,9 +440,7 @@ function describeContract(name: string, createFixture: () => Promise<Conversatio
 
       const [message] = (await repo.load(fixture.companyA, fixture.userA, "2026-12-02")).messages;
 
-      // result verification
       expect(stored).toBe(true);
-      // state verification
       expect(message?.runs).toHaveLength(1);
       expect(message?.runs[0]?.steps[0]).toMatchObject({
         confirmation: "confirmed",
@@ -497,7 +467,6 @@ function describeContract(name: string, createFixture: () => Promise<Conversatio
 
       const [message] = (await repo.load(fixture.companyA, fixture.userA, "2026-12-02")).messages;
 
-      // state verification: the first outcome stays; a retry cannot rewrite the audit
       expect(message?.runs[0]?.steps[0]).toMatchObject({
         confirmation: "confirmed",
         outcome: "applied",
@@ -519,7 +488,6 @@ function describeContract(name: string, createFixture: () => Promise<Conversatio
 
       const [message] = (await repo.load(fixture.companyA, fixture.userA, "2026-12-02")).messages;
 
-      // state verification
       expect(message?.runs[0]?.steps[0]).toMatchObject({
         confirmation: "pending",
         outcome: "awaitingConfirmation",
@@ -538,13 +506,11 @@ function describeContract(name: string, createFixture: () => Promise<Conversatio
       await fixture.reopenPendingStepsOf(first.message.id);
       await claimOfConfirmation(repo, as);
 
-      // The answer is for the second message, but names the first message's step.
       await repo.recordAnswer({ ...answerOf(first, as), messageId: second.message.id });
 
       const [firstMessage] = (await repo.load(fixture.companyA, fixture.userA, "2026-12-02"))
         .messages;
 
-      // state verification
       expect(firstMessage?.runs[0]?.steps[0]?.confirmation).toBe("pending");
     });
 
@@ -568,9 +534,7 @@ function describeContract(name: string, createFixture: () => Promise<Conversatio
 
       const [message] = (await repo.load(fixture.companyA, fixture.userA, "2026-12-02")).messages;
 
-      // result verification
       expect(intended).toBe(true);
-      // state verification: the planned outcome is stored, then the write's outcome replaces it
       expect(applying?.runs[0]?.steps[0]).toMatchObject({
         confirmation: "applying",
         outcome: "applied",
@@ -593,7 +557,6 @@ function describeContract(name: string, createFixture: () => Promise<Conversatio
 
       await saveTurnUnderClaim(repo, turn);
       await claimOfConfirmation(repo, as);
-      // The lease ran out and a later request took the conversation.
       await claimOfConfirmation(
         repo,
         as,
@@ -606,9 +569,7 @@ function describeContract(name: string, createFixture: () => Promise<Conversatio
 
       const [message] = (await repo.load(fixture.companyA, fixture.userA, "2026-12-02")).messages;
 
-      // result verification
       expect([intended, answered]).toEqual([false, false]);
-      // state verification
       expect(message?.runs[0]?.steps[0]).toMatchObject({
         confirmation: "pending",
         outcome: "awaitingConfirmation",
@@ -629,7 +590,6 @@ function describeContract(name: string, createFixture: () => Promise<Conversatio
 
       const [message] = (await repo.load(fixture.companyA, fixture.userA, "2026-12-02")).messages;
 
-      // state verification: a change still waiting for the person takes no outcome
       expect(message?.runs[0]?.steps[0]).toMatchObject({
         confirmation: "pending",
         outcome: "awaitingConfirmation",
@@ -653,7 +613,6 @@ function describeContract(name: string, createFixture: () => Promise<Conversatio
 
       const [message] = (await repo.load(fixture.companyA, fixture.userA, "2026-12-02")).messages;
 
-      // state verification: the write happened, so its outcome is stored
       expect(message?.runs[0]?.steps[0]).toMatchObject({
         confirmation: "confirmed",
         outcome: "applied",
@@ -697,10 +656,7 @@ function describeContract(name: string, createFixture: () => Promise<Conversatio
 
       const [message] = (await repo.load(fixture.companyA, fixture.userA, "2026-12-02")).messages;
 
-      // result verification
       expect(settled).toBe(true);
-      // state verification: the new turn was stored (it was not refused), and it leaves «Não
-      // confirmada» only the changes still waiting
       expect(afterTurnMessages.map((message) => message.position)).toEqual([1, 2]);
       expect(afterTurn?.runs[0]?.steps[0]?.confirmation).toBe("applying");
       expect(message?.runs[0]?.steps[0]).toMatchObject({
@@ -730,7 +686,6 @@ function describeContract(name: string, createFixture: () => Promise<Conversatio
 
       const loaded = await repo.load(fixture.companyA, fixture.userA, "2026-12-02");
 
-      // state verification: messages 1 and 2 are covered, and only message 1 holds an applying step
       expect(loaded.summary?.throughPosition).toBe(2);
       expect(loaded.messages.map((message) => message.runs.length)).toEqual([1, 0, 1]);
       expect(loaded.messages[0]?.runs[0]?.steps[0]?.confirmation).toBe("applying");
@@ -749,9 +704,7 @@ function describeContract(name: string, createFixture: () => Promise<Conversatio
 
       const [message] = (await repo.load(fixture.companyA, fixture.userA, "2026-12-02")).messages;
 
-      // result verification
       expect(refused.isOk ? null : refused.error).toBeInstanceOf(ConversationPositionConflict);
-      // state verification
       expect(message?.runs).toHaveLength(1);
       expect(message?.runs[0]?.steps[0]?.confirmation).toBe("pending");
     });
@@ -771,7 +724,6 @@ function describeContract(name: string, createFixture: () => Promise<Conversatio
 
       const [first] = (await repo.load(fixture.companyA, fixture.userA, "2026-12-02")).messages;
 
-      // state verification
       expect(first?.runs[0]?.steps[0]?.confirmation).toBe("naoConfirmada");
     });
 
@@ -787,7 +739,6 @@ function describeContract(name: string, createFixture: () => Promise<Conversatio
       const brunoInSameCompany = await repo.load(fixture.companyA, fixture.userB, "2026-12-02");
       const anaInOtherCompany = await repo.load(fixture.companyB, fixture.userA, "2026-12-02");
 
-      // state verification
       expect(brunoInSameCompany.conversationId).toBeNull();
       expect(brunoInSameCompany.messages).toEqual([]);
       expect(anaInOtherCompany.conversationId).toBeNull();
@@ -803,7 +754,6 @@ function describeContract(name: string, createFixture: () => Promise<Conversatio
         sampleTurn(fixture.companyA, fixture.userA, conversationId, 1, true),
       );
 
-      // result verification
       const conflict = await saveTurnUnderClaim(
         repo,
         sampleTurn(fixture.companyA, fixture.userA, conversationId, 1, false),
@@ -815,7 +765,6 @@ function describeContract(name: string, createFixture: () => Promise<Conversatio
         expect(conflict.error).toBeInstanceOf(ConversationPositionConflict);
       }
 
-      // state verification: usage count and messages stay unchanged from the failed batch
       const loaded = await repo.load(fixture.companyA, fixture.userA, "2026-12-02");
 
       expect(loaded.messages).toHaveLength(1);
@@ -834,7 +783,6 @@ function describeContract(name: string, createFixture: () => Promise<Conversatio
 
       const nextDayBefore = await repo.load(fixture.companyA, fixture.userA, "2026-12-03");
 
-      // state verification
       expect(nextDayBefore.usage.requests).toBe(0);
 
       await saveTurnUnderClaim(
@@ -861,7 +809,6 @@ function describeContract(name: string, createFixture: () => Promise<Conversatio
           until: new Date(at.getTime() + 180_000),
         });
 
-      // result verification
       expect(await claim(fixture.userA, now)).toBe(true);
       expect(await claim(fixture.userA, now)).toBe(false);
       expect(await claim(fixture.userB, now)).toBe(true);
@@ -877,7 +824,6 @@ function describeContract(name: string, createFixture: () => Promise<Conversatio
       expect(await claim(fixture.userA, new Date(until.getTime() - 1_000))).toBe(false);
       expect(await claim(fixture.userA, until)).toBe(true);
 
-      // state verification: a claim alone counts no request
       const loaded = await repo.load(fixture.companyA, fixture.userB, "2026-12-02");
 
       expect(loaded.usage.requests).toBe(0);
@@ -900,13 +846,10 @@ function describeContract(name: string, createFixture: () => Promise<Conversatio
         });
 
       expect(await claim(first, firstUntil)).toBe(true);
-      // The first request stalls past its claim; a later one claims the conversation.
       expect(await claim(later, laterUntil)).toBe(true);
 
-      // The stalled request fails and releases: the later claim stays.
       await repo.releaseRequest(fixture.companyA, fixture.userA, firstUntil);
 
-      // result verification
       expect(await claim(later, new Date(later.getTime() + 180_000))).toBe(false);
 
       await repo.releaseRequest(fixture.companyA, fixture.userA, laterUntil);
@@ -930,18 +873,14 @@ function describeContract(name: string, createFixture: () => Promise<Conversatio
         });
 
       expect(await claim(first, firstUntil)).toBe(true);
-      // The first request stalls past its claim; a later one claims the conversation.
       expect(await claim(later, laterUntil)).toBe(true);
 
-      // The stalled request answers at last and tries to save its turn.
       const saved = await repo.saveTurn({
         ...sampleTurn(fixture.companyA, fixture.userA, randomUUID(), 1, true),
         claimUntil: firstUntil,
       });
 
-      // result verification
       expect(saved.isOk ? null : saved.error).toBeInstanceOf(ConversationPositionConflict);
-      // state verification: no message and no request counted; the later request's claim stays
       const loaded = await repo.load(fixture.companyA, fixture.userA, "2026-12-02");
 
       expect(loaded.messages).toEqual([]);
@@ -961,10 +900,8 @@ function describeContract(name: string, createFixture: () => Promise<Conversatio
       await saveTurnUnderClaim(repo, turn);
 
       expect(await claimOfConfirmation(repo, as, first, firstUntil)).toBe(true);
-      // The confirmation stalls past its claim; a later request claims the conversation.
       expect(await claimOfConfirmation(repo, as, later, laterUntil)).toBe(true);
 
-      // The stalled confirmation answers at last and tries to save: the claim is no longer its own.
       const saved = await repo.saveConfirmation({
         ...confirmationOf(turn, as),
         claimUntil: firstUntil,
@@ -972,9 +909,7 @@ function describeContract(name: string, createFixture: () => Promise<Conversatio
 
       const [message] = (await repo.load(fixture.companyA, fixture.userA, "2026-12-02")).messages;
 
-      // result verification
       expect(saved.isOk ? null : saved.error).toBeInstanceOf(ConversationPositionConflict);
-      // state verification: no run was stored, and the later claim stays
       expect(message?.runs).toHaveLength(1);
       expect(await claimOfConfirmation(repo, as, later, new Date(later.getTime() + 180_000))).toBe(
         false,
@@ -996,7 +931,6 @@ function describeContract(name: string, createFixture: () => Promise<Conversatio
 
       await claimOfConfirmation(repo, as);
 
-      // result verification
       expect(await repo.holdsClaim(as.companyId, as.ownerUserId, firstUntil)).toBe(true);
       expect(
         await repo.holdsClaim(as.companyId, as.ownerUserId, new Date("2026-12-02T10:05:00Z")),
@@ -1004,7 +938,6 @@ function describeContract(name: string, createFixture: () => Promise<Conversatio
 
       await claimOfConfirmation(repo, as, later, new Date(later.getTime() + 180_000));
 
-      // The later request's claim replaced it.
       expect(await repo.holdsClaim(as.companyId, as.ownerUserId, firstUntil)).toBe(false);
 
       await repo.releaseRequest(as.companyId, as.ownerUserId, new Date(later.getTime() + 180_000));
@@ -1039,7 +972,6 @@ function describeContract(name: string, createFixture: () => Promise<Conversatio
         })
       ).getOrThrow();
 
-      // result verification: the conversation can be claimed again at once
       expect(await claim()).toBe(true);
     });
 
@@ -1060,11 +992,8 @@ function describeContract(name: string, createFixture: () => Promise<Conversatio
       expect(await claimIn(fixture.companyA)).toBe(true);
       await repo.releaseRequest(fixture.companyA, fixture.userA, until);
 
-      // result verification: the person's usage belongs to company A, so company B's request is
-      // refused, rather than taking a claim that only company A's release could end
       expect(await claimIn(fixture.companyB)).toBe(false);
 
-      // state verification: the refusal left the conversation free for company A
       expect(await claimIn(fixture.companyA)).toBe(true);
     });
 
@@ -1083,7 +1012,6 @@ function describeContract(name: string, createFixture: () => Promise<Conversatio
 
       const history = await repo.history(fixture.companyA, fixture.userA);
 
-      // state verification
       expect(history.nextPosition).toBe(3);
       expect(history.messages.map((message) => message.text)).toEqual(["Pedido 1", "Pedido 2"]);
       expect(history.messages[1]?.runs[0]?.reply).toBe("Resposta 2");
@@ -1142,7 +1070,6 @@ function describeContract(name: string, createFixture: () => Promise<Conversatio
 
       await saveTurnUnderClaim(repo, person(4, 2, "Primeiro resumo"));
 
-      // state verification: stored with message 2, which it covers up to
       const first = await repo.load(fixture.companyA, fixture.userA, "2026-12-02");
 
       expect(first.summary).toEqual({
@@ -1151,7 +1078,6 @@ function describeContract(name: string, createFixture: () => Promise<Conversatio
         text: "Primeiro resumo",
       });
 
-      // A later compaction replaces it: one summary per conversation.
       await saveTurnUnderClaim(repo, person(5, 3, "Segundo resumo"));
 
       const second = await repo.load(fixture.companyA, fixture.userA, "2026-12-02");
@@ -1159,13 +1085,11 @@ function describeContract(name: string, createFixture: () => Promise<Conversatio
       expect(second.summary?.throughPosition).toBe(3);
       expect(second.summary?.text).toBe("Segundo resumo");
 
-      // Another person's discard touches nothing of this conversation.
       await repo.discardFrom(fixture.companyA, fixture.userB, 1);
       expect(
         (await repo.load(fixture.companyA, fixture.userA, "2026-12-02")).messages,
       ).toHaveLength(5);
 
-      // Discarding after the covered message keeps the summary.
       await repo.discardFrom(fixture.companyA, fixture.userA, 4);
 
       const kept = await repo.load(fixture.companyA, fixture.userA, "2026-12-02");
@@ -1173,7 +1097,6 @@ function describeContract(name: string, createFixture: () => Promise<Conversatio
       expect(kept.messages).toHaveLength(3);
       expect(kept.summary?.throughPosition).toBe(3);
 
-      // Discarding from the covered message deletes the summary with it, and the daily count stays.
       await repo.discardFrom(fixture.companyA, fixture.userA, 3);
 
       const dropped = await repo.load(fixture.companyA, fixture.userA, "2026-12-02");
@@ -1200,7 +1123,6 @@ function describeContract(name: string, createFixture: () => Promise<Conversatio
 
       const after = await repo.load(fixture.companyA, fixture.userA, "2026-12-02");
 
-      // state verification
       expect(after.conversationId).toBeNull();
       expect(after.messages).toEqual([]);
       expect(after.summary).toBeNull();
@@ -1229,13 +1151,11 @@ function describeContract(name: string, createFixture: () => Promise<Conversatio
         );
       }
 
-      // Messages 1 and 2 are covered: their stored model messages are never read.
       for (const position of [1, 2])
         await fixture.corruptModelMessagesOf?.(ids.get(position) ?? "");
 
       const loaded = await repo.load(fixture.companyA, fixture.userA, "2026-12-02");
 
-      // state verification
       expect(loaded.summary?.throughPosition).toBe(2);
       expect(loaded.messages.map((message) => message.runs.length)).toEqual([0, 0, 1, 1]);
       expect(loaded.messages.map((message) => message.turnInput)).toEqual([
@@ -1269,7 +1189,6 @@ function describeContract(name: string, createFixture: () => Promise<Conversatio
 
       const afterRemoval = await repo.load(fixture.companyA, fixture.userA, "2026-12-02");
 
-      // state verification
       expect(afterRemoval.conversationId).toBeNull();
       expect(afterRemoval.messages).toEqual([]);
       expect(afterRemoval.usage.requests).toBe(0);
@@ -1289,7 +1208,6 @@ function describeContract(name: string, createFixture: () => Promise<Conversatio
 
       await repo.discardConversation(fixture.companyA, fixture.userA);
 
-      // state verification: the removed account's item is still stored, and nobody's rows were changed by it
       expect(await fixture.orphanedItemCount()).toBe(1);
     });
 
@@ -1313,7 +1231,6 @@ function describeContract(name: string, createFixture: () => Promise<Conversatio
       const unsent = itemOf(fixture, fixture.userA, "Ainda por enviar");
       const brunoSent = itemOf(fixture, fixture.userB, "Do Bruno").sendWith(bruno2!);
 
-      // The assistant's item the person edited: no longer written in the reply, so it is the person's.
       const assistantEdited = itemOf(
         fixture,
         fixture.userA,
@@ -1341,32 +1258,27 @@ function describeContract(name: string, createFixture: () => Promise<Conversatio
 
       await repo.discardFrom(fixture.companyA, fixture.userA, 2);
 
-      // result verification: what the person has unsent now
       const unsentIds = (await contexts.unsentOf(fixture.companyA, fixture.userA)).map(
         (item) => item.id,
       );
 
       expect(unsentIds.sort()).toEqual([sentWithM2.id, edited.id, unsent.id].sort());
 
-      // state verification: the comment that went with the reverted message is listed again, as the person's
       const returned = await contexts.find(fixture.companyA, fixture.userA, sentWithM2.id);
 
       expect(returned?.isUnsent).toBe(true);
       expect(returned?.author).toBe("person");
 
-      // state verification: the edited assistant item keeps its text and is the person's
       const kept = await contexts.find(fixture.companyA, fixture.userA, edited.id);
 
       expect(kept?.author).toBe("person");
       expect(kept?.writtenInMessageId).toBeNull();
       expect(kept?.text).toBe("Confirmar prazos com a direção");
 
-      // state verification: items written in a discarded reply, and items sent with a later message, are gone
       expect(await contexts.find(fixture.companyA, fixture.userA, writtenInM2.id)).toBeUndefined();
       expect(await contexts.find(fixture.companyA, fixture.userA, laterSent.id)).toBeUndefined();
       expect(await contexts.find(fixture.companyA, fixture.userA, writtenInM3.id)).toBeUndefined();
 
-      // state verification: another person's conversation and items are untouched
       const brunoLoaded = await repo.load(fixture.companyA, fixture.userB, "2026-12-02");
 
       expect(brunoLoaded.messages.map((message) => message.position)).toEqual([1, 2]);
@@ -1389,21 +1301,18 @@ function describeContract(name: string, createFixture: () => Promise<Conversatio
 
       await repo.discardFrom(fixture.companyA, fixture.userA, 2);
 
-      // result verification: the item is unsent again
       const unsentIds = (await contexts.unsentOf(fixture.companyA, fixture.userA)).map(
         (item) => item.id,
       );
 
       expect(unsentIds).toEqual([written.id]);
 
-      // state verification: still the assistant's, and still written in the kept reply M1
       const returned = await contexts.find(fixture.companyA, fixture.userA, written.id);
 
       expect(returned?.isUnsent).toBe(true);
       expect(returned?.author).toBe("assistant");
       expect(returned?.writtenInMessageId).toBe(m1);
 
-      // state verification: M1 is kept and M2 is gone
       const loaded = await repo.load(fixture.companyA, fixture.userA, "2026-12-02");
 
       expect(loaded.messages.map((message) => message.position)).toEqual([1]);
@@ -1422,12 +1331,10 @@ function describeContract(name: string, createFixture: () => Promise<Conversatio
 
       await repo.discardFrom(fixture.companyA, fixture.userA, 2);
 
-      // result verification: only the reverted message's item is unsent again
       expect(
         (await contexts.unsentOf(fixture.companyA, fixture.userA)).map((item) => item.id),
       ).toEqual([sentWithM2.id]);
 
-      // state verification: the kept message's item is still sent, with that message
       const sent = await contexts.sentOf(fixture.companyA, fixture.userA);
 
       expect(sent.map((item) => item.id)).toEqual([sentWithM1.id]);
@@ -1442,10 +1349,8 @@ function describeContract(name: string, createFixture: () => Promise<Conversatio
 
       await contexts.add(brunoSent);
 
-      // A forged position: Ana has no conversation, so no message of hers is at position 1.
       await repo.discardFrom(fixture.companyA, fixture.userA, 1);
 
-      // state verification
       expect(
         (await repo.load(fixture.companyA, fixture.userB, "2026-12-02")).messages,
       ).toHaveLength(2);
@@ -1483,7 +1388,6 @@ function describeContract(name: string, createFixture: () => Promise<Conversatio
 
       await repo.discardConversation(fixture.companyA, fixture.userA);
 
-      // result verification: the person's unsent items survive, the assistant's unsent item as the assistant's
       const unsentAfter = await contexts.unsentOf(fixture.companyA, fixture.userA);
 
       expect(unsentAfter.map((item) => item.id).sort()).toEqual(
@@ -1495,13 +1399,11 @@ function describeContract(name: string, createFixture: () => Promise<Conversatio
       expect(kept?.author).toBe("assistant");
       expect(kept?.writtenInMessageId).toBeNull();
 
-      // state verification: sent items go with the conversation
       expect(await contexts.find(fixture.companyA, fixture.userA, sentWithM1.id)).toBeUndefined();
       expect(
         await contexts.find(fixture.companyA, fixture.userA, assistantSent.id),
       ).toBeUndefined();
 
-      // state verification: the conversation is gone; another person's is not
       const after = await repo.load(fixture.companyA, fixture.userA, "2026-12-02");
 
       expect(after.conversationId).toBeNull();
@@ -1520,7 +1422,6 @@ function describeContract(name: string, createFixture: () => Promise<Conversatio
       await seedMessages(fixture, fixture.userA, 2);
       await repo.discardConversation(fixture.companyA, fixture.userA);
 
-      // state verification: the count is kept, as the assistant's daily limit requires
       expect((await repo.load(fixture.companyA, fixture.userA, "2026-12-02")).usage.requests).toBe(
         2,
       );
@@ -1528,7 +1429,6 @@ function describeContract(name: string, createFixture: () => Promise<Conversatio
   });
 }
 
-/** The person's item of the test: a comment about a place, unsent unless the test sends or writes it. */
 function itemOf(
   fixture: ConversationFixture,
   ownerUserId: string,
@@ -1550,7 +1450,6 @@ function itemOf(
   return made.value;
 }
 
-/** Stores `count` requests of the owner in one conversation; returns their message ids by position. */
 async function seedMessages(
   fixture: ConversationFixture,
   ownerUserId: string,
@@ -1582,7 +1481,6 @@ describeContract("InMemoryConversationRepositorySpy contract", async () => creat
 
 describeContract("DrizzleConversationRepository contract", createDrizzleFixture);
 
-// The Worker allows 50 subrequests per request: the reads must not grow with the conversation.
 describe("DrizzleConversationRepository subrequests", () => {
   let fixture: ConversationFixture;
 
@@ -1622,7 +1520,6 @@ describe("DrizzleConversationRepository subrequests", () => {
   });
 });
 
-// A Reverter or «Nova conversa» is one batch: when a later statement fails, the earlier ones are rolled back.
 describe("DrizzleConversationRepository discard is atomic", () => {
   let fixture: ConversationFixture;
 
@@ -1661,7 +1558,6 @@ describe("DrizzleConversationRepository discard is atomic", () => {
       await allowDeletes();
     }
 
-    // state verification: the item statements that ran before the refused delete were rolled back
     expect(
       (await contexts.find(fixture.companyA, fixture.userA, sentWithM2.id))?.sentWithMessageId,
     ).toBe(m2);
@@ -1700,7 +1596,6 @@ describe("DrizzleConversationRepository discard is atomic", () => {
       await allowDeletes();
     }
 
-    // state verification: the item statements that ran before the refused delete were rolled back
     expect(
       (await contexts.find(fixture.companyA, fixture.userA, sentWithM2.id))?.sentWithMessageId,
     ).toBe(m2);

@@ -9,18 +9,14 @@ export const CONTEXT_TEXT_TOO_LONG = "O comentário pode ter no máximo 2 000 ca
 
 export const CITATION_NOTE_TOO_LONG = "A nota pode ter no máximo 2 000 caracteres.";
 
-/** Who wrote a comment: the person, or the assistant on the person's behalf. */
 export type ContextAuthor = "person" | "assistant";
 
-/** The lotes or the places a comment refers to, by id; never a copy of their data. */
 export type ContextTargets =
   | { readonly kind: "lotes"; readonly ids: readonly string[] }
   | { readonly kind: "places"; readonly ids: readonly string[] };
 
-/** What a comment holds: the lotes or places it refers to. */
 export type CommentContent = { readonly kind: "comment"; readonly targets: ContextTargets };
 
-/** What a citation holds: the excerpt and its origin. The note is the item's text. */
 export type CitationContent = { readonly kind: "citation"; readonly citation: Citation };
 
 export type ContextContent = CommentContent | CitationContent;
@@ -29,17 +25,7 @@ function checkText(text: string, tooLong: string): Result<string, InvalidContext
   return text.length > MAX_CONTEXT_TEXT_LENGTH ? err(new InvalidContextText(tooLong)) : ok(text);
 }
 
-/**
- * A piece of context that a person prepares for the assistant, and has not sent: a comment on
- * lotes or places, or a citation of an excerpt. It belongs to one person and their company, and
- * stands alone: two comments on the same selection, even with the same text, are two comments.
- * Its text may be empty. For a citation the text is the note.
- */
 export class ContextItem extends Entity {
-  /**
-   * `writtenInMessageId`: the reply that the assistant wrote this item in, or null for the person's
-   * own items. `sentWithMessageId`: the message this item went with, or null while it is unsent.
-   */
   constructor(
     id: string,
     readonly companyId: string,
@@ -63,22 +49,18 @@ export class ContextItem extends Entity {
     return this.sentWithMessageId === null;
   }
 
-  /** The same item, now part of the message's context: it goes with that message and no other. */
   sendWith(messageId: string): ContextItem {
     return this.with({ sentWithMessageId: messageId });
   }
 
-  /** The same item, written by the assistant in that reply. */
   writtenIn(messageId: string): ContextItem {
     return this.with({ writtenInMessageId: messageId });
   }
 
-  /** The same item, unsent again: the person takes it back from the message it went with (Reverter). */
   returnToUnsent(): ContextItem {
     return this.with({ sentWithMessageId: null });
   }
 
-  /** The same item, no longer written in a reply: it stays with the person as unsent («Nova conversa»). */
   leaveReply(): ContextItem {
     return this.with({ writtenInMessageId: null });
   }
@@ -137,12 +119,6 @@ export class ContextItem extends Entity {
     );
   }
 
-  /**
-   * The same item with another text: its targets or its excerpt, and its creation time, stay.
-   * Only the person edits, so an edited item is the person's, even when the assistant wrote it:
-   * it is no longer written in that reply, so Reverter keeps it (story 32). A sent item is not
-   * edited: only the unsent items are the person's to change (decision #200).
-   */
   edit(text: string, now: Date): Result<ContextItem, InvalidContextText | ContextItemSent> {
     if (!this.isUnsent) return err(new ContextItemSent());
 
@@ -187,7 +163,6 @@ export class ContextItem extends Entity {
     );
   }
 
-  /** Deleting asks for confirmation only a comment that has text (PRD rule 8). */
   asksBeforeDelete() {
     return this.content.kind === "comment" && this.text.trim() !== "";
   }

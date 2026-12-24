@@ -79,7 +79,6 @@ describe("the provider that the privacy page names", () => {
       "unconfigured",
     ],
   ] as const)("is the one that runs: %s", (_case, env, provider) => {
-    // result verification: the same choice that builds the runtime
     expect(assistantProviderOf(env)).toBe(provider);
   });
 });
@@ -90,7 +89,6 @@ describe("the assistant runtime of a stage", () => {
     async (stage) => {
       const { runtime } = createAssistantRuntime({ DEPLOYMENT_STAGE: stage });
 
-      // result verification
       expect(runtime).not.toBeInstanceOf(ScriptedAssistantRuntime);
       await expect(runtime.run(request)).resolves.toMatchObject({
         outcome: "unavailable",
@@ -103,7 +101,6 @@ describe("the assistant runtime of a stage", () => {
   const AI = {} as never;
 
   it.each(["testing", "production"])("uses the Workers AI binding on %s", (stage) => {
-    // result verification
     expect(createAssistantRuntime({ DEPLOYMENT_STAGE: stage, AI }).runtime).toBeInstanceOf(
       AiSdkAssistantRuntime,
     );
@@ -116,7 +113,6 @@ describe("the assistant runtime of a stage", () => {
       ANTHROPIC_API_KEY: "test-anthropic-key",
     });
 
-    // result verification
     expect(runtime).toMatchObject({ model: { provider: expect.stringContaining("anthropic") } });
   });
 
@@ -132,7 +128,6 @@ describe("the assistant runtime of a stage", () => {
 
     const { runtime } = createAssistantRuntime(env, forgedRequest());
 
-    // result verification
     expect(runtime).toBeInstanceOf(ScriptedAssistantRuntime);
     await expect(
       runtime.run({
@@ -150,7 +145,6 @@ describe("the assistant runtime of a stage", () => {
     const readOnly = { ...env, READ_ONLY: "true" };
     const { runtime } = createAssistantRuntime(readOnly);
 
-    // result verification: no model is reached, and the privacy page says so
     expect(runtime).not.toBeInstanceOf(ScriptedAssistantRuntime);
     expect(runtime).not.toBeInstanceOf(AiSdkAssistantRuntime);
     await expect(runtime.run(request)).resolves.toMatchObject({ outcome: "unavailable" });
@@ -158,21 +152,18 @@ describe("the assistant runtime of a stage", () => {
   });
 
   it("keeps production's assistant when READ_ONLY is false", () => {
-    // result verification
     expect(
       createAssistantRuntime({ DEPLOYMENT_STAGE: "production", AI, READ_ONLY: "false" }).runtime,
     ).toBeInstanceOf(AiSdkAssistantRuntime);
   });
 
   it.each(["dev", "test", undefined])("refuses Workers AI on the stage %s", (stage) => {
-    // result verification
     expect(() =>
       createAssistantRuntime({ DEPLOYMENT_STAGE: stage, ASSISTANT_PROVIDER: "workers-ai", AI }),
     ).toThrow("Workers AI is allowed only in the testing and production environments");
   });
 
   it("keeps the history threshold of each hosted stage", () => {
-    // result verification
     expect(createAssistantRuntime({ DEPLOYMENT_STAGE: "testing", AI }).historyTokenLimit).toBe(
       12_000,
     );
@@ -182,7 +173,6 @@ describe("the assistant runtime of a stage", () => {
   });
 
   it("uses the scripted fake on a local stage with no provider", () => {
-    // result verification
     expect(createAssistantRuntime({ DEPLOYMENT_STAGE: "dev" }).runtime).toBeInstanceOf(
       ScriptedAssistantRuntime,
     );
@@ -203,7 +193,6 @@ describe("the assistant origin of a stage", () => {
   };
 
   it("is the client of the hostname when the five values are set", () => {
-    // result verification
     expect(createAssistantOrigin(configured)).toBeInstanceOf(AssistantOriginClient);
   });
 
@@ -234,7 +223,6 @@ describe("the assistant origin of a stage", () => {
       now: new Date(),
     });
 
-    // result verification
     expect(origin).toBeInstanceOf(UnconfiguredAssistantOrigin);
     expect(!result.isOk && result.error).toBeInstanceOf(OriginNotConfigured);
   });
@@ -251,7 +239,6 @@ describe("the assistant origin of a stage", () => {
       "ASSISTANT_ORIGIN_HOSTNAME must be a hostname.",
     ],
   ])("refuses a malformed %s with a message that quotes no value", (_name, wrong, message) => {
-    // result verification
     expect(() => createAssistantOrigin({ ...configured, ...wrong })).toThrow(new Error(message));
   });
 
@@ -264,13 +251,11 @@ describe("the assistant origin of a stage", () => {
       ASSISTANT_ORIGIN_PRIVATE_KEY: "bad",
     });
 
-    // result verification
     expect(services.listLotes).toBeDefined();
     expect(() => services.readOriginConversation).toThrow("ASSISTANT_ORIGIN_PRIVATE_KEY");
   });
 });
 
-/** A page request that carries the scripted model's unavailable cookie, as a visitor could forge it. */
 function forgedRequest() {
   return new Request("https://prumod.test/descoberta", {
     headers: { cookie: `${SCRIPTED_MODEL_UNAVAILABLE_COOKIE}=dailyLimit` },
@@ -279,7 +264,6 @@ function forgedRequest() {
 
 describe("the scripted model", () => {
   it.each(["testing", "production"])("is refused on the hosted stage %s", (stage) => {
-    // result verification
     expect(() =>
       createAssistantRuntime(
         { DEPLOYMENT_STAGE: stage, APP_ENV: "test", ASSISTANT_PROVIDER: "scripted" },
@@ -296,7 +280,6 @@ describe("the scripted model", () => {
         forgedRequest(),
       );
 
-      // result verification: the hosted stage's own answer, not the cookie's reason
       await expect(runtime.run(request)).resolves.toMatchObject({ unavailableReason: "error" });
     },
   );
@@ -307,13 +290,11 @@ describe("the scripted model", () => {
       forgedRequest(),
     );
 
-    // A request the scripted model answers without a tool.
     const opinion = {
       ...request,
       messages: [{ role: "user" as const, content: "qual é a melhor?" }],
     };
 
-    // result verification
     expect(runtime).toBeInstanceOf(ScriptedAssistantRuntime);
     await expect(runtime.run(opinion)).resolves.toMatchObject({ outcome: "completed" });
   });
@@ -329,7 +310,6 @@ describe("the scripted model", () => {
       forgedRequest(),
     );
 
-    // result verification
     expect(runtime).toBeInstanceOf(AiSdkAssistantRuntime);
   });
 
@@ -339,7 +319,6 @@ describe("the scripted model", () => {
       forgedRequest(),
     );
 
-    // result verification
     await expect(runtime.run(request)).resolves.toMatchObject({
       outcome: "unavailable",
       unavailableReason: "dailyLimit",
@@ -353,7 +332,6 @@ describe("the alert client of a stage", () => {
     vi.restoreAllMocks();
   });
 
-  /** The URLs the alert client posted to while sending one alert. */
   async function postsOf(env: Parameters<typeof createAlertClient>[0]) {
     vi.spyOn(console, "warn").mockImplementation(() => {});
 
@@ -371,7 +349,6 @@ describe("the alert client of a stage", () => {
   }
 
   it("sends the alert to PostHog on production with a project token", async () => {
-    // communication verification
     expect(
       await postsOf({ DEPLOYMENT_STAGE: "production", POSTHOG_PROJECT_TOKEN: "phc_test" }),
     ).toHaveLength(1);
@@ -380,7 +357,6 @@ describe("the alert client of a stage", () => {
   it.each(["testing", "dev", "test", undefined])(
     "only logs the alert on the stage %s, even with a project token",
     async (stage) => {
-      // communication verification
       expect(await postsOf({ DEPLOYMENT_STAGE: stage, POSTHOG_PROJECT_TOKEN: "phc_test" })).toEqual(
         [],
       );
@@ -388,7 +364,6 @@ describe("the alert client of a stage", () => {
   );
 
   it("only logs the alert on production without a project token", async () => {
-    // communication verification
     expect(await postsOf({ DEPLOYMENT_STAGE: "production" })).toEqual([]);
   });
 });

@@ -88,15 +88,10 @@ Then(
   },
 );
 
-// The server's refusals of the two write endpoints of this slice. The request each one expects is
-// learned from the page, then sent again straight to the server by a person, with another
-// session, another origin or another person's change.
-
 export type LearnedRequest = {
   url: string;
   headers: Record<string, string>;
   postData: string;
-  /** The change the learned confirmation answers, to swap for another person's. */
   stepId?: string;
 };
 
@@ -104,7 +99,6 @@ const EXTERNAL_ORIGIN = "https://origem-externa.exemplo";
 
 const learned = new Map<"mode" | "confirmation", LearnedRequest>();
 
-/** Takes the next write the page makes to the server and drops it, so nothing is applied. */
 export async function captureNextWrite(page: Page, act: () => Promise<void>) {
   let resolveCaptured: (found: LearnedRequest) => void = () => {};
 
@@ -136,7 +130,6 @@ async function learnModeRequest(browser: Browser, request: APIRequestContext) {
     await expect(options.getByRole("radio", { name: "Desligado" })).toBeEnabled(SHOW);
 
     return captureNextWrite(page, async () => {
-      // The server never answers, so the radio does not stay checked: click without waiting for it.
       await options.getByRole("radio", { name: "Desligado" }).click();
     });
   });
@@ -156,8 +149,6 @@ async function learnConfirmationRequest(browser: Browser, request: APIRequestCon
       panel.getByRole("button", { name: "Confirmar", exact: true }).click(),
     );
 
-    // Only the learner's rows: another person's pending change may already exist (it cascades
-    // from the conversation to its messages, runs and steps).
     await database().query("DELETE FROM conversation WHERE owner_user_id = $1", [
       "user-assistant-learner",
     ]);
@@ -226,7 +217,6 @@ When(
   async ({ browser, request }, name, which, external) => {
     const known = await modeRequest(browser, request);
 
-    // The mode «Desligado» travels as «off»; «on» is none of the modes.
     const postData =
       which === "a escolha" ? known.postData : known.postData.replace('"off"', '"on"');
 
@@ -250,7 +240,6 @@ When(
     const known = await confirmationRequest(browser, request);
     const ownerStepId = await pendingStepIdOf("user-" + owner.toLowerCase());
 
-    // The learned confirmation answers the learner's change; this one answers the owner's.
     await sendDirectly(
       browser,
       name,
@@ -279,7 +268,6 @@ Then(
     const step = panelOf(page)
       .getByRole("listitem")
       .filter({ hasText: `de ${before} para ${after}` })
-      // The step, not the line of its changes inside it.
       .first();
 
     await expect(step).toContainText("(Não confirmada)", SHOW);
@@ -315,8 +303,6 @@ Given(
     const { page } = await actorFor(browser, name);
     let lost = false;
 
-    // The confirmation reaches the server, which applies and stores it; its answer never reaches
-    // the page, which gets an error instead.
     await page.route("**/_serverFn/**", async (route) => {
       const request = route.request();
 

@@ -1,4 +1,3 @@
-# Git hooks; `bun run hooks:install` installs them. See docs/agents/checks.md.
 min_version: 2.2.2
 lefthook: node_modules/.bin/lefthook
 pre-commit:

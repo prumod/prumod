@@ -1,11 +1,6 @@
 import pg from "pg";
 import type { RowCounts } from "./manifest";
 
-/**
- * Counts the rows of every table on the client's current snapshot, by `schema.table`. The tables come
- * from the database itself, so a new table is counted without an edit here. The queries run one after
- * another: pg does not accept concurrent queries on one client.
- */
 export async function countRows(client: pg.Client): Promise<RowCounts> {
   const { rows: tables } = await client.query<{ schema: string; table: string }>(
     `SELECT n.nspname AS schema, c.relname AS table

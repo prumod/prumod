@@ -19,24 +19,15 @@ import { runTool } from "./pgTool";
 import { countRows } from "./rowCounts";
 
 export type RestoreCheckOptions = {
-  /** The folder with database.dump and manifest.json. */
   dumpFolder: string;
-  /** A connection that may create and drop databases, such as the CI service container's superuser. */
   adminUrl: string;
-  /** The previous backup's manifest: no collection table's count may fall below its count. */
   previous?: Manifest;
   pgRestore?: string;
 };
 
-/**
- * Restores the dump into a new, empty database. It passes only when the checksum, the restored row
- * counts of every table and the previous backup's counts agree. The scratch database is dropped in
- * every case. The dump holds personal data and the job's log is public, so no error quotes a row.
- */
 export async function restoreCheck(options: RestoreCheckOptions): Promise<Manifest> {
   const { dumpFolder, adminUrl, previous, pgRestore = "pg_restore" } = options;
 
-  // Refuses a malformed admin URL before anything connects, as dumpDatabase does.
   parseConnection(adminUrl);
 
   const manifest = parseManifest(await readFile(join(dumpFolder, manifestFileName), "utf8"));

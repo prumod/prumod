@@ -6,28 +6,14 @@ import type { DiscoveryRows, SeedIds } from "./discoverySeed.js";
 import { insertDiscoveryRows } from "./insertDiscoveryRows.server.js";
 import { localDiscoverySeed } from "./localDiscoverySeed.js";
 
-/** The hosts of the local development database (`compose.dev.yaml`). */
 const LOCAL_HOSTS = new Set(["db.localtest.me", "127.0.0.1", "localhost"]);
 
-/**
- * The demo stage's database name, which only its deploy gives a Neon project
- * (`fictionalDatabaseName` in packages/infra/src/deployment.ts). Testing and production keep Neon's
- * default database, so their URLs never name it.
- */
 const DEMO_DATABASE = "prumod_demo";
 
-/** The guests' reserved domain (packages/auth guestSignIn.ts): no real person's e-mail ends in it. */
 const GUEST_DOMAIN = "@prumod.invalid";
 
-/** Where the fictional data goes: the local development database, or the demo stage's. */
 export type SeedTarget = "local" | "demo";
 
-/**
- * The target that DATABASE_URL names, or an error before anything connects. A local host is the
- * local development database. Any other database is accepted only when its name is exactly the demo
- * stage's, which the deploy decides from the stage name, and then `seedDiscoveryInto` still reads
- * the database before it writes.
- */
 export function seedTargetOf(env: { DATABASE_URL: string }): SeedTarget {
   const url = URL.canParse(env.DATABASE_URL) ? new URL(env.DATABASE_URL) : undefined;
   const host = url?.hostname ?? "";
@@ -41,7 +27,6 @@ export function seedTargetOf(env: { DATABASE_URL: string }): SeedTarget {
   );
 }
 
-/** A version 5 UUID from the key, so the same name gives the same id on every run. */
 function uuidOf(key: string) {
   const bytes = createHash("sha1").update(`prumod-local-discovery:${key}`).digest().subarray(0, 16);
 
@@ -60,12 +45,6 @@ const ids: SeedIds = {
   entidade: (designacao) => uuidOf(`entidade:${designacao}`),
 };
 
-/**
- * Refuses a database that holds anything but fictional data: a person whose e-mail is not a
- * guest's, or a concurso the seed did not write. Testing and production hold collected concursos,
- * and production real people; the demo database holds only the seed's concursos and the read-only
- * guest.
- */
 async function assertOnlyFictionalData(db: Database, rows: DiscoveryRows) {
   const seeded = sql.join(
     rows.concursos.map((concurso) => sql`${concurso.id}`),
@@ -86,12 +65,6 @@ async function assertOnlyFictionalData(db: Database, rows: DiscoveryRows) {
     );
 }
 
-/**
- * Writes the fictional discovery data (`localDiscoverySeed`) into `db`: entidades, concursos,
- * anúncios, lotes and recolhas. Running it again refreshes the same rows (their ids come from
- * their names, and the deadlines count from `now`), so it never duplicates, and it touches no other
- * row. For the demo target, it first refuses a database with real data.
- */
 export async function seedDiscoveryInto(db: Database, target: SeedTarget, now = new Date()) {
   const rows = discoveryRowsOf(localDiscoverySeed(now), ids);
 
@@ -106,11 +79,6 @@ export async function seedDiscoveryInto(db: Database, target: SeedTarget, now = 
   };
 }
 
-/**
- * Writes the fictional discovery data into the database that DATABASE_URL names: the local
- * development one, or the demo stage's (`seedTargetOf`). It refuses any other database before it
- * connects, and a database with real data before it writes.
- */
 export async function seedLocalDiscovery(env: { DATABASE_URL: string }, now = new Date()) {
   const target = seedTargetOf(env);
 

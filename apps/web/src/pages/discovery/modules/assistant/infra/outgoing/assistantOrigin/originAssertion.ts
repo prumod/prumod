@@ -1,16 +1,9 @@
-// The Ed25519 assertion that the assistant origin's listener verifies (apps/assistant,
-// `verifyAssertion`): `base64url(claims JSON).base64url(signature over those bytes)`. It uses only
-// Web Crypto, which the Worker has.
-
-/** The claims the listener checks, exactly these six. */
 export type OriginAssertionClaims = {
   readonly aud: string;
   readonly sid: string;
   readonly method: string;
   readonly path: string;
-  /** SHA-256, hex, of the request body; of zero bytes for a GET. */
   readonly bodyDigest: string;
-  /** UNIX seconds. */
   readonly exp: number;
 };
 
@@ -27,10 +20,6 @@ const toBase64Url = (bytes: Uint8Array): string =>
 const fromBase64 = (text: string): Uint8Array<ArrayBuffer> =>
   Uint8Array.from(atob(text.replaceAll(/\s/g, "")), (character) => character.charCodeAt(0));
 
-/**
- * The signing key of a PKCS8 PEM Ed25519 private key. Throws, without quoting the text, when it is
- * anything else: a wrong key is a configuration error and must stop the request, not be returned.
- */
 export async function importSigningKey(pem: string): Promise<CryptoKey> {
   const body = pkcs8Pem.exec(pem)?.[1];
 
@@ -51,7 +40,6 @@ export async function sha256Hex(bytes: Uint8Array<ArrayBuffer>): Promise<string>
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
-/** The header value for these claims: the claims' bytes and the signature over those same bytes. */
 export async function signAssertion(
   key: CryptoKey,
   claims: OriginAssertionClaims,

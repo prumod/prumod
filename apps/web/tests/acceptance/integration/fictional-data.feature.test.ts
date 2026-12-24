@@ -8,12 +8,6 @@ import {
 import { createDisposableDatabase } from "../../support/disposableDatabase.js";
 import type { DisposableDatabase } from "../../support/disposableDatabase.js";
 
-// High-value tests of where the fictional discovery data goes (`bun run seed:dev`, run by
-// `bun run dev:db` and by the demo stage's deploy): the target that the database URL names by its
-// host and database name, and the refusal of a database with real data, against the
-// disposable database. The disposable database is local, so the demo's checks run on it through
-// `seedDiscoveryInto`, as the demo deploy runs them on the demo database.
-
 const databases: DisposableDatabase[] = [];
 
 async function freshDatabase() {
@@ -69,7 +63,6 @@ feature
       "o pedido é recusado antes de ligar à base de dados": undefined,
     }[rawExample["resultado"]!];
 
-    // result verification: seedTargetOf runs before seedLocalDiscovery connects
     expect(target).toBe(expected);
 
     if (expected === undefined)
@@ -95,7 +88,6 @@ feature
     return { database, written: await seedDiscoveryInto(database.db, "demo") };
   })
   .then("a base de dados tem cada concurso fictício uma vez")(async ({ database, written }) => {
-    // state verification
     expect(written.concursos).toBeGreaterThan(0);
     expect(await concursoCount(database)).toBe(written.concursos);
   })
@@ -118,7 +110,6 @@ feature
     ),
   }))
   .then("a gravação é recusada")(({ database, before, refused }) => {
-    // result verification
     expect(refused).toEqual(
       expect.objectContaining({ message: expect.stringContaining("Nothing was written.") }),
     );
@@ -126,7 +117,6 @@ feature
     return { database, before };
   })
   .and("a base de dados não tem nenhum concurso fictício")(async ({ database, before }) => {
-    // state verification
     expect(await concursoCount(database)).toBe(before);
   })
   .run({ timeout: 120_000 });

@@ -15,7 +15,6 @@ function joinLabels(labels: readonly string[]) {
   return `${labels.slice(0, -1).join(", ")} e ${labels.at(-1)}`;
 }
 
-/** Writes the Portuguese summary of an applied company profile update. */
 export function presentUpdateCompanyProfileStep(changes: readonly DataChange[]): string {
   if (changes.length === 0) return "O perfil da empresa não tem alterações para guardar.";
 
@@ -24,7 +23,6 @@ export function presentUpdateCompanyProfileStep(changes: readonly DataChange[]):
   return `Perfil da empresa atualizado (${joinLabels(labels)}).`;
 }
 
-/** The text of a pending profile update, before the person confirms it. */
 export function presentUpdateCompanyProfilePending(changes: readonly DataChange[]): string {
   const labels = changes.map((change) => companyFieldLabels.get(change.field) ?? change.field);
 
@@ -37,7 +35,6 @@ function presentAlvara(entries: readonly AlvaraEntry[]): DataChangeText {
   return { text: text.length === 0 ? "sem alvará" : text.join(", ") };
 }
 
-/** A company field's old and new value as the step shows them: «50 km», «1.2 (classe 4)», «sem alvará». */
 export function presentCompanyChange(change: CompanyFieldChange) {
   const label = companyFieldLabels.get(change.field) ?? change.field;
 

@@ -5,18 +5,8 @@ import { lisbonDate } from "../../../../../shared/modules/discovery/discovery.js
 import { ConversationPositionConflict } from "../domain/exceptions/conversationPositionConflict.exception.js";
 import type { ConversationRepository } from "../repos/conversation/conversation.repository.js";
 
-/** How long a claim holds the conversation when its request never ends it, for example after a crash. */
 export const REQUEST_CLAIM_MS = 3 * 60_000;
 
-/**
- * Runs `work` while the person's conversation is claimed, so one request at a time changes it
- * (design «One request at a time per conversation»). A claim that another request holds refuses
- * the work with ConversationPositionConflict (409). The work gets the claim's end, which names the
- * claim. A failed work always ends the claim, so a failed request, Reverter or «Nova conversa» does
- * not hold the conversation. A work that succeeds ends the claim itself when `successEndsClaim`
- * holds (a turn or a confirmation ends it in the same write as its reply, with no more subrequest);
- * otherwise the claim ends here too.
- */
 export async function withRequestClaim<T, E>(
   conversations: ConversationRepository,
   context: ActionContext<Company>,

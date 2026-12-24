@@ -3,7 +3,6 @@ import { posix } from "node:path";
 
 const [base, head] = process.argv.slice(2);
 
-// Tracked files such as the .tldraw research export exceed the 1 MiB default.
 const git = (...args) => execFileSync("git", args, { maxBuffer: 256 * 1024 * 1024 });
 
 const list = (...args) =>
@@ -15,19 +14,12 @@ const list = (...args) =>
 const paths = list("diff", "--name-only", "--no-renames", "-z", base, head);
 let code = paths.some((path) => !path.endsWith(".md"));
 
-// A tracked non-Markdown file consumes a changed document when it names the
-// document's path, or its filename when no other tracked file shares it. A file
-// that reads Markdown (a loader) also consumes the documents in a directory it
-// names, and every document when it uses a wildcard or recursion. Paths a loader
-// builds from segments are not matched.
 const reads = /import\.meta\.glob\s*\(|\b(?:readFile|readFileSync|readdir|readdirSync)\s*\(/;
 const wildcard = /import\.meta\.glob\s*\(|recursive\s*:\s*true|\*\*\//;
 
-// A directory is mentioned by its whole path: "docs" is not named by "docs/product".
 const mentions = (content, dir) =>
   new RegExp(`${dir.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}/?(?![\\w./-])`).test(content);
 
-// Check both sides: deleted docs can have consumers too.
 for (const tree of [base, head]) {
   if (code) break;
   const tracked = list("ls-tree", "-r", "--name-only", "-z", tree);

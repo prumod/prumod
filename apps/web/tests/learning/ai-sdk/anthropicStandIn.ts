@@ -1,6 +1,3 @@
-// Scripted local stand-in for the Anthropic Messages API, used by the AI SDK learning tests.
-// It records every request and answers with the responder's Response. It listens on 127.0.0.1 only,
-// makes no outside call and needs no credential.
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { z } from "zod";
 import type { WireRequest, WireResponder, WireServer } from "./anthropicWire";

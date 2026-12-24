@@ -1,8 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { InvalidLisbonWallTime, lisbonWallTime } from "./clock";
 
-// Typical tests: Lisbon wall times to instants, and the wall times that do not exist.
-
 describe("lisbonWallTime", () => {
   it("reads a winter wall time as UTC and a summer one as UTC+1", () => {
     expect(lisbonWallTime(2026, 12, 14, 17, 0).getOrThrow()).toEqual(

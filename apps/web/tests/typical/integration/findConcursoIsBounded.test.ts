@@ -15,13 +15,6 @@ import { DrizzleLoteRepository } from "../../../src/shared/modules/discovery/dis
 import { createDisposableDatabase } from "../../support/disposableDatabase.js";
 import type { DisposableDatabase } from "../../support/disposableDatabase.js";
 
-// Typical test (risk gate S1, design «Limits»: an assistant request stays within the Worker's CPU):
-// a common word finds thousands of concursos, and what the search reads must not grow with them.
-// 1 000 concursos of 10 lotes each carry «Empreitada» in their title, spaced 0.005° apart, so the
-// distance to the company grows with the concurso's number.
-//
-// No CPU-time budget is asserted: that number awaits the owner. The test bounds the rows read.
-
 const CONCURSOS = 1_000;
 const LOTES_PER_CONCURSO = 10;
 const NEAREST_LIMIT = 51;
@@ -64,7 +57,6 @@ beforeAll(async () => {
        FROM generate_series(1, ${CONCURSOS}) AS c, generate_series(1, ${LOTES_PER_CONCURSO}) AS k`,
   );
 
-  // One concurso with 10 000 lotes, the nearest of them 0.5 km from the company.
   await database.admin.query(
     `INSERT INTO concurso (id, entidade_id, titulo, texto, publication_date, alterado,
                            intencao_cancelamento, lotes_alterados)
@@ -79,8 +71,6 @@ beforeAll(async () => {
        FROM generate_series(1, ${GIANT_LOTES}) AS k`,
   );
 
-  // 60 concursos 20 km and more from the company, outside its radius of 10 km, and one concurso
-  // for the whole country, which has no point and is inside.
   await database.admin.query(
     `INSERT INTO concurso (id, entidade_id, titulo, texto, publication_date, alterado,
                            intencao_cancelamento, lotes_alterados)
@@ -137,7 +127,6 @@ const concursosOf = (found: readonly PublicLoteReadModel[]) =>
 
 describe("the lotes that a title search reads", () => {
   it("are those of the nearest concursos only, however many match (10 000 lotes)", async () => {
-    // result verification
     const total = await database.admin.query<{ count: string }>("SELECT count(*) FROM lote");
 
     expect(Number(total.rows[0]?.count)).toBeGreaterThanOrEqual(CONCURSOS * LOTES_PER_CONCURSO);
@@ -147,14 +136,12 @@ describe("the lotes that a title search reads", () => {
     expect(concursosOf(found).size).toBe(NEAREST_LIMIT);
     expect(found).toHaveLength(NEAREST_LIMIT * LOTES_PER_CONCURSO);
 
-    // The kept concursos are the nearest ones: numbers 1 to 51.
     expect(
       [...concursosOf(found)].map((id) => Number(id.slice(-12))).toSorted((a, b) => a - b),
     ).toEqual(Array.from({ length: NEAREST_LIMIT }, (_, index) => index + 1));
   });
 
   it("the in-memory repository keeps the same concursos", async () => {
-    // result verification
     const memory = new InMemoryLoteRepositorySpy(
       (
         await lotes.findByTitleWords(nameWords("empreitada"), {
@@ -176,7 +163,6 @@ describe("the lotes that a title search reads", () => {
   });
 
   it("FindConcursoUseCase returns at most the candidates of each kind and says that it left some out", async () => {
-    // result verification
     const places = PlaceCatalogue.caop2025();
 
     const found = (
@@ -203,7 +189,6 @@ describe("the lotes that a title search reads", () => {
   });
 
   it("are the nearest lotes of a concurso with 10 000 lotes, and the count of those it left unread", async () => {
-    // result verification
     const { lotes: found, omittedLotes } = await lotes.findByTitleWords(nameWords("zeta"), NEAREST);
 
     expect(found).toHaveLength(MAX_LOTES_PER_CONCURSO);
@@ -214,7 +199,6 @@ describe("the lotes that a title search reads", () => {
   });
 
   it("FindConcursoUseCase answers a concurso with 10 000 lotes from the lotes it read", async () => {
-    // result verification
     const found = (await findConcurso("zeta")).match({
       ok: (value) => value,
       err: (error: never) => error,
@@ -225,7 +209,6 @@ describe("the lotes that a title search reads", () => {
   });
 
   it("rank a concurso inside the radius before 51 nearer ones outside it, one with no point too (risk review 7)", async () => {
-    // result verification
     const found = (await findConcurso("alfa")).match({
       ok: (value) => value,
       err: (error: never) => error,

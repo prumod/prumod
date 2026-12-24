@@ -14,7 +14,6 @@ function joinList(items: readonly string[]) {
 }
 
 export const SearchProfileViewModel = {
-  /** «3 subcategorias nas categorias 1.ª e 2.ª»; «sem subcategorias» for an empty alvará. */
   fromDomain(profile: SearchProfile): SearchProfileViewModel {
     const { subcategorias, categorias } = profile.alvara;
 

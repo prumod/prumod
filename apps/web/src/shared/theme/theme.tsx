@@ -1,17 +1,14 @@
 import { createColorScheme, createLocalStorage, preferencesScript } from "@ui-sdk/core";
 import { usePreference } from "@ui-sdk/react/preferences";
 
-// The visitor's choice, saved on this device. "system" follows the browser until the visitor picks light or dark.
 export const colorScheme = createColorScheme({
   global: true,
   storage: createLocalStorage("cairn-theme"),
 });
 
-// Runs inline in <head>, before first paint. It sets data-color-scheme on <html> from the saved choice.
 export const themeInitScript = preferencesScript([colorScheme]);
 
 export function ThemeToggle() {
-  // The icon comes from CSS. The label and aria-pressed use the server's state until hydration.
   const { resolved, system } = usePreference(colorScheme);
   const dark = resolved === "dark";
   const next = dark ? "light" : "dark";
@@ -23,7 +20,6 @@ export function ThemeToggle() {
       aria-pressed={dark}
       aria-label="Modo escuro"
       title={dark ? "Ativar modo claro" : "Ativar modo escuro"}
-      // Choosing the theme the system already prefers returns to following the system.
       onClick={() => colorScheme.set(next === system ? "system" : next)}
     >
       <SunIcon />

@@ -2,8 +2,6 @@ import { describe, expect, it } from "vitest";
 import { CollectionRun } from "./collectionRun";
 import type { CollectionRunEvent } from "./collectionRun";
 
-// Typical tests: the result each path through a run reaches, and the events a phase refuses.
-
 const listed = CollectionRun.next(CollectionRun.start("2026-12-05"), {
   type: "listed",
   publicationDate: "2026-12-04",

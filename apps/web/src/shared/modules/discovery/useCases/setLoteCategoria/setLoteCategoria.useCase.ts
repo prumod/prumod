@@ -28,7 +28,6 @@ export type SetLoteCategoriaOutput = { readonly step: Step };
 
 export type SetLoteCategoriaException = LoteNotFound | LoteOutsideRadius | CategoriaNothingToChange;
 
-/** The step a refused call records: the exception's text, and the reason it stands for. */
 export function setLoteCategoriaRefusalStep(
   input: SetLoteCategoriaInputDto,
   exception: SetLoteCategoriaException,
@@ -58,7 +57,6 @@ export function setLoteCategoriaRefusalStep(
   });
 }
 
-/** What a call would do: the step that describes it, and the write that applies it. */
 type CategoriaPlan = { readonly step: Step; readonly write?: () => Promise<void> };
 
 const ORIGIN_TEXT = { manual: "manual", cpv: "CPV" } as const;
@@ -67,12 +65,6 @@ function categoriaText({ categoria, origem }: LoteCategoria) {
   return { text: categoriaFilterLabel(categoria), origin: ORIGIN_TEXT[origem] };
 }
 
-/**
- * Sets the company's own categoria of a lote, or removes it («Repor categoria do CPV») so the lote
- * shows the CPV one again. Only the company's record changes: the public lote and every other
- * company's list stay as they were. A lote outside the radius is refused before the company's old
- * categoria is read, so the DataChange never shows an outside lote's categoria (design A31).
- */
 export class SetLoteCategoriaUseCase {
   constructor(
     private readonly dependencies: {
@@ -97,10 +89,6 @@ export class SetLoteCategoriaUseCase {
     return ok({ step });
   }
 
-  /**
-   * `execute` in two parts: the step an applied change gives, planned from the data as it is now,
-   * and the write that applies it; a refusal has no write. A confirmation records the step first.
-   */
   async prepare(
     context: ActionContext<CompanyArea>,
     input: SetLoteCategoriaInputDto,
@@ -115,7 +103,6 @@ export class SetLoteCategoriaUseCase {
     });
   }
 
-  /** What `execute` would do with this input, with nothing written (the assistant's «Confirmar?»). */
   async preview(
     context: ActionContext<CompanyArea>,
     input: SetLoteCategoriaInputDto,

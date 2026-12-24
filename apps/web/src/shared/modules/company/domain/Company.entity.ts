@@ -16,7 +16,6 @@ export class InvalidCompanyName extends Exception("InvalidCompanyName")<{ messag
   }
 }
 
-/** What the discovery header says about the company the search uses. */
 export type CompanyProfile = {
   name: string;
   locationLabel: string;
@@ -32,7 +31,6 @@ export type CompanyProfilePatch = {
   readonly alvara?: Alvara;
 };
 
-/** One field the profile update changed, with its old and new value. */
 export type CompanyFieldChange =
   | { readonly field: "name" | "morada"; readonly oldValue: string; readonly newValue: string }
   | { readonly field: "radiusKm"; readonly oldValue: SearchRadius; readonly newValue: SearchRadius }
@@ -66,7 +64,6 @@ function checkMorada(morada: string) {
     : ok(trimmed);
 }
 
-/** The installation's company: its search starts from its location and stops at its radius. */
 export class Company extends Entity {
   constructor(
     id: string,
@@ -92,11 +89,6 @@ export class Company extends Entity {
     };
   }
 
-  /**
-   * Returns an updated company and one field-level change per modified field, or the exception
-   * of a name or morada that is not valid. The installation's location is fixed and never changed
-   * by profile updates.
-   */
   updateProfile(
     patch: CompanyProfilePatch,
   ): Result<CompanyProfileUpdate, InvalidCompanyName | InvalidCompanyMorada> {

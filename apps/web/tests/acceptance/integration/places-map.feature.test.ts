@@ -12,17 +12,12 @@ import type { LoteStore } from "../../support/discoveryWorld.js";
 import { applyFilters } from "../../support/filters.js";
 import { placeIdOf } from "../../support/places.js";
 
-// High-value unit tests: the places of the map through ListLotesUseCase, with a real RadiusFilter
-// and PlaceCatalogue, on both adapters of LoteRepository. The browser suite binds the scenarios
-// that have no @backend tag.
-
 type World = { world: DiscoveryWorld };
 
 type Opened = World & { list: LoteList };
 
 type Rows = readonly Readonly<Record<string, string>>[];
 
-/** The lotes of the table, each with its concurso and its place, as the Dado steps name them. */
 function addLotes({ world }: World, { table }: { table: Rows }) {
   for (const row of table) {
     world.addLote({
@@ -45,7 +40,6 @@ function addUnplacedLote({ world }: World) {
   });
 }
 
-/** The «locais» row of a filter table names the places, separated by commas; the rest are filters. */
 function applyFilterRows({ world }: World, rows: Rows) {
   const locais = rows.find((row) => row["filtro"] === "locais");
 
@@ -83,12 +77,10 @@ function expectConcelhos({ list }: Opened, { table }: { table: Rows }) {
   for (const row of table) {
     const concelho = nodeOf(list, row["concelho"]!);
 
-    // result verification
     expect(concelho?.kind).toBe("concelho");
     expect(concelho?.lotes).toBe(Number(row["lotes"]));
 
     if (row["ponto dentro do raio"] !== undefined) {
-      // result verification
       expect(concelho?.marker?.pointInsideRadius).toBe(row["ponto dentro do raio"] === "sim");
     }
   }
@@ -97,7 +89,6 @@ function expectConcelhos({ list }: Opened, { table }: { table: Rows }) {
 function expectNoSpecialMarker({ list }: Opened) {
   const concelhos = allNodes(list.placeTree).filter((node) => node.kind === "concelho");
 
-  // result verification
   expect(concelhos.every((node) => node.marker !== null)).toBe(true);
   expect(concelhos.flatMap((node) => node.children).map((node) => node.kind)).toSatisfy(
     (kinds: string[]) => kinds.every((kind) => leafKinds.includes(kind)),

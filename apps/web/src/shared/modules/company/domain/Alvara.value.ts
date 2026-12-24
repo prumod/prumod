@@ -31,7 +31,6 @@ export class UnknownSubcategoria extends Exception("UnknownSubcategoria")<{
 
 export type AlvaraEntry = { subcategoria: SubcategoriaId; classe: number };
 
-/** The company's alvará. Its value is the canonical text, such as «1.2:4 2.1:3». */
 export type Alvara = Value<"Alvara", string, { entries: readonly AlvaraEntry[] }>;
 
 export const Alvara = {
@@ -53,7 +52,6 @@ export const Alvara = {
       seen.add(subcategoria);
     }
 
-    // Annex I order: categoria by categoria, and by its number inside the categoria.
     const entries: AlvaraEntry[] = input
       .flatMap(({ subcategoria, classe }) => {
         const found = findSubcategoria(subcategoria);
@@ -75,7 +73,6 @@ export const Alvara = {
 
   empty: () => Alvara.make([]),
 
-  /** The categorias in which the alvará has subcategorias, in annex I order. */
   categorias(alvara: Alvara): CategoriaId[] {
     const ids = new Set<CategoriaId>();
 

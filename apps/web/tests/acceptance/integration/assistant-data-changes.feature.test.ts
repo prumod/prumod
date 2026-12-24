@@ -39,10 +39,6 @@ import {
   type DataWorld,
 } from "../../support/dataChangesWorld.js";
 
-// High-value acceptance tests binding the @backend scenarios of
-// features/assistant/assistant-data-changes.feature on both repository adapter pairs: in-memory, and
-// Drizzle on disposable Postgres accessed as cairn_web.
-
 const CATEGORIA_1 = "1.ª Edifícios e património construído";
 
 function bind(createStore: () => Promise<AssistantStore>) {
@@ -91,7 +87,6 @@ function bind(createStore: () => Promise<AssistantStore>) {
     from: { text: string; origin?: string },
     to: { text: string; origin?: string },
   ) => {
-    // result verification
     expect(
       stepOf(message, action).dataChanges.map(({ from, to }) => ({ from, to })),
     ).toContainEqual({ from, to });
@@ -133,7 +128,6 @@ function bind(createStore: () => Promise<AssistantStore>) {
       async (world: DataWorld) => {
         await ensureSeeded(world);
 
-        // state verification
         expect((await conversationOf(world)).mode).toBe("confirm");
       },
     )
@@ -143,19 +137,16 @@ function bind(createStore: () => Promise<AssistantStore>) {
     )(async (world: DataWorld) => {
       const step = await pendingNameStep(world);
 
-      // result verification
       expect(step.outcome).toBe("awaitingConfirmation");
       expect(step.confirmation).toBe("pending");
     })
     .and("a conversa da Ana mostra a pergunta «Confirmar?»")(async (world: DataWorld) => {
       const message = await lastMessageOf(world);
 
-      // state verification
       expect(message.outcome).toBe("awaitingConfirmation");
       expect(message.reply).toBe(CONFIRM_QUESTION);
     })
     .and("o nome da empresa continua a ser «Prumod de teste»")(async (world: DataWorld) => {
-      // state verification
       expect(await companyName(world)).toBe(ORIGINAL_NAME);
     })
     .scenario("Ao confirmar, o assistente aplica a alteração e continua o mesmo pedido")
@@ -186,7 +177,6 @@ function bind(createStore: () => Promise<AssistantStore>) {
       ),
     )
     .and("o nome da empresa passa a ser «Prumod Leiria»")(async (world: DataWorld) => {
-      // state verification
       expect(await companyName(world)).toBe(NEW_NAME);
     })
     .and("o assistente executa depois o passo «searchLotes» com o resultado «applied»")(
@@ -195,7 +185,6 @@ function bind(createStore: () => Promise<AssistantStore>) {
         const renamed = steps.findIndex((step) => step.action === "updateCompanyProfile");
         const searched = steps.findIndex((step) => step.action === "searchLotes");
 
-        // result verification
         expect(steps[renamed]?.outcome).toBe("applied");
         expect(searched).toBeGreaterThan(renamed);
         expect(steps[searched]?.outcome).toBe("applied");
@@ -226,7 +215,6 @@ function bind(createStore: () => Promise<AssistantStore>) {
         const renamed = steps.findIndex((step) => step.action === "updateCompanyProfile");
         const filtered = steps.findIndex((step) => step.action === "setFilters");
 
-        // result verification
         expect(steps[renamed]?.outcome).toBe("applied");
         expect(filtered).toBeGreaterThan(renamed);
         expect(steps[filtered]?.kind).toBe("view");
@@ -235,7 +223,6 @@ function bind(createStore: () => Promise<AssistantStore>) {
     )
     .and("a vista devolvida pela confirmação filtra por distância até 30 km")(
       (world: DataWorld) => {
-        // state verification
         expect(
           world.confirmed?.isOk ? world.confirmed.value.view.search.distanceKm : undefined,
         ).toBe(30);
@@ -250,11 +237,9 @@ function bind(createStore: () => Promise<AssistantStore>) {
     .then("o passo da alteração do nome fica «Não confirmada»")(async (world: DataWorld) => {
       const [first] = (await conversationOf(world)).messages;
 
-      // state verification
       expect(first && stepOf(first, "updateCompanyProfile").confirmation).toBe("naoConfirmada");
     })
     .and("o nome da empresa continua a ser «Prumod de teste»")(async (world: DataWorld) => {
-      // state verification
       expect(await companyName(world)).toBe(ORIGINAL_NAME);
     })
     .scenario(
@@ -269,7 +254,6 @@ function bind(createStore: () => Promise<AssistantStore>) {
       async (world: DataWorld) => {
         const step = await pendingNameStep(world);
 
-        // result verification
         expect(step.outcome).toBe("refused");
         expect(step.reason).toBe("dataChangesOff");
       },
@@ -279,12 +263,10 @@ function bind(createStore: () => Promise<AssistantStore>) {
     )(async (world: DataWorld) => {
       const message = await lastMessageOf(world);
 
-      // result verification
       expect(stepOf(message, "updateCompanyProfile").effect).toContain("«Opções»");
       expect(message.reply).toContain("«Opções»");
     })
     .and("o nome da empresa continua a ser «Prumod de teste»")(async (world: DataWorld) => {
-      // state verification
       expect(await companyName(world)).toBe(ORIGINAL_NAME);
     })
     .scenario("Com o modo «Desligado», as ações sobre o que é mostrado aplicam-se logo")
@@ -292,7 +274,6 @@ function bind(createStore: () => Promise<AssistantStore>) {
     .and("que a Ana escolheu o modo «Desligado»")(async (world: DataWorld) => {
       await chooseMode(world, "off");
 
-      // The mode is really «Desligado»: the data scenario above shows it refuses a data change.
       expect(await world.store.preferences().modeOf(world.company.id, ANA_ID)).toBe("off");
     })
     .when("a Ana pede ao assistente «mostra só os concursos até 30 km»")(
@@ -301,11 +282,9 @@ function bind(createStore: () => Promise<AssistantStore>) {
       },
     )
     .then("o passo «setFilters» termina com o resultado «applied»")(async (world: DataWorld) => {
-      // result verification
       expect(stepOf(await lastMessageOf(world), "setFilters").outcome).toBe("applied");
     })
     .and("a vista devolvida filtra por distância até 30 km")((world: DataWorld) => {
-      // state verification
       expect(
         world.lastResult?.isOk ? world.lastResult.value.view.search.distanceKm : undefined,
       ).toBe(30);
@@ -325,7 +304,6 @@ function bind(createStore: () => Promise<AssistantStore>) {
     )(async (world: DataWorld) => {
       const step = stepOf(await lastMessageOf(world, BRUNO_ID), "updateCompanyProfile");
 
-      // result verification
       expect(step.outcome).toBe("awaitingConfirmation");
     })
     .scenario(
@@ -342,11 +320,9 @@ function bind(createStore: () => Promise<AssistantStore>) {
     .then("o servidor responde com o código 409")((world: DataWorld) => {
       const error = expectNotPending(world);
 
-      // result verification
       expect(confirmChangesStatusOf(error)).toBe(409);
     })
     .and("o nome da empresa continua a ser «Prumod Leiria»")(async (world: DataWorld) => {
-      // state verification
       expect(await companyName(world)).toBe(NEW_NAME);
     })
     .scenario("Confirmar depois de mudar o modo para «Desligado» não altera dados")
@@ -360,13 +336,11 @@ function bind(createStore: () => Promise<AssistantStore>) {
       (world: DataWorld) => {
         const step = stepOf(confirmedMessage(world), "updateCompanyProfile");
 
-        // result verification
         expect(step.outcome).toBe("refused");
         expect(step.reason).toBe("dataChangesOff");
       },
     )
     .and("o nome da empresa continua a ser «Prumod de teste»")(async (world: DataWorld) => {
-      // state verification
       expect(await companyName(world)).toBe(ORIGINAL_NAME);
     })
     .scenario(
@@ -399,7 +373,6 @@ function bind(createStore: () => Promise<AssistantStore>) {
     .and(
       "o lote 1 de «Escola Básica de Marrazes» mostra a categoria «1.ª Edifícios e património construído» com origem «manual»",
     )(async (world: DataWorld) => {
-      // state verification
       expect(await loteCategoria(world)).toEqual({ categoria: "1", origem: "manual" });
     })
     .scenario(
@@ -446,7 +419,6 @@ function bind(createStore: () => Promise<AssistantStore>) {
     .and(
       "o lote 1 de «Escola Básica de Marrazes» mostra a categoria «Por classificar» com origem «CPV»",
     )(async (world: DataWorld) => {
-      // state verification
       expect(await loteCategoria(world)).toEqual({ categoria: "porClassificar", origem: "cpv" });
     })
     .scenario("Uma confirmação continua o pedido dentro dos mesmos 10 passos")
@@ -469,7 +441,6 @@ function bind(createStore: () => Promise<AssistantStore>) {
       (world: DataWorld) => {
         const step = confirmedMessage(world).steps[9];
 
-        // result verification
         expect(step?.action).toBe("updateCompanyProfile");
         expect(step?.outcome).toBe("applied");
       },
@@ -477,7 +448,6 @@ function bind(createStore: () => Promise<AssistantStore>) {
     .and("a pesquisa seguinte é recusada com o motivo «actionLimit»")((world: DataWorld) => {
       const step = confirmedMessage(world).steps[10];
 
-      // result verification
       expect(step?.action).toBe("searchLotes");
       expect(step?.outcome).toBe("refused");
       expect(step?.reason).toBe("actionLimit");

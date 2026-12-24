@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Shared implementation for the agent's commit and push entry points.
 set -euo pipefail
 
 root=$(git rev-parse --show-toplevel)
@@ -17,8 +16,6 @@ on_exit() {
 trap on_exit EXIT
 source "$runner_dir/timing.sh"
 
-# Timing runs live in the shared Git directory, outside every working tree, so
-# all worktrees report to one place. Keep the newest 50 runs.
 timings_dir="$(git rev-parse --path-format=absolute --git-common-dir)/check-timings"
 mkdir -p "$timings_dir"
 export CHECK_TIMINGS_FILE="$timings_dir/$(date -u +%Y%m%dT%H%M%SZ)-$(basename "$0" .sh)-$$.jsonl"

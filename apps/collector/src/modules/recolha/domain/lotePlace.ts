@@ -13,19 +13,14 @@ export const lotePlaceKinds = [
 
 export type LotePlaceKind = (typeof lotePlaceKinds)[number];
 
-/** Where a lote's obra is: its leaf in the place tree, the CAOP codes above it and its point. */
 export type LotePlace = {
   readonly kind: LotePlaceKind;
-  /** The leaf; null exactly for «Vários locais» and «Localização desconhecida». */
   readonly placeId: PlaceId | null;
   readonly distritoCode: string | null;
   readonly concelhoCode: string | null;
   readonly freguesiaCode: string | null;
-  /** Null for «Todo o distrito», «Todo o país» and the two ⚠ kinds. */
   readonly point: Point | null;
-  /** The concelho's point stands in for a freguesia the catalogue does not know («≈»). */
   readonly pointApproximate: boolean;
-  /** Section 9 as printed. */
   readonly localAnuncio: readonly PrintedLocal[];
 };
 
@@ -57,7 +52,6 @@ function unplaced(
   } satisfies LotePlace;
 }
 
-/** Places a lote from its printed section 9 (PRD rules 11 and 15, design #196). */
 export function placeLote(locais: readonly PrintedLocal[], places: PlaceCatalogue): LotePlace {
   const [first, ...others] = locais;
 

@@ -10,17 +10,10 @@ export class InvalidDistance extends Exception("InvalidDistance")<{
   }
 }
 
-// The mean Earth radius, in km: the sphere that the radius, the distance filter and the places map
-// all measure on.
 export const EARTH_RADIUS_KM = 6371.0088;
 
 const radians = (degrees: number) => (degrees * Math.PI) / 180;
 
-/**
- * The great-circle distance between two points, in kilometres, by the haversine formula. The list
- * shows it, and the radius compares it, in whole kilometres, rounded half up (30.4 km is 30, 50.5 km
- * is 51).
- */
 export type Distance = Value<"Distance", number>;
 
 export const Distance = {
@@ -41,10 +34,6 @@ export const Distance = {
     return Distance.make(2 * EARTH_RADIUS_KM * Math.asin(Math.min(1, Math.sqrt(haversine))));
   },
 
-  /**
-   * Whole kilometres, half up. A distance of exactly 50.5 km can come out of the formula as
-   * 50.49999999999999, so the rounding first drops the noise below a millimetre.
-   */
   rounded(distance: Distance) {
     return Math.floor(Math.round(distance * 1e6) / 1e6 + 0.5);
   },

@@ -10,10 +10,6 @@ import { Entity } from "./entity";
 import { placeLote } from "./lotePlace";
 import type { LotePlace } from "./lotePlace";
 
-/**
- * One anúncio of a concurso: its provenance. An anúncio known only from an alteração's header has
- * no link and no collection date.
- */
 export type Anuncio = {
   readonly id: string;
   readonly fonte: "dr";
@@ -22,16 +18,13 @@ export type Anuncio = {
   readonly publicationDate: string;
   readonly link: string | null;
   readonly collectedAt: Date | null;
-  /** The anúncio this one alters, when it is an alteração. */
   readonly altersAnuncioId: string | null;
   readonly motivo: string | null;
   readonly descricaoAlteracoes: string | null;
-  /** The chain head: the anúncio no other anúncio alters. */
   readonly isCurrent: boolean;
 };
 
 export type Lote = {
-  /** Never changes once the lote exists (ADR 0003). */
   readonly id: string;
   readonly numero: number;
   readonly obra: string;
@@ -39,7 +32,6 @@ export type Lote = {
   readonly valorCents: number | null;
   readonly prazoExecucaoDias: number | null;
   readonly cpv: string | null;
-  /** The annex I categoria of the CPV; null is «Por classificar». */
   readonly categoriaCpv: CategoriaId | null;
 };
 
@@ -57,7 +49,6 @@ export type ConcursoProps = {
   readonly lotes: readonly Lote[];
 };
 
-/** An anúncio that alters itself, or an anúncio that already alters it: the chain would be a loop. */
 export class AlteracaoCycle extends Exception("AlteracaoCycle")<{ message: string }> {
   constructor() {
     super({
@@ -105,7 +96,6 @@ const loteKind: ItemKind<Lote> = {
     JSON.stringify(one.place.localAnuncio) === JSON.stringify(other.place.localAnuncio),
 };
 
-/** What applying an anúncio needs besides the anúncio. */
 export type AnuncioContext = {
   readonly places: PlaceCatalogue;
   readonly cpvTable: CpvTable;
@@ -113,7 +103,6 @@ export type AnuncioContext = {
   readonly newId: () => string;
 };
 
-/** What a new concurso needs besides its first anúncio. */
 export type FirstAnuncioContext = AnuncioContext & {
   readonly entidade: EntidadeAdjudicanteReadModel;
 };
@@ -122,7 +111,6 @@ function withoutAccents(text: string) {
   return text.normalize("NFD").replace(/\p{M}/gu, "");
 }
 
-/** The alteração's motivo that puts the concurso in the estado «Intenção de cancelamento». */
 function cancelsTheConcurso(motivo: string | null) {
   return (
     motivo !== null && withoutAccents(motivo).trim().toLowerCase() === "intencao de cancelamento"
@@ -158,7 +146,6 @@ function entryOf(anuncio: ParsedAnuncio, id: string, collectedAt: Date): Anuncio
   };
 }
 
-/** The altered anúncio of an alteração's header: known by its number and date only. */
 function headerEntry(altered: AlteredAnuncio, id: string): Anuncio {
   return {
     id,
@@ -179,14 +166,9 @@ function oldestFirst(one: Anuncio, other: Anuncio) {
   if (one.publicationDate !== other.publicationDate)
     return one.publicationDate < other.publicationDate ? -1 : 1;
 
-  // The IdIncm is a number written as text: 99999 comes before 100000.
   return one.identificacao.localeCompare(other.identificacao, "en", { numeric: true });
 }
 
-/**
- * The chain head: the anúncio no other anúncio alters. Two alterações of one anúncio leave two
- * heads; the latest published one wins.
- */
 function chainHead(anuncios: readonly Anuncio[]): Anuncio {
   const altered = new Set(anuncios.map((anuncio) => anuncio.altersAnuncioId));
   const heads = anuncios.filter((anuncio) => !altered.has(anuncio.id)).sort(oldestFirst);
@@ -197,7 +179,6 @@ function chainHead(anuncios: readonly Anuncio[]): Anuncio {
   return head;
 }
 
-/** The anúncios with their chain head marked, oldest first. */
 function withHead(anuncios: readonly Anuncio[]) {
   const head = chainHead(anuncios);
 
@@ -213,21 +194,15 @@ function earliest(dates: readonly string[]) {
   return [...dates].sort()[0]!;
 }
 
-/**
- * A concurso, the anúncios that published it and its lotes. Only the collector changes it, and
- * only through its own methods; its repository has no delete.
- */
 export class Concurso extends Entity {
   private constructor(
     id: string,
     readonly props: ConcursoProps,
-    /** The anúncios and the lotes as stored, and what changed in them since. */
     private readonly watched: Watched,
   ) {
     super(id);
   }
 
-  /** A concurso as stored: nothing in it has changed yet. */
   static restore(id: string, props: ConcursoProps) {
     return new Concurso(id, props, {
       anuncios: WatchedList.restore(props.anuncios, anuncioKind),
@@ -235,7 +210,6 @@ export class Concurso extends Entity {
     });
   }
 
-  /** The same concurso with other data, keeping what it knows about what was stored. */
   private changedTo(props: ConcursoProps) {
     return new Concurso(this.id, props, {
       anuncios: this.watched.anuncios.with(props.anuncios),
@@ -243,7 +217,6 @@ export class Concurso extends Entity {
     });
   }
 
-  /** What changed in the anúncios and the lotes since the concurso was restored or committed. */
   changes() {
     return {
       newAnuncios: this.watched.anuncios.getNewItems(),
@@ -253,7 +226,6 @@ export class Concurso extends Entity {
     };
   }
 
-  /** The same concurso with its current anúncios and lotes as the stored ones: what was just saved. */
   committed() {
     return new Concurso(this.id, this.props, {
       anuncios: this.watched.anuncios.committed(),
@@ -261,11 +233,6 @@ export class Concurso extends Entity {
     });
   }
 
-  /**
-   * The concurso that an anúncio opens. An alteração whose altered anúncio the recolha does not
-   * hold opens it too, with the altered anúncio as an entry of number and date only. Everything
-   * in it is new.
-   */
   static fromFirstAnuncio(
     anuncio: ParsedAnuncio,
     context: FirstAnuncioContext,
@@ -321,18 +288,10 @@ export class Concurso extends Entity {
     );
   }
 
-  /** The anúncios whose own text the concurso still lacks: known only from an alteração's header. */
   private entryOf(identificacao: string) {
     return this.props.anuncios.find((anuncio) => anuncio.identificacao === identificacao);
   }
 
-  /**
-   * Joins an anúncio to the concurso. An anúncio the concurso already holds changes nothing,
-   * except one it knew only from a header, which gains its link. The data come from the chain
-   * head, so an anúncio that is not the head, such as a late original, adds its provenance and
-   * replaces nothing. A matched lote keeps its id and takes the head's data; a lote number the
-   * head lacks keeps its lote; a new number adds one. Either change sets «lotes alterados».
-   */
   applyAnuncio(anuncio: ParsedAnuncio, context: AnuncioContext): Result<Concurso, AlteracaoCycle> {
     const known = this.entryOf(anuncio.identificacao);
 
@@ -400,7 +359,6 @@ export class Concurso extends Entity {
     );
   }
 
-  /** Whether `from` alters the anúncio with this id, directly or through the anúncios it alters. */
   private alters(from: Anuncio, id: string) {
     const seen = new Set<string>();
 
@@ -433,7 +391,6 @@ export class Concurso extends Entity {
     };
   }
 
-  /** The same concurso with each lote's categoria of the CPV read again from the CPV table. */
   withCategoriasOfCpv(table: CpvTable): Concurso {
     return this.changedTo({
       ...this.props,

@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Phase timing for the Git gates. `timed` appends one JSON line per phase to
-# CHECK_TIMINGS_FILE when it is set; scripts/check-timings.mjs renders the runs.
 
 timed() {
   local name=$1 start=$EPOCHREALTIME status=0

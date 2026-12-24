@@ -1,5 +1,4 @@
 ﻿# Configuração do Prumod Web para Windows x64, sem WSL.
-# Execute a partir de um terminal PowerShell. Não precisa de o abrir como administrador.
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 $ProjectRoot = Split-Path -Parent $PSScriptRoot
@@ -89,7 +88,6 @@ try {
     if (-not (Test-Path $gitBash)) {
         throw 'Não foi encontrado o Bash do Git for Windows. Instale Git for Windows em https://git-scm.com/downloads/win e repita a configuração.'
     }
-    # Os scripts de validação usam Git Bash, não o bash.exe do WSL.
     $env:Path = "$(Split-Path -Parent $gitBash);$env:Path"
 
     Stage 'Instalar o Docker Desktop'
@@ -102,7 +100,6 @@ try {
         }
         Write-Host '  A executar: winget install Docker.DockerDesktop'
         & winget install --id Docker.DockerDesktop --exact --silent --accept-package-agreements --accept-source-agreements --disable-interactivity
-        # O código 3010 indica que o Windows precisa de reiniciar, o que não invalida a instalação.
         if ($LASTEXITCODE -ne 0 -and $LASTEXITCODE -ne 3010) {
             throw "A instalação do Docker Desktop terminou com o código $LASTEXITCODE."
         }
@@ -163,7 +160,6 @@ try {
         Expand-Archive -Path $archive -DestinationPath (Join-Path $ProjectRoot '.tools') -Force
     }
     Run $scanner @('version')
-    # Git Bash aceita caminhos absolutos com barras normais.
     $env:GITLEAKS_BIN = $scanner.Replace('\', '/')
     [Environment]::SetEnvironmentVariable('GITLEAKS_BIN', $env:GITLEAKS_BIN, 'User')
     Run bunx @('--no-install', 'playwright', 'install', 'chromium')
@@ -183,7 +179,6 @@ try {
         $header = "# Valores locais para ``bun run dev``. Ignorado pelo Git: não o submeta.`n"
         [IO.File]::WriteAllText($envLocal, $header, $utf8)
     }
-    # Acrescenta apenas as chaves em falta, para nunca substituir valores que o utilizador já definiu.
     function Ensure-Env([string]$Key, [string]$Value) {
         if (-not (Select-String -Path $envLocal -Pattern "^$Key=" -Quiet)) {
             [IO.File]::AppendAllText($envLocal, "$Key=$Value`n", $utf8)

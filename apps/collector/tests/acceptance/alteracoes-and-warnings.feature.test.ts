@@ -14,15 +14,10 @@ import {
 } from "../support/concursos";
 import { RecolhaWorld } from "../support/recolhaWorld";
 
-// High-value unit tests: CollectAnunciosUseCase through runRecolha, with the in-memory repositories
-// and the fixture anúncio source. The anúncios are the real public anúncio n.º 28442/2026 (the
-// defaults of tests/support/anuncios.ts) with the fields each scenario names.
-
 type World = { world: RecolhaWorld };
 
 const earlierRun = new Date("2026-11-25T10:00:00Z");
 
-/** The anúncio an earlier or a new publication gives: the Moinho, with a lote in Marrazes. */
 function moinho(
   numero: string,
   publicationDate: string,
@@ -37,7 +32,6 @@ function moinho(
   });
 }
 
-/** What an alteração prints about the anúncio it alters. */
 function altering(numero: string, publicationDate: string) {
   return { identificacao: idIncmOf(numero), numero, publicationDate };
 }
@@ -52,7 +46,6 @@ function printedLocal(text: string) {
   };
 }
 
-/** The lotes a table of «identificador | obra | valor anunciado» rows prints. */
 function lotesOf(table: readonly Readonly<Record<string, string>>[]): ParsedLote[] {
   return table.map((row) =>
     lote({
@@ -87,9 +80,9 @@ async function collectedOnce(world: RecolhaWorld) {
 feature
   .beforeEach(() => ({ world: new RecolhaWorld() }))
   .background()
-  .given("que a empresa «Prumod de teste» fica em Leiria e tem o raio de pesquisa de 50 km")(() => {
-    // The recolha stores every concurso whatever its distance: the web app applies the radius.
-  })
+  .given("que a empresa «Prumod de teste» fica em Leiria e tem o raio de pesquisa de 50 km")(
+    () => {},
+  )
   .scenario(
     "Uma alteração junta-se ao concurso existente, atualiza os dados e marca o concurso como «Alterado»",
   )
@@ -140,7 +133,6 @@ feature
     });
   })
   .when("a recolha de 02/12/2026 corre")(async ({ world }: World) => {
-    // state verification
     await collectedOnce(world);
   })
   .then("o Prumod tem um só concurso «Requalificação do Moinho» marcado como «Alterado»")(
@@ -158,7 +150,6 @@ feature
   )(({ world, concurso }) => {
     expect(concurso.props.publicationDate).toBe(isoDate("25/11/2026"));
     expect(concurso.props.deadline).toEqual(deadlineOf("15/12/2026 17:00"));
-    // «Aberto»: the deadline is ahead of the clock and nothing cancels the concurso.
     expect(concurso.props.deadline!.getTime()).toBeGreaterThan(world.clock.now().getTime());
     expect(concurso.props.intencaoCancelamento).toBe(false);
   })
@@ -208,7 +199,6 @@ feature
     });
   })
   .when("a recolha de 02/12/2026 corre")(async ({ world }: World) => {
-    // state verification
     await collectedOnce(world);
   })
   .then("o concurso «Requalificação do Moinho» tem prazo de entrega «22/12/2026 17:00»")(
@@ -252,7 +242,6 @@ feature
     });
   })
   .when("a recolha de 02/12/2026 corre")(async ({ world }: World) => {
-    // state verification
     await collectedOnce(world);
   })
   .then("o Prumod tem o concurso «Requalificação do Moinho» marcado como «Alterado»")(
@@ -311,7 +300,6 @@ feature
     });
   })
   .when("a recolha processa o anúncio 1001/2026")(async ({ world }: World) => {
-    // state verification
     await collectedOnce(world);
   })
   .then("o concurso «Requalificação do Moinho» mantém o anúncio 2002/2026 como anúncio atual")(
@@ -364,7 +352,6 @@ feature
     },
   )
   .when("a recolha de 02/12/2026 corre outra vez")(async ({ world }: World) => {
-    // state verification
     await collectedOnce(world);
   })
   .then("o concurso «Requalificação do Moinho» mantém exatamente 2 anúncios e 1 lote")(
@@ -409,7 +396,6 @@ feature
     });
   })
   .when("a recolha de 02/12/2026 corre")(async ({ world }: World) => {
-    // state verification
     await collectedOnce(world);
   })
   .then("o concurso «Pavilhão Desportivo» fica marcado como «Alterado»")(({ world }: World) => {
@@ -421,7 +407,6 @@ feature
   })
   .and("o concurso «Pavilhão Desportivo» fica com o estado «Intenção de cancelamento»")(
     ({ world, concurso }) => {
-      // The estado wins over the deadline, which is still ahead of the clock.
       expect(concurso.props.intencaoCancelamento).toBe(true);
       expect(concurso.props.deadline!.getTime()).toBeGreaterThan(world.clock.now().getTime());
     },
@@ -460,7 +445,6 @@ feature
     });
   })
   .when("a recolha de 02/12/2026 corre")(async ({ world }: World) => {
-    // state verification
     await collectedOnce(world);
   })
   .then(
@@ -518,7 +502,6 @@ feature
     });
   })
   .when("a recolha de 02/12/2026 corre")(async ({ world }: World) => {
-    // state verification
     await collectedOnce(world);
   })
   .then(
@@ -563,7 +546,6 @@ feature
     });
   })
   .when("a recolha de 02/12/2026 corre")(async ({ world }: World) => {
-    // state verification
     await collectedOnce(world);
   })
   .then("o concurso «Reabilitação de Escolas» tem os lotes 1 e 2")(({ world }: World) => {
@@ -617,7 +599,6 @@ feature
     });
   })
   .when("a recolha de 02/12/2026 corre")(async ({ world }: World) => {
-    // state verification
     await collectedOnce(world);
   })
   .then(
@@ -672,7 +653,6 @@ feature
     });
   })
   .when("a recolha de 02/12/2026 corre")(async ({ world }: World) => {
-    // state verification
     await collectedOnce(world);
   })
   .then("o concurso «Reabilitação de Escolas» tem os lotes 1, 2 e 3")(({ world }: World) => {
@@ -739,7 +719,6 @@ feature
     });
   })
   .when("a recolha de 02/12/2026 corre")(async ({ world }: World) => {
-    // state verification
     await collectedOnce(world);
   })
   .then("o Prumod tem o concurso do anúncio 28460/2026")(async ({ world }: World) => {
@@ -771,7 +750,6 @@ feature
       earlierRun,
     );
 
-    // The recolha before the change ran with the table as it was.
     await collectedOnce(world);
     expect(loteOf(concurso, 1)).toMatchObject({ cpv: "45453000", categoriaCpv: null });
   })
@@ -790,7 +768,6 @@ feature
     );
   })
   .when("a recolha de 02/12/2026 corre")(async ({ world }: World) => {
-    // state verification
     await collectedOnce(world);
   })
   .then(
@@ -841,7 +818,6 @@ feature
     );
   })
   .when("corre a repetição dos anúncios por ler")(async ({ world }: World) => {
-    // state verification
     expect(await world.replay()).toBe(0);
   })
   .then("o concurso do anúncio 1001/2026 fica marcado como «Alterado» com o anúncio 2002/2026")(

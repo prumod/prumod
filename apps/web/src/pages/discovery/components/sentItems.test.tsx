@@ -4,9 +4,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CitationItemView, CommentItemView } from "../modules/assistant/assistant.js";
 import { CommentMessage, SentItems, commentLabel } from "./sentItems.js";
 
-// Typical tests of what the conversation shows of the context a request carried (#279 review, 13 and
-// nits 15-17): who wrote an item, its note, its text, and the comment message the person opens.
-
 const comment = (overrides: Partial<CommentItemView> = {}): CommentItemView => ({
   id: "11111111-1111-4111-8111-111111111111",
   kind: "comment",
@@ -58,14 +55,12 @@ describe("the context a request carried", () => {
   it("shows a sent citation's note with its excerpt", () => {
     render(<SentItems items={[citation()]} />);
 
-    // result verification
     expect(screen.getByText(/Nota: Confirmar a entidade/)).toBeTruthy();
   });
 
   it("shows a sent comment without text as its label alone, with no empty quotes", () => {
     const { container } = render(<SentItems items={[comment({ text: "" })]} />);
 
-    // result verification
     expect(container.querySelector("[data-sent-item]")?.textContent).not.toContain(": «»");
   });
 });
@@ -77,7 +72,6 @@ describe("the label of a comment message", () => {
       { id: "lote-2", name: "Escola", label: "Lote 2 de «Escola»", outsideRadius: false },
     ];
 
-    // result verification
     expect(commentLabel(comment({ targets: sameName }))).toBe("Comentário sobre “Escola”");
   });
 });
@@ -90,7 +84,6 @@ describe("a comment message", () => {
 
     const bubble = screen.getByRole("button", { name: /Comentário sobre/ });
 
-    // result verification
     expect(bubble.textContent).toContain("Ver isto");
 
     fireEvent.click(bubble);
@@ -101,7 +94,6 @@ describe("a comment message", () => {
   it("is named by its label and then its text, separated by a space", () => {
     render(<CommentMessage comment={comment()} text="Ver isto" onOpen={vi.fn()} />);
 
-    // result verification: the person-facing name of the bubble, with no word run into the next
     expect(
       screen.getByRole("button", { name: `${commentLabel(comment())} Ver isto` }),
     ).toBeDefined();

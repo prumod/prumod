@@ -115,7 +115,6 @@ describe("pattern-naming oxlint rules", () => {
           expect(result.status, result.output).not.toBe(0);
           expect(result.output).toContain(`pattern-naming(${ruleName})`);
           expect(result.output).toContain(decision);
-          // One violation per fixture, so a rule that stops catching it cannot hide behind another.
           expect(result.output.split(`pattern-naming(${ruleName})`).length - 1, result.output).toBe(
             1,
           );

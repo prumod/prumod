@@ -1,8 +1,3 @@
-// Learning tests for ticket #268 (assistant runtime on the AI SDK), moved from the spike for issue #337.
-// The AI SDK and @ai-sdk/anthropic are the versions apps/web pins (ai 7.0.188, @ai-sdk/anthropic 4.0.113).
-// Each case runs against two servers: the scripted stand-in, and the repo's controlled Anthropic server
-// (apps/web/tests/support/assistantWorld.ts). A difference between them is drift in the fake.
-// No paid call: the API key is a placeholder, and the servers run on 127.0.0.1.
 import { createAnthropic } from "@ai-sdk/anthropic";
 import { APICallError, generateText, stepCountIs, tool } from "ai";
 import { afterEach, describe, expect, test } from "vitest";
@@ -95,7 +90,6 @@ describe.each(targets)("$name", (target) => {
       const anthropic = createAnthropic({ baseURL: server.baseURL, apiKey: PLACEHOLDER_KEY });
       const cache = { anthropic: { cacheControl: { type: "ephemeral" } } };
 
-      // AI SDK 7 rejects system messages in `messages`; instructions go in `instructions`.
       const result = await generateText({
         model: anthropic("claude-haiku-5-5"),
         instructions: { role: "system", content: "fixed instructions", providerOptions: cache },
@@ -112,7 +106,6 @@ describe.each(targets)("$name", (target) => {
       expect(JSON.stringify(sent.body)).toContain('"cache_control"');
       expect(sent.body.output_config).toEqual({ effort: "low" });
 
-      // Field names checked against the pinned provider; adjust only if this fails.
       expect(result.usage.inputTokenDetails.cacheReadTokens).toBe(1500);
       expect(result.usage.inputTokens).toBeGreaterThan(0);
       expect(result.usage.outputTokens).toBe(3);
@@ -121,7 +114,6 @@ describe.each(targets)("$name", (target) => {
 
   describe("#268 error classification input", () => {
     test("a 4xx from the provider throws APICallError with statusCode and responseBody", async () => {
-      // SYNTHETIC body: it proves the mechanism only. The spend-limit text must come from a real recorded response.
       const server = await serve(
         () =>
           new Response(

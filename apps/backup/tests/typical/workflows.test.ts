@@ -6,9 +6,6 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, test } from "vitest";
 import { parse } from "yaml";
 
-// The workflows are checked by reading them, and by running the shell of the step that checks the
-// PostgreSQL version. That step has no `${{ }}` expression, so the test runs the text of the YAML itself.
-
 type Step = {
   name?: string;
   id?: string;
@@ -68,7 +65,7 @@ describe("#497 the backup workflow keeps the data private in a public repository
   });
 
   test("the Healthchecks.io period and grace give an alert 26 h after the last ping", () => {
-    expect(readText(backupFile)).toMatch(/Period 24 h, grace 2 h/);
+    expect(readText(backupFile)).toMatch(/period 24 h, grace 2 h/);
   });
 });
 

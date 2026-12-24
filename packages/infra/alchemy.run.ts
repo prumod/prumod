@@ -29,27 +29,17 @@ const deployment = Effect.gen(function* () {
   return yield* Effect.sync(() => deploymentConfig(stage, dev, revision));
 });
 
-// Cloud stages provision their own Neon project (migrations applied on deploy) and auth secret, so
-// the database URL and secret never pass through a developer's machine. Local development reads
-// them from the environment. The Worker signs in as cairn_web, never as the owner.
 const database = Effect.gen(function* () {
   const { managed, readOnly, collector, fictionalData, databaseName } = yield* deployment;
 
   if (!managed) return yield* Config.Redacted("DATABASE_URL");
 
-  // Read and checked before any resource is declared: Alchemy evaluates the whole stack before it
-  // plans, so a missing, empty or malformed value (`Config.Redacted` accepts an empty string)
-  // stops the deploy before anything changes. A stage without the collector (demo) gives
-  // cairn_collector no login: an empty password leaves the role alone (giveRoleLogins.ts).
   const collectorPassword = collector
     ? yield* Config.Redacted("CAIRN_COLLECTOR_PASSWORD").pipe(
         Effect.map((secret) => Redacted.make(checkedCollectorPassword(Redacted.value(secret)))),
       )
     : Redacted.make("");
 
-  // The assistant origin's login for this stage, optional: without its password the deploy leaves
-  // the login alone. The owner chooses the password once and also gives it to the PC's listener.
-  // Read-only stages never connect to the assistant origin or read its password.
   const stage = yield* Alchemy.Stage;
 
   const assistantPassword = readOnly
@@ -59,7 +49,6 @@ const database = Effect.gen(function* () {
         Effect.map((secret) => Redacted.make(assistantLoginPassword(Redacted.value(secret)) ?? "")),
       );
 
-  // The demo stage's company is the fictional one; the others come from the GitHub variables.
   const company = companySeedEnvironment(
     fictionalData
       ? fictionalCompany
@@ -72,30 +61,21 @@ const database = Effect.gen(function* () {
         },
   );
 
-  // Only the cloud stages are managed. Retained: a destroy, a removed declaration or a replacement
-  // forgets the project in Alchemy's state but never deletes the database.
   const project = yield* Neon.Project("database", {
     region: "aws-eu-central-1",
-    // Alchemy asks for 24 h by default; Neon Free caps history retention at 6 h and rejects the
-    // create request otherwise.
     historyRetentionSeconds: 21600,
     migrations: "../db/migrations",
-    // Demo only (`fictionalDatabaseName`): the name the fictional seed requires. Testing and
-    // production pass undefined, which Alchemy reads as no name: their project keeps its database.
     databaseName,
   }).pipe(Alchemy.RemovalPolicy.retain());
 
   const webPassword = yield* Alchemy.makeRandom("cairn-web-password");
 
-  // After the migrations, which create the roles: gives cairn_web and cairn_collector their
-  // logins by SQL as the owner (the Neon API would make them neon_superuser). Every deploy.
   const roleLogins = yield* Command.Exec("database-role-logins", {
     command: "bun scripts/giveRoleLogins.ts",
     cwd: "../db",
     env: {
       DATABASE_URL: Output.map(project.pooledConnectionUri, Redacted.make),
       CAIRN_WEB_PASSWORD: webPassword,
-      // An empty password leaves that role alone (giveRoleLogins.ts).
       CAIRN_COLLECTOR_PASSWORD: collectorPassword,
       ASSISTANT_LOGIN_ROLE: `assistant_${stage}`,
       CAIRN_ASSISTANT_PASSWORD: assistantPassword,
@@ -103,8 +83,6 @@ const database = Effect.gen(function* () {
     memo: false,
   });
 
-  // After the migrations: creates the installation's company unless it has one (insert-only, so a
-  // later deploy with other values changes nothing). Every deploy, so a lost row comes back.
   const seed = yield* Command.Exec("company-seed", {
     command: "bun run seed:company",
     cwd: "../../apps/web",
@@ -112,10 +90,6 @@ const database = Effect.gen(function* () {
     memo: false,
   });
 
-  // Demo only: after the migrations, writes the fictional discovery data of local development
-  // (upserted, with dates counted from today, so every deploy refreshes it). The seed writes to a
-  // database that is not local only when its name is demo's (`fictionalDatabaseName`), and still
-  // refuses one that holds a real person or a concurso it did not write (seedLocalDiscovery.server.ts).
   const fictionalSeed = fictionalData
     ? yield* Command.Exec("fictional-discovery-seed", {
         command: "bun run seed:dev",
@@ -125,8 +99,6 @@ const database = Effect.gen(function* () {
       })
     : undefined;
 
-  // The hashes are only listed so the Worker deploys after the logins, the company and, on demo,
-  // the fictional data exist (another stage lists the company seed's hash again in its place).
   return Output.all(
     project.pooledConnectionUri,
     webPassword,
@@ -148,10 +120,6 @@ const authSecret = Effect.gen(function* () {
     : yield* Config.Redacted("BETTER_AUTH_SECRET");
 });
 
-// Production requires the Google OAuth client and the bootstrap administrator. A read-only stage
-// (testing, demo) never gets them, whatever the GitHub environment holds: nobody signs in there
-// with Google, so it holds no real person's data. Local development may leave them unset: Google
-// sign-in is then unavailable and a developer signs in as a guest (apps/web config.server.ts).
 const googleClient = Effect.gen(function* () {
   const { managed, readOnly } = yield* deployment;
 
@@ -180,16 +148,11 @@ const googleClient = Effect.gen(function* () {
   };
 });
 
-// The assistant's model on the cloud stages: the Workers AI binding on both, and Anthropic instead
-// once its API key is set (owner decision, 2026-12-03). The Anthropic inputs are optional: an
-// unset GitHub secret or variable arrives empty and is left out. Local development has neither.
 type AssistantWorkerEnv = {
   AI: Cloudflare.Workers.AIBinding;
   ANTHROPIC_API_KEY?: Redacted.Redacted<string>;
   ANTHROPIC_MODEL?: string;
   ASSISTANT_DAILY_REQUESTS?: string;
-  // The assistant origin on the owner's PC (#394): the stage's public hostname and audience, and the
-  // Access service token and signing key, each left out when its GitHub secret is not set.
   ASSISTANT_ORIGIN_HOSTNAME: string;
   ASSISTANT_ORIGIN_AUDIENCE: string;
   ASSISTANT_ORIGIN_CLIENT_ID?: Redacted.Redacted<string>;
@@ -200,7 +163,6 @@ type AssistantWorkerEnv = {
 const assistant = Effect.gen(function* () {
   const { managed, readOnly } = yield* deployment;
 
-  // Read-only stages need no model binding or assistant origin. Demo uses the scripted runtime.
   if (!managed || readOnly) return {};
 
   const stage = yield* Alchemy.Stage;
@@ -250,8 +212,6 @@ const assistant = Effect.gen(function* () {
   return env;
 });
 
-// Alchemy does not resolve Effect-valued `domain`/`workersDev` props before it reads them to build
-// the Worker's own URL, so the deployment config is resolved here and passed as plain values.
 export const web = Effect.gen(function* () {
   const { domain, workersDev, appEnv, revision, readOnly } = yield* deployment;
   const stage = yield* Alchemy.Stage;
@@ -281,7 +241,6 @@ export const web = Effect.gen(function* () {
       APP_ENV: appEnv,
       GIT_SHA: revision,
       DEPLOYMENT_STAGE: stage,
-      // Decided by the stage name in deploymentConfig, never by a GitHub variable.
       READ_ONLY: readOnly ? "true" : "false",
       POSTHOG_PROJECT_TOKEN: posthogToken,
       ...rateLimitBindings(rateLimitStageOf(stage)),
@@ -295,9 +254,6 @@ export const web = Effect.gen(function* () {
 
 export type WebEnv = Cloudflare.InferEnv<Effect.Success<typeof web>>;
 
-// The cloud stages keep their state in the Cloudflare state store so CI deploys share one state.
-// Other stages keep local state. Copy production's local state with
-// `scripts/copy-production-state.ts` before a production deploy uses this store.
 const stateStore = Effect.gen(function* () {
   const stage = yield* Alchemy.Stage;
 

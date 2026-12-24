@@ -4,7 +4,6 @@ import { rateLimitCaps, rateLimitSettings, rateLimitStageOf } from "./rateLimits
 const stages = ["local", "testing", "demo", "production"] as const;
 
 describe("rateLimitSettings", () => {
-  // Two bindings with one namespace id would count each other's requests.
   it("gives every stage and cap its own namespace", () => {
     const ids = stages.flatMap((stage) =>
       rateLimitCaps.map((cap) => rateLimitSettings(stage, cap).namespaceId),

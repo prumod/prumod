@@ -42,7 +42,6 @@ function secondToLastSegment(filename: string): string | null {
   return parts[parts.length - 2] ?? null;
 }
 
-/** Decision 10: A file's second-to-last dot segment is either a known pattern suffix or absent. */
 export const knownFileSuffixRule = defineRule({
   meta: {
     type: "problem",

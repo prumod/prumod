@@ -1,10 +1,3 @@
-// One-off: copy the production stage's local state into the Cloudflare state store.
-//
-// Run it from the checkout that owns the local state, so the local store resolves to that
-// checkout's `.alchemy` directory:
-//   cd <owner checkout>/packages/infra && ALCHEMY_PROFILE=<profile> bun <this file> [--apply]
-//
-// Without `--apply` it only lists the records it would copy. It never touches the testing stage.
 import { AlchemyContextLive } from "alchemy/AlchemyContext";
 import { ArtifactStore, createArtifactStore } from "alchemy/Artifacts";
 import * as AlchemistState from "alchemy/Alchemist/routes/state";

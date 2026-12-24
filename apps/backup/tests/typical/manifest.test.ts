@@ -80,7 +80,6 @@ describe("#270 checksum of the dump file", () => {
 
       await writeFile(file, "abc");
 
-      // The published SHA-256 test vector for "abc".
       expect(await sha256Of(file)).toBe(
         "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
       );

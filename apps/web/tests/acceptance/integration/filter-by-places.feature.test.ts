@@ -33,10 +33,6 @@ import { placeIdOf } from "../../support/places.js";
 
 const places = PlaceCatalogue.caop2025();
 
-// High-value unit tests: ListLotesUseCase, DiscoveryView and the searchLotes action through their
-// entry points, with a real RadiusFilter, PlaceFilter and PlaceCatalogue, on both adapters of
-// LoteRepository. The browser suite binds the scenarios that have no @backend tag.
-
 type World = { world: DiscoveryWorld };
 
 type Opened = World & { list: LoteList };
@@ -45,7 +41,6 @@ type Rows = readonly Readonly<Record<string, string>>[];
 
 const unplaced = new Map<string, PlaceSeed>([["Vários locais", { unplaced: "variosLocais" }]]);
 
-/** The lotes of the table, each with its concurso and its place, as the Dado steps name them. */
 function addLotes({ world }: World, { table }: { table: Rows }) {
   for (const row of table) {
     world.addLote({
@@ -60,7 +55,6 @@ function addLotes({ world }: World, { table }: { table: Rows }) {
   }
 }
 
-/** The places a «locais» filter row names, separated by commas, and the rest of the filter rows. */
 function applyFilterRows(world: DiscoveryWorld, rows: Rows) {
   const locais = rows.find((row) => row["filtro"] === "locais");
 
@@ -93,17 +87,14 @@ function nodeOf(list: LoteList, id: string): PlaceNode | undefined {
 }
 
 function expectOrder({ list }: Opened, { table }: { table: Rows }) {
-  // result verification
   expect(titles(list)).toEqual(table.map((row) => row["concurso"]));
 }
 
 function expectTitles({ list }: Opened, { rawExample }: { rawExample: Record<string, string> }) {
-  // result verification
   expect(titles(list).toSorted()).toEqual(rawExample["concursos"]!.split(", ").toSorted());
 }
 
 function expectTree({ list }: Opened, { table }: { table: Rows }) {
-  // result verification
   for (const row of table) {
     expect(nodeOf(list, placeIdOf(row["local"]!))?.lotes).toBe(Number(row["lotes"]));
   }
@@ -111,14 +102,12 @@ function expectTree({ list }: Opened, { table }: { table: Rows }) {
 
 function expectNoPlace(label: string) {
   return ({ list }: Opened) => {
-    // result verification
     expect(nodeOf(list, placeIdOf(label))).toBeUndefined();
   };
 }
 
 function expectConcelhoLeaves(label: string, lotes: number, withLotes: string) {
   return ({ list }: Opened) => {
-    // result verification
     const concelho = nodeOf(list, placeIdOf(label));
     const leaves = concelho?.children ?? [];
 
@@ -128,14 +117,11 @@ function expectConcelhoLeaves(label: string, lotes: number, withLotes: string) {
 }
 
 function expectNoPlaceFilter({ list }: Opened) {
-  // state verification
   expect(list.filters.placeIds).toEqual([]);
 }
 
-/** The shape of the listing summary that the searchLotes result gives the assistant. */
 const listingSummary = z.object({ concursos: z.array(z.object({ titulo: z.string() })) });
 
-/** The titles of a result payload's concursos, read from the action's own listing summary. */
 function titlesOfResult(result: ActionInputPayload) {
   return listingSummary.parse(result).concursos.map((concurso) => concurso.titulo);
 }
@@ -157,7 +143,6 @@ function bind(createStore: () => Promise<LoteStore>) {
     return store;
   }
 
-  /** The searchLotes action as the assistant's tools call it, with the lotes the scenario saved. */
   async function assistantSearch(world: DiscoveryWorld, names: string[]) {
     await world.list();
 
@@ -265,7 +250,6 @@ function bind(createStore: () => Promise<LoteStore>) {
         { step, result }: { step: Step; result: ActionInputPayload },
         { table }: { table: Rows },
       ) => {
-        // result verification
         expect(step.outcome).toBe("applied");
         expect(titlesOfResult(result)).toEqual(table.map((row) => row["concurso"]));
       },
@@ -278,7 +262,6 @@ function bind(createStore: () => Promise<LoteStore>) {
       },
     )
     .then("o pedido do assistente é recusado por «pedido inválido»")(({ step }: { step: Step }) => {
-      // result verification
       expect(step).toMatchObject({ outcome: "refused", reason: "invalidInput" });
     })
     .scenario("O assistente recusa um local que está fora do raio")
@@ -290,7 +273,6 @@ function bind(createStore: () => Promise<LoteStore>) {
     )
     .then("o pedido do assistente é recusado por «local fora do raio»")(
       ({ step }: { step: Step }) => {
-        // result verification
         expect(step).toMatchObject({ outcome: "refused", reason: "outsideRadius" });
       },
     )
@@ -305,7 +287,6 @@ function bind(createStore: () => Promise<LoteStore>) {
         { step, result }: { step: Step; result: ActionInputPayload },
         { rawExample }: { rawExample: Record<string, string> },
       ) => {
-        // result verification
         expect(step.outcome).toBe("applied");
         expect(titlesOfResult(result).sort()).toEqual(rawExample["concursos"]!.split(", ").sort());
       },
@@ -320,7 +301,6 @@ function bind(createStore: () => Promise<LoteStore>) {
     .then(
       "o pedido do assistente é recusado por «pedido ambíguo», com os locais «concelho de Pombal» e «freguesia de Pombal (concelho de Pombal)»",
     )(({ step }: { step: Step }) => {
-      // result verification
       expect(step).toMatchObject({ outcome: "refused", reason: "ambiguous" });
       expect(step.effect).toContain("concelho de Pombal (código 1015)");
       expect(step.effect).toContain("freguesia de Pombal (concelho de Pombal) (código 101509)");
@@ -338,7 +318,6 @@ function bind(createStore: () => Promise<LoteStore>) {
           ["local fora do raio", "outsideRadius"],
         ]).get(rawExample["motivo"]!);
 
-        // result verification
         expect(step).toMatchObject({ outcome: "refused", reason });
       },
     )

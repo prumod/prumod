@@ -4,8 +4,6 @@ import { empreitada, lote } from "../../../../../tests/support/anuncios";
 import { RecolhaWorld } from "../../../../../tests/support/recolhaWorld";
 import { CpvTable } from "../../recolha";
 
-// Typical tests: when the collector reads every lote's categoria again, and what it leaves alone.
-
 const changedTable = new CpvTable([
   ...cpvPrefixTable,
   { prefix: "45453000", categoria: "1", label: "Obras de revisão geral" },
@@ -32,7 +30,6 @@ function categoriasOf(world: RecolhaWorld) {
 
 describe("CategoriaRecomputeService", () => {
   it("reads the categorias again on the first run, which has no applied hash", async () => {
-    // state verification
     const world = await worldWithALote();
 
     world.useCpvTable(changedTable);
@@ -43,7 +40,6 @@ describe("CategoriaRecomputeService", () => {
   });
 
   it("reads them again only when the table's hash changed", async () => {
-    // communication verification
     const world = await worldWithALote();
 
     await world.collect();
@@ -56,7 +52,6 @@ describe("CategoriaRecomputeService", () => {
   });
 
   it("changes only the categoria of the CPV of a lote, not the lote's other data", async () => {
-    // state verification
     const world = await worldWithALote();
     const before = world.concursos.all()[0]!;
 

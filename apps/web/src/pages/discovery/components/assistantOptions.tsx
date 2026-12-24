@@ -10,11 +10,6 @@ import { setAssistantMode } from "../modules/assistant/useCases/setAssistantMode
 
 const modes = ["confirm", "off"] as const satisfies readonly AssistantMode[];
 
-/**
- * «Opções»: where the person chooses what the assistant does when it wants to change data, in
- * initial-visual's `.pop` look (PRD story 45). The mode is the person's own and is stored on the
- * server, so it survives a reload.
- */
 export function AssistantOptions() {
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
@@ -35,12 +30,9 @@ export function AssistantOptions() {
     },
   });
 
-  // The choice is held in this component's own state, so the radio is already checked when the
-  // click event ends: a value that arrives later (the mutation state) would first flash back.
   const [chosen, setChosen] = useState<AssistantMode | undefined>(undefined);
   const mode = chosen ?? conversation.data?.mode;
 
-  // Esc and a click or touch outside the popover close it, as in any popover.
   useEffect(() => {
     if (!open) return;
 

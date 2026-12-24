@@ -24,14 +24,12 @@ export type UpdateCompanyProfileOutput = {
 
 export type UpdateCompanyProfileException = InvalidCompanyProfile | NothingToChange;
 
-/** What an update would do: the step that describes it, and the company to save when it applies. */
 type ProfilePlan = {
   readonly company: Company;
   readonly step: Step;
   readonly toSave?: CompanyProfileUpdate;
 };
 
-/** The step the assistant records for a refused update: the exception's text and reason. */
 export function profileRefusalStep(
   input: UpdateCompanyProfileInputDto,
   exception: UpdateCompanyProfileException,
@@ -56,10 +54,6 @@ export function profileRefusalStep(
   });
 }
 
-/**
- * Updates the editable fields of the context's company (name, morada, radius and alvará)
- * and records one DataChange per modified field. Never changes the installation's location.
- */
 export class UpdateCompanyProfileUseCase {
   constructor(private readonly companies: CompanyRepository) {}
 
@@ -78,10 +72,6 @@ export class UpdateCompanyProfileUseCase {
     return ok({ company, step });
   }
 
-  /**
-   * `execute` in two parts: the step an applied update gives, planned from the context's company,
-   * and the save that applies it; a refusal has no save. A confirmation records the step first.
-   */
   prepare(context: ActionContext<Company>, input: UpdateCompanyProfileInputDto): PreparedChange {
     return this.plan(context, input, "applied").match({
       ok: ({ step, toSave }): PreparedChange =>
@@ -90,7 +80,6 @@ export class UpdateCompanyProfileUseCase {
     });
   }
 
-  /** What `execute` would do with this input, with nothing saved (the assistant's «Confirmar?»). */
   preview(context: ActionContext<Company>, input: UpdateCompanyProfileInputDto): Step {
     return this.plan(context, input, "awaitingConfirmation").match({
       ok: (plan) => plan.step,

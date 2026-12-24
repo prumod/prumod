@@ -1,12 +1,3 @@
-# One environment's recolha, called by collect.yml.
-#
-# The job's secrets live in its own GitHub environment (collector-testing, collector-production):
-# the production environment requires a reviewer, which an hourly job cannot wait for, and a job
-# in the testing or production environment would record a deployment of its own.
-#   COLLECTOR_DATABASE_URL  the cairn_collector role's pooled Neon URL (never the owner's), with the
-#                           password the deploy's CAIRN_COLLECTOR_PASSWORD gives it
-#   HEALTHCHECKS_PING_URL   optional; pinged after a successful run, /fail after a failed one
-
 name: Collect anúncios in one environment
 
 on:
@@ -38,9 +29,6 @@ jobs:
       group: collect-${{ inputs.deployed-environment }}
       cancel-in-progress: false
     steps:
-      # Not the GitHub deployment's sha: deploy.yml runs on workflow_run, whose deployment records
-      # main's newest commit, while it deploys the checked commit (workflow_run.head_sha). The
-      # running app's /healthz names the revision really deployed; deploy.yml waits for it.
       - name: Find the commit deployed to ${{ inputs.deployed-environment }}
         id: deployed
         env:
@@ -56,7 +44,6 @@ jobs:
             echo "::error::$DEPLOYED_ENVIRONMENT's /healthz names no ready revision."
             exit 1
           fi
-          # Only a commit of main: never one that only a fork or a pull request holds.
           status=$(gh api "repos/$REPOSITORY/compare/$sha...main" --jq '.status') || status=""
           if [[ "$status" != ahead && "$status" != identical ]]; then
             echo "::error::The revision deployed to $DEPLOYED_ENVIRONMENT is not a commit of main."

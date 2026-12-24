@@ -27,14 +27,9 @@ type ContextItemRefusal =
   | CitationTargetNotFound
   | CitationOutsideRadius;
 
-/**
- * The HTTP status of a refused comment, citation, edit or delete. An item that is not the person's
- * reads as unknown (404), the same answer as one that never existed.
- */
 export function contextItemStatusOf(refusal: ContextItemRefusal): HttpStatusCode {
   return refusal.match({
     ContextItemNotFound: () => HttpStatus.NotFound,
-    // A comment that went with a message is no longer the person's to change: a conflict.
     ContextItemSent: () => HttpStatus.Conflict,
     CommentTargetNotFound: () => HttpStatus.NotFound,
     CitationTargetNotFound: () => HttpStatus.NotFound,
@@ -47,7 +42,6 @@ export function contextItemStatusOf(refusal: ContextItemRefusal): HttpStatusCode
   });
 }
 
-/** The HTTP answer for a refused comment, citation, edit or delete: its status and the message. */
 export function contextItemRefusalResponse(refusal: ContextItemRefusal) {
   return httpError(contextItemStatusOf(refusal), refusal.message);
 }

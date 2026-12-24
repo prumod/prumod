@@ -2,13 +2,6 @@ import type { Place, PlaceCatalogue, PlaceKind } from "@prumod/shared/places";
 import type { PlaceNode } from "./loteList.js";
 import type { RadiusFilter } from "./RadiusFilter.js";
 
-/**
- * The places inside the radius, as a tree from «Todo o país» down to the freguesias and special
- * leaves. A leaf is inside when the radius admits its place; a distrito or concelho is inside when
- * one of its places is, and then holds only those places. `lotesByPlace` counts the lotes of the
- * current filters, except the place filter, by their leaf; each leaf reports its own count and
- * every other place the sum of the places below it.
- */
 export function placeTreeOf(
   places: PlaceCatalogue,
   radius: Pick<RadiusFilter, "admitsPlace" | "admitsPoint">,
@@ -36,7 +29,6 @@ function placeChildren(
   lotesByPlace: ReadonlyMap<string, number>,
   parent: Place,
 ): PlaceNode[] {
-  // The distritos have no parent in the catalogue, so «Todo o país» lists them from its roots.
   const below =
     parent.kind === "todoPais"
       ? places.roots().filter((place) => place.kind === "distrito")
@@ -102,10 +94,6 @@ function nodeOf(
   };
 }
 
-/**
- * The name a person reads for a place, with the place it belongs to: «concelho de Pombal»,
- * «Todo o concelho de Pombal». «Todo o país» has no parent.
- */
 export function placeLabelOf(
   place: { readonly kind: PlaceKind; readonly name: string },
   parent?: { readonly name: string },
@@ -128,7 +116,6 @@ export function placeLabelOf(
   }
 }
 
-/** The name a person reads for the place with this id, or undefined when the catalogue has none. */
 export function placeLabelIn(places: PlaceCatalogue, id: string): string | undefined {
   const place = places.get(id);
 
@@ -139,7 +126,6 @@ export function placeLabelIn(places: PlaceCatalogue, id: string): string | undef
   return placeLabelOf(place, parent);
 }
 
-/** The places below a concelho that have lotes, and all of them: «2 de 19 locais com lotes». */
 export function leafCountOf(concelho: PlaceNode) {
   return {
     withLotes: concelho.children.filter((child) => child.lotes > 0).length,

@@ -56,20 +56,17 @@ import type {
   ViewAction,
 } from "./changeView.schema.js";
 
-/** Context for a discovery view action: the shared action context plus the current DiscoveryView. */
 export type ViewActionContext<TCompany extends CompanyArea = CompanyArea> =
   ActionContext<TCompany> & {
     readonly view: DiscoveryView;
   };
 
-/** Output of one view action: the new view, the recorded step, and structured data for the model. */
 export type ChangeViewOutput = {
   readonly view: DiscoveryView;
   readonly step: Step;
   readonly result: ActionInputPayload;
 };
 
-/** Every reason a view action is refused. A refusal leaves the view as it was. */
 export type ViewActionException =
   | FilterNameException
   | LotesNotListed
@@ -82,12 +79,10 @@ export type ViewActionException =
 export type ChangeViewDependencies = {
   readonly listLotes: ListLotesUseCase;
   readonly getComparison: GetComparisonUseCase;
-  /** Reads a concurso inside the radius, for `openConcurso`. */
   readonly getConcurso: GetConcursoUseCase;
   readonly places: PlaceCatalogue;
 };
 
-/** The actions that change the filters or the sort: their result says what the table lists now. */
 function changesListing(action: ViewAction): boolean {
   switch (action.name) {
     case "setFilters":
@@ -104,10 +99,6 @@ function listedLoteIdsOf(list: LoteList): readonly string[] {
   return list.groups.flatMap((group) => group.lotes.map((lote) => lote.id));
 }
 
-/**
- * The output of a refused view action: the view as it was, and the step and result the person and
- * the model read. The exception's text is the step's effect; its reason is the step's reason.
- */
 export function refusedViewOutput(
   view: DiscoveryView,
   action: ViewAction,
@@ -151,11 +142,6 @@ export function refusedViewOutput(
   });
 }
 
-/**
- * The one use case of the discovery view actions (design «View actions: one use case»): each case
- * of the `switch` calls its `DiscoveryView` transition and does its own check; then, only when the
- * filters or the sort changed, the common end lists the new search and prunes the lote selection.
- */
 export class ChangeViewUseCase {
   constructor(private readonly dependencies: ChangeViewDependencies) {}
 
@@ -167,7 +153,6 @@ export class ChangeViewUseCase {
 
     if (!changed.isOk) return err(changed.error);
 
-    // Only an applied change of the filters or the sort reads the new listing.
     if (!changesListing(action)) return ok(changed.value);
 
     return ok(
@@ -192,7 +177,6 @@ export class ChangeViewUseCase {
     return result.match({ ok: (value) => value, err: (error: never) => error });
   }
 
-  /** What one action did, before the common end. */
   private async apply<TCompany extends CompanyArea>(
     context: ViewActionContext<TCompany>,
     action: ViewAction,
@@ -280,12 +264,6 @@ export class ChangeViewUseCase {
     }
   }
 
-  /**
-   * Changes the filters the input names. The categorias and the entidades come as names and are
-   * resolved as `searchLotes` resolves them: the categorias among the company's alvará, the
-   * entidades among those the listing offers under the other filters of the new view. A name that
-   * cannot be used refuses the whole call and the view stays as it was.
-   */
   private async setFilters<TCompany extends CompanyArea>(
     context: ViewActionContext<TCompany>,
     input: SetFiltersInputDto,
@@ -318,11 +296,6 @@ export class ChangeViewUseCase {
     });
   }
 
-  /**
-   * The entidade ids that the names stand for, among those the listing offers once the other
-   * filters of the patch apply; nothing to change when no name is given, and none chosen for an
-   * empty list.
-   */
   private async entidadeIdsNamed<TCompany extends CompanyArea>(
     context: ViewActionContext<TCompany>,
     patch: FiltersPatch,
@@ -343,11 +316,6 @@ export class ChangeViewUseCase {
     });
   }
 
-  /**
-   * Replaces the place filter with places inside the radius, which the input names as `searchLotes`
-   * does; the places the person has selected are emptied by the transition (PRD rule 2). A name or
-   * code that the radius does not admit, or that names several places, refuses the whole call.
-   */
   private filterByPlaces<TCompany extends CompanyArea>(
     context: ViewActionContext<TCompany>,
     input: FilterByPlacesInputDto,
@@ -365,10 +333,6 @@ export class ChangeViewUseCase {
     });
   }
 
-  /**
-   * Opens a concurso that the radius admits. The listing's filters do not limit it (PRD rule 5):
-   * a concurso the table does not list opens all the same, and the result says so.
-   */
   private async openConcurso<TCompany extends CompanyArea>(
     context: ViewActionContext<TCompany>,
     input: OpenConcursoInputDto,
@@ -387,7 +351,6 @@ export class ChangeViewUseCase {
     return ok({
       view,
       step: { action: "openConcurso", input, outcome: "applied", effect },
-      // The consulta's summary, as `getConcurso` gives it, and whether the table lists the concurso.
       result: {
         ...presentGetConcurso(outcome).result,
         outcome: "applied",
@@ -397,7 +360,6 @@ export class ChangeViewUseCase {
     });
   }
 
-  /** Only listed lotes can be selected (PRD rule 2): one unlisted id refuses the whole call. */
   private async selectLotes<TCompany extends CompanyArea>(
     context: ViewActionContext<TCompany>,
     input: SelectLotesInputDto,
@@ -426,11 +388,6 @@ export class ChangeViewUseCase {
     });
   }
 
-  /**
-   * Opens a comparison of 2 to 4 lotes inside the radius. A size outside 2 to 4 is refused before
-   * any read; a lote outside the radius, or one that no longer exists, refuses the whole call. The
-   * current filters do not limit it (PRD rule 5), and the person's selection stays (rule 4).
-   */
   private async compareLotes<TCompany extends CompanyArea>(
     context: ViewActionContext<TCompany>,
     input: CompareLotesInputDto,
@@ -468,10 +425,6 @@ export class ChangeViewUseCase {
     });
   }
 
-  /**
-   * Prunes the selection to the listed lotes and gives the step and the result the listing's
-   * summary, which says how many concursos the table lists and, when the valor range is inverted, that the filter did not apply.
-   */
   private prune(
     changed: ChangeViewOutput,
     list: LoteList,

@@ -3,23 +3,15 @@ import pg from "pg";
 import { createDb, type Database } from "@prumod/db";
 import { migrate } from "drizzle-orm/neon-http/migrator";
 
-/** The password the test wrapper gives the program roles; the roles stay NOLOGIN elsewhere. */
 const rolePassword = "local-test-only";
 
 export type DisposableDatabase = {
-  /** The database as its owner: the web app's own connection, used to seed it. */
   readonly db: Database;
-  /** Direct connection as the database owner, for fixtures that need plain SQL. */
   readonly admin: pg.Pool;
-  /** A Neon HTTP URL for this database, as the owner or as one of the program roles. */
   urlAs(role?: "cairn_web"): string;
   close(): Promise<void>;
 };
 
-// A database with every migration applied, reached through the same Neon HTTP proxy the
-// application uses. It clones the wrapper's migrated template database; a custom migrations folder
-// starts empty and migrates instead. Requires the PostgreSQL test wrapper (TEST_DATABASE_URL,
-// TEST_NEON_PORT, TEST_TEMPLATE_DATABASE).
 export async function createDisposableDatabase(
   migrationsFolder?: string,
 ): Promise<DisposableDatabase> {
@@ -34,7 +26,6 @@ export async function createDisposableDatabase(
   const identifier = pg.escapeIdentifier(name);
   const root = new pg.Pool({ connectionString });
 
-  // DROP DATABASE … WITH (FORCE) ends the pools' connections; that is not a failure.
   root.on("error", () => {});
   let admin: pg.Pool | undefined;
 
@@ -68,7 +59,6 @@ export async function createDisposableDatabase(
 
     const db: Database = createDb({ DATABASE_URL: urlAs() });
 
-    // The template is already migrated, and the wrapper gave the program roles their login.
     if (migrationsFolder !== undefined) await migrate(db, { migrationsFolder });
 
     const opened = admin;

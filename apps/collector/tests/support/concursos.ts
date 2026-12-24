@@ -13,7 +13,6 @@ export function concursoTitled(world: RecolhaWorld, titulo: string): Concurso {
   return single(world.concursos.all().filter((concurso) => concurso.props.titulo === titulo));
 }
 
-/** «15/12/2026 17:00», Lisbon time. */
 export function deadlineOf(text: string) {
   const [date, time] = text.split(" ");
   const [day, month, year] = (date ?? "").split("/").map(Number);
@@ -22,14 +21,12 @@ export function deadlineOf(text: string) {
   return lisbonWallTime(year!, month!, day!, hour!, minute!).getOrThrow();
 }
 
-/** «Marrazes e Barosa» as the anúncio prints the freguesia of the Leiria place. */
 export const printedMarrazes = {
   distrito: "Leiria",
   concelho: "Leiria",
   freguesia: "União das Freguesias de Marrazes e Barosa",
 };
 
-/** «LOT-0002» → 2. */
 export function loteNumeroOf(identificador: string) {
   const match = /^LOT-(\d{4})$/.exec(identificador);
 
@@ -38,11 +35,6 @@ export function loteNumeroOf(identificador: string) {
   return Number(match[1]);
 }
 
-/**
- * The ⚠ the people see on a lote, from the facts the recolha stores. The web app derives the same
- * words from the same facts (shared/modules/discovery/domain/listedLote.ts and loteFormat.ts), and
- * its own scenarios show them on the screen.
- */
 export function avisosOf(concurso: Concurso, lote: Lote): string[] {
   return [
     lote.place.kind === "variosLocais" ? "Vários locais" : null,

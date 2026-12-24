@@ -10,7 +10,6 @@ const figueiraDaFoz: Point = { latitude: 40.20426, longitude: -8.8062 };
 const radians = (degrees: number) => (degrees * Math.PI) / 180;
 const degrees = (radiansValue: number) => (radiansValue * 180) / Math.PI;
 
-/** The point that lies `km` away from `from` on the bearing `bearing` degrees clockwise from north. */
 function destination(from: Point, km: number, bearing: number): Point {
   const angular = km / 6371.0088;
   const lat1 = radians(from.latitude);
@@ -33,7 +32,6 @@ function destination(from: Point, km: number, bearing: number): Point {
 
 describe("projectFromCompany", () => {
   it("puts the company at the origin and every other point at its distance from the company", () => {
-    // result verification
     const project = projectFromCompany(leiria);
 
     expect(project(leiria)).toEqual({ x: 0, y: 0 });
@@ -46,7 +44,6 @@ describe("projectFromCompany", () => {
   });
 
   it("draws a circle of the radius as a true circle around the company", () => {
-    // result verification
     const project = projectFromCompany(leiria);
     const radiusKm = 50;
 
@@ -58,12 +55,10 @@ describe("projectFromCompany", () => {
   });
 
   it("has north above the company and east to its right", () => {
-    // result verification
     const project = projectFromCompany(leiria);
     const north = project({ latitude: leiria.latitude + 0.5, longitude: leiria.longitude });
     const east = project({ latitude: leiria.latitude, longitude: leiria.longitude + 0.5 });
 
-    // Along a parallel the projection curves, so a point due east is only within 45° of the x axis.
     expect(north.x).toBeCloseTo(0, 9);
     expect(north.y).toBeGreaterThan(0);
     expect(east.x).toBeGreaterThan(0);

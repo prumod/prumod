@@ -1,4 +1,3 @@
-// This folder sits outside the workspaces, so it reaches the packages by path.
 import { createDb } from "../../packages/db/src/index";
 import { PlaceCatalogue } from "../../packages/shared/src/places/places";
 import { expect } from "vitest";
@@ -19,16 +18,10 @@ import {
   seedCompany,
 } from "../../apps/web/src/shared/modules/company/company.server";
 
-// System test: a controlled Diário da República, the collector's main.ts as cairn_collector, the
-// disposable database, and the web app's ListLotesUseCase reading it as cairn_web. It is the one
-// test that crosses the two apps, so it lives outside both (apps/collector and apps/web never
-// import each other; scripts/check-boundaries.mjs does not scan this folder).
-
 type System = { system: SystemWorld };
 
 const execucao = "9 - LOCAL DA EXECUÇÃO DO CONTRATO";
 
-/** The real anúncio 28442/2026 with another designação and another section 9 place. */
 function anuncioIn(numero: string, designacao: string, local: string) {
   const [distrito, concelho, freguesia] = local.split(", ");
   const text = anuncioText(numero, "Empreitada de Obras Públicas", designacao);
@@ -73,7 +66,6 @@ feature
     },
   )
   .when("a recolha de 02/12/2026 corre")(async ({ system }: System) => {
-    // state verification
     expect(await system.collect()).toBe(0);
   })
   .then("a descoberta da Ana lista os lotes:")(async ({ system }: System, { table }) => {
@@ -94,7 +86,6 @@ feature
       }).execute({ company: company!, now: system.clock.now() }, defaultSearch)
     ).getOrThrow();
 
-    // result verification
     expect(
       LoteTableViewModel.fromDomain(list).groups.flatMap((group) =>
         group.lotes.map((lote) => [group.titulo, String(lote.numero), lote.distancia]),

@@ -10,7 +10,6 @@ function passesMod11(nipc: string) {
   return (check >= 10 ? 0 : check) === digits[8];
 }
 
-/** Reads the identity of an entidade from its printed designação and NIPC. */
 export function entidadeKey(designacao: string, nipcRaw: string | null): EntidadeKey {
   const normalized = nipcRaw?.replace(/\s+/g, "").replace(/^PT/i, "").trim();
   const wellFormed = normalized !== undefined && /^\d{9}$/.test(normalized);

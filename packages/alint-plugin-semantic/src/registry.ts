@@ -5,10 +5,6 @@ export type ProviderRegistry = Readonly<Partial<Record<ProviderId, ProviderDefin
 
 export type ProviderResolver = (id: ProviderId) => SemanticProvider;
 
-/**
- * Returns one provider instance per id, created on first use and reused by every rule that
- * selects it.
- */
 export const createProviderResolver = (registry: ProviderRegistry): ProviderResolver => {
   const instances = new Map<ProviderId, SemanticProvider>();
 

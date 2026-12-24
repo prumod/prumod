@@ -13,9 +13,6 @@ import { FixedClock } from "../../../domain/clock";
 import { DiarioDaRepublicaSource } from "./DiarioDaRepublicaSource";
 import type { DiarioDaRepublicaConfig } from "./DiarioDaRepublicaSource";
 
-// Typical tests: how the source talks to the Diário da República's server, against two local
-// servers: the Diário da República's origin and another origin it must never reach.
-
 type Handler = (request: IncomingMessage, response: ServerResponse) => void;
 
 class LocalServer {

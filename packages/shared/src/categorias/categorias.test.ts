@@ -58,13 +58,9 @@ describe("categoria of a CPV code", () => {
   });
 
   it("lets the longest matching prefix win over a shorter one", () => {
-    // 4521 is 1.ª, but 45212221 (sports fields) is 2.ª.
     expect(categoriaOfCpv("45212221")).toBe("2");
-    // 45252 is 4.ª, but 45252124 (dredging) is 3.ª.
     expect(categoriaOfCpv("45252124")).toBe("3");
-    // 45262 is «Por classificar», but 45262330 (concrete repair) is 5.ª.
     expect(categoriaOfCpv("45262330")).toBe("5");
-    // 4526 is «Por classificar», but 45261 (roofs) is 1.ª and 45261215 (solar roofs) is 4.ª.
     expect(categoriaOfCpv("45261000")).toBe("1");
     expect(categoriaOfCpv("45261215")).toBe("4");
   });

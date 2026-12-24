@@ -16,13 +16,8 @@ import {
 } from "../support/disposableDatabase";
 import { queryRows } from "../support/tables";
 
-// The production restore, as docs/how-to/restaurar-a-copia-de-seguranca.md runs it: the dump is restored
-// into a scratch database, its tables are exported to CSV, and the CSV files are inserted into production
-// by insert-missing-rows.sql, which opens its own transaction. This test runs the two SQL files of
-// apps/backup/sql, the same files the runbook names, and runs them as the runbook does: without psql -1.
 const sqlFolder = fileURLToPath(new URL("../../sql/", import.meta.url));
 
-/** Runs a psql script as the connection's role, from the folder that holds the CSV files. */
 function runPsql(url: string, script: string, folder: string) {
   const { database, environment } = parseConnection(url);
 
@@ -56,7 +51,6 @@ describe("#270 the production restore adds the rows production lacks and keeps t
       date: "2026-12-06",
     });
 
-    // The scratch database: the dump restored as the restore check restores it.
     scratch = await createEmptyDatabase();
     const target = parseConnection(scratch.ownerUrl);
 
@@ -148,8 +142,6 @@ describe("#270 the production restore adds the rows production lacks and keeps t
 
     databases.push(conflicting);
     await seedCollection(conflicting.ownerUrl);
-    // entidade_designacao comes before lote in the script, and no table references it, so the
-    // restore inserts its missing row before lote's clash stops the script.
     await queryRows(
       conflicting.ownerUrl,
       `DELETE FROM entidade_designacao;

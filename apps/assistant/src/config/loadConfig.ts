@@ -6,7 +6,6 @@ export type AssistantConfig = {
   readonly stage: AssistantStage;
   readonly port: number;
   readonly audience: string;
-  /** The stage's Ed25519 key; the only key its handler accepts. */
   readonly publicKey: KeyObject;
   readonly databaseUrl: string;
 };
@@ -14,11 +13,9 @@ export type AssistantConfig = {
 type StageSettings = {
   readonly port: number;
   readonly audience: string;
-  /** The stage's own login, which inherits cairn_assistant and nothing else. */
   readonly databaseUser: string;
 };
 
-// Must match the stage table of the assistant origin's infrastructure in packages/infra; this app must not import it.
 const stages = {
   testing: { port: 4101, audience: "assistant-origin-testing", databaseUser: "assistant_testing" },
   production: {
@@ -39,8 +36,6 @@ const required = (env: Readonly<Record<string, string | undefined>>, name: strin
   return value;
 };
 
-// The text must be exactly one PUBLIC KEY block: createPublicKey derives a public key from a private
-// one, and reads only the first block of a value that carries a second.
 const singlePublicKeyPem = /^\s*-----BEGIN PUBLIC KEY-----[\w+/=\s]+-----END PUBLIC KEY-----\s*$/;
 
 const loadPublicKey = (pem: string): KeyObject => {
@@ -55,7 +50,6 @@ const loadPublicKey = (pem: string): KeyObject => {
   return key;
 };
 
-// The parser's error carries the whole URL, password included, so the message names only the variable.
 const parsedUrl = (databaseUrl: string): URL => {
   try {
     return new URL(databaseUrl);
@@ -66,10 +60,6 @@ const parsedUrl = (databaseUrl: string): URL => {
 
 const driverProtocols = ["postgres:", "postgresql:"];
 
-// The Neon driver reads the URL by cutting its protocol off the raw text and reparsing the rest as an
-// http URL (@neondatabase/serverless@1.2.0, the function di). This does the same, so the host, login and
-// database judged here are the ones the driver uses. Text that does not begin with its protocol, such as
-// a leading space, is refused: the cut would start in the wrong place.
 const driverView = (databaseUrl: string): URL => {
   const { protocol } = parsedUrl(databaseUrl);
 
@@ -79,19 +69,14 @@ const driverView = (databaseUrl: string): URL => {
   return parsedUrl(`http:${databaseUrl.slice(protocol.length)}`);
 };
 
-// The driver reads "-" as no host, and cannot connect to a URL with no database name. Startup refuses the
-// same URLs, so a bad one stops startup, not every request.
 const isReadableByDriver = (view: URL): boolean =>
   view.hostname !== "-" && view.pathname.slice(1) !== "";
 
-// The driver keeps the query string as it is, so a query key the login check does not read reaches the
-// database proxy unchecked: ?user= or ?options= could name another login. Only these two are allowed.
 const driverQueryParameters = ["sslmode", "channel_binding"];
 
 const onlyDriverQueryParameters = (view: URL): boolean =>
   [...view.searchParams.keys()].every((key) => driverQueryParameters.includes(key));
 
-// The URL keeps its login percent-encoded and the driver decodes it, so the check decodes it too.
 const loginOf = (url: URL): string => {
   try {
     return decodeURIComponent(url.username);
@@ -100,7 +85,6 @@ const loginOf = (url: URL): string => {
   }
 };
 
-// A stage signs in only as its own login, so the testing handler cannot run on the production login.
 const loadDatabaseUrl = (
   env: Readonly<Record<string, string | undefined>>,
   databaseUser: string,
@@ -122,7 +106,6 @@ const loadDatabaseUrl = (
   return databaseUrl;
 };
 
-/** Reads the stage, its key and its database login from the environment; throws at startup if any is wrong. */
 export const loadConfig = (env: Readonly<Record<string, string | undefined>>): AssistantConfig => {
   const stage = env["ASSISTANT_STAGE"];
 

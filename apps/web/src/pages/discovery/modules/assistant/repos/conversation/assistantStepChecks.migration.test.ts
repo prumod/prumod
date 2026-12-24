@@ -5,10 +5,6 @@ import {
   type DisposableDatabase,
 } from "../../../../../../../tests/support/disposableDatabase.js";
 
-// Migration contract (review E, finding 4): a step that is `applying` (a confirmed change whose write
-// may not have finished) is always `confirmed`. A NULL confirmation is not `confirmed`, so the schema
-// itself must refuse the pair, on insert and on update: the check must not pass on NULL.
-
 let database: DisposableDatabase;
 
 beforeAll(async () => {
@@ -19,7 +15,6 @@ afterAll(async () => {
   await database.close();
 });
 
-/** A company, its person, a conversation with one message and one run; returns the run's id. */
 async function seedRun(): Promise<string> {
   const companyId = randomUUID();
   const userId = `user-${randomUUID()}`;
@@ -62,7 +57,6 @@ type StepValues = {
   readonly refusedByGuard?: boolean;
 };
 
-/** Inserts one data step of the run with the given answer columns. */
 async function insertStep(runId: string, values: StepValues) {
   await database.admin.query(
     `INSERT INTO assistant_step
@@ -83,7 +77,6 @@ describe("the checks of assistant_step (review E, finding 4)", () => {
   it("refuses an applying step with no confirmation, on insert", async () => {
     const runId = await seedRun();
 
-    // result verification: PostgreSQL's check violation names the check
     await expect(insertStep(runId, { confirmation: null, applying: true })).rejects.toMatchObject({
       code: "23514",
       constraint: "assistant_step_applying_check",
@@ -95,7 +88,6 @@ describe("the checks of assistant_step (review E, finding 4)", () => {
 
     await insertStep(runId, { confirmation: null, applying: false });
 
-    // result verification
     await expect(
       database.admin.query(`UPDATE assistant_step SET applying = true WHERE run_id = $1`, [runId]),
     ).rejects.toMatchObject({
@@ -107,7 +99,6 @@ describe("the checks of assistant_step (review E, finding 4)", () => {
   it("accepts an applying step whose confirmation is confirmed", async () => {
     const runId = await seedRun();
 
-    // result verification: the pair the recordAnswer intent writes is valid
     await expect(
       insertStep(runId, { confirmation: "confirmed", applying: true }),
     ).resolves.toBeUndefined();
@@ -116,7 +107,6 @@ describe("the checks of assistant_step (review E, finding 4)", () => {
   it("refuses a refused-by-guard step whose outcome is not refused", async () => {
     const runId = await seedRun();
 
-    // result verification
     await expect(
       insertStep(runId, {
         confirmation: null,
@@ -133,7 +123,6 @@ describe("the checks of assistant_step (review E, finding 4)", () => {
   it("refuses a step with no outcome, so the refused-by-guard check has no NULL to pass on", async () => {
     const runId = await seedRun();
 
-    // result verification: outcome is NOT NULL, so NULL is refused by the column itself
     await expect(
       insertStep(runId, {
         confirmation: null,

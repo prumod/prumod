@@ -39,11 +39,6 @@ function freguesiaNamed(name: string) {
   return required(found, `freguesia de ${name}`);
 }
 
-/**
- * The place id that a scenario names, in the words the person reads: «distrito de Leiria»,
- * «concelho de Pombal», «freguesia de Marrazes e Barosa», «Todo o concelho de Pombal»,
- * «Todo o distrito de Coimbra», «Freguesia por identificar de Pombal» and «Todo o país».
- */
 export function placeIdOf(label: string): string {
   if (label === "Todo o país") return "pais:todo";
 

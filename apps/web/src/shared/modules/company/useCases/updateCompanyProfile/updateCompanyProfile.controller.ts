@@ -16,7 +16,6 @@ import {
 import { getRuntime } from "../../../../../runtime.server.js";
 import { ENV } from "../../../../../env.server.js";
 
-/** The company's profile as the server sends it: its editable and fixed fields. */
 export type CompanyProfileOutputDto = {
   readonly name: string;
   readonly morada: string;
@@ -95,8 +94,6 @@ export const updateCompanyProfile = createServerFn({ method: "POST" })
           InvalidCompanyProfile: (e) => {
             throw refused(updateCompanyProfileStatusOf(e), e.message);
           },
-          // A refusal sets its HTTP status and returns its typed body: the company is unchanged, so
-          // its profile is too, and the page shows the message.
           NothingToChange: (e): UpdateCompanyProfileOutputDto => {
             setResponseStatus(updateCompanyProfileStatusOf(e));
 

@@ -3,9 +3,6 @@ import { setTimeout as delay } from "node:timers/promises";
 import type { APIRequestContext, BrowserContext } from "@playwright/test";
 import { ownClientAddress } from "./clientAddress.js";
 
-// Test values only. They configure the disposable test Worker; no production or Google credential
-// is read or written here. Google's signature check is replaced in the test stage only (see
-// packages/auth/src/index.ts), and every other check still runs.
 export const testAuthSettings = {
   betterAuthSecret: "test-only-better-auth-secret-0123456789abcdef",
   googleClientId: "test-only.apps.googleusercontent.com",
@@ -21,7 +18,6 @@ export type FakeGoogleIdentity = {
   name: string;
 };
 
-// Builds an ID token that Google's claims layout describes, signed with the test key.
 export function createFakeGoogleIdToken(identity: FakeGoogleIdentity) {
   const encode = (claims: Record<string, string | number | boolean>) =>
     Buffer.from(JSON.stringify(claims)).toString("base64url");
@@ -48,8 +44,6 @@ export function createFakeGoogleIdToken(identity: FakeGoogleIdentity) {
   return header + "." + payload + "." + signature;
 }
 
-// Signs in through the public Better Auth route, as the browser's button would after Google.
-// Returns the session cookies so the browser can continue as that person.
 export async function signInWithFakeGoogle(
   request: APIRequestContext,
   origin: string,
@@ -83,7 +77,6 @@ export async function signInWithFakeGoogle(
 
     if (status === 200) return cookies;
 
-    // Only an explicit rate-limit rejection is retried. The limit itself is never relaxed.
     if (status !== 429 || attempt === 2 || !retryAfter || !/^\d+$/.test(retryAfter))
       throw new Error("Test sign-in failed (HTTP " + status + ").");
 

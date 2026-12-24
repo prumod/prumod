@@ -17,8 +17,6 @@ import { afterEach, beforeEach, describe, expect, test } from "vitest";
 
 const script = fileURLToPath(new URL("../../store.sh", import.meta.url));
 
-// A folder stands in for the bucket. The fake covers the calls store.sh makes and nothing else; the real
-// bucket is proved by a run of the workflow. BREAK_UPLOAD stores other bytes, as a damaged upload would.
 const fakeAws = `#!/usr/bin/env bash
 set -euo pipefail
 shift 2

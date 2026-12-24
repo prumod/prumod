@@ -7,8 +7,6 @@ const SHOW = { timeout: 30_000 };
 
 const { Given, Then } = createBdd();
 
-// Preconditions
-
 Given(
   /^que o Prumod tem o concurso «([^»]+)», da entidade «([^»]+)», com o lote (\d+) em ([^,]+), ([^,]+), (.+)$/,
   async ({}, titulo, entidade, lote, distrito, concelho, freguesia) => {
@@ -21,8 +19,6 @@ Given(
     });
   },
 );
-
-// Observations
 
 Then(
   /^(?:a|o) (\p{L}+) vê pedidos sugeridos no painel do assistente, incluindo (.+)$/u,
@@ -44,7 +40,6 @@ Then(
     const { page } = await actorFor(browser, name);
     const panel = page.getByRole("region", { name: "Assistente" });
 
-    // The reply arrived, so the panel has settled: the suggestions are not just still loading.
     await expect(panel.getByRole("list", { name: "Passos dados" })).toBeVisible(SHOW);
     await expect(panel.getByRole("group", { name: "Pedidos sugeridos" })).toHaveCount(0);
   },
@@ -63,7 +58,6 @@ Then(
     await expect(steps).toBeVisible(SHOW);
     await expect(steps).toContainText("Procurar concurso", SHOW);
 
-    // The reply text follows the step list in the assistant's bubble.
     await expect(steps.locator("xpath=following-sibling::div[1]")).toHaveText(/\S/, SHOW);
   },
 );

@@ -10,14 +10,10 @@ import {
 import { ANA_ID, defaultCompany } from "../../support/assistantWorld.js";
 import { winterInstant } from "../../support/discoveryWorld.js";
 
-// Decision #200 and story 32: the person edits and deletes only the comments that are not sent. The
-// refusal is server-side, so it holds whatever the page offers.
-
 const company = defaultCompany();
 const now = winterInstant(2, 12, 10, 0);
 const actor = { company, actor: { kind: "person" as const, userId: ANA_ID }, now };
 
-/** A comment of Ana's on one lote, stored unsent or sent with a message. */
 async function storedComment(sentWith: string | null) {
   const contexts = new InMemoryContextItemRepositorySpy();
 

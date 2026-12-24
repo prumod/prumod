@@ -11,10 +11,6 @@ export interface SemanticEvaluation {
   readonly signal?: AbortSignal;
 }
 
-/**
- * The normalized answer of one provider call. `confidence` is in 0..1 when the provider gives
- * one. Providers never add explanations, line numbers or fixes that they did not return.
- */
 export interface SemanticVerdict {
   readonly status: SemanticStatus;
   readonly confidence?: number;

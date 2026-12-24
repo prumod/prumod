@@ -11,7 +11,6 @@ const estadoByLabel = new Map<string, FilterEstado>([
   ["Intenção de cancelamento", "intencaoCancelamento"],
 ]);
 
-/** «Aberto, Prazo terminado» → the estados; «nenhum» → none marked. */
 export function estadosOf(text: string) {
   if (text === "nenhum") return [];
 
@@ -25,7 +24,6 @@ export function estadosOf(text: string) {
   });
 }
 
-/** «1.ª Edifícios e património construído, Por classificar» → the filter categoria ids; «nenhuma» → []. */
 export function categoriasOf(text: string): CategoriaOfCpv[] {
   if (text === "nenhuma") return [];
 
@@ -58,7 +56,6 @@ function range(table: ReturnType<typeof fields>, fromField: string, toField: str
   };
 }
 
-/** The two-column «filtro | valor» table of the filter steps, as the change it asks for. */
 export function patchOf(rows: readonly Readonly<Record<string, string>>[]): FiltersPatch {
   const table = fields(rows);
   const patch: { -readonly [K in keyof FiltersPatch]: FiltersPatch[K] } = {};
@@ -94,7 +91,6 @@ export function patchOf(rows: readonly Readonly<Record<string, string>>[]): Filt
   return patch;
 }
 
-/** The person changes the filters of the view the world keeps. */
 export function applyFilters(
   world: DiscoveryWorld,
   rows: readonly Readonly<Record<string, string>>[],
@@ -110,7 +106,6 @@ export function applyFilters(
   world.view = DiscoveryView.withFilters(world.view, patch, world.company.radius);
 }
 
-/** «14/12/2026 17:00» → that Lisbon winter instant; «não indicado» → null. */
 export function deadlineOf(text: string) {
   if (text === "não indicado") return null;
 

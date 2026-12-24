@@ -14,9 +14,6 @@ import {
 } from "../../support/assistantWorld.js";
 import { escolaIds, worldWithEscola } from "../../support/contextWorld.js";
 
-// The conversation returns the items that went with each message: a request's attached context, and a
-// comment message's own comment, named by the concursos it refers to.
-
 describe("the conversation returns the items that went with each message", () => {
   it("groups a request's attached items under it, and names a comment message's targets", async () => {
     const world = worldWithEscola();

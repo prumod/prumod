@@ -16,7 +16,6 @@ import { commentInputSchema, type CommentInputDto } from "../commentInput.js";
 
 export type CommentOutputDto = { readonly commentId: string };
 
-/** The person comments lotes or places into their unsent context; nothing reaches the assistant. */
 export const comment = createServerFn({ method: "POST" })
   .validator((raw: CommentInputDto) => raw)
   .handler(async ({ data }): Promise<CommentOutputDto> => {

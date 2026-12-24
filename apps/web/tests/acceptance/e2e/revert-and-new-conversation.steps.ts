@@ -24,9 +24,6 @@ import { actorFor, ORIGIN } from "./support/actors.js";
 import { database } from "./support/database.js";
 import { recordRefusalStatus, resetRefusalStatus } from "./support/refusal.js";
 
-// The browser bindings of features/assistant/revert-and-new-conversation.feature (the scenarios
-// without @backend): the «Reverter» of a message, «Nova conversa», and what the panel shows after.
-
 const SHOW = { timeout: 30_000 };
 
 const ESCOLA = "Escola Básica de Marrazes";
@@ -34,7 +31,6 @@ const PAVILHAO = "Pavilhão Desportivo";
 
 const { Before, Given, When, Then } = createBdd();
 
-/** The comment Ana wrote and has not sent, until the step that sends it with its message. */
 let storedComment: { readonly itemId: string; readonly text: string } | undefined;
 
 Before(() => {
@@ -50,7 +46,6 @@ function conversation(page: Page) {
   return panelOf(page).getByRole("log", { name: "Conversa" });
 }
 
-/** The turns of the conversation: one per message, in the order the panel shows them. */
 function turnsOf(page: Page) {
   return panelOf(page).locator("[data-turn-position]");
 }
@@ -81,14 +76,9 @@ const EXTERNAL_ORIGIN = "https://origem-externa.exemplo";
 
 const QUESTION = "o que há hoje até 30 km?";
 
-// The calls a person makes from the page, each learned once, then sent again to the server.
 let learnedRevert: LearnedRequest | undefined;
 let learnedNewConversation: LearnedRequest | undefined;
 
-/**
- * Learns the call that `act` makes from the page of a learner with one message in the conversation,
- * then drops the learner's rows, so the learner leaves nothing behind.
- */
 function learnFromOneMessage(
   browser: Browser,
   request: APIRequestContext,
@@ -134,7 +124,6 @@ function learnNewConversation(browser: Browser, request: APIRequestContext) {
   });
 }
 
-/** Sends a learned call with the session of `name` and the given origin, and records the refusal. */
 async function sendDirectly(
   browser: Browser,
   name: string,
@@ -153,8 +142,6 @@ async function sendDirectly(
   recordRefusalStatus(response.status(), response.headers()["cache-control"]);
   await response.dispose();
 }
-
-// Preconditions
 
 Given(
   /^(?:a|o) (\p{L}+) comentou a Escola e o Pavilhão com «([^»]+)»$/u,
@@ -179,7 +166,6 @@ Given(
 
     if (comment === undefined) throw new Error("The comment was not written before it is sent.");
 
-    // The comment is sent as its own message, and the item goes with that message, as the box does.
     const { conversationId, nextPosition } = await conversationOf(name);
     const messageId = randomUUID();
 
@@ -210,8 +196,6 @@ Given(
     );
   },
 );
-
-// Actions
 
 When(
   /^(?:a|o) (\p{L}+) carrega em «Reverter» no pedido «([^»]+)»$/u,
@@ -262,8 +246,6 @@ When(/^(?:a|o) (\p{L}+) envia o pedido «([^»]+)»$/u, async ({ browser }, name
   await panelOf(page).getByRole("button", { name: "Enviar" }).click();
 });
 
-// The person's own calls, sent again to the server with another session, origin or position.
-
 When(
   /^(?:a|o) (\p{L}+) reverte a conversa até (?:ao pedido|à posição) (\d+) diretamente ao servidor( com origem externa)?$/u,
   async ({ browser, request }, name, position, external) => {
@@ -290,12 +272,9 @@ When(
   },
 );
 
-// Observations
-
 Then(
   /^a conversa d(?:a|o) (\p{L}+) continua com (\d+) (?:mensagem|mensagens)$/u,
   async ({}, name, count) => {
-    // The database, not the panel: a refused call must leave the rows as they were.
     const { rows } = await database().query<{ count: number }>(
       `SELECT COUNT(*)::int AS count FROM conversation_message message
          JOIN conversation ON conversation.id = message.conversation_id
@@ -369,7 +348,6 @@ Then(/^o painel do assistente não mostra nenhum pedido$/, async ({ browser }) =
 Then(/^o painel do assistente não mostra a mensagem «([^»]+)»$/, async ({ browser }, label) => {
   const { page } = await actorFor(browser, "Ana");
 
-  // The panel is read again first: the conversation is empty once its only message is reverted.
   await expect(turnsOf(page)).toHaveCount(0, SHOW);
   await expect(conversation(page)).not.toContainText(label);
 });

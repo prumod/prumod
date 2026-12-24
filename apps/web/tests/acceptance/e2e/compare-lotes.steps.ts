@@ -9,16 +9,13 @@ const SHOW = { timeout: 30_000 };
 
 const { Given, When, Then } = createBdd();
 
-// Earth radius and the company's point in Leiria, as the listing measures them (discovery steps).
 const EARTH_RADIUS_KM = 6371.0088;
 const LEIRIA = { latitude: 39.7436, longitude: -8.8071 };
 
-/** The freguesias the scenarios name in short; the places of the database use the CAOP name. */
 const freguesiaNames = new Map([
   ["Marrazes e Barosa", "União das freguesias de Marrazes e Barosa"],
 ]);
 
-/** «Leiria, Leiria, Marrazes e Barosa» as the row of a lote that insertLote reads. */
 function placeRow(text: string, numero = "1") {
   const [distrito = "", concelho = "", freguesia = ""] = text.split(", ");
 
@@ -54,7 +51,6 @@ async function selectedCount(page: Page) {
   return page.locator('tr[data-lote-id][aria-selected="true"]').count();
 }
 
-/** The database id of the lote numbered `numero` in the concurso named `titulo`. */
 async function loteIdOf(titulo: string, numero: string) {
   const { rows } = await database().query(
     "SELECT l.id FROM lote l JOIN concurso c ON c.id = l.concurso_id WHERE c.titulo = $1 AND l.numero = $2",
@@ -64,8 +60,6 @@ async function loteIdOf(titulo: string, numero: string) {
   // SAFETY: the query selects only the id column, which is a uuid, so the row's id is a string.
   return rows[0]!.id as string;
 }
-
-// Preconditions
 
 Given(
   /^que o Prumod tem o concurso «([^»]+)» com o lote 1 em ([^,]+), ([^,]+), ([^,]+), e o concurso «([^»]+)» com o lote 1 em ([^,]+), ([^,]+), ([^,]+)$/,
@@ -100,7 +94,6 @@ Given(
     });
     await insertLote(other, { concurso: other, ...placeRow("Leiria, Leiria, Marrazes e Barosa") });
 
-    // A point due north of the company, as far as the scenario names it.
     const degrees = ((Number(km) / EARTH_RADIUS_KM) * 180) / Math.PI;
 
     await database().query("UPDATE lote SET latitude = $2, longitude = $3 WHERE concurso_id = $1", [
@@ -147,8 +140,6 @@ Given(/^que a vista atual filtra por distância até (\d+) km$/, async ({ browse
   await expect(page.getByRole("slider", { name: /Distância até/ })).toHaveValue(String(km), SHOW);
 });
 
-// Actions
-
 When(
   /^(?:a|o) (\p{L}+) (?:seleciona|selecionou) os (\d+) lotes com Ctrl\+A$/u,
   async ({ browser }, name, count) => {
@@ -181,8 +172,6 @@ When(
     await page.goto(`${ORIGIN}/?comparisonLoteIds=${encodeURIComponent(JSON.stringify(ids))}`);
   },
 );
-
-// Observations
 
 Then(/^a comparação mostra os (\d+) lotes$/, async ({ browser }, count) => {
   const { page } = await actorFor(browser, "Ana");

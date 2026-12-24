@@ -17,13 +17,9 @@ import { DrizzleConcursoRepository } from "./DrizzleConcursoRepository";
 import { InMemoryWriteBatchesSpy } from "../../infra/outgoing/writeBatch/InMemoryWriteBatchesSpy";
 import { NeonWriteBatches } from "../../infra/outgoing/writeBatch/NeonWriteBatches";
 
-// The shared contract of the ConcursoRepository and WriteBatch pairs: the in-memory adapters must
-// behave as the Drizzle ones do on the disposable database, connected as cairn_collector.
-
 type Harness = {
   repository: ConcursoRepository;
   batches: WriteBatches;
-  /** When the adapter keeps them: the `updated_at` of each lote of a concurso, by lote number. */
   loteUpdatedAt?(concursoId: string): Promise<Map<number, string>>;
   close(): Promise<void>;
 };
@@ -56,7 +52,6 @@ function concursoOf(numero: string, nipcRaw: string | null = "506302970", design
   }).getOrThrow();
 }
 
-/** A concurso as the domain builds it, with what the database refuses to store. */
 function refusedConcurso(change: { texto?: string; lotes?: readonly ParsedLote[] }) {
   const anuncio = empreitada("28442/2026", change);
   const key = entidadeKey(anuncio.entidade.designacao, anuncio.entidade.nipcRaw);
@@ -281,7 +276,6 @@ function contract(name: string, createHarness: () => Promise<Harness>) {
 
       await save(harness, concurso);
 
-      // CPV 45214210 is «1.ª Edifícios»; the other lote's 45000000 is «Por classificar».
       const table = new CpvTable([
         { prefix: "45214210", categoria: "5", label: "Escolas" },
         { prefix: "45000000", categoria: "2", label: "Construção" },
@@ -299,7 +293,6 @@ function contract(name: string, createHarness: () => Promise<Harness>) {
     });
 
     it("reads the anúncios oldest first, with the IdIncm compared as a number", async () => {
-      // 99999/2026 has a 9-digit IdIncm and 100000/2026 a 10-digit one: as text, the longer sorts first.
       const original = openedFrom(empreitada("99999/2026", { publicationDate: "2026-12-01" }));
 
       const altered = original
@@ -383,8 +376,6 @@ function contract(name: string, createHarness: () => Promise<Harness>) {
       },
     );
 
-    // The parser reads a repeated lote number as unreadable, so only a defect reaches this: a key
-    // conflict, never data to set aside.
     it("refuses a repeated lote number as a key conflict, and stores nothing of the batch", async () => {
       const refused = refusedConcurso({ lotes: [lote({ numero: 1 }), lote({ numero: 1 })] });
       const saving = save(harness, refused);

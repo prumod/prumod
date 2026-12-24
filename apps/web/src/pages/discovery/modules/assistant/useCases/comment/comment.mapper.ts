@@ -8,7 +8,6 @@ import type { ContextItem } from "../../domain/ContextItem.entity.js";
 import type { CommentException } from "./comment.useCase.js";
 import type { CommentInputDto } from "../commentInput.js";
 
-/** The comment's lotes or places, as the step names them. Only a comment has targets. */
 function targetsText(item: ContextItem) {
   if (item.content.kind !== "comment") return "";
 
@@ -38,7 +37,6 @@ function refusedStep(input: CommentInputDto, exception: CommentException): Step 
   };
 }
 
-/** Writes the Portuguese step and the model's result for the outcome of a `comment` call. */
 export function presentComment(
   input: CommentInputDto,
   outcome: Result<ContextItem, CommentException>,

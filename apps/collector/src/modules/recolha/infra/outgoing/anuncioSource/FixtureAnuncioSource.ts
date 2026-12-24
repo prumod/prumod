@@ -2,10 +2,6 @@ import type { AnuncioRead } from "../../../domain/anuncio";
 import type { AnuncioSource, FeedItem, FeedListing } from "./anuncio.source";
 import { FeedUnavailable } from "./anuncio.source";
 
-/**
- * A day's feed held in memory. Like the Diário da República's feed, each listing holds every item
- * published so far that day. It counts the reads of each item.
- */
 export class FixtureAnuncioSource implements AnuncioSource {
   private readonly published = new Map<string, { item: FeedItem; read: AnuncioRead }>();
   private readonly reads = new Map<string, number>();
@@ -26,17 +22,14 @@ export class FixtureAnuncioSource implements AnuncioSource {
     });
   }
 
-  /** From now on, listing fails as an unreachable feed does. */
   stopAnswering() {
     this.unavailable = true;
   }
 
-  /** From now on, listing throws `error`, an error the source does not expect. */
   failListingWith(error: Error) {
     this.listingError = error;
   }
 
-  /** From now on, reading this item throws `error`, or reads it again as before when null. */
   failReadingWith(identificacao: string, error: Error | null) {
     if (error === null) this.readErrors.delete(identificacao);
     else this.readErrors.set(identificacao, error);

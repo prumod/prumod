@@ -11,15 +11,10 @@ export type AuthConfig = {
   APP_ORIGIN: string;
   APP_ENV: "development" | "test" | "production";
   BETTER_AUTH_SECRET: string;
-  // Optional only in local development and on a read-only stage, where a guest signs in instead.
   GOOGLE_CLIENT_ID?: string;
   GOOGLE_CLIENT_SECRET?: string;
-  // Test stage only: HMAC key that signs the fake Google ID tokens. Production never sets it.
   GOOGLE_TEST_ID_TOKEN_SECRET?: string;
-  // The guests the server-only guest sign-in accepts (see guestSignIn.ts): both in local
-  // development, only `user` on a read-only stage, none elsewhere.
   GUEST_ROLES: readonly GuestRole[];
-  // A read-only stage: only the GUEST_ROLES guests have a session (guestSignIn.ts).
   READ_ONLY: boolean;
 };
 
@@ -34,8 +29,6 @@ function base64UrlToBytes(value: string) {
   return Uint8Array.from(atob(padded), (character) => character.charCodeAt(0));
 }
 
-// Test stage only. Google's signature check uses Google's JWKS, which a test cannot reach. This
-// verifier keeps the other checks (issuer, audience, expiry) and replaces only the signature key.
 async function verifyTestGoogleIdToken(token: string, secret: string, clientId: string) {
   const parts = token.split(".");
 
@@ -84,7 +77,6 @@ export function authOptions(env: AuthConfig, database: Database) {
       ? env.GOOGLE_TEST_ID_TOKEN_SECRET
       : undefined;
 
-  // Only the test environment with a test secret replaces Google's signature check.
   const clientId = env.GOOGLE_CLIENT_ID;
 
   const verifyIdToken =
@@ -92,7 +84,6 @@ export function authOptions(env: AuthConfig, database: Database) {
       ? (token: string) => verifyTestGoogleIdToken(token, testSecret, clientId)
       : undefined;
 
-  // Without a Google client (local development only) Google sign-in is unavailable.
   const google =
     clientId && env.GOOGLE_CLIENT_SECRET
       ? { clientId, clientSecret: env.GOOGLE_CLIENT_SECRET, verifyIdToken }
@@ -103,11 +94,9 @@ export function authOptions(env: AuthConfig, database: Database) {
     trustedOrigins: [env.APP_ORIGIN],
     secret: env.BETTER_AUTH_SECRET,
     baseURL: env.APP_ORIGIN,
-    // A failed or cancelled sign-in returns to the sign-in page (the app's root), not to Better Auth's JSON error route.
     onAPIError: { errorURL: "/" },
     socialProviders: google ? { google } : {},
     session: { cookieCache: { enabled: false } },
-    // The cookie plugin stays last, so it sees the cookies the other plugins set.
     plugins: [
       guestSignIn({ roles: env.GUEST_ROLES, onlyGuests: env.READ_ONLY }),
       tanstackStartCookies(),

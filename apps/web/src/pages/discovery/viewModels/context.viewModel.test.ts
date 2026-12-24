@@ -11,8 +11,6 @@ import {
   type ContextItemViewModel,
 } from "./context.viewModel.js";
 
-// Story 35 and decision #279-3 (PRD #337): an item the assistant wrote shows «Assistente» as its
-// author; the person's own items show no such label.
 describe("who wrote a context item, as the list shows it", () => {
   const commentBy = (author: "person" | "assistant"): CommentItemView => ({
     id: "33333333-3333-4333-8333-333333333333",
@@ -38,7 +36,6 @@ describe("who wrote a context item, as the list shows it", () => {
       marks: { loteIds: [], placeIds: [] },
     }).items;
 
-    // result verification: the row carries the author the list shows
     expect(row?.authorLabel).toBe("Assistente");
   });
 
@@ -52,8 +49,6 @@ describe("who wrote a context item, as the list shows it", () => {
   });
 });
 
-// Typical test (risk decision; design «Limits» and «Comments and citations (context)»): a citation
-// whose concurso the radius leaves outside keeps no excerpt, and its row says so.
 describe("a citation that the radius leaves outside", () => {
   it("keeps no excerpt and says that it is outside the radius", () => {
     const outside: CitationItemView = {
@@ -105,7 +100,6 @@ const item = (overrides: Partial<CommentItemView> = {}): ContextItemView => ({
   ...overrides,
 });
 
-/** The row of a comment: these tests read the lotes or places a comment lists. */
 const commentRowOf = (row: ContextItemViewModel | undefined): CommentRowViewModel => {
   if (row?.kind !== "comment") throw new Error("Expected a comment row.");
 
@@ -187,8 +181,6 @@ describe("ContextViewModel", () => {
   });
 });
 
-// Decision (#337, naming «citação»): a comment without text reads as a citação in the list. It is
-// neither counted nor asked about before delete (PRD story 32), so the list keeps its entity's rules.
 describe("a comment without text, as the list shows it", () => {
   it("reads as a citação and is not counted", () => {
     const view = viewOf(item({ text: "   ", targetKind: "lotes" }));

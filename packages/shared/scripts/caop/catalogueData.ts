@@ -1,6 +1,5 @@
 import type { CaopData } from "../../src/places/internal/caopData.ts";
 
-/** The two autonomous regions. CAOP codes their places by island; the catalogue keeps one distrito-level node per region. */
 export const regionCodes = ["RAA", "RAM"] as const;
 
 export type RegionCode = (typeof regionCodes)[number];
@@ -18,7 +17,6 @@ export type RawDistrito = {
 export type RawConcelho = {
   code: string;
   name: string;
-  /** The region whose file the concelho comes from; null for Continente, whose distrito is the code's first 2 digits. */
   region: RegionCode | null;
   latitude: number;
   longitude: number;
@@ -31,9 +29,7 @@ export type RawFreguesia = {
   longitude: number;
 };
 
-/** What the importer reads from the CAOP2025 files, before it decides the tree. */
 export type RawCaop = {
-  /** The distritos of Continente only. */
   distritos: RawDistrito[];
   concelhos: RawConcelho[];
   freguesias: RawFreguesia[];
@@ -49,7 +45,6 @@ const attribution: CaopData["attribution"] = {
     "Prumod keeps the codes and names of distritos, concelhos and freguesias as CAOP2025 publishes them. It computes one representative point per concelho and freguesia from the official polygons (the pole of inaccessibility of the largest part, in WGS84) and groups the islands of each autonomous region under one distrito-level node.",
 };
 
-/** Digits of precision of a point: 5 decimal degrees is about a metre. */
 const COORDINATE_DECIMALS = 5;
 
 function round(degrees: number): number {
@@ -70,12 +65,6 @@ function refuseDuplicates(kind: string, codes: readonly string[]) {
   }
 }
 
-/**
- * Builds the catalogue data from what the importer read: each Continente concelho goes under
- * the distrito its code starts with, each concelho of an autonomous region under that region's
- * single node (R1 of the Now technical design), and each freguesia under the concelho its code
- * starts with. Sorting by code makes the output the same for the same input.
- */
 export function buildCatalogueData(raw: RawCaop, sources: CaopData["sources"]): CaopData {
   refuseDuplicates(
     "distrito",
@@ -139,7 +128,6 @@ export function buildCatalogueData(raw: RawCaop, sources: CaopData["sources"]): 
   };
 }
 
-/** One place per line, so that a change to one place is a one-line diff. The file ends with a newline. */
 export function serializeCatalogueData(data: CaopData): string {
   const lines = (entries: readonly unknown[]) =>
     entries.map((entry) => `    ${JSON.stringify(entry)}`).join(",\n");

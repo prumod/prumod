@@ -1,18 +1,14 @@
 import { randomUUID } from "node:crypto";
 import pg from "pg";
 
-/** The password the test wrapper gives the program roles (createTestTemplate.ts). */
 const rolePassword = "local-test-only";
 
 export type TestDatabase = {
   readonly name: string;
-  /** The database owner's connection, for seeding and checks. */
   readonly ownerUrl: string;
-  /** cairn_backup's connection, the role the dump runs as. */
   readonly backupUrl: string;
 };
 
-/** Rows per collection table after seedCollection; lote has two, so a count can differ by one. */
 export const seededCounts = {
   "public.entidade_adjudicante": 1,
   "public.entidade_designacao": 1,
@@ -40,12 +36,10 @@ function clusterUrl(database: string, role?: { name: string; password: string })
   return url.toString();
 }
 
-/** The superuser's connection to the maintenance database, which creates and drops test databases. */
 export function adminUrl(): string {
   return clusterUrl("postgres");
 }
 
-/** Runs one statement on the maintenance database, not on a test database. */
 export async function withAdmin<T>(run: (client: pg.Client) => Promise<T>): Promise<T> {
   const client = new pg.Client({ connectionString: adminUrl() });
 
@@ -58,7 +52,6 @@ export async function withAdmin<T>(run: (client: pg.Client) => Promise<T>): Prom
   }
 }
 
-/** A database cloned from the wrapper's migrated template, so it has every migration and the roles. */
 export async function createTestDatabase(): Promise<TestDatabase> {
   const template = process.env.TEST_TEMPLATE_DATABASE;
 
@@ -67,7 +60,6 @@ export async function createTestDatabase(): Promise<TestDatabase> {
   return createDatabaseFrom(template);
 }
 
-/** A database with no table, where a restore of a full dump starts. */
 export async function createEmptyDatabase(): Promise<TestDatabase> {
   return createDatabaseFrom("template0");
 }
@@ -94,7 +86,6 @@ export async function dropDatabase(name: string): Promise<void> {
   );
 }
 
-/** Inserts one valid row into each collection table, in foreign-key order. */
 export async function seedCollection(url: string): Promise<void> {
   const client = new pg.Client({ connectionString: url });
 

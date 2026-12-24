@@ -8,11 +8,6 @@ import { serverFunctionId } from "../../support/serverFunctions.js";
 import { createTestApplication, type TestApplication } from "../../support/testSupport.js";
 import { ownClientAddress } from "../../support/clientAddress.js";
 
-// The browser scenarios of features/access/read-only-stage.feature need Workers configured
-// like testing's and demo's (READ_ONLY, no Google client), so each starts its own beside the suite's,
-// on its own disposable database, once per scenario. The backend scenarios are bound in
-// apps/web/tests/acceptance/integration/read-only-stage.feature.test.ts.
-
 const SHOW = { timeout: 30_000 };
 
 const { Given, When, Then, After } = createBdd();
@@ -38,14 +33,11 @@ After(async () => {
 Given(
   /^que a aplicação corre em (testing|demo) com os concursos fictícios$/,
   async ({ browser, $testInfo }, stage: "testing" | "demo") => {
-    // Starting the compiled Worker takes longer than a step's default.
     $testInfo.setTimeout(240_000);
 
     readOnlyStage = await createTestApplication(0, undefined, stage);
     await readOnlyStage.reset();
 
-    // The fictional concursos around Leiria, written by the script that `bun run dev:db` and the
-    // demo deploy run.
     const seeded = spawnSync("bun", ["scripts/seedLocalDiscovery.ts"], {
       cwd: fileURLToPath(new URL("../../../", import.meta.url)),
       env: { ...process.env, DATABASE_URL: readOnlyStage.ownerURL },
@@ -66,7 +58,6 @@ When("o convidado escolhe «Entrar como convidado \\(só leitura)»", async () =
   const guest = guestPage();
 
   await guest.goto("/");
-  // The read-only stage offers no Google sign-in and no choice of access.
   await expect(guest.getByRole("button", { name: "Entrar com Google" })).toHaveCount(0);
   await guest.getByRole("button", { name: "Entrar como convidado (só leitura)" }).click();
 });
@@ -80,7 +71,6 @@ Then("o convidado vê os lotes dentro do raio sem «Alterar» a categoria", asyn
   await expect(guest.getByRole("button", { name: "Opções" })).toHaveCount(0);
   await expect(guest.getByRole("button", { name: /^Alterar a categoria/ })).toHaveCount(0);
 
-  // A selected lote offers «Abrir», and no «Comentar».
   await guest.locator("tr[data-lote-id]").first().click();
   await expect(guest.getByRole("toolbar", { name: "Seleção de lotes" })).toBeVisible(SHOW);
   await expect(

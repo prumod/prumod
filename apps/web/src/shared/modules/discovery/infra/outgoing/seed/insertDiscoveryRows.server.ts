@@ -11,15 +11,8 @@ import { sql } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import type { DiscoveryRows } from "./discoverySeed.js";
 
-/** The value a conflicting row would have had: the insert refreshes the existing row with it. */
 const excluded = (column: AnyPgColumn) => sql`excluded.${sql.identifier(column.name)}`;
 
-/**
- * Writes the entidades, concursos, anúncios, lotes and recolhas of `rows`. A row whose id exists
- * already takes the new values, so writing the same rows again changes nothing and writing them
- * with new deadlines moves the deadlines. The anúncios that are not alterações go first, then the
- * alterações that name them. Nothing else in the tables is touched.
- */
 export async function insertDiscoveryRows(db: Database, rows: DiscoveryRows) {
   const { lotes, concursos, recolhas } = rows;
 
@@ -105,7 +98,6 @@ export async function insertDiscoveryRows(db: Database, rows: DiscoveryRows) {
       },
     });
 
-  // An alteração names the concurso's original anúncio, the first one that does not alter.
   const anuncios = concursos.flatMap((concurso) => {
     const origin = concurso.anuncios.find((anuncio) => !anuncio.altera);
 

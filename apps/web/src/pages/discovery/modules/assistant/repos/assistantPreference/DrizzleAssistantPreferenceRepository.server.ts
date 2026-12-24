@@ -8,7 +8,6 @@ import {
 import { assistantPreferenceTable } from "../../infra/outgoing/drizzle/assistantPreferenceTable.server.js";
 import type { AssistantPreferenceRepository } from "./assistantPreference.repository.js";
 
-/** Drizzle/Neon HTTP adapter of the person's assistant preferences, scoped by company and person. */
 export class DrizzleAssistantPreferenceRepository implements AssistantPreferenceRepository {
   constructor(private readonly db: Database) {}
 

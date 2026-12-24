@@ -8,11 +8,6 @@ import { ContextItemSent } from "../../domain/exceptions/contextItemSent.excepti
 import type { ContextItemRepository } from "../../repos/contextItem/contextItem.repository.js";
 import type { EditContextItemInputDto } from "./editContextItem.schema.js";
 
-/**
- * Changes the text of one of the person's unsent comments. Its lotes or places and its creation
- * time stay. An item of another person is not found, as if it did not exist. A comment that went
- * with a message is refused: only the unsent ones are the person's to change (decision #200).
- */
 export class EditContextItemUseCase {
   constructor(private readonly contexts: ContextItemRepository) {}
 

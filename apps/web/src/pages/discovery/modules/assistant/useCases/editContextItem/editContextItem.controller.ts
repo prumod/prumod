@@ -17,7 +17,6 @@ import {
   type EditContextItemInputDto,
 } from "./editContextItem.schema.js";
 
-/** The person changes the text of one of their unsent comments. */
 export const editContextItem = createServerFn({ method: "POST" })
   .validator((raw: EditContextItemInputDto) => raw)
   .handler(async ({ data }): Promise<void> => {

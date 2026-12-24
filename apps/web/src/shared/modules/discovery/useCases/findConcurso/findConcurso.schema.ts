@@ -1,6 +1,5 @@
 import { z } from "zod";
 
-/** Input of the `findConcurso` read action: the name a person gave, as written. */
 export const findConcursoInputSchema = z
   .object({
     name: z

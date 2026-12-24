@@ -7,9 +7,6 @@ import { WriteConflict, WriteRejected } from "../../../domain/writeBatch.unitOfW
 import { DrizzleRecolhaRepository } from "../../../repos/recolha/DrizzleRecolhaRepository";
 import { NeonWriteBatches } from "./NeonWriteBatches";
 
-// Typical tests: which SQLSTATEs the Neon batch reports as the data's fault, on the disposable
-// database as cairn_collector. The concurso repository contract covers the codes a concurso hits.
-
 let database: DisposableDatabase;
 
 beforeAll(async () => {
@@ -49,7 +46,6 @@ describe("NeonWriteBatch", () => {
     const batch = new NeonWriteBatches(db()).open();
 
     if (query === null)
-      // An item of a date without its recolha row breaks the foreign key.
       new DrizzleRecolhaRepository(db()).saveItem(
         {
           fonte: "dr",

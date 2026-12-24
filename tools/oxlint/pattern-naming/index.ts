@@ -12,7 +12,6 @@ import { noRowOrResultTypeSuffixRule } from "./rules/no-row-or-result-type-suffi
 import { noUnusedPatternTypeSuffixRule } from "./rules/no-unused-pattern-type-suffix.ts";
 import { unitOfWorkFileRule } from "./rules/unit-of-work-file.ts";
 
-/** Oxlint rules enforcing the pattern-naming decisions from prumod/prumod#339 and #341. */
 const patternNamingPlugin = eslintCompatPlugin({
   meta: { name: "pattern-naming" },
   rules: {

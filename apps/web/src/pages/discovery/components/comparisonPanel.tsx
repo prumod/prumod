@@ -1,10 +1,6 @@
 import { Button } from "@ui-sdk/react/button";
 import type { ComparisonViewModel } from "../viewModels/comparison.viewModel.js";
 
-/**
- * The comparison of 2 to 4 lotes, side by side: one column per lote and one row per field (PRD
- * story 23). It sits above the table and closes with «Fechar».
- */
 export function ComparisonPanel({
   panel,
   onClose,

@@ -13,8 +13,6 @@ const SHOW = { timeout: 30_000 };
 
 const { Before, After, Given, Then } = createBdd();
 
-// The recolha table is the collector's; these steps write its rows as a run would have left them.
-// The browser suite runs on the real clock, so the scenarios here use dates that have already passed.
 async function clearRecolhas() {
   await database().query("DELETE FROM recolha_item; DELETE FROM recolha");
 }
@@ -33,12 +31,10 @@ const runs = new Map([
   ["falhou", { outcome: "failed", anuncios: 0 }],
 ]);
 
-// The Leiria company's point, as the installation seeds it (resetDatabase in support/database.ts).
 const COMPANY_LATITUDE = 39.7436;
 const COMPANY_LONGITUDE = -8.8071;
 const EARTH_RADIUS_KM = 6371.0088;
 
-/** «01/12/2026 17:00» → an instant in UTC; Lisbon is on UTC in winter, and the scenarios use winter dates. */
 function instantOf(text: string) {
   const [day = "", time = ""] = text.split(" ");
   const [dd, mm, yyyy] = day.split("/");
@@ -70,7 +66,6 @@ Given(
   },
 );
 
-// A table without «prazo de entrega» keeps each concurso's default deadline.
 Given(
   /^que o Prumod tem os concursos, cada um com o lote 1 em Leiria, Leiria, Marrazes e Barosa:$/,
   async ({}, table: DataTable) => {
@@ -97,8 +92,6 @@ Given(
 Given(
   /^que o Prumod tem o lote 1 do concurso «([^»]+)» a 62 km da empresa$/,
   async ({}, titulo) => {
-    // A point due north of the company, on the sphere the listing measures on. The place names are
-    // Marrazes': this lote's names are not shown, because its table is empty.
     const degrees = ((62 / EARTH_RADIUS_KM) * 180) / Math.PI;
 
     await database().query(
@@ -118,8 +111,6 @@ Given(
   },
 );
 
-// The page of Ana, the one person these scenarios use. Each check waits until the listing has loaded,
-// so a missing message or lote means something.
 async function anaPage(browser: Browser): Promise<Page> {
   const { page } = await actorFor(browser, "Ana");
 
@@ -182,7 +173,6 @@ Then(/^o aviso não mostra mais nada além destas datas e ligações$/, async ({
   const page = await anaPage(browser);
   const notice = page.getByRole("region", { name: "Recolha" });
 
-  // Only the title paragraph, and in each list item nothing but its link.
   await expect(notice.locator("p")).toHaveCount(1);
 
   const extra = await notice
@@ -213,7 +203,6 @@ Then(/^a tabela lista os lotes:$/, async ({ browser }, table: DataTable) => {
           (cell) => cell.textContent?.trim() ?? "",
         );
 
-        // The lote, and the distância, which is the eighth column.
         return [body.getAttribute("aria-label") ?? "", cells[0] ?? "", cells[7] ?? ""];
       }),
     ),

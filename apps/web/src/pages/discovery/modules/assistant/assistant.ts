@@ -1,5 +1,3 @@
-// The assistant feature's public entry, framework-free: the guard, model input, use cases,
-// seams and in-memory adapters. Server-only Drizzle and AI SDK adapters live in assistant.server.ts.
 export type {
   AssistantRunRequest,
   AssistantRunOutput,

@@ -25,13 +25,8 @@ import {
   places,
 } from "../../support/assistantWorld.js";
 
-// Typical test of the assistant's daily request limit in Lisbon summer time (#268): the
-// acceptance scenario «O limite diário recomeça à meia-noite de Lisboa» runs in December, when
-// Lisbon keeps UTC, so a day counted in UTC would still pass it.
-
 const company = defaultCompany();
 
-/** Ana's request at `now`, after she made 20 requests on 02/07/2026 (Lisbon). */
 async function askAfterTwentyOnSecondOfJuly(now: Date) {
   const conversations = new InMemoryConversationRepositorySpy();
 
@@ -71,14 +66,12 @@ describe("the daily request limit in Lisbon summer time (UTC+1)", () => {
   it("starts again at 00:05 of 03/07/2026 in Lisbon, still 02/07 in UTC", async () => {
     const sent = await askAfterTwentyOnSecondOfJuly(new Date("2026-07-02T23:05:00Z"));
 
-    // result verification
     expect(sent.isOk).toBe(true);
   });
 
   it("still refuses at 23:55 of 02/07/2026 in Lisbon (22:55 UTC)", async () => {
     const sent = await askAfterTwentyOnSecondOfJuly(new Date("2026-07-02T22:55:00Z"));
 
-    // result verification
     expect(sent.isOk ? null : sent.error).toBeInstanceOf(DailyRequestLimitReached);
   });
 });

@@ -1,16 +1,4 @@
-# The daily backup of the whole production database to a private Cloudflare R2 bucket (#497).
-# The runbook is docs/how-to/restaurar-a-copia-de-seguranca.md.
-#
-# The job's settings live in its own GitHub environment, backup-production, which only main can use:
-# the production environment requires a reviewer, which a daily job cannot wait for.
-#   secrets BACKUP_DATABASE_URL    cairn_backup's connection string on production's direct Neon endpoint
-#           R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY    a key for the backup bucket only
-#           HEALTHCHECKS_PING_URL  optional; pinged after each stored backup, /fail after a failed run
-#   vars    R2_BUCKET, R2_ENDPOINT, BACKUP_AGE_RECIPIENT (the public encryption key)
-#
-# This repository is public, so its logs and artifacts are too. The dump holds personal data: it is never
-# an artifact, it leaves the job only encrypted, and no step prints a row.
-
+# Healthchecks.io: period 24 h, grace 2 h, so a missing backup alerts 26 h after the last ping.
 name: Daily backup
 
 on:
@@ -33,7 +21,6 @@ jobs:
     timeout-minutes: 45
     environment: backup-production
     services:
-      # The restore check's scratch server. Trust authentication: nothing here is a credential.
       restore:
         image: postgres:18.6@sha256:74935e72241653ca55e0414067e6d8763aceb8a810eb51b452253ec3dcfc4336
         env:
@@ -53,9 +40,6 @@ jobs:
         with:
           bun-version: "1.3.14"
       - name: Install the PostgreSQL 18 client and age
-        # pg_dump refuses a server of a newer major version, and pg_dump 18 reads older servers too.
-        # ubuntu-24.04 preinstalls PostgreSQL 16, and its pg_wrapper picks that version, so the 18
-        # binaries go first on the PATH of the later steps.
         run: |
           sudo apt-get update
           sudo apt-get install -y postgresql-common age
@@ -102,7 +86,6 @@ jobs:
         env: *r2
         run: apps/backup/store.sh save "$RUNNER_TEMP/backup" "$DAY"
       - name: Ping Healthchecks.io
-        # Period 24 h, grace 2 h: a missing backup alerts 26 h after the last ping.
         if: success()
         env:
           PING_URL: ${{ secrets.HEALTHCHECKS_PING_URL }}

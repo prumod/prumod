@@ -1,10 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { authClient } from "./accessAuthClient.js";
 
-/**
- * The signed-in person in the header: their Google picture, their name and «Sair». It renders
- * nothing while there is no session, so the sign-in screen keeps the header bare.
- */
 export function AccountMenu() {
   const queryClient = useQueryClient();
   const session = authClient.useSession();
@@ -14,9 +10,7 @@ export function AccountMenu() {
 
   async function signOut() {
     await authClient.signOut();
-    // The next person to sign in on this tab must not see what the last person's queries held.
     queryClient.clear();
-    // A full load puts every page, the sign-in gate included, back in its signed-out state.
     window.location.assign("/");
   }
 
