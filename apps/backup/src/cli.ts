@@ -1,9 +1,3 @@
-import { fileURLToPath } from "node:url";
-
-export const defaultMigrationsFolder = fileURLToPath(
-  new URL("../../../packages/db/migrations", import.meta.url),
-);
-
 export function requireEnv(name: string): string {
   const value = process.env[name];
 

@@ -1,16 +1,12 @@
 import { randomUUID } from "node:crypto";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
-import { drizzle } from "drizzle-orm/node-postgres";
-import { migrate } from "drizzle-orm/node-postgres/migrator";
 import pg from "pg";
-import { countCollection } from "./collectionCounts";
-import { defaultMigrationsFolder, exitWithError, requireEnv, requireOption } from "./cli";
+import { exitWithError, requireEnv, requireOption } from "./cli";
 import { parseConnection } from "./connection";
 import {
-  collectionTables,
+  countsDiffering,
   countsDropped,
   dumpFileName,
   manifestFileName,
@@ -19,25 +15,18 @@ import {
   type Manifest,
   type RowCounts,
 } from "./manifest";
-import { copyMigrationsUpTo } from "./migrations";
 import { runTool } from "./pgTool";
-import { assertCollectionDump } from "./tableOfContents";
+import { countRows } from "./rowCounts";
 
 export type RestoreCheckOptions = {
   dumpFolder: string;
-  migrationsFolder: string;
   adminUrl: string;
   previous?: Manifest;
   pgRestore?: string;
 };
 
-export type RestoreCheckOutcome = {
-  manifest: Manifest;
-  migrations: string[];
-};
-
-export async function restoreCheck(options: RestoreCheckOptions): Promise<RestoreCheckOutcome> {
-  const { dumpFolder, migrationsFolder, adminUrl, previous, pgRestore = "pg_restore" } = options;
+export async function restoreCheck(options: RestoreCheckOptions): Promise<Manifest> {
+  const { dumpFolder, adminUrl, previous, pgRestore = "pg_restore" } = options;
 
   parseConnection(adminUrl);
 
@@ -48,71 +37,47 @@ export async function restoreCheck(options: RestoreCheckOptions): Promise<Restor
   if ((await sha256Of(dumpPath)) !== manifest.checksum)
     throw new Error("The dump's checksum does not match its manifest.");
 
-  assertCollectionDump(await runTool(pgRestore, ["--list", dumpPath]));
+  const dropped =
+    previous === undefined ? [] : countsDropped(previous.rowCounts, manifest.rowCounts);
+
+  if (dropped.length > 0)
+    throw new Error(`The row counts fell below the previous backup: ${dropped.join(", ")}.`);
 
   const admin = new pg.Client({ connectionString: adminUrl });
 
   await admin.connect();
 
   const database = `restore_check_${randomUUID().replaceAll("-", "")}`;
-  const scratch = await mkdtemp(join(tmpdir(), "backup-restore-check-"));
 
   try {
-    await admin.query(`CREATE DATABASE ${pg.escapeIdentifier(database)}`);
+    await admin.query(`CREATE DATABASE ${pg.escapeIdentifier(database)} TEMPLATE template0`);
 
     const url = databaseUrl(adminUrl, database);
-    const migrationsCopy = join(scratch, "migrations");
-
-    const migrations = await copyMigrationsUpTo(
-      migrationsFolder,
-      manifest.lastMigration,
-      migrationsCopy,
-    );
-
-    await migrateTo(url, migrationsCopy);
-
-    const scratchConnection = parseConnection(url);
+    const scratch = parseConnection(url);
 
     await runTool(
       pgRestore,
-      [
-        "--data-only",
-        "--no-owner",
-        "--exit-on-error",
-        "--dbname",
-        scratchConnection.database,
-        dumpPath,
-      ],
-      { environment: scratchConnection.environment },
+      ["--no-owner", "--no-privileges", "--exit-on-error", "--dbname", scratch.database, dumpPath],
+      { environment: scratch.environment, withholdMessage: true },
     );
 
     const restored = await countTables(url);
+    const differing = countsDiffering(manifest.rowCounts, restored);
 
-    const mismatched = collectionTables.filter(
-      (table) => restored[table] !== manifest.rowCounts[table],
-    );
-
-    if (mismatched.length > 0)
+    if (differing.length > 0)
       throw new Error(
-        `The restored row counts differ from the manifest: ${mismatched
+        `The restored row counts differ from the manifest: ${differing
           .map(
             (table) =>
-              `${table} (manifest ${manifest.rowCounts[table]}, restored ${restored[table]})`,
+              `${table} (manifest ${manifest.rowCounts[table] ?? "none"}, restored ${restored[table] ?? "none"})`,
           )
           .join("; ")}.`,
       );
 
-    const dropped =
-      previous === undefined ? [] : countsDropped(previous.rowCounts, manifest.rowCounts);
-
-    if (dropped.length > 0)
-      throw new Error(`The row counts fell below the previous backup: ${dropped.join(", ")}.`);
-
-    return { manifest, migrations };
+    return manifest;
   } finally {
     await admin.query(`DROP DATABASE IF EXISTS ${pg.escapeIdentifier(database)} WITH (FORCE)`);
     await admin.end();
-    await rm(scratch, { recursive: true, force: true });
   }
 }
 
@@ -124,23 +89,13 @@ function databaseUrl(base: string, database: string): string {
   return url.toString();
 }
 
-async function migrateTo(url: string, migrationsFolder: string): Promise<void> {
-  const db = drizzle({ connection: url });
-
-  try {
-    await migrate(db, { migrationsFolder });
-  } finally {
-    await db.$client.end();
-  }
-}
-
 async function countTables(url: string): Promise<RowCounts> {
   const client = new pg.Client({ connectionString: url });
 
   await client.connect();
 
   try {
-    return await countCollection(client);
+    return await countRows(client);
   } finally {
     await client.end();
   }
@@ -152,7 +107,6 @@ if (import.meta.main) {
       args: process.argv.slice(2),
       options: {
         dump: { type: "string" },
-        migrations: { type: "string" },
         previous: { type: "string" },
       },
     });
@@ -162,16 +116,13 @@ if (import.meta.main) {
         ? undefined
         : parseManifest(await readFile(values.previous, "utf8"));
 
-    const result = await restoreCheck({
+    const manifest = await restoreCheck({
       dumpFolder: requireOption(values.dump, "--dump"),
-      migrationsFolder: values.migrations ?? defaultMigrationsFolder,
       adminUrl: requireEnv("RESTORE_ADMIN_URL"),
       previous,
     });
 
-    console.log(
-      `Restore check passed: ${result.manifest.date}, migrated to ${result.manifest.lastMigration}.`,
-    );
+    console.log(`Restore check passed: ${manifest.date}.`);
   } catch (error) {
     exitWithError(error instanceof Error ? error.message : "The restore check failed.");
   }

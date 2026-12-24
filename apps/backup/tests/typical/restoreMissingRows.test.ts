@@ -4,13 +4,13 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { parseConnection } from "../../src/connection";
-import { dumpCollection } from "../../src/dump";
+import { dumpDatabase } from "../../src/dump";
 import { dumpFileName } from "../../src/manifest";
 import { runTool } from "../../src/pgTool";
 import {
+  createEmptyDatabase,
   createTestDatabase,
   dropDatabase,
-  migrationsFolder,
   seedCollection,
   type TestDatabase,
 } from "../support/disposableDatabase";
@@ -45,21 +45,20 @@ describe("#270 the production restore adds the rows production lacks and keeps t
 
     source = await createTestDatabase();
     await seedCollection(source.ownerUrl);
-    await dumpCollection({
+    await dumpDatabase({
       databaseUrl: source.backupUrl,
-      migrationsFolder,
       outFolder: dumpFolder,
       date: "2026-12-06",
     });
 
-    scratch = await createTestDatabase();
+    scratch = await createEmptyDatabase();
     const target = parseConnection(scratch.ownerUrl);
 
     await runTool(
       "pg_restore",
       [
-        "--data-only",
         "--no-owner",
+        "--no-privileges",
         "--exit-on-error",
         "--dbname",
         target.database,

@@ -172,19 +172,27 @@ Applies to: `.github/workflows/agent-incorporate-transcription.yml`, `scripts/tr
 
 `pg_dump` refuses a server of a newer major version, and the production server's version is not pinned here. `ubuntu-24.04` ships PostgreSQL 16 and its `pg_wrapper` picks it, so the 18 binaries go first on `PATH`.
 
-Applies to: `.github/workflows/checks.yml`, `apps/backup/workflow/daily-backup.yml`
+Applies to: `.github/workflows/checks.yml`, `.github/workflows/daily-backup.yml`
 
-### The daily backup runs in a private repository with a split trust model
+### The daily backup runs in this repository and leaves it only encrypted
 
-The workflow is copied to `prumod/cairn-backups` as `.github/workflows/daily-backup.yml`. The backup job runs prumod's code with the backup secret and can only read that repository. It runs the commit production's `/healthz` names, only after checking that it is on `main`, with a plain token-less clone of the public repository. The publish job holds the write token and runs no prumod code. `BACKUP_DATABASE_URL` is `cairn_backup`'s direct (not pooled) Neon URL, and the role needs a login first. `HEALTHCHECKS_PING_URL` is optional, with period 24 h and grace 2 h. The restore scratch server uses trust authentication, so it holds no credential. See [the runbook](../how-to/restaurar-a-copia-de-seguranca.md).
+This repository is public, so its logs and artifacts are too. The dump holds personal data: it is never an artifact, it leaves the job only encrypted with `age`, and no step prints a row. The private key is the owner's and is stored neither in GitHub nor in R2. `ubuntu-24.04` installs `age` 1.1.1, which refuses post-quantum recipients (`age1pq1…`), so the key is a classic one.
 
-Applies to: `apps/backup/workflow/daily-backup.yml`
+The settings live in the GitHub environment `backup-production`, which only `main` can use, because the `production` environment needs a reviewer and a daily job cannot wait for one. `BACKUP_DATABASE_URL` is `cairn_backup`'s direct (not pooled) Neon URL. `HEALTHCHECKS_PING_URL` is optional, with period 24 h and grace 2 h. The restore scratch server uses trust authentication, so it holds no credential. See [the runbook](../how-to/restaurar-a-copia-de-seguranca.md).
 
-### A backup counts only when its release matches the manifest
+Applies to: `.github/workflows/daily-backup.yml`
 
-A draft or incomplete release is not a backup. Each file must match by exact name (`contains` would also accept `collection.dump.old`), be fully uploaded and have bytes, and the dump must match the manifest's digest, because a truncated upload has another one. If the API gives no digest, the released file is hashed, so other bytes of the same size cannot pass. An unfinished draft of the day is deleted before publishing.
+### A backup counts only when its dump and manifest are in the bucket
 
-Applies to: `apps/backup/workflow/daily-backup.yml`
+The bucket holds `daily/<YYYY-MM-DD>/` and `monthly/<YYYY-MM>/`, each with `database.dump.age` and `manifest.json`. The manifest goes up last, after the uploaded dump was read back and compared, so a folder without both files is not a backup and does not count when old copies are deleted. A complete copy is never overwritten: a second run on the same day keeps the first copy, because a damaged upload over it would leave the old manifest beside a bad dump. Copies are deleted only after the new one is stored. R2 does not accept every checksum that newer AWS clients add on their own, so they add one only when it is required.
+
+Applies to: `apps/backup/store.sh` (`upload`, `store_once`, `prune`)
+
+### The backups never cost money
+
+The owner does not want to pay, and R2 is free up to 10 GB. Cloudflare has no hard spending limit for R2, so the upload fails before the bucket could pass 9 GB. The new dump counts twice, for the day and the month. The bucket uses the Standard class, the only one with free storage.
+
+Applies to: `apps/backup/store.sh` (`assert_free`)
 
 ### The production restore only adds missing rows
 

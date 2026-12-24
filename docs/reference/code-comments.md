@@ -20,7 +20,7 @@ Only comments a tool reads, and one exception for the restore scripts:
 - TypeScript directives (`@ts-expect-error`, `@ts-ignore`, `@ts-nocheck`), `eslint-disable` and `oxlint-disable` directives, `/// <reference>`, `@vitest-environment`, `@__PURE__`.
 - Outside TypeScript and JavaScript: `# language: pt` in Gherkin, `# shellcheck` directives, and the version comment after a pinned GitHub Action SHA.
 - The instructions and safety notes in `apps/backup/sql/`, because a person runs those files by hand against production.
-- The Healthchecks.io line at the top of `apps/backup/workflow/daily-backup.yml`, which `apps/backup/tests/typical/workflows.test.ts` reads.
+- The Healthchecks.io line at the top of `.github/workflows/daily-backup.yml`, which `apps/backup/tests/typical/workflows.test.ts` reads.
 
 ## The ratchet
 

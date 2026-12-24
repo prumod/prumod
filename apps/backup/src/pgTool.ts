@@ -3,6 +3,7 @@ import { spawn } from "node:child_process";
 export type ToolOptions = {
   readonly environment?: Readonly<Record<string, string>>;
   readonly cwd?: string;
+  readonly withholdMessage?: boolean;
 };
 
 export function runTool(tool: string, args: string[], options: ToolOptions = {}): Promise<string> {
@@ -21,6 +22,10 @@ export function runTool(tool: string, args: string[], options: ToolOptions = {})
     child.on("error", reject);
     child.on("close", (code) => {
       if (code === 0) resolve(stdout.join(""));
+      else if (options.withholdMessage === true)
+        reject(
+          new Error(`${tool} exited with ${code}. Its message is withheld: it can quote a row.`),
+        );
       else reject(new Error(`${tool} exited with ${code}: ${stderr.join("").trim()}`));
     });
   });

@@ -82,9 +82,9 @@ Applies to: `apps/backup/src/connection.ts` (`parseConnection`)
 
 #### The dump and its counts come from one snapshot
 
-The manifest then describes the rows in the dump even while the collector writes. Ending the client rolls back a transaction that `pg_dump` failed inside. `pg` does not accept concurrent queries on one client, so the tables are counted one after another. `pg_dump`'s major version must be at least the server's.
+The manifest then describes the rows in the dump even while programs write. Ending the client rolls back a transaction that `pg_dump` failed inside. `pg` does not accept concurrent queries on one client, so the tables are counted one after another. `pg_dump`'s major version must be at least the server's.
 
-Applies to: `apps/backup/src/dump.ts` (`dumpCollection`, `DumpOptions.pgDump`), `apps/backup/src/collectionCounts.ts` (`countCollection`)
+Applies to: `apps/backup/src/dump.ts` (`dumpDatabase`, `DumpOptions.pgDump`), `apps/backup/src/rowCounts.ts` (`countRows`)
 
 #### A database over 400 MB fails the run
 
@@ -92,23 +92,23 @@ Neon Free holds 0.5 GB, so this is the alert that writes may soon fail; the owne
 
 Applies to: `apps/backup/src/storage.ts` (`storageLimitBytes`)
 
-#### The restore check migrates only up to the dump's migration
+#### The backup holds the whole database, and its role reads every table
 
-A Drizzle 1.0 history has one folder per migration and no journal, applied by name. Drizzle has no "migrate up to", so the folders up to the manifest's last migration are copied aside and migrated from there.
+A full dump needs no list of tables and no migrations to restore. `cairn_backup` writes nothing. There are no default privileges: a migration that adds a table grants it to `cairn_backup` explicitly. A table without its grant makes `pg_dump` fail, and the grants test names it first. The `drizzle` schema holds the journal of the test fixtures and of `dev:db`; a deployed database may not have it, so its grant is conditional.
 
-Applies to: `apps/backup/src/migrations.ts` (`migrationFolders`, `copyMigrationsUpTo`)
+Applies to: `packages/db/migrations/20261224003230_backup_reads_every_table`, `apps/backup/src/dump.ts` (`dumpDatabase`), `apps/collector/tests/typical/grants.test.ts`
 
-#### A dump with anything but the collection tables is not restored
+#### A backup is stored only after it was restored
 
-A private table's data, a sequence or any other entry in `pg_restore --list` makes the dump unfit, and the restore check stops before it creates a database.
+The dump is restored into a new, empty database, and its checksum and every table's row count must match the manifest. Nothing deletes rows of the seven collection tables, so a count below the previous backup's is a fault. The other tables may shrink: a session ends, a person deletes a comment. The scratch database is dropped in every case.
 
-Applies to: `apps/backup/src/tableOfContents.ts` (`assertCollectionDump`)
+Applies to: `apps/backup/src/restoreCheck.ts` (`restoreCheck`), `apps/backup/src/manifest.ts` (`collectionTables`, `countsDropped`, `countsDiffering`)
 
-#### Every public table is classified for the backup
+#### A failed restore's message is withheld
 
-A new public collection table must reach the backup and any other table must not. A migration that adds a table without naming it in the backup's lists fails the tests. The collector's grants test lists every table's owner; `privateTables` is the backup's side. The test reads the newest migration folder itself, not through `src/migrations.ts`, so the expectation does not reuse the code it checks.
+The dump holds personal data and the job's log is public. `pg_restore` can quote a row in its message, so the error says only that it is withheld.
 
-Applies to: `apps/backup/tests/support/tables.ts` (`privateTables`), `apps/backup/tests/typical/tableClassification.test.ts`, `apps/backup/tests/support/disposableDatabase.ts` (`newestMigration`)
+Applies to: `apps/backup/src/pgTool.ts` (`withholdMessage`), `apps/backup/src/restoreCheck.ts`
 
 #### The production restore is tested as the runbook runs it
 
