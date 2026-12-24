@@ -8,6 +8,7 @@
     "vitest.config.ts",
     "playwright.config.ts",
     "apps/web/tests/**/*.ts",
+    "tests/support/**/*.ts",
     "tools/oxlint/pattern-naming/**/*.ts"
   ],
   "exclude": ["apps/web/tests/**/*.feature.test.ts", "tools/oxlint/pattern-naming/fixtures/**"]

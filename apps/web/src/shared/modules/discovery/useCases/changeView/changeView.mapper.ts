@@ -1,5 +1,5 @@
 import type { ActionInputPayload } from "../../../../actions/actions.js";
-import { lisbonDateTime } from "../../domain/lisbon.js";
+import { lisbonDateTime } from "@prumod/shared/lisbon";
 import {
   categoriaName,
   distanceText,

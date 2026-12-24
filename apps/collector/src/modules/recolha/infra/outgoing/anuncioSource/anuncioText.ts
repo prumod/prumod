@@ -1,3 +1,4 @@
+import { isCalendarDate, lisbonWallTime } from "@prumod/shared/lisbon";
 import { err, Exception, ok, Result } from "@prumod/shared/model";
 import type {
   AlteredAnuncio,
@@ -6,7 +7,6 @@ import type {
   PrintedLocal,
 } from "../../../domain/anuncio";
 import type { FeedItem } from "./anuncio.source";
-import { isCalendarDate, lisbonWallTime } from "../../../domain/clock";
 
 // Reads the text that unpdf extracts from a Diário da República anúncio (2.ª série, Parte L;
 // Portaria n.º 318-A/2023, Anexo I). The fixtures in apps/collector/tests/fixtures/diarioDaRepublica

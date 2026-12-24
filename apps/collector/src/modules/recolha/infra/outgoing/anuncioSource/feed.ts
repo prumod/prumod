@@ -1,5 +1,5 @@
+import { isCalendarDate } from "@prumod/shared/lisbon";
 import type { FeedItem } from "./anuncio.source";
-import { isCalendarDate } from "../../../domain/clock";
 
 // The Parte L RSS feed of the Diário da República (design #154): items carry a title, a
 // description and the PDF link, with no date or guid. The channel's description names the day:

@@ -1,12 +1,13 @@
 import type { CategoriaId } from "@prumod/shared/categorias";
+import { lisbonDate, lisbonHourOf, shiftedByDays } from "@prumod/shared/lisbon";
 import type { RecolhaRun } from "@prumod/shared/recolha";
 import type { ConcursoSeed, DiscoverySeed, LoteSeed, PlaceSeed } from "./discoverySeed.js";
 
 // A fixed, invented dataset for the local development database (`bun run dev:db`). Every entidade,
 // concurso and number is fictional, and the links point to `.test` domains. The lotes lie around
 // Leiria, where `bun run dev:db` puts the company, with a few farther away so the search radius
-// has something to leave out. Dates are days from today, so the dataset keeps open prazos and a
-// recent recolha whenever it is seeded, and stays the same during a day.
+// has something to leave out. Dates are days from today in Lisbon, so the dataset keeps open prazos
+// and a recent recolha whenever it is seeded, and stays the same during a day.
 
 /** Where `bun run dev:db` puts the company: Leiria. */
 const LEIRIA = { latitude: 39.7436, longitude: -8.8071 };
@@ -35,7 +36,7 @@ type Entry = {
   plataforma?: string;
   /** Days from today, negative for the past. */
   published: number;
-  /** Days from today at 17:00, or null for «Prazo de entrega não indicado no anúncio». */
+  /** Days from today at 17:00 in Lisbon, or null for «Prazo de entrega não indicado no anúncio». */
   deadline: number | null;
   intencaoCancelamento?: boolean;
   lotesAlterados?: boolean;
@@ -516,18 +517,8 @@ const entries: Entry[] = [
   },
 ];
 
-const day = (today: Date, offset: number) => {
-  const instant = new Date(today);
-
-  instant.setUTCDate(instant.getUTCDate() + offset);
-
-  return instant;
-};
-
-const dateOf = (today: Date, offset: number) => day(today, offset).toISOString().slice(0, 10);
-
-const deadlineOf = (today: Date, offset: number | null) =>
-  offset === null ? null : new Date(day(today, offset).getTime() + 17 * 3_600_000);
+const deadlineOf = (today: string, offset: number | null) =>
+  offset === null ? null : lisbonHourOf(shiftedByDays(today, offset), 17);
 
 /** The numero and link of a seeded anúncio: invented, and a link to a `.test` domain. */
 const anuncioOf = (numero: string) => ({
@@ -535,14 +526,14 @@ const anuncioOf = (numero: string) => ({
   link: `https://dre.example.test/anuncios/${numero.replace("/", "-")}`,
 });
 
-function concursoOf(entry: Entry, index: number, today: Date): ConcursoSeed {
+function concursoOf(entry: Entry, index: number, today: string): ConcursoSeed {
   const original = anuncioOf(`D-${1000 + index}/2026`);
 
   return {
     entidade: entry.entidade,
     plataforma: entry.plataforma ?? null,
     texto: `Anúncio fictício, criado por bun run dev:db. Entidade adjudicante: ${entry.entidade}. Objeto: ${entry.titulo}.`,
-    publicationDate: dateOf(today, entry.published),
+    publicationDate: shiftedByDays(today, entry.published),
     deadline: deadlineOf(today, entry.deadline),
     intencaoCancelamento: entry.intencaoCancelamento ?? false,
     lotesAlterados: entry.lotesAlterados ?? false,
@@ -550,13 +541,13 @@ function concursoOf(entry: Entry, index: number, today: Date): ConcursoSeed {
       {
         altera: false,
         ...original,
-        publicationDate: dateOf(today, entry.published),
+        publicationDate: shiftedByDays(today, entry.published),
         motivo: null,
       },
       ...(entry.alteracoes ?? []).map((alteracao, order) => ({
         altera: true,
         ...anuncioOf(`D-${2000 + index * 10 + order}/2026`),
-        publicationDate: dateOf(today, alteracao.published),
+        publicationDate: shiftedByDays(today, alteracao.published),
         motivo: alteracao.motivo,
         descricaoAlteracoes: alteracao.descricao,
       })),
@@ -580,7 +571,7 @@ function lotesOf(entry: Entry): LoteSeed[] {
  * The recolha of each of the last days, as the collector would have left it: the anúncios the
  * concursos seeded for that day, none on a day without one, and a failed run on one day.
  */
-function recolhasOf(concursos: ReadonlyMap<string, ConcursoSeed>, today: Date) {
+function recolhasOf(concursos: ReadonlyMap<string, ConcursoSeed>, today: string) {
   const countByDate = new Map<string, number>();
 
   for (const anuncio of [...concursos.values()].flatMap((concurso) => concurso.anuncios))
@@ -588,7 +579,7 @@ function recolhasOf(concursos: ReadonlyMap<string, ConcursoSeed>, today: Date) {
 
   return new Map(
     Array.from({ length: RECOLHA_DAYS }, (_, back): [string, RecolhaRun] => {
-      const date = dateOf(today, -back);
+      const date = shiftedByDays(today, -back);
 
       return [
         date,
@@ -603,10 +594,11 @@ function recolhasOf(concursos: ReadonlyMap<string, ConcursoSeed>, today: Date) {
 /**
  * The fictional discovery data for the local database: concursos with their anúncios and
  * alterações, their lotes in several states, places, values and prazos, and the recolhas of the
- * last two weeks. `now` fixes the day the dates count from, so the same day gives the same data.
+ * last two weeks. `now` fixes the Lisbon day the dates count from, so the same day gives the same
+ * data.
  */
 export function localDiscoverySeed(now: Date): DiscoverySeed {
-  const today = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+  const today = lisbonDate(now);
 
   const concursos = new Map(
     entries.map((entry, index) => [entry.titulo, concursoOf(entry, index, today)]),

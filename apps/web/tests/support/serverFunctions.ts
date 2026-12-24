@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { guestIdentities } from "@prumod/auth";
 import { sql } from "drizzle-orm";
+import { toJSON } from "seroval";
 import { ownClientAddress } from "./clientAddress.js";
 import type { TestApplication } from "./testSupport.js";
 
@@ -48,42 +49,20 @@ export function postServerFunctionNames() {
   );
 }
 
-// The body the browser's server-function client sends for `{ data }` when `data` is a flat object
-// of strings: seroval's JSON of two plain objects and their strings.
-function payloadOf(data: Readonly<Record<string, string>>) {
-  return JSON.stringify({
-    t: {
-      t: 10,
-      i: 0,
-      p: {
-        k: ["data"],
-        v: [
-          {
-            t: 10,
-            i: 1,
-            p: { k: Object.keys(data), v: Object.values(data).map((s) => ({ t: 1, s })) },
-            o: 0,
-          },
-        ],
-      },
-      o: 0,
-    },
-    f: 127,
-    m: [],
-  });
-}
+/** The body the browser's server-function client sends for `{ data }`: seroval's JSON. */
+const payloadOf = <Data extends object>(data: Data) => JSON.stringify(toJSON({ data }));
 
 /**
  * Posts to the compiled server function from the application's own origin, with the session
  * cookie. Without `data` the request has no body, as a call without data has none. Without
  * `clientAddress` the request counts towards the limits all such callers share.
  */
-export function postServerFunction(
+export function postServerFunction<Data extends object>(
   application: TestApplication,
   functionName: string,
   options: {
     cookie?: string;
-    data?: Readonly<Record<string, string>> | undefined;
+    data?: Data | undefined;
     clientAddress?: ReturnType<typeof ownClientAddress>;
   } = {},
 ) {

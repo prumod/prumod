@@ -11,13 +11,9 @@ export { FeedUnavailable } from "./infra/outgoing/anuncioSource/anuncio.source";
 
 export type { Clock } from "./domain/clock";
 
-export {
-  FixedClock,
-  InvalidLisbonWallTime,
-  lisbonDate,
-  lisbonWallTime,
-  SystemClock,
-} from "./domain/clock";
+export { FixedClock, SystemClock } from "./domain/clock";
+
+export { lisbonDate, lisbonWallTime } from "@prumod/shared/lisbon";
 
 export type { Anuncio, AnuncioContext, Lote } from "./domain/Concurso.entity";
 

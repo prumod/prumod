@@ -216,6 +216,13 @@ Slice 14 ([#268](https://github.com/prumod/prumod/issues/268)) adds the assistan
 
 Slice #342 keeps the HTTP status tests by a risk decision, with no scenario: `refusalStatus.test.ts` in each module's `infra/incoming/http/` (the status of each refusal; in `discovery` also a `@ts-expect-error` case that shows a status mapping which misses a refusal does not compile). The browser step «a descoberta mostra a recusa» (`consult-a-concurso.steps.ts`) also checks the status that reached the page and that the query sent the refused request once.
 
+Typical tests of dates and time zones, with no scenario:
+
+- `packages/shared/src/lisbon/lisbon.test.ts`: instants to Lisbon's calendar and clocks and back, across both clock changes.
+- `apps/web/src/shared/modules/discovery/infra/outgoing/seed/localDiscoverySeed.test.ts`: the fictional data counts its days from Lisbon's today, and every prazo is at 17:00 in Lisbon.
+- `apps/web/tests/typical/integration/databaseTimeZone.test.ts`: a database whose sessions are in another time zone stores and reads the same instants and dates, and the migration that gave Better Auth's columns a time zone kept the instant of every stored value.
+- `apps/web/tests/typical/integration/dailyLimitRetryAfter.test.ts`: the refusal of the assistant's daily limit, through the compiled Worker, names the seconds until the next Lisbon day.
+
 Lint rejects module mocking (`vi.mock`); tests inject fake dependencies through the public interface instead.
 
 ## How local tests run
@@ -235,6 +242,7 @@ The CI workflow uses the same Docker Compose wrapper; it does not declare a sepa
 Run commands from the repository root with Bun 1.3.14:
 
 - `bun run test:fast` builds the Worker and runs Vitest using the disposable PostgreSQL/Neon proxy pair.
+- `bun run test:timezones` builds the Worker and runs the same Vitest suite once per time zone in `scripts/run-tests.mjs`: in Asia/Kolkata with a clock that starts one second before Lisbon's autumn change, and in America/Los_Angeles one second before that zone's own spring change. `bun run test:timezones:run [zone]` skips the build and can run one zone. `tests/support/shiftedClock.ts` shifts `Date` in the Vitest processes only; PostgreSQL and the test Worker keep the real time. `bun run check` does not run this suite. In CI, the `timezones` job of `checks.yml` runs each zone beside the full check; a failure there fails the `Agent checks` workflow, so it also holds `Deploy testing` and `Deploy demo`.
 - `bun run test:browser` builds the Worker and runs the Chromium Playwright-BDD scenarios against the local test Worker. Install Chromium with the repository setup command or `bunx --no-install playwright install chromium`.
 - `bun run test` runs a fresh build, fast tests, and browser tests.
 - `bun run typecheck` first regenerates environment types, then checks workspace packages and root test/config types. Its last step checks the `*.feature.test.ts` bindings with `tsconfig.acceptance.json` and a pinned TypeScript 7.1 dev build (alias `typescript-mappers`) that maps `.feature` imports to types; a scenario title that differs from the contract fails to compile. While no binding exists, that step checks only `apps/web/tests/support/testSupport.ts`, because `tsc` rejects a configuration with no input. Other packages stay on the catalog TypeScript.
@@ -243,7 +251,7 @@ Run commands from the repository root with Bun 1.3.14:
   - **Orphan tests.** A `*.test.ts(x)` or `*.spec.ts(x)` file must be listed by `vitest list --filesOnly` for `vitest.config.ts` or the learning config, so the globs live only in those configs. Playwright discovers only the specs that playwright-bdd generates from `features/`, so it claims no source file. The rule does not check that a listed file holds tests.
   - The script holds a short allow-list of the ports that still lack a contract test, keyed `<repos folder>#<port name>` and each naming its issue ([#402](https://github.com/prumod/prumod/issues/402): `LoteRepository` and `RecolhaRepository` in the discovery module). Any other uncovered port, even in the same folder, fails, and the success message names the excepted ports. Never add a new port to the list. An entry whose port has a contract test also fails, so the list only shrinks.
 - `bun run test:test-guards` (`scripts/prove-test-guards.mjs`) proves those rules on in-memory fixtures: type-only and commented imports, unrelated modules, a second port, namespace imports, mappers, nested folders, barrels, and each way a class can escape the conventions. It also runs in `bun run check`.
-- `bun run check` runs formatting, lint, boundary checks/proofs, the test guards, typecheck, build, dependency audit, and the fast and browser test suites. The required `Agent checks` CI workflow runs the same full check; the local commit and push gates do not run tests.
+- `bun run check` runs formatting, lint, boundary checks/proofs, the test guards, typecheck, build, dependency audit, and the fast and browser test suites. The required `Agent checks` CI job runs the same full check; the local commit and push gates do not run tests.
 - `bun run test:learning` runs the learning tests in `apps/web/tests/learning/` against real systems: the AI SDK (with a local stand-in and the controlled Anthropic server), a throwaway PostgreSQL 18.6 container, and the OpenCode CLI. It runs on demand only, and a test skips when its tool or container is missing; `check`, `test` and the Git hooks never run it.
 
 ## Observability test boundary

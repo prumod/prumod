@@ -6,6 +6,8 @@ export default defineConfig({
   plugins: [gherkinFeaturePlugin()],
   test: {
     environment: "node",
+    // Only when TEST_CLOCK_START names an instant, as `bun run test:timezones` does.
+    setupFiles: process.env.TEST_CLOCK_START ? ["tests/support/shiftedClock.ts"] : [],
     fileParallelism: true,
     // Every database-backed file holds several connections to the test Postgres, which allows 100.
     // Vitest's default of one worker per core but one (35 here) exceeds that, so cap it at 8.

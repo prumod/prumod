@@ -1,10 +1,10 @@
+import { lisbonDate } from "@prumod/shared/lisbon";
 import { err, Exception, ok, type Result } from "@prumod/shared/model";
 import type { PlaceCatalogue } from "@prumod/shared/places";
 import { FeedUnavailable } from "../../infra/outgoing/anuncioSource/anuncio.source";
 import type { AnuncioSource, FeedItem } from "../../infra/outgoing/anuncioSource/anuncio.source";
 import type { Clock } from "../../domain/clock";
 import type { CpvTable } from "../../domain/cpvTable";
-import { lisbonDate } from "../../domain/clock";
 import { CollectionRun } from "../../domain/collectionRun";
 import type { CollectionOutcome, CollectionRunFailureReason } from "../../domain/collectionRun";
 import type { ConcursoRepository } from "../../repos/concurso/concurso.repository";

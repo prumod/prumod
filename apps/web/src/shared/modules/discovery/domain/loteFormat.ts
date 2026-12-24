@@ -1,6 +1,6 @@
 import { POR_CLASSIFICAR, categorias, type CategoriaOfCpv } from "@prumod/shared/categorias";
 import type { Estado } from "./estado.js";
-import { lisbonDateTime } from "./lisbon.js";
+import { lisbonDateTime } from "@prumod/shared/lisbon";
 import type { ListedLote, LoteWarning } from "./loteList.js";
 
 // The words that the discovery screen and the assistant both use for a lote and its concurso.

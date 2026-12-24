@@ -51,7 +51,8 @@ class RefusedResponse extends Error {}
 
 /**
  * The wait a 429 or a 503 asks for in Retry-After, in seconds or as an HTTP date, between 0 and 30
- * seconds; null when the response asks for none or the value does not read.
+ * seconds; null when the response asks for none or the value does not read. Every HTTP date is in
+ * GMT, but the obsolete asctime form does not say so, and `Date.parse` would read it as local time.
  */
 function retryAfterMs(response: Response, now: Date): number | null {
   if (response.status !== 429 && response.status !== 503) return null;
@@ -60,7 +61,8 @@ function retryAfterMs(response: Response, now: Date): number | null {
 
   if (value === "") return null;
 
-  const ms = /^\d+$/.test(value) ? Number(value) * 1_000 : Date.parse(value) - now.getTime();
+  const date = value.endsWith("GMT") ? value : `${value} GMT`;
+  const ms = /^\d+$/.test(value) ? Number(value) * 1_000 : Date.parse(date) - now.getTime();
 
   return Number.isNaN(ms) ? null : Math.min(Math.max(ms, 0), maxRetryAfterMs);
 }

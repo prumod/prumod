@@ -1,5 +1,6 @@
 import { concursoFacts } from "../../domain/concursoFacts.js";
 import { POR_CLASSIFICAR, type CategoriaOfCpv } from "@prumod/shared/categorias";
+import { daysBetween, lisbonDate, shiftedByDays } from "@prumod/shared/lisbon";
 import { ok, type Result } from "@prumod/shared/model";
 import type { PlaceCatalogue } from "@prumod/shared/places";
 import { recolhaState } from "@prumod/shared/recolha";
@@ -21,7 +22,6 @@ import type {
   RecolhaDate,
 } from "../../domain/loteList.js";
 import type { LoteFilter } from "../../domain/lote.filter.js";
-import { lisbonDate } from "../../domain/lisbon.js";
 import { listedLoteOf } from "../../domain/listedLote.js";
 import { PlaceFilter } from "../../domain/PlaceFilter.js";
 import { containsPlace } from "../../domain/placeSelection.js";
@@ -41,19 +41,15 @@ export type ListLotesContext = {
 
 const collator = new Intl.Collator("pt-PT");
 
-const DAY = 24 * 60 * 60 * 1000;
-
-function shiftedByDays(date: string, days: number) {
-  return new Date(Date.parse(`${date}T00:00:00Z`) + days * DAY).toISOString().slice(0, 10);
-}
+/** How long an ended prazo still comes back from the database: elapsed time, not a calendar day. */
+const DEADLINE_SLACK_MS = 24 * 60 * 60 * 1000;
 
 /** A range of more than a year has no recolha states: the listing reads the table within a bounded range only. */
 const MAX_RECOLHA_DAYS = 366;
 
 /** Every date from `from` to `to`, both included; none when `to` is before `from`. */
 function datesBetween(from: string, to: string) {
-  const days =
-    Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY) + 1;
+  const days = daysBetween(from, to) + 1;
 
   if (days < 1 || days > MAX_RECOLHA_DAYS) return [];
 
@@ -74,7 +70,7 @@ function narrowingOf(area: SearchArea, search: DiscoverySearch, now: Date): Narr
   return {
     box: boundingBoxOf(area),
     publicationDate: widened,
-    deadlineNotBefore: prazoTerminadoIsOff ? new Date(now.getTime() - DAY) : null,
+    deadlineNotBefore: prazoTerminadoIsOff ? new Date(now.getTime() - DEADLINE_SLACK_MS) : null,
   };
 }
 

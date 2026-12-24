@@ -1,6 +1,6 @@
 import type { CandidateLoteReadModel } from "./candidateLote.readModel.js";
 import type { DateRange } from "./discoverySearch.js";
-import { lisbonDate } from "./lisbon.js";
+import { lisbonDate } from "@prumod/shared/lisbon";
 import type { LoteFilter } from "./lote.filter.js";
 
 /**

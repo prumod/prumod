@@ -85,7 +85,7 @@ const seed = async (
   } = {},
 ): Promise<Fixture> => {
   const {
-    sessionExpiresAt = "2026-12-10 13:00:00",
+    sessionExpiresAt = "2026-12-10 13:00:00+00",
     accessStatus = "approved",
     conversation = "owned",
   } = options;
@@ -340,7 +340,7 @@ describe("the assistant origin handler", () => {
     });
 
     it("refuses an expired session", async () => {
-      const fixture = await seed({ sessionExpiresAt: "2026-12-10 11:00:00" });
+      const fixture = await seed({ sessionExpiresAt: "2026-12-10 11:00:00+00" });
 
       const response = await handlerFor("testing")(
         get(conversationPath(fixture), sign_(claimsFor(fixture))),
