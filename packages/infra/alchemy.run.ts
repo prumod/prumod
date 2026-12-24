@@ -12,7 +12,7 @@ import {
   assistantLoginPassword,
   assistantOriginSettings,
   assistantSettings,
-  collectorPassword as checkedCollectorPassword,
+  rolePassword,
   companySeedEnvironment,
   deploymentConfig,
   fictionalCompany,
@@ -36,13 +36,16 @@ const database = Effect.gen(function* () {
 
   const stage = yield* Alchemy.Stage;
 
+  const passwordFor = (name: "CAIRN_BACKUP_PASSWORD" | "CAIRN_COLLECTOR_PASSWORD") =>
+    Config.Redacted(name).pipe(
+      Effect.map((secret) => Redacted.make(rolePassword(name, Redacted.value(secret)))),
+    );
+
   const backupPassword =
-    stage === "production" ? yield* Config.Redacted("CAIRN_BACKUP_PASSWORD") : Redacted.make("");
+    stage === "production" ? yield* passwordFor("CAIRN_BACKUP_PASSWORD") : Redacted.make("");
 
   const collectorPassword = collector
-    ? yield* Config.Redacted("CAIRN_COLLECTOR_PASSWORD").pipe(
-        Effect.map((secret) => Redacted.make(checkedCollectorPassword(Redacted.value(secret)))),
-      )
+    ? yield* passwordFor("CAIRN_COLLECTOR_PASSWORD")
     : Redacted.make("");
 
   const assistantPassword = readOnly
@@ -272,7 +275,7 @@ const backupBucket = Effect.gen(function* () {
   if (stage !== "production") return undefined;
 
   return yield* Cloudflare.R2.Bucket("backup", {
-    name: "prumod-production-backups",
+    name: "prumod-backups",
     jurisdiction: "eu",
     storageClass: "Standard",
     publicAccess: false,
