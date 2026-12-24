@@ -36,7 +36,7 @@ run() {
 }
 
 case "$scope" in
-commit | push | full) ;;
+commit | push | static | full) ;;
 *)
   printf 'Expected commit, push, or full check scope.\n' >&2
   exit 2
@@ -58,5 +58,6 @@ run bun run check:test-guards
 run bun run test:test-guards
 run bun run test:boundaries
 run bun run audit
+[[ "$scope" == static ]] && exit 0
 run bun run test:fast:run
 run bun run test:browser:run

@@ -1,57 +1,51 @@
 # Restaurar a cópia de segurança
 
-A cópia de segurança diária guarda os dados recolhidos: concursos, anúncios, lotes, entidades adjudicantes e recolhas. Cada dia fica numa release `backup-AAAA-MM-DD` do repositório privado `prumod/cairn-backups`, com dois ficheiros: `collection.dump` e `manifest.json`. O workflow que a cria está em [apps/backup/workflow/daily-backup.yml](../../apps/backup/workflow/daily-backup.yml).
+A cópia de segurança diária guarda a base de dados de produção inteira, incluindo contas, sessões e conversas. Fica cifrada num bucket privado do Cloudflare R2, fora do Neon. O workflow que a cria é [daily-backup.yml](../../.github/workflows/daily-backup.yml), às 03:40 UTC, no GitHub Actions. Nada depende do PC de alguém.
 
-Reposição em produção é só do responsável do produto, à mão. Um agente nunca repõe produção ([Verificações dos agentes](../agents/checks.md#irreversible-changes)).
+| Pasta no bucket       | O que guarda            | Quantas ficam |
+| --------------------- | ----------------------- | ------------- |
+| `daily/<AAAA-MM-DD>/` | A cópia do dia          | 30            |
+| `monthly/<AAAA-MM>/`  | A primeira cópia do mês | 12            |
 
-**Modelo de confiança.** O workflow executa só o commit que o `/healthz` de produção indica, e só se esse commit for um commit do branch `main` de `prumod/prumod`. Esse código tem a senha do `cairn_backup`, mas só o job de publicação tem o token de escrita, e esse job não executa código de `prumod`.
+**Custo: 0 €.** O R2 é gratuito até 10 GB guardados por mês. Antes de enviar uma cópia, o workflow soma o que está no bucket e falha se puder passar dos 9 GB.
 
-## Antes de começar
+Cada pasta tem `database.dump.age` (a cópia cifrada) e `manifest.json` (o dia, as contagens de linhas e a soma). O `manifest.json` é enviado no fim: uma pasta sem ele não é uma cópia completa.
 
-- Cliente PostgreSQL 18, com `pg_restore` na versão 18. O servidor de produção é um Neon cuja versão o repositório não fixa; `pg_restore` tem de ser, pelo menos, da versão maior desse servidor. O repositório verifica a versão 18 com o servidor 18.6 de `compose.test.yaml`.
-- Docker, para um servidor PostgreSQL 18.6 descartável.
-- Bun 1.3.14 e um clone de `prumod` com as migrações do commit da cópia. A pasta `packages/db/migrations` tem de conter o `lastMigration` do manifest.
+A reposição em produção é só do responsável do produto, à mão. Um agente nunca repõe produção ([Verificações dos agentes](../agents/checks.md#irreversible-changes)).
 
-## 0. Dar ao `cairn_backup` uma senha de entrada (uma vez)
+**A chave privada é a única forma de abrir as cópias.** Está só no gestor de senhas do responsável do produto. O GitHub e o R2 não a têm. Sem ela, as cópias não servem para nada.
 
-A migração cria `cairn_backup` sem senha. Este passo, feito pelo dono da base no endpoint direto do Neon, dá-lhe uma.
+## 0. Preparar (uma vez)
 
-1. Gere a senha e guarde-a só no ambiente do terminal:
+1. No Cloudflare R2, crie um bucket privado, na jurisdição «European Union (EU)» e na classe «Standard» (a única com espaço gratuito), e uma chave de acesso com «Object Read & Write» só para esse bucket.
+2. Instale o `age` e gere o par de chaves com `age-keygen`. Guarde a linha `AGE-SECRET-KEY-…` no gestor de senhas. A chave pública começa por `age1`. Num `age` recente, use `age-keygen -pq=false`: o workflow instala o 1.1.1, que recusa as chaves `age1pq1…`.
+3. Dê uma senha de entrada ao `cairn_backup`. Ligue-se com o `psql` como dono da base, no endpoint direto do Neon, e execute `\password cairn_backup`. O papel só lê.
+4. No GitHub, crie o ambiente `backup-production`, limitado ao branch `main`, com:
+
+   | Tipo     | Nome                                       | Valor                                                                                       |
+   | -------- | ------------------------------------------ | ------------------------------------------------------------------------------------------- |
+   | Segredo  | `BACKUP_DATABASE_URL`                      | A URL do `cairn_backup` no endpoint direto, com `?sslmode=require`                          |
+   | Segredo  | `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | A chave de acesso do passo 1                                                                |
+   | Segredo  | `HEALTHCHECKS_PING_URL`                    | Opcional: o endereço da verificação no Healthchecks.io (período de 24 h, tolerância de 2 h) |
+   | Variável | `R2_BUCKET`, `R2_ENDPOINT`                 | O nome do bucket e `https://<conta>.eu.r2.cloudflarestorage.com`                            |
+   | Variável | `BACKUP_AGE_RECIPIENT`                     | A chave pública `age1…`                                                                     |
+
+5. Execute o workflow «Daily backup» à mão, em **Actions**, e faça as secções 1 e 2 uma vez. Só isto prova que a chave privada abre as cópias.
+
+## 1. Abrir uma cópia
+
+Precisa do `age`, do cliente PostgreSQL 18, do Docker, do Bun 1.3.14 e de um clone de `prumod`.
+
+1. No painel do Cloudflare, abra o bucket e a pasta do dia. Descarregue `database.dump.age` e `manifest.json` para uma pasta nova, por exemplo `~/copias/AAAA-MM-DD`.
+2. Nessa pasta, decifre a cópia. O comando pede a chave privada e não a grava:
 
    ```sh
-   export BACKUP_PW="$(openssl rand -hex 24)"
+   read -r -s KEY && age --decrypt --identity <(printf '%s\n' "$KEY") --output database.dump database.dump.age; unset KEY
    ```
 
-2. Ligue-se como dono da base. Defina no ambiente `PGHOST` (endpoint direto), `PGPORT=5432`, `PGSSLMODE=require`, `PGUSER`, `PGDATABASE` e `PGPASSWORD`, sem URL na linha de comandos. Depois execute:
+O ficheiro `database.dump` tem dados pessoais. Apague-o quando terminar.
 
-   ```sh
-   psql -X -v ON_ERROR_STOP=1 <<SQL
-   ALTER ROLE cairn_backup LOGIN PASSWORD '$BACKUP_PW';
-   SQL
-   ```
-
-3. Em `prumod/cairn-backups`, crie o segredo `BACKUP_DATABASE_URL` com a URL do utilizador `cairn_backup` no endpoint direto, com `?sslmode=require`. Nenhum ficheiro guarda a senha.
-4. Apague as variáveis: `unset BACKUP_PW PGHOST PGPORT PGSSLMODE PGUSER PGDATABASE PGPASSWORD`.
-
-## 1. Obter a cópia
-
-1. Abra `https://github.com/prumod/cairn-backups/releases` e escolha a release `backup-AAAA-MM-DD`.
-2. Descarregue `collection.dump` e `manifest.json` para uma pasta nova, por exemplo `~/copias/AAAA-MM-DD`.
-
-## 2. Verificar a soma
-
-Na pasta da cópia, execute:
-
-```sh
-sha256sum collection.dump
-grep '"checksum"' manifest.json
-```
-
-Os dois valores têm de ser iguais. Se não forem, descarregue a cópia de novo. Não a use.
-
-## 3. Repor numa base descartável e verificar
-
-Inicie um servidor PostgreSQL 18.6 descartável. Use a mesma imagem que o `compose.test.yaml` fixa:
+## 2. Repor numa base descartável e verificar
 
 ```sh
 export PGPW="$(openssl rand -hex 16)"
@@ -64,77 +58,77 @@ Espere cerca de cinco segundos. Depois, na raiz do clone de `prumod`, execute:
 RESTORE_ADMIN_URL="postgresql://postgres:$PGPW@127.0.0.1:54399/postgres" bun apps/backup/src/restoreCheck.ts --dump ~/copias/AAAA-MM-DD
 ```
 
-O resultado esperado é uma linha `Restore check passed: AAAA-MM-DD, migrated to <lastMigration>.` e saída 0.
+O resultado esperado é `Restore check passed: AAAA-MM-DD.` e saída 0. O comando cria uma base vazia, repõe nela a cópia, compara as contagens de todas as tabelas com o manifest e apaga a base.
 
-O comando cria uma base `restore_check_…`, repõe os dados nela, compara as contagens com o manifest e apaga a base. Para acrescentar a comparação com a cópia anterior, junte `--previous <pasta-da-cópia-anterior>/manifest.json`. Uma contagem mais baixa do que a anterior falha a verificação.
+## 3. Repor tudo numa base nova
 
-Quando terminar, pare o servidor:
+Use este caminho quando a base de produção se perdeu ou está toda estragada.
+
+1. No Neon, crie uma base de dados **nova e vazia**. Não reponha por cima da atual.
+2. Defina `PGHOST` (endpoint direto), `PGPORT=5432`, `PGSSLMODE=require`, `PGUSER` e `PGPASSWORD`, sem escrever a senha na linha de comandos, e execute:
+
+   ```sh
+   pg_restore --no-owner --no-privileges --exit-on-error --dbname <base nova> ~/copias/AAAA-MM-DD/database.dump
+   ```
+
+3. A cópia não traz as permissões dos papéis (`cairn_web` e os outros). Antes de a aplicação usar a base nova, execute as instruções `GRANT` das migrações de `packages/db/migrations`.
+4. Compare as contagens com o `manifest.json` antes de apontar a aplicação para a base nova.
+
+Este caminho ainda não foi ensaiado com a aplicação ligada. Ensaie-o no estágio `testing` antes de precisar dele.
+
+## 4. Acrescentar só as linhas da recolha que faltam
+
+Use este caminho quando a produção funciona, mas perdeu concursos, anúncios ou lotes. Só acrescenta: não apaga, não atualiza e não trunca nada. Os ficheiros SQL estão em `apps/backup/sql/`. Use o mesmo terminal nos passos todos; `<clone>` é o caminho absoluto do clone.
+
+**4.1 Repor a cópia numa base de trabalho**, no servidor descartável da secção 2:
 
 ```sh
-docker rm -f cairn-restore
-```
-
-## 4. Reposição em produção
-
-Só o responsável do produto a faz, à mão. Ensaie este procedimento no estágio `testing` antes da primeira reposição real.
-
-A reposição só acrescenta as linhas que faltam em produção. Não apaga, não atualiza e não trunca nenhuma tabela, porque as tabelas da web referenciam as públicas com `RESTRICT` ([Cópia de segurança](../reference/technical-design-now-discovery.md#irreversible-actions)). Os dois ficheiros SQL estão em `apps/backup/sql/` do clone.
-
-Faça os passos seguintes com o clone de `prumod` no commit da cópia e o servidor descartável da secção 3 ligado. Use o mesmo terminal em toda a secção 4: cada `export` fica definido nos passos seguintes. `<clone>` é o caminho absoluto da pasta desse clone, por exemplo `/home/operador/prumod`.
-
-**4.1 Repor a cópia numa base de trabalho.** Esta base fica no servidor descartável e não toca em produção:
-
-```sh
-cd <clone>
 export PGHOST=127.0.0.1 PGPORT=54399 PGUSER=postgres PGPASSWORD="$PGPW"
-createdb cairn_restore
-DATABASE_URL="postgresql://postgres:$PGPW@127.0.0.1:54399/cairn_restore" bun run db:migrate
-pg_restore --data-only --no-owner --exit-on-error --dbname cairn_restore ~/copias/AAAA-MM-DD/collection.dump
+createdb --template template0 cairn_restore
+pg_restore --no-owner --no-privileges --exit-on-error --dbname cairn_restore ~/copias/AAAA-MM-DD/database.dump
 ```
 
-**4.2 Exportar as sete tabelas para CSV.** Os ficheiros ficam numa pasta nova:
+**4.2 Exportar as sete tabelas da recolha para CSV:**
 
 ```sh
 mkdir ~/copias/AAAA-MM-DD/csv && cd ~/copias/AAAA-MM-DD/csv
 psql -X -v ON_ERROR_STOP=1 --dbname cairn_restore -f <clone>/apps/backup/sql/export-collection.sql
 ```
 
-**4.3 Inserir as linhas em falta em produção.** Defina no mesmo terminal as variáveis de produção. Elas substituem as do servidor descartável, incluindo `PGPORT=54399`. `PGSSLMODE=require` define-se só aqui, porque o servidor descartável não usa SSL. Defina `PGPASSWORD` sem a escrever na linha de comandos. O script abre e fecha a sua própria transação: se parar, nada fica gravado.
+**4.3 Inserir as linhas em falta em produção.** O script abre e fecha a sua própria transação: se parar, nada fica gravado.
 
 ```sh
 export PGHOST=<endpoint direto> PGPORT=5432 PGSSLMODE=require PGUSER=<dono da base> PGDATABASE=<base de produção>
 read -r -s PGPASSWORD && export PGPASSWORD
-cd ~/copias/AAAA-MM-DD/csv
 psql -X -v ON_ERROR_STOP=1 -f <clone>/apps/backup/sql/insert-missing-rows.sql
 ```
 
 - Resultado esperado: uma linha `INSERT 0 n` por tabela, depois `COMMIT`, e saída 0.
-- Se a saída tiver `Nothing was inserted`, nada foi gravado. Não repita sem investigar a causa. Abra uma issue com a mensagem completa.
+- Se a saída tiver `Nothing was inserted`, nada foi gravado. Não repita sem investigar a causa.
 
-**4.4 Verificar.** Depois da reposição, as contagens de produção têm de ser iguais ou maiores do que as do `manifest.json`.
-
-**4.5 Limpar.** Apague o servidor descartável e as variáveis:
+## Limpar
 
 ```sh
 docker rm -f cairn-restore
 unset PGHOST PGPORT PGSSLMODE PGUSER PGDATABASE PGPASSWORD PGPW
+rm -r ~/copias/AAAA-MM-DD
 ```
 
-## Retenção e alertas
+## Alertas
 
-- **Retenção.** Nada é apagado: todas as releases `backup-AAAA-MM-DD` ficam. A poda do desenho (as últimas 30 e a primeira de cada mês, só depois de um envio bem-sucedido) ainda não existe ([#345](https://github.com/prumod/prumod/issues/345)), e [apps/backup/workflow/daily-backup.yml](../../apps/backup/workflow/daily-backup.yml) diz o mesmo.
-- **Alerta por falha.** Um dia que falha (dump, verificação, publicação ou a base acima de 400 MB) deixa a execução do workflow em erro, e o GitHub envia o seu e-mail de execução falhada. Se o segredo `HEALTHCHECKS_PING_URL` estiver definido no repositório privado, o workflow também envia `/fail` ao Healthchecks.io.
-- **Alerta por falta.** Só o Healthchecks.io avisa de um dia em que o workflow nem chegou a correr (por exemplo, um workflow agendado que o GitHub desativou): cada envio verificado faz um ping, e a verificação (período de 24 h, tolerância de 2 h) avisa 26 h depois do último. Sem o segredo, nada avisa desse caso. Este repositório não verifica se o segredo existe.
-- **Tamanho.** A execução falha quando a base de dados ocupa mais de 400 MB, para avisar antes de o Neon Free (0,5 GB) deixar de aceitar escritas. Nesse dia não há cópia: o limite é verificado antes do dump.
+- **Falha.** Um dia que falha deixa a execução em erro, e o GitHub envia o seu e-mail. Com `HEALTHCHECKS_PING_URL`, o workflow também envia `/fail` ao Healthchecks.io.
+- **Falta.** Só o Healthchecks.io avisa de um dia em que o workflow nem chegou a correr, 26 h depois do último ping. Sem o segredo, nada avisa desse caso.
+- **Poda.** As cópias antigas só são apagadas depois de a nova estar guardada e lida de volta. Se as cópias pararem, nada é apagado.
+- **Repetição.** Uma segunda execução no mesmo dia não substitui a cópia completa desse dia. Se a primeira falhou a meio, a segunda refaz a cópia.
 
-## Se a verificação falhar
+## Se a execução falhar
 
-| Mensagem                                                          | Causa                                                    | O que fazer                                                                        |
-| ----------------------------------------------------------------- | -------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| `The dump's checksum does not match its manifest.`                | O ficheiro foi alterado ou descarregado mal.             | Descarregue a release de novo.                                                     |
-| `The dump holds tables that are not collection tables: …`         | A cópia tem dados de tabelas que não são da recolha.     | Não use a cópia. Abra uma issue com a mensagem completa.                           |
-| `The dump lacks collection tables: …`                             | A cópia não tem os dados de todas as tabelas da recolha. | Não use a cópia. Abra uma issue com a mensagem completa.                           |
-| `The restored row counts differ from the manifest: …`             | A cópia não repõe as linhas que o manifest diz.          | Não use a cópia. Abra uma issue com a mensagem completa.                           |
-| `The row counts fell below the previous backup: …`                | Há menos linhas do que na cópia anterior.                | Não repor sem investigar primeiro a causa.                                         |
-| `The migrations folder does not hold …`                           | O clone não tem a migração que o manifest nomeia.        | Atualize o clone para um commit que a contenha.                                    |
-| `The database uses … MB, above the 400.0 MB limit of the backup.` | A base de dados ocupa mais de 400 MB.                    | Veja o que ocupa o espaço, ou mude de plano, antes de o Neon Free chegar a 0,5 GB. |
+| Mensagem                                                          | Causa                                                                     | O que fazer                                                                                           |
+| ----------------------------------------------------------------- | ------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `permission denied for table …`                                   | Uma migração criou uma tabela sem `GRANT SELECT … TO cairn_backup`.       | Acrescente a permissão numa migração nova.                                                            |
+| `The dump's checksum does not match its manifest.`                | O ficheiro foi alterado ou descarregado mal.                              | Descarregue a cópia de novo.                                                                          |
+| `pg_restore exited with …. Its message is withheld: …`            | A reposição falhou. Os registos são públicos e a mensagem pode ter dados. | Faça as secções 1 e 2 à mão com uma cópia recente, com `pg_restore` direto, para ver a mensagem.      |
+| `The restored row counts differ from the manifest: …`             | A cópia não repõe as linhas que o manifest diz.                           | Não use a cópia. Abra uma issue com a mensagem completa.                                              |
+| `The row counts fell below the previous backup: …`                | Há menos linhas da recolha do que na cópia anterior.                      | Investigue primeiro a causa.                                                                          |
+| `The database uses … MB, above the 400.0 MB limit of the backup.` | A base de dados ocupa mais de 400 MB. Nesse dia não há cópia.             | Veja o que ocupa o espaço, ou mude de plano, antes de o Neon Free chegar a 0,5 GB.                    |
+| `… over the free limit of 9000000000. Nothing was uploaded.`      | As cópias podiam passar o espaço gratuito do R2. Nesse dia não há cópia.  | Guarde menos cópias: baixe `keep_daily` em `apps/backup/store.sh` e apague as mais antigas no bucket. |

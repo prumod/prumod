@@ -1,5 +1,8 @@
+import type { Log } from "@prumod/shared/log";
 import { isNotFound } from "@tanstack/react-router";
 import { createCsrfMiddleware, createMiddleware, createStart } from "@tanstack/react-start";
+import { createAlertClient } from "./compositionRoot.server.js";
+import { ENV } from "./env.server.js";
 import {
   failureFields,
   isHttpRefusal,
@@ -19,6 +22,14 @@ const identifyRequest = createMiddleware().server(async ({ request, handlerType,
   return result;
 });
 
+async function sendFailureAlert(log: Log) {
+  try {
+    await createAlertClient(ENV, log).send("server_request_failed");
+  } catch {
+    log.error("alert_send_failed", { alert: "server_request_failed" });
+  }
+}
+
 const reportFailure = createMiddleware({ type: "function" })
   .middleware([identifyRequest])
   .server(async ({ next, context, serverFnMeta }) => {
@@ -35,11 +46,15 @@ const reportFailure = createMiddleware({ type: "function" })
       )
         throw error;
 
-      requestLog(context.request).error("request_failed", {
+      const log = requestLog(context.request);
+
+      log.error("request_failed", {
         operation: serverFnMeta.name,
         durationMs: Math.round(performance.now() - started),
         ...failureFields(error),
       });
+
+      await sendFailureAlert(log);
 
       throw new RequestFailed();
     }

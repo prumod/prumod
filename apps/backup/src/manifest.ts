@@ -3,24 +3,25 @@ import { readFile } from "node:fs/promises";
 import { z } from "zod";
 
 export const collectionTables = [
-  "entidade_adjudicante",
-  "entidade_designacao",
-  "concurso",
-  "anuncio",
-  "lote",
-  "recolha",
-  "recolha_item",
+  "public.entidade_adjudicante",
+  "public.entidade_designacao",
+  "public.concurso",
+  "public.anuncio",
+  "public.lote",
+  "public.recolha",
+  "public.recolha_item",
 ] as const;
 
-export type CollectionTable = (typeof collectionTables)[number];
-
-export const dumpFileName = "collection.dump";
+export const dumpFileName = "database.dump";
 export const manifestFileName = "manifest.json";
 
 export const manifestSchema = z.object({
   date: z.iso.date(),
-  lastMigration: z.string().regex(/^\d{14}_.+$/),
-  rowCounts: z.record(z.enum(collectionTables), z.number().int().nonnegative()),
+  rowCounts: z
+    .record(z.string(), z.number().int().nonnegative())
+    .refine((counts) => collectionTables.every((table) => counts[table] !== undefined), {
+      message: "A collection table has no row count.",
+    }),
   checksum: z.string().regex(/^[0-9a-f]{64}$/),
 });
 
@@ -32,8 +33,14 @@ export function parseManifest(json: string): Manifest {
   return manifestSchema.parse(JSON.parse(json));
 }
 
-export function countsDropped(previous: RowCounts, current: RowCounts): CollectionTable[] {
-  return collectionTables.filter((table) => current[table] < previous[table]);
+export function countsDropped(previous: RowCounts, current: RowCounts): string[] {
+  return collectionTables.filter((table) => (current[table] ?? 0) < (previous[table] ?? 0));
+}
+
+export function countsDiffering(expected: RowCounts, actual: RowCounts): string[] {
+  return [...new Set([...Object.keys(expected), ...Object.keys(actual)])]
+    .filter((table) => expected[table] !== actual[table])
+    .sort();
 }
 
 export async function sha256Of(file: string): Promise<string> {

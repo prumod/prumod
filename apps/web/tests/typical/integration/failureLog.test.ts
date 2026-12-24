@@ -63,7 +63,7 @@ function expectNoQuery(text: string) {
 }
 
 describe("a failed database query", () => {
-  it("in a server function is one request_failed line under the answer's X-Request-ID", async () => {
+  it("in a server function is one request_failed line and one alert under the answer's X-Request-ID", async () => {
     const refused = await getServerFunction(application, "getConcurso", { cookie });
     const refusedId = refused.headers.get("x-request-id") ?? "";
 
@@ -80,9 +80,16 @@ describe("a failed database query", () => {
     expect(requestId).toMatch(uuid);
     expectNoQuery(body);
 
-    const lines = await linesOf(requestId);
+    const lines = await vi.waitFor(async () => {
+      const found = await linesOf(requestId);
 
-    expect(lines).toHaveLength(1);
+      expect(found).toHaveLength(2);
+
+      return found;
+    });
+
+    expect(lines[1]).toContain('"event":"assistant_alert"');
+    expect(lines[1]).toContain('"alert":"server_request_failed"');
     expect(lines[0]).toContain('"event":"request_failed"');
     expect(lines[0]).toContain('"operation":"getConversation"');
     expect(application.output()).not.toContain(refusedId);

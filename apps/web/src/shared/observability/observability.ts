@@ -101,6 +101,7 @@ export async function handleRequest(
         durationMs: Math.round(performance.now() - started),
         ...failureFields(error instanceof DependencyUnavailable ? error.cause : error),
       });
+
       response =
         error instanceof DependencyUnavailable
           ? Response.json({ status: "unavailable" }, { status: 503 })

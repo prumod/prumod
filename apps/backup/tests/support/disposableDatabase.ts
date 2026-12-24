@@ -1,25 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { readdir } from "node:fs/promises";
-import { fileURLToPath } from "node:url";
 import pg from "pg";
-
-export const migrationsFolder = fileURLToPath(
-  new URL("../../../../packages/db/migrations", import.meta.url),
-);
-
-export const newestMigration = await (async () => {
-  const entries = await readdir(migrationsFolder, { withFileTypes: true });
-
-  const newest = entries
-    .filter((entry) => entry.isDirectory() && /^\d{14}_.+$/.test(entry.name))
-    .map((entry) => entry.name)
-    .sort()
-    .at(-1);
-
-  if (newest === undefined) throw new Error("packages/db/migrations holds no migration folder.");
-
-  return newest;
-})();
 
 const rolePassword = "local-test-only";
 
@@ -30,13 +10,13 @@ export type TestDatabase = {
 };
 
 export const seededCounts = {
-  entidade_adjudicante: 1,
-  entidade_designacao: 1,
-  concurso: 1,
-  anuncio: 1,
-  lote: 2,
-  recolha: 1,
-  recolha_item: 1,
+  "public.entidade_adjudicante": 1,
+  "public.entidade_designacao": 1,
+  "public.concurso": 1,
+  "public.anuncio": 1,
+  "public.lote": 2,
+  "public.recolha": 1,
+  "public.recolha_item": 1,
 };
 
 function clusterUrl(database: string, role?: { name: string; password: string }): string {
@@ -77,6 +57,14 @@ export async function createTestDatabase(): Promise<TestDatabase> {
 
   if (!template) throw new Error("Run tests via the PostgreSQL test wrapper.");
 
+  return createDatabaseFrom(template);
+}
+
+export async function createEmptyDatabase(): Promise<TestDatabase> {
+  return createDatabaseFrom("template0");
+}
+
+async function createDatabaseFrom(template: string): Promise<TestDatabase> {
   const name = `prumod_backup_${randomUUID().replaceAll("-", "")}`;
 
   await withAdmin((client) =>

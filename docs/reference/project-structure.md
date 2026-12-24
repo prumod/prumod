@@ -127,10 +127,10 @@ packages/shared/src/<module>/        # runtime-independent cross-workspace code 
 packages/shared/scripts/             # the CAOP import, run by hand; not part of the package's public code
 tools/oxlint/anti-slop/               # vendored anti-slop Oxlint plugin (developer tooling)
 apps/backup/
-  src/                                # the daily dump, the restore check and the table-of-contents check (#270)
+  src/                                # the daily dump, the restore check of the whole database (#270, #497)
   sql/                                # export-collection.sql and insert-missing-rows.sql: the runbook's production restore
-  tests/                              # typical tests: connection, dump, restore check, procedure, workflows, classification
-  workflow/daily-backup.yml           # copied by hand to prumod/cairn-backups; it does not run in prumod
+  tests/                              # typical tests: connection, dump, restore check, procedure, storage, workflows
+  store.sh                            # encrypts, uploads to Cloudflare R2 and deletes the old copies; run by .github/workflows/daily-backup.yml
 apps/collector/
   src/main.ts                         # the hourly run (schemaBehind check, then the recolha), or `bun run replay`: the replay of the «por ler» items
   src/compositionRoot.ts                  # builds the collector with the real database and feed
@@ -148,9 +148,9 @@ apps/assistant/                       # the assistant origin: a local Bun servic
   tests/typical/                      # the role's grants and the handler against the test PostgreSQL
   tests/support/disposableDatabase.ts # its own copy of the disposable-database helper; no other app's source is imported
   dist/                               # `bun run --cwd apps/assistant build`; git-ignored
-apps/backup/                          # the daily backup, a GitHub Actions job in prumod/cairn-backups (its workflow: workflow/daily-backup.yml)
-  src/dump.ts, src/restoreCheck.ts    # the two CLIs; manifest, migrations, pgTool, collectionCounts, cli are their helpers
-  tests/typical/                      # manifest, migration copy, dump and restore check against the test PostgreSQL
+apps/backup/                          # the daily backup, run by .github/workflows/daily-backup.yml
+  src/dump.ts, src/restoreCheck.ts    # the two CLIs; manifest, rowCounts, storage, pgTool, connection, cli are their helpers
+  tests/typical/                      # manifest, dump, restore check and storage; the database ones use the test PostgreSQL
   tests/support/disposableDatabase.ts # clones the wrapper's migrated template as cairn_backup
 tests/system/                         # system tests that cross both apps (`lotes-within-the-radius.feature.test.ts`, `alteracoes-and-warnings.feature.test.ts`)
 features/<capability>/<use-case>.feature  # root contracts (Playwright-BDD; @backend ones in Vitest)
