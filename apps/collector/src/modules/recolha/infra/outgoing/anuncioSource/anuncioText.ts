@@ -537,8 +537,9 @@ function parseWithoutContractType(
 
   const designacao = freeFormDesignacao(lines);
 
-  if (designacao === null || !namesAnEmpreitada(designacao, freeFormObjeto(lines)))
-    return ok({ kind: "outroContrato" });
+  if (designacao === null) return err(new NoContractType());
+
+  if (!namesAnEmpreitada(designacao, freeFormObjeto(lines))) return ok({ kind: "outroContrato" });
 
   if (text.includes("\u0000")) return err(new NulCharacter());
 
