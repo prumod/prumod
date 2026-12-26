@@ -41,11 +41,15 @@ export class InMemoryLoteRepositorySpy extends Spy<LoteRepository> implements Lo
 
     const wanted = new Set(ids);
 
+    const plataformaByConcurso = new Map(
+      this.concursos.map((concurso) => [concurso.id, concurso.plataforma] as const),
+    );
+
     return this.lotes
       .filter((lote) => wanted.has(lote.id))
       .map((lote) => ({
         ...this.forCompany(companyId, lote),
-        plataforma: this.concursos.find((each) => each.id === lote.concurso.id)?.plataforma ?? null,
+        plataforma: plataformaByConcurso.get(lote.concurso.id) ?? null,
       }));
   }
 
@@ -124,6 +128,19 @@ export class InMemoryLoteRepositorySpy extends Spy<LoteRepository> implements Lo
     this.record("findConcursoSummaries", ids);
 
     const wanted = new Set(ids);
+    const lotesByConcurso = new Map<string, PublicLoteReadModel[]>();
+
+    for (const lote of this.lotes) {
+      if (!wanted.has(lote.concurso.id)) continue;
+
+      const list = lotesByConcurso.get(lote.concurso.id);
+
+      if (list === undefined) {
+        lotesByConcurso.set(lote.concurso.id, [lote]);
+      } else {
+        list.push(lote);
+      }
+    }
 
     return this.concursos
       .filter((concurso) => wanted.has(concurso.id))
@@ -131,17 +148,15 @@ export class InMemoryLoteRepositorySpy extends Spy<LoteRepository> implements Lo
         id: concurso.id,
         titulo: concurso.titulo,
         anuncios: concurso.anuncios.map((anuncio) => ({ id: anuncio.id, numero: anuncio.numero })),
-        lotes: this.lotes
-          .filter((lote) => lote.concurso.id === concurso.id)
-          .map((lote) => ({
-            id: lote.id,
-            numero: lote.numero,
-            placeKind: lote.placeKind,
-            placeId: lote.placeId,
-            distritoCode: lote.distritoCode,
-            latitude: lote.latitude,
-            longitude: lote.longitude,
-          })),
+        lotes: (lotesByConcurso.get(concurso.id) ?? []).map((lote) => ({
+          id: lote.id,
+          numero: lote.numero,
+          placeKind: lote.placeKind,
+          placeId: lote.placeId,
+          distritoCode: lote.distritoCode,
+          latitude: lote.latitude,
+          longitude: lote.longitude,
+        })),
       }));
   }
 
