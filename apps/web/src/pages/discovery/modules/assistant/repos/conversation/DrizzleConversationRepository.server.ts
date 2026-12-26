@@ -10,6 +10,7 @@ import {
   isNotNull,
   isNull,
   lte,
+  max,
   notInArray,
   or,
   sql,
@@ -247,6 +248,11 @@ export class DrizzleConversationRepository implements ConversationRepository {
       ownerUserId,
     );
 
+    const lastPosition = this.db
+      .select({ position: max(conversationMessageTable.position) })
+      .from(conversationMessageTable)
+      .where(inArray(conversationMessageTable.conversationId, conversations));
+
     const [usageRows, conversationRows, messageRows, summaryRows, runRows, stepRows] =
       await this.db.batch([
         this.db
@@ -270,7 +276,15 @@ export class DrizzleConversationRepository implements ConversationRepository {
         this.db
           .select()
           .from(conversationMessageTable)
-          .where(inArray(conversationMessageTable.conversationId, conversations))
+          .where(
+            and(
+              inArray(conversationMessageTable.conversationId, conversations),
+              or(
+                inArray(conversationMessageTable.id, uncoveredMessages),
+                eq(conversationMessageTable.position, lastPosition),
+              ),
+            ),
+          )
           .orderBy(asc(conversationMessageTable.position)),
         summary,
         this.db
