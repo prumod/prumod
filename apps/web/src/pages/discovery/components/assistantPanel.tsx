@@ -1,44 +1,26 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Fragment, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useActor } from "@xstate/react";
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, type FormEvent } from "react";
 import type { StepOutcome } from "../../../shared/actions/actions.js";
-import {
-  DiscoveryView,
-  viewDtoOf,
-  type DiscoveryViewDto,
-  type Screen,
-} from "../../../shared/modules/discovery/discovery.js";
+import type { DiscoveryView } from "../../../shared/modules/discovery/discovery.js";
 import type {
   CommentItemView,
   ContextItemView,
   ConversationMessageView,
   ConversationStepView,
-  ConversationView,
   DataChangeView,
 } from "../modules/assistant/assistant.js";
-import { confirmChanges } from "../modules/assistant/useCases/confirmChanges/confirmChanges.controller.js";
 import { getConversation } from "../modules/assistant/useCases/getConversation/getConversation.controller.js";
-import { newConversation } from "../modules/assistant/useCases/newConversation/newConversation.controller.js";
-import { revert } from "../modules/assistant/useCases/revert/revert.controller.js";
-import {
-  sendMessage,
-  type SendMessageOutputDto,
-} from "../modules/assistant/useCases/sendMessage/sendMessage.controller.js";
-import {
-  answersToSend,
-  attachedItemIds,
-  changesWhatIsShown,
-  staleAfterConfirm,
-  dataKeysOf,
-  staleAfterFailedRequest,
-  staleAfterSend,
-  supersededPending,
-  tooManyItemsRefusal,
-} from "./assistantAnswers.js";
+import { attachedItemIds } from "./assistantAnswers.js";
+import { createAssistantPanelMachine, type AssistantViewChange } from "./assistantPanelMachine.js";
+import { createAssistantPanelRequests } from "./assistantPanelRequests.js";
 import { ConfirmDelete } from "./context/confirmDelete.js";
 import { contextOperations } from "./context/contextOperations.js";
 import { ContextList, contextQueryKey } from "./context/contextList.js";
 import { CommentMessage, SentItems } from "./sentItems.js";
 import { SuggestedRequests } from "./suggestedRequests.js";
+
+export type { AssistantViewChange };
 
 const stepOutcomeTone = {
   applied: "text-accent",
@@ -263,15 +245,6 @@ function MessageTurn({
   );
 }
 
-type Asking =
-  | { readonly kind: "revert"; readonly message: ConversationMessageView }
-  | { readonly kind: "new" };
-
-export type AssistantViewChange = {
-  readonly view: DiscoveryView;
-  readonly screen: Screen | null;
-};
-
 export function AssistantPanel({
   demo,
   view,
@@ -282,37 +255,39 @@ export function AssistantPanel({
   readonly onShow: (result: AssistantViewChange) => void | Promise<void>;
 }) {
   const queryClient = useQueryClient();
-  const shown = useRef(view);
-  const mounted = useRef(true);
-  const [offered, setOffered] = useState<AssistantViewChange | null>(null);
-  const offer = useRef<AssistantViewChange | null>(null);
-
-  function setOfferedResult(result: AssistantViewChange | null) {
-    offer.current = result;
-    setOffered(result);
-  }
+  const onShowRef = useRef(onShow);
 
   useLayoutEffect(() => {
-    shown.current = view;
-  }, [view]);
+    onShowRef.current = onShow;
+  }, [onShow]);
+
+  const machine = useMemo(
+    () => createAssistantPanelMachine(createAssistantPanelRequests(queryClient, demo)),
+    [queryClient, demo],
+  );
+
+  const [snapshot, send, actorRef] = useActor(machine, {
+    input: { demo, view },
+  });
+
+  useLayoutEffect(() => {
+    send({ type: "view.change", view });
+  }, [send, view]);
 
   useEffect(() => {
-    mounted.current = true;
+    const subscription = actorRef.on("show", (event) => {
+      void onShowRef.current(event.result);
+    });
 
     return () => {
-      mounted.current = false;
+      subscription.unsubscribe();
     };
-  }, []);
+  }, [actorRef]);
 
-  const [draft, setDraft] = useState("");
-  const [notice, setNotice] = useState<string | null>(null);
-  const [pendingText, setPendingText] = useState<string | null>(null);
-  const [answers, setAnswers] = useState<ReadonlyMap<string, boolean>>(new Map());
-  const [opened, setOpened] = useState<CommentItemView | null>(null);
-  const [asking, setAsking] = useState<Asking | null>(null);
-
-  const [demoMessages, setDemoMessages] = useState<readonly ConversationMessageView[]>([]);
   const demoLog = useRef<HTMLDivElement>(null);
+
+  const { draft, pendingText, notice, answers, opened, asking, offered, demoMessages } =
+    snapshot.context;
 
   useLayoutEffect(() => {
     const log = demoLog.current;
@@ -332,205 +307,8 @@ export function AssistantPanel({
     queryFn: () => contextOperations.load(),
   });
 
-  function showReply(
-    reply: { readonly view: DiscoveryViewDto; readonly screen: Screen | null },
-    sent: DiscoveryView,
-  ) {
-    const result: AssistantViewChange = {
-      view: DiscoveryView.of(reply.view.search, reply.view.selection),
-      screen: reply.screen,
-    };
-
-    if (!changesWhatIsShown(result, sent) || !mounted.current) return;
-
-    if (DiscoveryView.same(shown.current, sent)) void onShow(result);
-    else setOfferedResult(result);
-  }
-
-  const send = useMutation({
-    gcTime: demo ? 0 : undefined,
-    mutationFn: async (payload: {
-      text: string;
-      position: number;
-      sent: DiscoveryView;
-      itemIds: readonly string[];
-    }) =>
-      sendMessage({
-        data: {
-          text: payload.text,
-          itemIds: [...payload.itemIds],
-          view: viewDtoOf(payload.sent),
-          position: payload.position,
-        },
-      }),
-    onSuccess: (response: SendMessageOutputDto, variables) => {
-      setPendingText(null);
-
-      if (response.kind === "replied") {
-        showReply(response, variables.sent);
-        setDraft("");
-        setNotice(null);
-
-        if (demo) {
-          setDemoMessages((previous) => [...previous, response.message]);
-
-          return;
-        }
-
-        for (const queryKey of dataKeysOf(staleAfterSend(response)))
-          void queryClient.invalidateQueries({ queryKey });
-
-        setAnswers(new Map());
-        queryClient.setQueryData<ConversationView>(["assistantConversation"], (previous) => ({
-          messages: [...supersededPending(previous?.messages ?? []), response.message],
-          sent: previous?.sent ?? [],
-          nextPosition: response.nextPosition,
-          summarizedThrough: response.summarizedThrough,
-          mode: previous?.mode ?? "confirm",
-        }));
-
-        return;
-      }
-
-      setDraft(variables.text);
-      setNotice(response.message);
-
-      if (demo) return;
-
-      for (const queryKey of dataKeysOf(staleAfterSend(response)))
-        void queryClient.invalidateQueries({ queryKey });
-    },
-    onSettled: () => {
-      if (demo) return;
-
-      void queryClient.invalidateQueries({ queryKey: contextQueryKey });
-      void queryClient.invalidateQueries({ queryKey: ["assistantConversation"] });
-    },
-    onError: (error, variables) => {
-      setPendingText(null);
-      setDraft(variables.text);
-
-      if (!demo) {
-        for (const queryKey of dataKeysOf(staleAfterFailedRequest()))
-          void queryClient.invalidateQueries({ queryKey });
-      }
-
-      if (error instanceof Response && error.status === 409) {
-        setNotice("A conversa foi atualizada por outro pedido. Tente novamente.");
-
-        return;
-      }
-
-      setNotice("Não foi possível enviar o pedido ao assistente.");
-    },
-  });
-
-  const confirm = useMutation({
-    mutationFn: async (payload: {
-      answers: ReadonlyMap<string, boolean>;
-      message: ConversationMessageView;
-      sent: DiscoveryView;
-    }) =>
-      confirmChanges({
-        data: {
-          answers: answersToSend(payload.message, payload.answers),
-          view: viewDtoOf(payload.sent),
-          position: payload.message.nextRunPosition,
-        },
-      }),
-    onSuccess: (response, variables) => {
-      setAnswers(new Map());
-      setNotice(null);
-
-      showReply(response, variables.sent);
-
-      for (const queryKey of staleAfterConfirm(response.message))
-        void queryClient.invalidateQueries({ queryKey });
-
-      queryClient.setQueryData<ConversationView>(["assistantConversation"], (previous) => ({
-        messages: (previous?.messages ?? []).map((each) =>
-          each.id === response.message.id ? response.message : each,
-        ),
-        sent: previous?.sent ?? [],
-        nextPosition: response.nextPosition,
-        summarizedThrough: response.summarizedThrough,
-        mode: previous?.mode ?? "confirm",
-      }));
-    },
-    onError: (error) => {
-      setAnswers(new Map());
-
-      for (const queryKey of staleAfterFailedRequest())
-        void queryClient.invalidateQueries({ queryKey });
-
-      setNotice(
-        error instanceof Response && error.status === 409
-          ? "A conversa foi atualizada por outro pedido. Tente novamente."
-          : "Houve um erro ao enviar a resposta ao assistente. O painel mostra o que ficou guardado.",
-      );
-    },
-  });
-
-  function refreshConversation() {
-    return Promise.all([
-      queryClient.invalidateQueries({ queryKey: contextQueryKey }),
-      queryClient.invalidateQueries({ queryKey: ["assistantConversation"] }),
-    ]);
-  }
-
-  const reverting = useMutation({
-    mutationFn: (payload: { position: number }) => revert({ data: { position: payload.position } }),
-    onSuccess: ({ text }) => {
-      setDraft(text);
-      setNotice(null);
-      setAnswers(new Map());
-      setOpened(null);
-      setOfferedResult(null);
-
-      return refreshConversation();
-    },
-    onError: (error) => {
-      setNotice(
-        error instanceof Response && error.status === 409
-          ? "A conversa foi atualizada por outro pedido. Tente novamente."
-          : "Não foi possível reverter a conversa.",
-      );
-
-      void refreshConversation();
-    },
-  });
-
-  const starting = useMutation({
-    mutationFn: () => newConversation(),
-    onSuccess: () => {
-      setNotice(null);
-      setAnswers(new Map());
-      setOpened(null);
-      setOfferedResult(null);
-      queryClient.setQueryData<ConversationView>(["assistantConversation"], (previous) => ({
-        messages: [],
-        sent: [],
-        nextPosition: 1,
-        summarizedThrough: null,
-        mode: previous?.mode ?? "confirm",
-      }));
-
-      return refreshConversation();
-    },
-    onError: (error) => {
-      setNotice(
-        error instanceof Response && error.status === 409
-          ? "A conversa foi atualizada por outro pedido. Tente novamente."
-          : "Não foi possível começar uma nova conversa.",
-      );
-
-      void refreshConversation();
-    },
-  });
-
-  const isWorking =
-    send.isPending || confirm.isPending || reverting.isPending || starting.isPending;
-
+  const isWorking = !snapshot.matches("idle");
+  const isConfirming = snapshot.matches("confirming");
   const cannotSend = isWorking || (!demo && (conversation.isPending || context.isPending));
   const saved = demo ? undefined : conversation.data;
   const messages = demo ? demoMessages : (saved?.messages ?? []);
@@ -541,53 +319,14 @@ export function AssistantPanel({
     (saved?.sent ?? []).map((group) => [group.messageId, group.items] as const),
   );
 
-  function answer(message: ConversationMessageView, stepId: string, confirmed: boolean) {
-    const next = new Map(answers).set(stepId, confirmed);
-    const pending = message.steps.filter((step) => step.confirmation === "pending");
-
-    setAnswers(next);
-
-    if (pending.every((step) => next.has(step.id)))
-      confirm.mutate({ answers: next, message, sent: view });
-  }
-
   function submit(text: string) {
     if (cannotSend) return;
 
-    const trimmed = text.trim();
-
-    if (trimmed.length === 0) {
-      setNotice("Escreva um pedido antes de enviar.");
-
-      return;
-    }
-
-    const itemIds = demo ? [] : attachedItemIds(context.data);
-
-    if (itemIds === undefined) {
-      setNotice("O contexto ainda não carregou. Tente de novo.");
-
-      return;
-    }
-
-    const refusal = tooManyItemsRefusal(itemIds.length);
-
-    if (refusal !== null) {
-      setNotice(refusal);
-
-      return;
-    }
-
-    setNotice(null);
-    setOfferedResult(null);
-    setPendingText(trimmed);
-    setDraft("");
-
-    send.mutate({
-      text: trimmed,
+    send({
+      type: "submit",
+      text,
       position: nextPosition,
-      sent: view,
-      itemIds,
+      itemIds: demo ? [] : attachedItemIds(context.data),
     });
   }
 
@@ -596,22 +335,14 @@ export function AssistantPanel({
     submit(draft);
   }
 
-  function chooseSuggestion(text: string) {
-    submit(text);
-  }
-
   function startConversation() {
-    if (!demo) {
-      setAsking({ kind: "new" });
+    if (demo) {
+      send({ type: "demo.reset" });
 
       return;
     }
 
-    send.reset();
-    setDemoMessages([]);
-    setNotice(null);
-    setDraft("");
-    setOfferedResult(null);
+    send({ type: "new.ask" });
   }
 
   const showSuggestions =
@@ -634,9 +365,7 @@ export function AssistantPanel({
         </button>
       </div>
 
-      {showSuggestions ? (
-        <SuggestedRequests disabled={cannotSend} onChoose={chooseSuggestion} />
-      ) : null}
+      {showSuggestions ? <SuggestedRequests disabled={cannotSend} onChoose={submit} /> : null}
 
       {demo ? (
         <p className="m-0 px-3 py-2 text-xs text-muted">
@@ -655,17 +384,14 @@ export function AssistantPanel({
               : "Vai apagar a conversa atual. O contexto por enviar mantém-se."
           }
           confirmLabel={asking.kind === "revert" ? "Reverter conversa" : "Nova conversa"}
-          onConfirm={() => {
-            if (asking.kind === "revert") reverting.mutate({ position: asking.message.position });
-            else starting.mutate();
-
-            setAsking(null);
-          }}
-          onCancel={() => setAsking(null)}
+          onConfirm={() => send({ type: "asking.confirm" })}
+          onCancel={() => send({ type: "asking.cancel" })}
         />
       )}
 
-      {opened === null ? null : <CommentViewer comment={opened} onClose={() => setOpened(null)} />}
+      {opened === null ? null : (
+        <CommentViewer comment={opened} onClose={() => send({ type: "comment.close" })} />
+      )}
 
       <div
         ref={demo ? demoLog : undefined}
@@ -696,16 +422,18 @@ export function AssistantPanel({
               answers={answers}
               disabled={isWorking}
               onAnswer={
-                demo ? undefined : (stepId, confirmed) => answer(message, stepId, confirmed)
+                demo
+                  ? undefined
+                  : (stepId, confirmed) => send({ type: "answer", message, stepId, confirmed })
               }
-              onOpenComment={setOpened}
-              onRevert={demo ? undefined : () => setAsking({ kind: "revert", message })}
+              onOpenComment={(comment) => send({ type: "comment.open", comment })}
+              onRevert={demo ? undefined : () => send({ type: "revert.ask", message })}
             />
             {message.position === summarizedThrough ? <SummaryNote /> : null}
           </Fragment>
         ))}
 
-        {pendingText !== null || confirm.isPending ? (
+        {pendingText !== null || isConfirming ? (
           <div className="flex flex-col gap-2">
             {pendingText === null ? null : (
               <div className="max-w-[85%] self-end rounded-[10px] rounded-br-[3px] bg-accent px-2.5 py-2 text-xs whitespace-pre-wrap break-words text-onaccent">
@@ -728,14 +456,7 @@ export function AssistantPanel({
           </span>
           <button
             type="button"
-            onClick={() => {
-              const taken = offer.current;
-
-              if (taken === null) return;
-
-              setOfferedResult(null);
-              void onShow(taken);
-            }}
+            onClick={() => send({ type: "offer.take" })}
             className="h-7 shrink-0 cursor-pointer rounded-[7px] border border-accent bg-accent px-3 py-0 text-xs font-medium text-onaccent"
           >
             Mostrar o resultado do assistente
@@ -752,11 +473,7 @@ export function AssistantPanel({
             autoComplete="off"
             disabled={isWorking}
             value={draft}
-            onChange={(event) => {
-              setDraft(event.target.value);
-
-              if (notice !== null) setNotice(null);
-            }}
+            onChange={(event) => send({ type: "draft.change", value: event.target.value })}
             className="h-8 flex-1 rounded-[7px] border border-line bg-panel2 px-2.5 py-0 text-xs text-fg focus:border-accent disabled:opacity-60"
           />
           <button
