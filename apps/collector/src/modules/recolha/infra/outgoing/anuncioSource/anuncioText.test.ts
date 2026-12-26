@@ -356,6 +356,14 @@ describe("parseAnuncioText", () => {
     );
   });
 
+  it("cannot read a text that is only a procedure header", () => {
+    expectUnreadable(
+      readText("PARTE L | CONTRATOS PÚBLICOS\nAnúncio de procedimento n.º 28969/2026\n", "1"),
+      NoContractType,
+      "noContractType",
+    );
+  });
+
   it("cannot read an empreitada without identity", () => {
     expectUnreadable(
       readText(
