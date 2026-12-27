@@ -308,7 +308,7 @@ async function learnListLotesRequest(
     await addSessionCookies(context, ORIGIN, cookies);
     const page = await context.newPage();
 
-    const listLotesPath = "/_serverFn/" + serverFunctionId("listLotes");
+    const listLotesPath = "/_serverFn/" + serverFunctionId("listLotesAsJson");
 
     const requested = page.waitForRequest(
       (each) => each.method() === "GET" && new URL(each.url()).pathname === listLotesPath,

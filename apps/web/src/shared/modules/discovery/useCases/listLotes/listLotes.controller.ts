@@ -20,7 +20,7 @@ type JsonValue =
   | readonly JsonValue[]
   | { readonly [key: string]: JsonValue };
 
-const listLotes = createServerFn({ method: "GET" })
+const listLotesAsJson = createServerFn({ method: "GET" })
   .validator(discoverySearchSchema)
   .handler(async ({ data }) => {
     const runtime = getRuntime();
@@ -42,9 +42,9 @@ const listLotes = createServerFn({ method: "GET" })
   });
 
 export async function fetchListLotes(
-  options: Parameters<typeof listLotes>[0],
+  options: Parameters<typeof listLotesAsJson>[0],
 ): Promise<ListLotesOutputDto> {
-  const response = await listLotes(options);
+  const response = await listLotesAsJson(options);
 
   return response.json();
 }

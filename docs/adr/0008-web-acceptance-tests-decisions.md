@@ -84,7 +84,7 @@ Applies to: `e2e/assistant-data-changes.steps.ts` (`LearnedRequest`), `e2e/rever
 
 #### Server function requests are picked by content or id
 
-The page makes other requests first, such as its sign-in options, so `listLotes` is picked by its compiled server function id. `getConversation` is the only answer that carries `nextPosition`.
+The page makes other requests first, such as its sign-in options, so `listLotesAsJson` is picked by its compiled server function id. `getConversation` is the only answer that carries `nextPosition`.
 
 Applies to: `e2e/discovery.steps.ts` (`listLotesPath`), `e2e/assistant.steps.ts`
 
