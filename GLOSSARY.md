@@ -28,21 +28,31 @@ _Evitar_: procedimento, obra (no sentido de concurso), oportunidade
 _Fonte_: [CCP, art. 16.º, n.º 1 (tipos de procedimento), p. 24](https://nca.tecnico.ulisboa.pt/files/sites/35/ccp_vdl_78_2022.pdf#page=24); [CCP, art. 130.º (publicação por anúncio), p. 77](https://nca.tecnico.ulisboa.pt/files/sites/35/ccp_vdl_78_2022.pdf#page=77)
 
 **Anúncio**:
-Uma publicação no Diário da República sobre um concurso. A alteração de um anúncio, incluindo a retificação de um erro, publica outro anúncio completo do mesmo concurso, que identifica o anúncio que altera.
+Uma publicação no Diário da República sobre um concurso. Cada anúncio tem um identificador próprio. O mesmo concurso pode ter um anúncio inicial e vários anúncios de alteração.
 _Evitar_: concurso (no sentido de publicação), declaração de retificação, aviso de prorrogação
 _Fonte_: [CCP, art. 130.º, p. 77](https://nca.tecnico.ulisboa.pt/files/sites/35/ccp_vdl_78_2022.pdf#page=77); [Portaria n.º 318-A/2023, art. 7.º, n.os 1 e 2, pp. 3–4](https://www.base.gov.pt/Base4/media/zc2fe1uw/portaria-318-a_2023_anuncios.pdf#page=3)
 
-**Alteração do anúncio**:
-Um anúncio novo e completo do mesmo concurso que substitui o anterior e diz que secções mudaram e porquê. A retificação de um erro é uma alteração.
+**Anúncio inicial**:
+A primeira publicação do concurso no Diário da República. Continua disponível mesmo que o concurso venha a ter anúncios de alteração.
+
+**Anúncio de alteração**:
+Nova publicação que apresenta o anúncio completo do mesmo concurso com as alterações ou retificações efetuadas. Identifica o anúncio anterior, as secções que mudaram e o motivo da mudança. Pode alterar o anúncio inicial ou outro anúncio de alteração.
+_Fonte_: [Portaria n.º 318-A/2023, art. 7.º, n.º 2, p. 4](https://files.diariodarepublica.pt/1s/2023/10/20701/0000200016.pdf#page=4)
+
+**Alteração**:
+A mudança que um anúncio de alteração introduz nos dados publicados sobre o concurso, por exemplo, a prorrogação do prazo de entrega. No Prumod, o termo também abrange a retificação de um erro.
 _Evitar_: retificação (no sentido de qualquer alteração), declaração de retificação, aviso de prorrogação
 _Fonte_: [Portaria n.º 318-A/2023, art. 7.º, n.os 1 e 2, pp. 3–4](https://files.diariodarepublica.pt/1s/2023/10/20701/0000200016.pdf#page=3); [Anexo I, secção 31 (Alteração/anulação), p. 11](https://files.diariodarepublica.pt/1s/2023/10/20701/0000200016.pdf#page=11)
+
+**Anúncio atual**:
+O anúncio que o Prumod usa para apresentar os dados vigentes do concurso. É o anúncio inicial até surgir um anúncio de alteração. Se houver vários anúncios que nenhum outro altera, prevalece o último publicado. A ordem de recolha é irrelevante.
 
 **Recolha**:
 A leitura automática, pelo Prumod, dos anúncios que o Diário da República publica numa data. Cada data de publicação tem uma recolha, com um de quatro estados: correu com concursos, correu sem concursos, falhou ou ainda não correu. Uma recolha que falhou não é uma data sem concursos.
 _Evitar_: scraping, importação, sincronização
 
 **Prazo de entrega**:
-A data e a hora limite para apresentar propostas, tal como as indica o anúncio mais recente do concurso. Uma proposta apresentada depois desse instante é excluída. Não é o prazo de execução.
+A data e a hora limite para apresentar propostas, tal como as indica o anúncio atual do concurso. Uma proposta apresentada depois desse instante é excluída. Não é o prazo de execução.
 _Evitar_: prazo de submissão, data de entrega (sem a hora)
 _Fonte_: [CCP, art. 146.º, n.º 2, alínea a), p. 82](https://nca.tecnico.ulisboa.pt/files/sites/35/ccp_vdl_78_2022.pdf#page=82); [CCP, art. 470.º, n.º 3, p. 189](https://nca.tecnico.ulisboa.pt/files/sites/35/ccp_vdl_78_2022.pdf#page=189)
 
@@ -51,7 +61,7 @@ O preço base sem IVA de um lote, tal como o anúncio o indica: o máximo que a 
 _Evitar_: valor da obra, preço base, custo
 
 **Estado do concurso**:
-A situação de um concurso que a descoberta mostra e filtra: «Intenção de cancelamento» quando uma alteração do anúncio tem esse motivo, que prevalece sobre o prazo de entrega; senão, «Aberto» enquanto o prazo de entrega não passou, «Prazo terminado» depois, e «Prazo não indicado» quando o anúncio não o indica. Depois do prazo, o procedimento continua; só terminou o prazo de entrega.
+A situação de um concurso que a descoberta mostra e filtra: «Intenção de cancelamento» quando um anúncio de alteração indica esse motivo, que prevalece sobre o prazo de entrega; senão, «Aberto» enquanto o prazo de entrega não passou, «Prazo terminado» depois, e «Prazo não indicado» quando o anúncio não o indica. Depois do prazo, o procedimento continua; só terminou o prazo de entrega.
 _Evitar_: concurso fechado, concurso encerrado, concurso ativo, concurso aberto (no sentido de concurso em consulta)
 _Fonte_: [PRD #104](https://github.com/prumod/prumod/issues/104), regras 16 e 17; [Where do the lote filters, estado and sort run?](https://github.com/prumod/prumod/issues/195)
 
@@ -80,8 +90,13 @@ _Evitar_: cliente, entidade
 _Fonte_: [CCP, art. 2.º (entidades adjudicantes), p. 15](https://nca.tecnico.ulisboa.pt/files/sites/35/ccp_vdl_78_2022.pdf#page=15); [Portaria n.º 318-A/2023, Anexo I, secção 1, p. 5](https://files.diariodarepublica.pt/1s/2023/10/20701/0000200016.pdf#page=5) e [secção 9, p. 7](https://files.diariodarepublica.pt/1s/2023/10/20701/0000200016.pdf#page=7)
 
 **Lote**:
-Uma parte de um concurso que dá origem à sua própria empreitada. Um concurso sem lotes tem um único lote. O lote é o mesmo em todas as alterações do anúncio: identifica-se no seu concurso pelo número que o anúncio dá, o «Identificador do Lote» (por exemplo LOT-0002 é o lote 2), e não pela posição na lista.
-_Fonte_: [CCP, art. 46.º-A, n.º 1, p. 40](https://nca.tecnico.ulisboa.pt/files/sites/35/ccp_vdl_78_2022.pdf#page=40); [n.º 5, p. 41](https://nca.tecnico.ulisboa.pt/files/sites/35/ccp_vdl_78_2022.pdf#page=41); [art. 73.º, n.º 2, p. 55](https://nca.tecnico.ulisboa.pt/files/sites/35/ccp_vdl_78_2022.pdf#page=55). Que cada lote dá a sua própria empreitada é uma inferência destes artigos. Identificador: [eForms, «Procedure, Group of Lots, Lot & Part related information»](https://docs.ted.europa.eu/eforms/latest/schema/procedure-lot-part-information.html#_introduction) («the same Lot will have the same technical identifier from the start to the end of the procurement procedure»); [What does the Concurso aggregate protect during collection?](https://github.com/prumod/prumod/issues/205#issuecomment-6723174112).
+Uma parte de um concurso que dá origem à sua própria empreitada. Um concurso sem lotes tem um único lote. O lote é o mesmo em todas as alterações do anúncio: identifica-se no seu concurso pelo número que o anúncio dá, o «Identificador do Lote» (por exemplo LOT-0002 é o lote 2), e não pela posição na lista. Um número ou nome de lote escrito na descrição pode ser uma referência interna ou de outro plano de obras; não cria por si só um lote filho.
+_Fonte_: [CCP, art. 46.º-A, n.º 1, p. 40](https://nca.tecnico.ulisboa.pt/files/sites/35/ccp_vdl_78_2022.pdf#page=40); [n.º 5, p. 41](https://nca.tecnico.ulisboa.pt/files/sites/35/ccp_vdl_78_2022.pdf#page=41); [art. 73.º, n.º 2, p. 55](https://nca.tecnico.ulisboa.pt/files/sites/35/ccp_vdl_78_2022.pdf#page=55); [Anúncio de procedimento n.º 29542/2026, secção 6](https://files.diariodarepublica.pt/cp_hora/2026/12/244/419980041.pdf). Que cada lote dá a sua própria empreitada é uma inferência destes artigos. Identificador: [eForms, «Procedure, Group of Lots, Lot & Part related information»](https://docs.ted.europa.eu/eforms/latest/schema/procedure-lot-part-information.html#_introduction) («the same Lot will have the same technical identifier from the start to the end of the procurement procedure»); [What does the Concurso aggregate protect during collection?](https://github.com/prumod/prumod/issues/205#issuecomment-6723174112).
+
+**Grupo de lotes**:
+Um agrupamento opcional de pelo menos dois lotes do mesmo concurso, identificado separadamente dos lotes. O grupo serve para definir uma combinação ou limite de adjudicação; não é um lote, não dá origem por si só a uma empreitada e não contém outros grupos.
+_Evitar_: lote principal, lote pai, lote interno, lote filho
+_Fonte_: [Portaria n.º 318-A/2023, Anexo I, campos 6.11–6.11.2, p. 11](https://files.diariodarepublica.pt/1s/2023/10/20701/0000200016.pdf#page=11); [eForms, «Procedure, Group of Lots, Lot & Part related information»](https://docs.ted.europa.eu/eforms/latest/schema/procedure-lot-part-information.html#_introduction) (a group contains at least two Lots and is a separate object).
 
 **Empreitada**:
 O contrato para executar uma obra.
