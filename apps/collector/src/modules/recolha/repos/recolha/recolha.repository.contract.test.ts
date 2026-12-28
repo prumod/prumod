@@ -176,6 +176,23 @@ function contract(name: string, createHarness: () => Promise<Harness>) {
       expect(await harness.repository.countItems("2026-12-02", "porLer")).toBe(0);
     });
 
+    it("increments attempts exactly when 50 requests save the same item concurrently", async () => {
+      await inBatch(harness, (batch) => harness.repository.start("2026-12-02", morning, batch));
+
+      await Promise.all(
+        Array.from({ length: 50 }, (_, index) =>
+          inBatch(harness, (batch) =>
+            harness.repository.saveItem(
+              item("419900050", { lastAttemptAt: new Date(morning.getTime() + index) }),
+              batch,
+            ),
+          ),
+        ),
+      );
+
+      expect((await harness.repository.findItem("dr", "419900050"))?.attempts).toBe(50);
+    });
+
     it("lists the distinct reasons of a date's «por ler» items, and only that date's", async () => {
       await inBatch(harness, (batch) => {
         harness.repository.start("2026-12-01", morning, batch);
