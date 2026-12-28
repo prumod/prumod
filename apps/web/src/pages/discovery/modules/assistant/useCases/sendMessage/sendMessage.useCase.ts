@@ -14,11 +14,8 @@ import {
   type ListLotesUseCase,
   type Screen,
 } from "../../../../../../shared/modules/discovery/discovery.js";
-import type {
-  AssistantRuntime,
-  AssistantUnavailableReason,
-} from "../../infra/outgoing/assistantRuntime/assistant.runtime.js";
-import type { AlertClient, AssistantAlert } from "../../domain/assistantAlert.js";
+import type { AssistantRuntime } from "../../infra/outgoing/assistantRuntime/assistant.runtime.js";
+import type { AlertClient } from "../../domain/assistantAlert.js";
 import type { ContextItem } from "../../domain/ContextItem.entity.js";
 import type { AssistantMode } from "../../domain/assistantMode.js";
 import type { LoadedConversationReadModel } from "../../domain/loadedConversation.readModel.js";
@@ -26,9 +23,10 @@ import { AssistantLoop } from "../assistantLoop.js";
 import type { ConversationRepository } from "../../repos/conversation/conversation.repository.js";
 import type { AssistantPreferenceRepository } from "../../repos/assistantPreference/assistantPreference.repository.js";
 import type { ContextItemRepository } from "../../repos/contextItem/contextItem.repository.js";
-import type { ConversationMessageView, StoredAssistantStep } from "../../domain/conversation.js";
+import type { ConversationMessageView } from "../../domain/conversation.js";
 import { stepViewOf } from "../conversationView.js";
-import { storedDataChangesOf } from "../storedDataChanges.js";
+import { storedAssistantSteps } from "../storedHistory.js";
+import { sendUnavailableAlert } from "../unavailableAlert.js";
 import { ConversationPositionConflict } from "../../domain/exceptions/conversationPositionConflict.exception.js";
 import { settledConversation, unsettledChanges, useCurrentCompany } from "../confirmedChanges.js";
 import { GuardedTools, SUBREQUEST_LIMIT } from "../guardedTools.js";
@@ -91,12 +89,6 @@ export type SendMessageException =
   | AssistantUnavailable
   | RequestAborted
   | CommentException;
-
-const ALERT_FOR: Readonly<Record<AssistantUnavailableReason, AssistantAlert | null>> = {
-  error: "assistant_model_failed",
-  spendLimit: "assistant_spend_limit_reached",
-  dailyLimit: null,
-};
 
 export type SendMessageDependencies = {
   readonly conversations: ConversationRepository;
@@ -330,10 +322,7 @@ export class SendMessageUseCase {
       return err(new ConversationTooLarge(loopResult.reply));
     }
 
-    const alert =
-      loopResult.unavailableReason === undefined ? null : ALERT_FOR[loopResult.unavailableReason];
-
-    if (alert !== null) await this.dependencies.alerts.send(alert);
+    await sendUnavailableAlert(this.dependencies.alerts, loopResult.unavailableReason);
 
     if (loopResult.outcome === "unavailable" && loopResult.steps.length === 0) {
       return err(new AssistantUnavailable(loopResult.reply));
@@ -341,19 +330,7 @@ export class SendMessageUseCase {
 
     const createdAt = current.now;
 
-    const storedSteps: StoredAssistantStep[] = loopResult.steps.map((step, index) => ({
-      id: crypto.randomUUID(),
-      position: index + 1,
-      action: step.action,
-      kind: step.kind,
-      input: step.input,
-      outcome: step.outcome,
-      reason: step.reason,
-      effect: step.effect,
-      confirmation: step.confirmation,
-      dataChanges: storedDataChangesOf(step.dataChanges),
-      refusedByGuard: step.refusedByGuard,
-    }));
+    const storedSteps = storedAssistantSteps(loopResult.steps);
 
     const finalView = tools.view() ?? view;
 

@@ -1,5 +1,10 @@
 import type { ActionInputPayload } from "../../../../../shared/actions/actions.js";
-import type { AssistantModelMessage, RecordedStep } from "../domain/conversation.js";
+import type {
+  AssistantModelMessage,
+  RecordedStep,
+  StoredAssistantStep,
+} from "../domain/conversation.js";
+import { storedDataChangesOf } from "./storedDataChanges.js";
 
 type ContentActionName = "comment" | "cite";
 
@@ -40,4 +45,20 @@ export function storedModelMessages(
 
 export function storedSteps(steps: readonly RecordedStep[]): RecordedStep[] {
   return steps.map((step) => ({ ...step, input: storedInput(step.action, step.input) }));
+}
+
+export function storedAssistantSteps(steps: readonly RecordedStep[]): StoredAssistantStep[] {
+  return steps.map((step, index) => ({
+    id: crypto.randomUUID(),
+    position: index + 1,
+    action: step.action,
+    kind: step.kind,
+    input: step.input,
+    outcome: step.outcome,
+    reason: step.reason,
+    effect: step.effect,
+    confirmation: step.confirmation,
+    dataChanges: storedDataChangesOf(step.dataChanges),
+    refusedByGuard: step.refusedByGuard,
+  }));
 }

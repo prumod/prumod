@@ -12,6 +12,7 @@ import type {
 } from "../../../../../../shared/modules/discovery/discovery.js";
 import { lisbonDate, viewDtoOf } from "../../../../../../shared/modules/discovery/discovery.js";
 import type { AssistantRuntime } from "../../infra/outgoing/assistantRuntime/assistant.runtime.js";
+import type { AlertClient } from "../../domain/assistantAlert.js";
 import type { AssistantPreferenceRepository } from "../../repos/assistantPreference/assistantPreference.repository.js";
 import type {
   ConversationRepository,
@@ -22,14 +23,14 @@ import type { StoredAssistantStep } from "../../domain/conversation.js";
 import { ConversationPositionConflict } from "../../domain/exceptions/conversationPositionConflict.exception.js";
 import { AssistantLoop } from "../assistantLoop.js";
 import { stepViewOf } from "../conversationView.js";
-import { storedDataChangesOf } from "../storedDataChanges.js";
+import { sendUnavailableAlert } from "../unavailableAlert.js";
 import { ConfirmedChanges, confirmedAnswer, useCurrentCompany } from "../confirmedChanges.js";
 import { dataChangesOffStep, GuardedTools, SUBREQUEST_LIMIT } from "../guardedTools.js";
 import { describeAnswer, ModelInput } from "../modelInput.js";
 import { withRequestClaim } from "../requestClaim.js";
 import { RequestContextItems } from "../requestContextItems.js";
 import { requestViewOf, screenOpenedBy, subrequestsBeforeLoop } from "../requestView.js";
-import { storedSteps } from "../storedHistory.js";
+import { storedAssistantSteps, storedSteps } from "../storedHistory.js";
 import type { SendMessageReply } from "../sendMessage/sendMessage.useCase.js";
 import type { ConfirmChangesInputDto } from "./confirmChanges.schema.js";
 import { ASSISTANT_UNAVAILABLE_NOW } from "../../domain/assistantUnavailable.js";
@@ -48,6 +49,7 @@ export type ConfirmChangesDependencies = {
   readonly conversations: ConversationRepository;
   readonly preferences: AssistantPreferenceRepository;
   readonly companies: CompanyRepository;
+  readonly alerts: AlertClient;
   readonly listLotes: ListLotesUseCase;
   readonly catalogue: ActionCatalogue<DiscoveryActionContext<Company>, DiscoveryView>;
   readonly runtime: AssistantRuntime;
@@ -190,30 +192,20 @@ export class ConfirmChangesUseCase {
     const finished = await this.loop
       .resume({ conversation: loaded, answers, tools, maxActions: this.maxActions, signal })
       .catch((cause: unknown) => {
-        if (!signal?.aborted)
+        if (!signal?.aborted) {
           this.log.error("assistant_loop_failed", { call: "confirm", ...describeError(cause) });
+        }
 
         return {
           outcome: "unavailable" as const,
           reply: ASSISTANT_UNAVAILABLE_NOW,
           steps: storedSteps(tools.steps()),
           modelMessages: [],
+          unavailableReason: signal?.aborted ? undefined : ("error" as const),
         };
       });
 
-    const runSteps = finished.steps.map((step, index): StoredAssistantStep => ({
-      id: crypto.randomUUID(),
-      position: index + 1,
-      action: step.action,
-      kind: step.kind,
-      input: step.input,
-      outcome: step.outcome,
-      reason: step.reason,
-      effect: step.effect,
-      confirmation: step.confirmation,
-      dataChanges: storedDataChangesOf(step.dataChanges),
-      refusedByGuard: step.refusedByGuard,
-    }));
+    const runSteps = storedAssistantSteps(finished.steps);
 
     const saved = await conversations.saveConfirmation({
       claimUntil: until,
@@ -233,6 +225,10 @@ export class ConfirmChangesUseCase {
     });
 
     if (!saved.isOk) return err(saved.error);
+
+    if (finished.outcome === "unavailable") {
+      await sendUnavailableAlert(this.dependencies.alerts, finished.unavailableReason);
+    }
 
     const answeredById = new Map(answered.map((each) => [each.stepId, each]));
 
