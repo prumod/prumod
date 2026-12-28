@@ -8,7 +8,7 @@ import {
   DialogTitle,
 } from "@ui-sdk/react/dialog";
 import { Textarea } from "@ui-sdk/react/textarea";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { MAX_CONTEXT_TEXT_LENGTH } from "../../modules/assistant/assistant.js";
 
 const dialogClass =
@@ -45,6 +45,11 @@ export const citationCopy: BoxCopy = {
   tooLong: "A nota pode ter no máximo 2 000 caracteres.",
 };
 
+type SubmissionState =
+  | { readonly kind: "idle" }
+  | { readonly kind: "saving" }
+  | { readonly kind: "failed"; readonly message: string };
+
 export function CommentBox({
   title,
   fieldLabel = "Texto do comentário",
@@ -68,18 +73,37 @@ export function CommentBox({
 }) {
   const [text, setText] = useState(initialText);
   const [sendNow, setSendNow] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [problem, setProblem] = useState<string | null>(null);
+  const [submission, setSubmission] = useState<SubmissionState>({ kind: "idle" });
+  const mounted = useRef(true);
+  const inFlight = useRef(false);
+
+  useEffect(() => {
+    mounted.current = true;
+
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
 
   async function save() {
-    setSaving(true);
-    setProblem(null);
+    if (inFlight.current) return;
+
+    inFlight.current = true;
+    setSubmission({ kind: "saving" });
 
     try {
       await (sendNow && sendToAssistant !== undefined ? sendToAssistant(text) : onSave(text));
+
+      if (mounted.current) setSubmission({ kind: "idle" });
     } catch (error) {
-      setProblem(error instanceof Error ? error.message : copy.saveFailure);
-      setSaving(false);
+      if (mounted.current) {
+        setSubmission({
+          kind: "failed",
+          message: error instanceof Error ? error.message : copy.saveFailure,
+        });
+      }
+    } finally {
+      inFlight.current = false;
     }
   }
 
@@ -117,11 +141,11 @@ export function CommentBox({
             {blockedReason}
           </p>
         )}
-        {problem === null ? null : (
+        {submission.kind === "failed" ? (
           <p role="alert" className="m-0 text-xs text-danger">
-            {problem}
+            {submission.message}
           </p>
-        )}
+        ) : null}
         {sendToAssistant === undefined ? null : (
           <label className="flex items-center gap-2 text-xs text-fg">
             <input
@@ -137,7 +161,7 @@ export function CommentBox({
           <DialogClose className={cancelClass}>Cancelar</DialogClose>
           <Button
             className={saveClass}
-            disabled={saving || blockedReason !== undefined}
+            disabled={submission.kind === "saving" || blockedReason !== undefined}
             onClick={() => void save()}
           >
             Guardar

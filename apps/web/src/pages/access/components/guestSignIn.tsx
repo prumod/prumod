@@ -1,5 +1,5 @@
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@ui-sdk/react/popover";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { SignInOptionsOutputDto } from "../../../shared/modules/access/useCases/getSignInOptions/getSignInOptions.controller.js";
 import { signInAsGuest } from "../../../shared/modules/access/useCases/signInAsGuest/signInAsGuest.controller.js";
 
@@ -19,6 +19,8 @@ const failure = (
   </p>
 );
 
+type SignInState = "idle" | "pending" | "failed";
+
 export function GuestSignIn({
   roles,
   readOnly,
@@ -26,21 +28,36 @@ export function GuestSignIn({
   roles: readonly GuestRole[];
   readOnly: boolean;
 }) {
-  const [pending, setPending] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [state, setState] = useState<SignInState>("idle");
+  const mounted = useRef(true);
+  const inFlight = useRef(false);
+
+  useEffect(() => {
+    mounted.current = true;
+
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
 
   async function signIn(role: GuestRole) {
-    setPending(true);
-    setFailed(false);
+    if (inFlight.current) return;
+
+    inFlight.current = true;
+    setState("pending");
 
     try {
       await signInAsGuest({ data: { role } });
       window.location.assign("/");
     } catch {
-      setFailed(true);
-      setPending(false);
+      inFlight.current = false;
+
+      if (mounted.current) setState("failed");
     }
   }
+
+  const pending = state === "pending";
+  const failed = state === "failed";
 
   if (readOnly)
     return (

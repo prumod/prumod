@@ -542,6 +542,8 @@ export function AssistantPanel({
   );
 
   function answer(message: ConversationMessageView, stepId: string, confirmed: boolean) {
+    if (isWorking || answers.has(stepId)) return;
+
     const next = new Map(answers).set(stepId, confirmed);
     const pending = message.steps.filter((step) => step.confirmation === "pending");
 
