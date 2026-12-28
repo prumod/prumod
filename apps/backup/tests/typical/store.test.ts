@@ -170,6 +170,32 @@ describe("#497 the backups in the R2 bucket", () => {
     expect(kept).toEqual(["daily/2026-12-24", "daily/2026-12-24"]);
   });
 
+  test("a second run on the same day succeeds even when the bucket is near R2's free storage limit", () => {
+    addBackup("daily/2026-12-23");
+    truncateSync(join(bucket, "daily/2026-12-23/database.dump.age"), 8_999_999_800);
+
+    expect(save("2026-12-24").status).toBe(0);
+
+    const afterFirst = [
+      readFileSync(join(bucket, "daily/2026-12-24/database.dump.age"), "utf8"),
+      readFileSync(join(bucket, "daily/2026-12-24/manifest.json"), "utf8"),
+      readFileSync(join(bucket, "monthly/2026-12/database.dump.age"), "utf8"),
+      readFileSync(join(bucket, "monthly/2026-12/manifest.json"), "utf8"),
+    ];
+
+    expect(save("2026-12-24").status).toBe(0);
+    expect([stored("daily"), stored("monthly")]).toEqual([
+      ["2026-12-23", "2026-12-24"],
+      ["2026-12"],
+    ]);
+    expect([
+      readFileSync(join(bucket, "daily/2026-12-24/database.dump.age"), "utf8"),
+      readFileSync(join(bucket, "daily/2026-12-24/manifest.json"), "utf8"),
+      readFileSync(join(bucket, "monthly/2026-12/database.dump.age"), "utf8"),
+      readFileSync(join(bucket, "monthly/2026-12/manifest.json"), "utf8"),
+    ]).toEqual(afterFirst);
+  });
+
   test.each([["database.dump.age"], ["manifest.json"]])(
     "a second run on the same day replaces a copy that has only its %s",
     (file) => {

@@ -111,6 +111,39 @@ describe("#270 the production restore adds the rows production lacks and keeps t
     expect(await count(production.ownerUrl, "lote_categoria_manual")).toBe(1);
   });
 
+  test("running the restore twice leaves every table identical to running it once", async () => {
+    const production = await createTestDatabase();
+
+    databases.push(production);
+    await seedCollection(production.ownerUrl);
+    await queryRows(production.ownerUrl, "DELETE FROM lote WHERE numero = 2;");
+
+    const snapshot = () =>
+      Promise.all([
+        queryRows(production.ownerUrl, "SELECT * FROM public.entidade_adjudicante ORDER BY id"),
+        queryRows(
+          production.ownerUrl,
+          "SELECT * FROM public.entidade_designacao ORDER BY entidade_id, designacao",
+        ),
+        queryRows(production.ownerUrl, "SELECT * FROM public.concurso ORDER BY id"),
+        queryRows(production.ownerUrl, "SELECT * FROM public.anuncio ORDER BY id"),
+        queryRows(production.ownerUrl, "SELECT * FROM public.lote ORDER BY id"),
+        queryRows(production.ownerUrl, "SELECT * FROM public.recolha ORDER BY publication_date"),
+        queryRows(
+          production.ownerUrl,
+          "SELECT * FROM public.recolha_item ORDER BY fonte, identificacao",
+        ),
+      ]);
+
+    await runPsql(production.ownerUrl, "insert-missing-rows.sql", csvFolder);
+    const afterFirst = await snapshot();
+
+    await runPsql(production.ownerUrl, "insert-missing-rows.sql", csvFolder);
+    const afterSecond = await snapshot();
+
+    expect(afterSecond).toEqual(afterFirst);
+  });
+
   test("stops with nothing inserted when production has a different row under a key the backup needs", async () => {
     const conflicting = await createTestDatabase();
 
