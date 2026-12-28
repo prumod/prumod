@@ -56,4 +56,15 @@ describe("concursoFacts", () => {
     expect(facts.categories).toEqual(["1", "2"]);
     expect(facts.places).toEqual([carnide, redinha]);
   });
+
+  it("keeps known distances when another lote has no location", () => {
+    const facts = concursoFacts([
+      lote(),
+      lote({ id: "lote-2", distanceKm: null, pointApproximate: false }),
+    ]);
+
+    expect(facts.distances).toEqual({ min: 17, max: 17 });
+    expect(facts.missingDistance).toBe(true);
+    expect(facts.exact).toBe(true);
+  });
 });

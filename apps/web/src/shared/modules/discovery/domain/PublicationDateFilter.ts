@@ -3,9 +3,15 @@ import type { DateRange } from "./discoverySearch.js";
 import type { LoteFilter } from "./lote.filter.js";
 
 export class PublicationDateFilter implements LoteFilter {
-  constructor(private readonly range: DateRange) {}
+  private readonly active: boolean;
+
+  constructor(private readonly range: DateRange) {
+    this.active = range.from !== undefined || range.to !== undefined;
+  }
 
   admits(lote: CandidateLoteReadModel) {
+    if (!this.active) return true;
+
     const { from, to } = this.range;
     const date = lote.concurso.publicationDate;
 

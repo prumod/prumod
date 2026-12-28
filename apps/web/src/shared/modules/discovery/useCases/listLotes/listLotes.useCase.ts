@@ -8,7 +8,6 @@ import { boundingBoxOf } from "../../domain/boundingBox.js";
 import type { CandidateLoteReadModel } from "../../domain/candidateLote.readModel.js";
 import { CategoriaFilter } from "../../domain/CategoriaFilter.js";
 import { DeadlineFilter } from "../../domain/DeadlineFilter.js";
-import { DistanceFilter } from "../../domain/DistanceFilter.js";
 import type { DiscoverySearch } from "../../domain/discoverySearch.js";
 import { EntidadeFilter } from "../../domain/EntidadeFilter.js";
 import { estadoOf } from "../../domain/estado.js";
@@ -20,7 +19,6 @@ import type {
   LoteList,
   RecolhaDate,
 } from "../../domain/loteList.js";
-import type { LoteFilter } from "../../domain/lote.filter.js";
 import { lisbonDate } from "../../domain/lisbon.js";
 import { listedLoteOf } from "../../domain/listedLote.js";
 import { PlaceFilter } from "../../domain/PlaceFilter.js";
@@ -82,9 +80,16 @@ function byOrder(sort: DiscoverySearch["sort"]) {
     one.concurso.id.localeCompare(other.concurso.id);
 
   if (sort === "publicationDate")
-    return (one: Group, other: Group) =>
-      other.concurso.publicationDate.localeCompare(one.concurso.publicationDate) ||
-      byTitle(one, other);
+    return (one: Group, other: Group) => {
+      const dateOrder =
+        other.concurso.publicationDate < one.concurso.publicationDate
+          ? -1
+          : other.concurso.publicationDate > one.concurso.publicationDate
+            ? 1
+            : 0;
+
+      return dateOrder || byTitle(one, other);
+    };
 
   return (one: Group, other: Group) => {
     const first = one.concurso.deadline?.getTime() ?? Infinity;
@@ -128,6 +133,8 @@ export class ListLotesUseCase {
     const { lotes, places } = this.dependencies;
     const radius = new RadiusFilter(context.company, places);
 
+    radius.prepareArea();
+
     const distanceKm = Math.min(
       search.distanceKm ?? context.company.radius,
       context.company.radius,
@@ -141,16 +148,10 @@ export class ListLotesUseCase {
     const offeredCategorias = new Set<CategoriaOfCpv>(categoriaOptions);
     const appliedCategorias = search.categorias.filter((id) => offeredCategorias.has(id));
     const valorFilter = new ValorFilter(search.valor);
-
-    const commonFilters: LoteFilter[] = [
-      radius,
-      new DistanceFilter(radius, distanceKm),
-      new PublicationDateFilter(search.publicationDate),
-      new DeadlineFilter(search.deadline),
-      new EstadoFilter(search.estado, context.now),
-      valorFilter,
-      new CategoriaFilter(appliedCategorias),
-    ];
+    const publicationDateFilter = new PublicationDateFilter(search.publicationDate);
+    const deadlineFilter = new DeadlineFilter(search.deadline);
+    const estadoFilter = new EstadoFilter(search.estado, context.now);
+    const categoriaFilter = new CategoriaFilter(appliedCategorias);
 
     const candidates = await lotes.findCandidates(
       context.company.id,
@@ -158,40 +159,55 @@ export class ListLotesUseCase {
     );
 
     const knownEntidades = new Map<string, string>();
+    const hasRequestedEntidades = search.entidadeIds.length > 0;
 
-    for (const lote of candidates) {
-      knownEntidades.set(lote.concurso.entidadeId, lote.concurso.entidadeDesignacao);
-    }
+    if (hasRequestedEntidades) {
+      for (const lote of candidates) {
+        knownEntidades.set(lote.concurso.entidadeId, lote.concurso.entidadeDesignacao);
+      }
 
-    const missingEntidadeIds = search.entidadeIds.filter((id) => !knownEntidades.has(id));
+      const missingEntidadeIds = search.entidadeIds.filter((id) => !knownEntidades.has(id));
 
-    if (missingEntidadeIds.length > 0) {
-      for (const found of await lotes.findEntidades(missingEntidadeIds)) {
-        knownEntidades.set(found.id, found.designacao);
+      if (missingEntidadeIds.length > 0) {
+        for (const found of await lotes.findEntidades(missingEntidadeIds)) {
+          knownEntidades.set(found.id, found.designacao);
+        }
       }
     }
 
-    const appliedEntidadeIds = search.entidadeIds.filter((id) => knownEntidades.has(id));
+    const appliedEntidadeIds = hasRequestedEntidades
+      ? search.entidadeIds.filter((id) => knownEntidades.has(id))
+      : [];
+
     const entidadeFilter = new EntidadeFilter(appliedEntidadeIds);
 
-    const siblings = new Map<string, CandidateLoteReadModel[]>();
-
-    for (const lote of candidates) {
-      const group = siblings.get(lote.concurso.id) ?? [];
-      group.push(lote);
-      siblings.set(lote.concurso.id, group);
-    }
-
-    const commonPassing = candidates.filter((lote) =>
-      commonFilters.every((filter) => filter.admits(lote)),
-    );
-
+    const commonPassing: CandidateLoteReadModel[] = [];
+    const commonDistances: (number | null)[] = [];
     const lotesByPlace = new Map<string, number>();
 
-    for (const lote of commonPassing) {
-      if (lote.placeId === null || !entidadeFilter.admits(lote)) continue;
+    for (const lote of candidates) {
+      const distance = radius.distanceKmOf(lote);
 
-      lotesByPlace.set(lote.placeId, (lotesByPlace.get(lote.placeId) ?? 0) + 1);
+      if (!radius.admitsWithDistance(lote, distance)) continue;
+
+      if (distance !== null && distance > distanceKm) continue;
+
+      if (!publicationDateFilter.admits(lote)) continue;
+
+      if (!deadlineFilter.admits(lote)) continue;
+
+      if (!estadoFilter.admits(lote)) continue;
+
+      if (!valorFilter.admits(lote)) continue;
+
+      if (!categoriaFilter.admits(lote)) continue;
+
+      commonPassing.push(lote);
+      commonDistances.push(distance);
+
+      if (lote.placeId !== null && entidadeFilter.admits(lote)) {
+        lotesByPlace.set(lote.placeId, (lotesByPlace.get(lote.placeId) ?? 0) + 1);
+      }
     }
 
     const placeTree = placeTreeOf(places, radius, lotesByPlace);
@@ -202,23 +218,46 @@ export class ListLotesUseCase {
     const entidadeCounts = new Map<string, { designacao: string; lotes: number }>();
     const groups = new Map<string, Group>();
 
-    for (const lote of commonPassing) {
+    for (let i = 0; i < commonPassing.length; i++) {
+      const lote = commonPassing[i]!;
+
       if (!placeFilter.admits(lote)) continue;
 
-      const current = entidadeCounts.get(lote.concurso.entidadeId) ?? {
-        designacao: lote.concurso.entidadeDesignacao,
-        lotes: 0,
-      };
+      let current = entidadeCounts.get(lote.concurso.entidadeId);
 
-      current.lotes += 1;
-      entidadeCounts.set(lote.concurso.entidadeId, current);
+      if (current === undefined) {
+        current = { designacao: lote.concurso.entidadeDesignacao, lotes: 1 };
+        entidadeCounts.set(lote.concurso.entidadeId, current);
+      } else {
+        current.lotes += 1;
+      }
 
       if (!entidadeFilter.admits(lote)) continue;
 
-      const group = groups.get(lote.concurso.id) ?? { concurso: lote.concurso, listed: [] };
+      let group = groups.get(lote.concurso.id);
 
-      group.listed.push(listedLoteOf(lote, radius, places));
-      groups.set(lote.concurso.id, group);
+      if (group === undefined) {
+        group = { concurso: lote.concurso, listed: [] };
+        groups.set(lote.concurso.id, group);
+      }
+
+      group.listed.push(listedLoteOf(lote, radius, places, commonDistances[i]));
+    }
+
+    const siblings = new Map<string, CandidateLoteReadModel[]>();
+
+    for (const lote of candidates) {
+      const concursoId = lote.concurso.id;
+
+      if (!groups.has(concursoId)) continue;
+
+      const groupSiblings = siblings.get(concursoId);
+
+      if (groupSiblings === undefined) {
+        siblings.set(concursoId, [lote]);
+      } else {
+        groupSiblings.push(lote);
+      }
     }
 
     for (const id of appliedEntidadeIds) {
@@ -234,20 +273,37 @@ export class ListLotesUseCase {
           collator.compare(one.designacao, other.designacao) || one.id.localeCompare(other.id),
       );
 
-    const ordered: ConcursoGroup[] = [...groups.values()]
-      .sort(byOrder(search.sort))
-      .map(({ concurso, listed }) => ({
-        facts: concursoFacts(
-          siblings.get(concurso.id)!.map((lote) => listedLoteOf(lote, radius, places)),
-        ),
+    const sortedGroups = [...groups.values()].sort(byOrder(search.sort));
+    const ordered: ConcursoGroup[] = [];
+    let totalCount = 0;
+
+    for (const { concurso, listed } of sortedGroups) {
+      const groupSiblings = siblings.get(concurso.id)!;
+      let siblingListed: ListedLote[];
+
+      if (groupSiblings.length === listed.length) {
+        siblingListed = listed;
+      } else {
+        siblingListed = groupSiblings.map(
+          (sibling) =>
+            listed.find((item) => item.id === sibling.id) ?? listedLoteOf(sibling, radius, places),
+        );
+      }
+
+      if (listed.length > 1) listed.sort((one, other) => one.numero - other.numero);
+
+      totalCount += listed.length;
+      ordered.push({
+        facts: concursoFacts(siblingListed),
         concursoId: concurso.id,
         titulo: concurso.titulo,
         publicationDate: concurso.publicationDate,
         deadline: concurso.deadline === null ? null : concurso.deadline.toISOString(),
         estado: estadoOf(concurso, context.now),
         alterado: concurso.alterado,
-        lotes: listed.sort((one, other) => one.numero - other.numero),
-      }));
+        lotes: listed,
+      });
+    }
 
     return ok({
       filters: {
@@ -260,7 +316,7 @@ export class ListLotesUseCase {
       placeTree,
       entidadeOptions,
       categoriaOptions,
-      count: ordered.reduce((sum, group) => sum + group.lotes.length, 0),
+      count: totalCount,
       groups: ordered,
       recolhas: await this.recolhaDates(search, context.now),
     });

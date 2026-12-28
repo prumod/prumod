@@ -1,12 +1,51 @@
 import type { Place, PlaceCatalogue, PlaceKind } from "@prumod/shared/places";
 import type { PlaceNode } from "./loteList.js";
-import type { RadiusFilter } from "./RadiusFilter.js";
+import { RadiusFilter, type PlaceTreeTemplate } from "./RadiusFilter.js";
+
+function hydratePlaceTree(
+  template: PlaceTreeTemplate,
+  lotesByPlace: ReadonlyMap<string, number>,
+): PlaceNode {
+  if (template.children.length === 0) {
+    return {
+      id: template.id,
+      kind: template.kind,
+      name: template.name,
+      lotes: lotesByPlace.get(template.id) ?? 0,
+      children: [],
+      marker: template.marker,
+    };
+  }
+
+  const children: PlaceNode[] = [];
+  let sum = 0;
+
+  for (const childTemplate of template.children) {
+    const child = hydratePlaceTree(childTemplate, lotesByPlace);
+
+    children.push(child);
+    sum += child.lotes;
+  }
+
+  return {
+    id: template.id,
+    kind: template.kind,
+    name: template.name,
+    lotes: template.kind === "todoPais" ? (lotesByPlace.get(template.id) ?? 0) : sum,
+    children,
+    marker: template.marker,
+  };
+}
 
 export function placeTreeOf(
   places: PlaceCatalogue,
   radius: Pick<RadiusFilter, "admitsPlace" | "admitsPoint">,
   lotesByPlace: ReadonlyMap<string, number>,
 ): PlaceNode {
+  if (radius instanceof RadiusFilter) {
+    return hydratePlaceTree(radius.placeTreeTemplate(), lotesByPlace);
+  }
+
   const [todoPais] = places.roots();
 
   if (todoPais === undefined) throw new Error("The place catalogue has no «Todo o país».");
