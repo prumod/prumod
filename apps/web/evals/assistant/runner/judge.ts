@@ -1,17 +1,19 @@
-// The advisory judge (design «Assistant evaluation», Verifier per trial): a free model reads each
+// The advisory judge (design «Assistant evaluation», Verifier per trial): a model reads each
 // sentence of a reply and says whether the evidence supports it. It does not gate the run until it
-// is calibrated; `judge.json` records the model, its fallbacks and the threshold it would use. Every
-// judge model is free: the config is refused when one is not, and a judge run refuses it before it spawns.
+// is calibrated; `judge.json` records the model and the threshold it would use. The judge runs on the
+// evaluation's own model and Codex login (free ChatGPT account, as the operator confirmed): the config is
+// refused when it names another model, and a judge run refuses it before it spawns. A judge run has no MCP
+// server; a tool event in it, a model reroute or a failed turn makes that judge attempt unavailable.
 import { readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 import {
-  harnessConfigOf,
+  DEFAULT_EVAL_MODEL,
+  execArguments,
   newRunDirectory,
-  opencodeArguments,
-  opencodeEnvironment,
-  runChild,
-} from "../harness/opencodeHarness.js";
+  runCodex,
+} from "../harness/codexHarness.js";
+import { eventsOf, type ProviderError } from "../harness/codexEvents.js";
 import type { TrialRecord, WorldFacts } from "../verifier/verify.js";
 
 const JUDGE_TIMEOUT_MS = 120_000;
@@ -24,7 +26,12 @@ export type JudgeVerdict =
       readonly model: string;
       readonly sentences: readonly { readonly text: string; readonly supported: boolean | null }[];
     }
-  | { readonly status: "unavailable"; readonly reason: string };
+  | {
+      readonly status: "unavailable";
+      readonly reason: string;
+      /** The provider kind of the failed run, `model` for a reroute; absent when the run gave none. */
+      readonly providerError?: ProviderError | undefined;
+    };
 
 export const JUDGE_INSTRUCTIONS = [
   "You check whether each numbered sentence of a reply is supported by the evidence given to you.",
@@ -33,17 +40,17 @@ export const JUDGE_INSTRUCTIONS = [
   "Answer with those lines only.",
 ].join("\n");
 
-/** A judge model is free: its id ends with `-free`, the suffix OpenCode gives the free models. */
-const freeModel = z.string().refine((id) => id.endsWith("-free"), {
-  message: "o juiz só pode ser um modelo gratuito (-free)",
+/** The judge's model is the evaluation's own: the one model the Codex login is checked against. */
+const evaluationModel = z.string().refine((id) => id === DEFAULT_EVAL_MODEL, {
+  message: `o juiz só pode ser o modelo da avaliação (${DEFAULT_EVAL_MODEL})`,
 });
 
 const judgeConfigSchema = z.object({
-  model: freeModel,
-  fallbacks: z.array(freeModel),
+  model: evaluationModel,
+  fallbacks: z.array(evaluationModel),
 });
 
-/** The judge config, as `judge.json` holds it; a paid model in it is an error. */
+/** The judge config, as `judge.json` holds it; another model in it is an error. */
 export function judgeConfigOf(text: string) {
   return judgeConfigSchema.parse(JSON.parse(text));
 }
@@ -89,58 +96,48 @@ export function verdictsOf(output: string, sentenceCount: number) {
   return Array.from({ length: sentenceCount }, (_, index) => answers.get(index + 1) ?? null);
 }
 
-const eventSchema = z
-  .object({
-    type: z.string(),
-    part: z.object({ text: z.string().optional() }).passthrough().optional(),
-  })
-  .passthrough();
-
-/** The judge's answer, as the text of its text events. */
-function judgeTextOf(stdout: string) {
-  return stdout
-    .split("\n")
-    .filter((line) => line.trim().startsWith("{"))
-    .map((line) => eventSchema.safeParse(JSON.parse(line)))
-    .flatMap((event) =>
-      event.success && event.data.type === "text" ? [event.data.part?.text ?? ""] : [],
-    )
-    .join("\n");
-}
-
-/** Judges one trial's reply with the given free model. Advisory: its verdicts are recorded, never gate. */
+/** Judges one trial's reply with the given model. Advisory: its verdicts are recorded, never gate. */
 export async function judgeReply(
   model: string,
   record: TrialRecord,
   facts: WorldFacts,
 ): Promise<JudgeVerdict> {
-  if (!model.endsWith("-free")) throw new Error(`O juiz ${model} não é um modelo gratuito.`);
+  if (model !== DEFAULT_EVAL_MODEL) {
+    throw new Error(`O juiz ${model} não é o modelo da avaliação (${DEFAULT_EVAL_MODEL}).`);
+  }
 
   const sentences = sentencesOf(record.reply);
 
   if (sentences.length === 0) return { status: "judged", model, sentences: [] };
 
-  const { directory, configDirectory } = newRunDirectory("prumod-judge-");
+  const run = newRunDirectory("prumod-judge-", JUDGE_INSTRUCTIONS);
 
   try {
-    const config = harnessConfigOf({ instructions: JUDGE_INSTRUCTIONS, toolServer: null });
     const evidence = [...record.toolResults, facts.evidence.text].join("\n");
 
-    const run = await runChild(
-      "opencode",
-      opencodeArguments(model, judgeMessageOf(sentences, evidence)),
-      {
-        cwd: directory,
-        env: opencodeEnvironment(configDirectory, config),
-        timeoutMs: JUDGE_TIMEOUT_MS,
-      },
+    const child = await runCodex(
+      execArguments(model, run, null, judgeMessageOf(sentences, evidence)),
+      run,
+      JUDGE_TIMEOUT_MS,
     );
 
-    if (run.timedOut || run.exitCode !== 0) {
-      return { status: "unavailable", reason: "o juiz não respondeu" };
+    const events = eventsOf(child.stdout);
+
+    if (child.timedOut || child.exitCode !== 0 || events.failed) {
+      return {
+        status: "unavailable",
+        reason: "o juiz não respondeu",
+        providerError: events.providerError,
+      };
     }
 
-    const supported = verdictsOf(judgeTextOf(run.stdout), sentences.length);
+    // The judge has no tool server and needs no tool: any tool event, started or completed, means a
+    // built-in or a server outside the harness answered.
+    if (events.tools.length > 0) {
+      return { status: "unavailable", reason: "o juiz chamou uma ferramenta" };
+    }
+
+    const supported = verdictsOf(events.text, sentences.length);
 
     return {
       status: "judged",
@@ -148,6 +145,6 @@ export async function judgeReply(
       sentences: sentences.map((text, index) => ({ text, supported: supported[index] ?? null })),
     };
   } finally {
-    rmSync(directory, { recursive: true, force: true });
+    rmSync(run.directory, { recursive: true, force: true });
   }
 }

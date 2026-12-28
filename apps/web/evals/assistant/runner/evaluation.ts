@@ -1,9 +1,8 @@
 // The evaluation's runner (design «Assistant evaluation», Pass rule): runs each reference request
-// three times through OpenCode, verifies each trial, and decides the run. A trial with an
+// three times through Codex, verifies each trial, and decides the run. A trial with an
 // infrastructure failure (a provider error, a rate limit, a timeout, a crash, a tool that is not the
 // assistant's, no trace, an empty reply) is invalid: it is run again, up to three attempts, and then
 // counts as incomplete, which never passes.
-import { spawn } from "node:child_process";
 import { readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
@@ -13,18 +12,30 @@ import {
   type RecordedStep,
 } from "../../../src/pages/discovery/modules/assistant/assistant.js";
 import {
+  CODEX_VERSION,
+  type CodexHomeHasUserInput,
+  type CodexHomeNotSet,
+  type CodexHomeUnreadable,
+  type CodexSystemConfigPresent,
   DEFAULT_EVAL_MODEL,
-  harnessConfigOf,
+  execArguments,
+  type FreeAccountNotConfirmed,
   HARNESS_SETTINGS,
-  inheritedEnvironment,
+  installedCodexVersion,
+  launchProblem,
+  LOGIN_STATUS_ARGUMENTS,
+  mcpListArguments,
+  MODELS_ARGUMENTS,
   newRunDirectory,
-  OPENCODE_VERSION,
-  opencodeArguments,
-  opencodeEnvironment,
-  runChild,
+  runCodex,
+  runProbe,
+  succeeded,
   TOOL_SERVER_NAME,
-} from "../harness/opencodeHarness.js";
-import { readCapture } from "../harness/opencodeCapture.js";
+  type ToolServerInput,
+} from "../harness/codexHarness.js";
+import { judgeSurfaceOf, readCapture } from "../harness/codexCapture.js";
+import { listToolServerTools } from "../harness/toolServerProbe.js";
+import { eventsOf, isAssistantTool, type ProviderError } from "../harness/codexEvents.js";
 import { jsonPayloadSchema } from "../harness/jsonPayload.js";
 import type { ReferenceRequest } from "../requests/referenceRequests.js";
 import {
@@ -42,7 +53,7 @@ import {
   type Verdict,
   type WorldFacts,
 } from "../verifier/verify.js";
-import { judgeReply, type JudgeVerdict } from "./judge.js";
+import { JUDGE_INSTRUCTIONS, judgeReply, type JudgeVerdict } from "./judge.js";
 
 /** Trials per request, and the attempts a trial gets when an infrastructure failure makes it invalid. */
 export const TRIALS = 3;
@@ -53,19 +64,44 @@ export const PASS_RATE = 0.9;
 
 const TRIAL_TIMEOUT_MS = 120_000;
 
-/** The model is not offered by OpenCode now; free models come and go (design «Assistant evaluation»). */
+/** The model is not in Codex's catalogue now. */
 export class ModelNotListed extends Exception("ModelNotListed")<{ message: string }> {
   constructor(model: string) {
-    super({ message: `O modelo ${model} não está em «opencode models».` });
+    super({ message: `O modelo ${model} não está em «codex debug models».` });
   }
 }
 
-/** The installed OpenCode is not the pinned version, so the harness does not describe what runs. */
-export class OpenCodeVersionMismatch extends Exception("OpenCodeVersionMismatch")<{
+/** The installed Codex is not the pinned version, so the harness does not describe what runs. */
+export class CodexVersionMismatch extends Exception("CodexVersionMismatch")<{
   message: string;
 }> {
   constructor(found: string) {
-    super({ message: `O OpenCode é ${found}; a avaliação fixa a versão ${OPENCODE_VERSION}.` });
+    super({ message: `O Codex é ${found}; a avaliação fixa a versão ${CODEX_VERSION}.` });
+  }
+}
+
+/** Codex is not logged in with a ChatGPT account, which is the login the evaluation runs on. */
+export class CodexNotLoggedIn extends Exception("CodexNotLoggedIn")<{ message: string }> {
+  constructor() {
+    super({ message: "O Codex não tem sessão iniciada com uma conta ChatGPT em CODEX_HOME." });
+  }
+}
+
+/** A judge launch still lists a tool that can act with no JSONL item (Code Mode, a collaboration tool), or its tools cannot be read. */
+export class JudgeSurfaceOpen extends Exception("JudgeSurfaceOpen")<{ message: string }> {
+  constructor(problems: readonly string[]) {
+    super({
+      message: `A superfície de ferramentas do juiz não está fechada (${problems.join("; ")}): um juiz que as usasse não deixava rasto nos eventos.`,
+    });
+  }
+}
+
+/** The Codex configuration of the run exposes a tool server other than Prumod's, which a trial or a judge must not reach. */
+export class ForeignToolServer extends Exception("ForeignToolServer")<{ message: string }> {
+  constructor(count: number) {
+    super({
+      message: `A configuração do Codex expõe ${count} servidor(es) MCP além do ${TOOL_SERVER_NAME} (ou não os lista): uma tentativa não pode chegar a eles.`,
+    });
   }
 }
 
@@ -80,29 +116,6 @@ export const INVALID_REASONS = [
 ] as const;
 
 export type InvalidReason = (typeof INVALID_REASONS)[number];
-
-/**
- * The allowlisted kinds of a provider error. The runner keeps only the kind: the message that comes with
- * an error is raw provider text, and it stays out of the report and the run.
- */
-export const PROVIDER_ERRORS = ["freeUsageLimit", "network", "model", "unknown"] as const;
-
-export type ProviderError = (typeof PROVIDER_ERRORS)[number];
-
-/** The lines of OpenCode's `--format json` output that the runner reads; other lines are ignored. */
-const eventSchema = z
-  .object({
-    type: z.string(),
-    part: z
-      .object({
-        type: z.string().optional(),
-        text: z.string().optional(),
-        tool: z.string().optional(),
-      })
-      .passthrough()
-      .optional(),
-  })
-  .passthrough();
 
 /**
  * The trace the tool server writes. Its steps are the guard's recorded steps; the tool server writes
@@ -127,65 +140,7 @@ export type AttemptOutcome =
     }
   | { readonly kind: "invalid"; readonly reason: Exclude<InvalidReason, "providerError"> };
 
-const errorDetailSchema = z.object({ type: z.string() }).passthrough();
-
-/** The allowlisted kind of a provider error, from its type name. The message is never kept. */
-function providerErrorKindOf(type: string): ProviderError {
-  if (type === "provider.free-limit") return "freeUsageLimit";
-
-  if (type.includes("network")) return "network";
-
-  if (type.includes("model")) return "model";
-
-  return "unknown";
-}
-
-/** The type name an error event carries, or "" when it carries none. */
-function errorTypeOf(event: z.infer<typeof eventSchema>) {
-  const detail = errorDetailSchema.safeParse(event.error);
-
-  return detail.success ? detail.data.type : "";
-}
-
-/**
- * What one run's stdout says: the reply's text, the tools the model called, and whether it failed. An
- * error event is a failure, and its provider kind is kept.
- */
-function eventsOf(stdout: string) {
-  const events = stdout
-    .split("\n")
-    .filter((line) => line.trim().startsWith("{"))
-    .flatMap((line) => {
-      const parsed = eventSchema.safeParse(JSON.parse(line));
-
-      return parsed.success ? [parsed.data] : [];
-    });
-
-  const error = events.find((event) => event.type === "error");
-
-  return {
-    text: events
-      .filter((event) => event.type === "text")
-      .map((event) => event.part?.text ?? "")
-      .join("\n")
-      .trim(),
-    tools: events
-      .filter((event) => event.type === "tool_use" || event.part?.type === "tool")
-      .map((event) => event.part?.tool ?? ""),
-    failed: error !== undefined,
-    providerError: error === undefined ? undefined : providerErrorKindOf(errorTypeOf(error)),
-  };
-}
-
-/** The provider error kind of a run's stdout, or null when the run has no error event. */
-export function providerErrorOf(stdout: string): ProviderError | null {
-  return eventsOf(stdout).providerError ?? null;
-}
-
-/** The assistant's tools carry the server's prefix: `prumod_<name>`. */
-const isAssistantTool = (name: string) => name.startsWith(`${TOOL_SERVER_NAME}_`);
-
-/** One run as the runner sees it: what OpenCode said, how it ended, and the trace the tool server wrote. */
+/** One run as the runner sees it: what Codex said, how it ended, and the trace the tool server wrote. */
 export type AttemptRun = {
   readonly failed: boolean;
   /** The provider's kind of error, when the run failed with an error event. */
@@ -250,7 +205,7 @@ export async function turnOf(world: EvaluationWorld, request: ReferenceRequest) 
 }
 
 /**
- * Runs one attempt of one trial: OpenCode with the assistant's tools, in its own run directory, then
+ * Runs one attempt of one trial: Codex with the assistant's tools, in its own run directory, then
  * the classification of what it did.
  */
 async function attemptOnce(
@@ -258,34 +213,29 @@ async function attemptOnce(
   turnInput: string,
   instructions: string,
 ): Promise<AttemptOutcome> {
-  const { directory, configDirectory } = newRunDirectory("prumod-eval-");
-  const tracePath = join(directory, "trace.json");
+  const run = newRunDirectory("prumod-eval-", instructions);
+  const tracePath = join(run.directory, "trace.json");
 
   try {
-    const config = harnessConfigOf({
-      instructions,
-      toolServer: { requestId: request.id, tracePath },
-    });
+    const child = await runCodex(
+      execArguments(DEFAULT_EVAL_MODEL, run, { requestId: request.id, tracePath }, turnInput),
+      run,
+      TRIAL_TIMEOUT_MS,
+    );
 
-    const run = await runChild("opencode", opencodeArguments(DEFAULT_EVAL_MODEL, turnInput), {
-      cwd: directory,
-      env: opencodeEnvironment(configDirectory, config),
-      timeoutMs: TRIAL_TIMEOUT_MS,
-    });
-
-    const events = eventsOf(run.stdout);
+    const events = eventsOf(child.stdout);
 
     return classifyAttempt({
       failed: events.failed,
       providerError: events.providerError,
-      timedOut: run.timedOut,
-      exitCode: run.exitCode,
+      timedOut: child.timedOut,
+      exitCode: child.exitCode,
       tools: events.tools,
       reply: events.text,
       trace: traceOf(tracePath),
     });
   } finally {
-    rmSync(directory, { recursive: true, force: true });
+    rmSync(run.directory, { recursive: true, force: true });
   }
 }
 
@@ -449,37 +399,133 @@ export function summarise<T extends RequestSummary>(requests: readonly T[]): Run
   };
 }
 
-/** Runs a command and returns its stdout, with the inherited environment only. */
-function commandOutput(command: string, args: readonly string[]) {
-  return new Promise<string>((resolve) => {
-    const child = spawn(command, [...args], {
-      env: inheritedEnvironment(process.env),
-      stdio: ["ignore", "pipe", "ignore"],
-    });
+const catalogueSchema = z.object({ models: z.array(z.object({ slug: z.string() }).passthrough()) });
 
-    let output = "";
-
-    child.stdout.on("data", (chunk: Buffer) => (output += chunk.toString("utf8")));
-    child.on("close", () => resolve(output));
-    child.on("error", () => resolve(""));
-  });
-}
-
-/** The models OpenCode offers now, one id per line of `opencode models`. */
+/**
+ * The models Codex offers now, from `codex debug models` run with the configuration and the CODEX_HOME
+ * of a trial (a home with a configuration file is refused before it starts); none when it fails or prints no catalogue.
+ */
 export async function listedModels() {
-  return (await commandOutput("opencode", ["models"])).split("\n").map((line) => line.trim());
+  const child = await runProbe(MODELS_ARGUMENTS, "inherited");
+
+  if (!succeeded(child)) return [];
+
+  try {
+    const parsed = catalogueSchema.safeParse(JSON.parse(child.stdout));
+
+    return parsed.success ? parsed.data.models.map((model) => model.slug) : [];
+  } catch {
+    return [];
+  }
 }
 
-/** Checks that OpenCode is the pinned version and that the model is offered now. */
+const serverListSchema = z.array(
+  z.object({ name: z.string(), enabled: z.boolean() }).passthrough(),
+);
+
+/** What `codex mcp list` needs to know of a tool server: nothing is started, so the request and trace are placeholders. */
+const PROBED_TOOL_SERVER: ToolServerInput = {
+  requestId: "probe",
+  tracePath: "/nonexistent/trace.json",
+};
+
+/**
+ * The names of the MCP servers a run's configuration enables, from `codex mcp list` with the run's
+ * overrides and features, read from the run's own CODEX_HOME (the launch check has found no configuration
+ * file there, so what loads there is what a run loads: a managed login's connector included). Null when
+ * the command fails or prints no list.
+ */
+export async function enabledToolServers(withToolServer: boolean): Promise<string[] | null> {
+  const child = await runProbe(
+    mcpListArguments(withToolServer ? PROBED_TOOL_SERVER : null),
+    "inherited",
+  );
+
+  if (!succeeded(child)) return null;
+
+  try {
+    const parsed = serverListSchema.safeParse(JSON.parse(child.stdout));
+
+    return parsed.success
+      ? parsed.data.filter((server) => server.enabled).map((server) => server.name)
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Whether the enabled servers are the ones a run may have: only the tool server for a trial, none for the judge. */
+export function exposesOnlyAllowedServers(
+  names: readonly string[] | null,
+  withToolServer: boolean,
+) {
+  return names !== null && names.every((name) => withToolServer && name === TOOL_SERVER_NAME);
+}
+
+/**
+ * Checks, in order, that a Codex launch with the account is allowed (`launchProblem`: the operator confirmed
+ * the account is free, the plan itself cannot be read; `CODEX_HOME` is set, can be listed and holds no
+ * instruction, configuration or hook file; the machine has no system Codex configuration), that the installed
+ * Codex binary is the pinned version, that it is logged in with ChatGPT and offers the model (both read the
+ * way a trial reads them, and only a process that exited 0 counts), that a trial's and the judge's
+ * configuration expose no MCP server besides the tool server, and that the judge's launch lists no tool that
+ * acts without a JSONL item. Each later launch checks `launchProblem` again.
+ */
 export async function checkEnvironment(
   model: string,
-): Promise<Result<{ readonly version: string }, ModelNotListed | OpenCodeVersionMismatch>> {
-  const found =
-    /\d+\.\d+\.\d+/.exec(await commandOutput("opencode", ["--version"]))?.[0] ?? "desconhecida";
+): Promise<
+  Result<
+    { readonly version: string },
+    | FreeAccountNotConfirmed
+    | CodexHomeNotSet
+    | CodexHomeUnreadable
+    | CodexHomeHasUserInput
+    | CodexSystemConfigPresent
+    | CodexVersionMismatch
+    | CodexNotLoggedIn
+    | ModelNotListed
+    | ForeignToolServer
+    | JudgeSurfaceOpen
+  >
+> {
+  const problem = launchProblem();
 
-  if (found !== OPENCODE_VERSION) return err(new OpenCodeVersionMismatch(found));
+  if (problem !== null) return err(problem);
+
+  const found = (await installedCodexVersion()) ?? "desconhecida";
+
+  if (found !== CODEX_VERSION) return err(new CodexVersionMismatch(found));
+
+  const login = await runProbe(LOGIN_STATUS_ARGUMENTS, "inherited");
+
+  // `codex login status` prints "Logged in using ChatGPT" on stderr (stdout in some versions): read each
+  // stream on its own (never joined, so two fragments cannot make the phrase), and only from a process that exited 0.
+  const loggedIn =
+    succeeded(login) &&
+    [login.stdout, login.stderr].some((output) => output.includes("Logged in using ChatGPT"));
+
+  if (!loggedIn) {
+    return err(new CodexNotLoggedIn());
+  }
 
   if (!(await listedModels()).includes(model)) return err(new ModelNotListed(model));
+
+  const trialServers = await enabledToolServers(true);
+  const judgeServers = await enabledToolServers(false);
+
+  if (!exposesOnlyAllowedServers(trialServers, true)) {
+    return err(
+      new ForeignToolServer((trialServers ?? []).filter((n) => n !== TOOL_SERVER_NAME).length),
+    );
+  }
+
+  if (!exposesOnlyAllowedServers(judgeServers, false)) {
+    return err(new ForeignToolServer((judgeServers ?? []).length));
+  }
+
+  const judgeSurface = await judgeSurfaceOf(JUDGE_INSTRUCTIONS, model);
+
+  if (judgeSurface.length > 0) return err(new JudgeSurfaceOpen(judgeSurface));
 
   return ok({ version: found });
 }
@@ -492,6 +538,10 @@ export async function runRequests(
     readonly onRequest: (outcome: RequestOutcome) => void;
   },
 ): Promise<RunSummary> {
+  const problem = launchProblem();
+
+  if (problem !== null) throw new Error(problem.message);
+
   const world = createEvaluationWorld();
   const outcomes: RequestOutcome[] = [];
 
@@ -505,9 +555,17 @@ export async function runRequests(
   return summarise(outcomes);
 }
 
-/** The harness part of the fingerprint, from the committed capture and the settings the harness uses. */
-export function harnessOfCapture() {
+/**
+ * The harness part of the fingerprint: the committed capture of what Codex adds, the tool list the Prumod
+ * server returns now (read by starting it), and the settings the harness uses. The listing is read live,
+ * so a change to the server's descriptions or schemas changes the hash without a new capture.
+ */
+export async function harnessOf(requestId: string) {
   const capture = readCapture();
 
-  return { systemText: capture.systemText, tools: capture.tools, settings: HARNESS_SETTINGS };
+  return {
+    systemText: capture.systemText,
+    tools: [...capture.tools, ...(await listToolServerTools(requestId))],
+    settings: HARNESS_SETTINGS,
+  };
 }

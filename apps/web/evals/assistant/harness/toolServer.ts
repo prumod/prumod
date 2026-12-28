@@ -1,7 +1,7 @@
-// The evaluation's tool server: one trial's assistant tools, served over MCP on stdio to OpenCode.
+// The evaluation's tool server: one trial's assistant tools, served over MCP on stdio to Codex.
 // Each tool call runs through the real guard (GuardedTools) over a fresh copy of the evaluation
 // world, and the guard's steps and the results go to a trace file the runner reads after the run.
-// Run by Bun: OpenCode starts it from the harness config (harness/opencodeHarness.ts), with the
+// Run by Bun: Codex starts it from the harness configuration (harness/codexHarness.ts), with the
 // request's id and the trace path in its environment. Its stdout carries the protocol only;
 // diagnostics go to stderr.
 import { createInterface } from "node:readline";
@@ -14,7 +14,7 @@ import { REFERENCE_REQUESTS } from "../requests/referenceRequests.js";
 import { createEvaluationWorld, guardFor, startingViewOf } from "../world/evaluationWorld.js";
 import { jsonPayloadOf, jsonPayloadSchema } from "./jsonPayload.js";
 
-/** One line of the protocol, as OpenCode writes it: a request (with an id) or a notification. */
+/** One line of the protocol, as Codex writes it: a request (with an id) or a notification. */
 const messageSchema = z.object({
   id: z.union([z.number(), z.string()]).optional(),
   method: z.string().optional(),
@@ -25,6 +25,9 @@ type Message = z.infer<typeof messageSchema>;
 
 const requestId = process.env.EVAL_REQUEST_ID ?? "";
 const tracePath = process.env.EVAL_TRACE_PATH ?? "";
+
+/** Set only by the learning test: each result is wrapped with this per-run value, so a reply that holds it proves the result reached the model. */
+const resultNonce = process.env.EVAL_RESULT_NONCE ?? "";
 
 const request = REFERENCE_REQUESTS.find((candidate) => candidate.id === requestId);
 
@@ -85,7 +88,7 @@ function reply(id: number | string | undefined, result: ActionInputPayload) {
   if (id !== undefined) send({ id, result });
 }
 
-/** The tool list as OpenCode reads it: each tool's name, description and JSON Schema input. */
+/** The tool list as Codex reads it: each tool's name, description and JSON Schema input. */
 function toolListing() {
   return jsonPayloadOf({
     tools: guard.definitions().map((definition) => ({
@@ -102,13 +105,14 @@ async function callTool(name: string, args: ActionInputPayload) {
   // A name the guard does not offer is refused as a step, with the same limits as a call.
   const outcome = known ? await guard.call(name, args) : guard.reject(name, args);
 
-  toolResults.push(JSON.stringify(outcome.result));
+  const text = JSON.stringify(
+    resultNonce === "" ? outcome.result : { nonce: resultNonce, result: outcome.result },
+  );
+
+  toolResults.push(text);
   writeTrace();
 
-  return jsonPayloadOf({
-    content: [{ type: "text", text: JSON.stringify(outcome.result) }],
-    isError: false,
-  });
+  return jsonPayloadOf({ content: [{ type: "text", text }], isError: false });
 }
 
 async function handle(message: Message) {
