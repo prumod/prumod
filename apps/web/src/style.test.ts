@@ -60,6 +60,22 @@ describe("the styling rules", () => {
     expect(stylesheet).not.toContain("@apply");
     expect(withoutStrings(stylesheet)).not.toMatch(classSelector);
   });
+
+  it("installs no class-merging library", () => {
+    const forbidden = ["clsx", "classnames", "tailwind-merge"];
+
+    const manifests = [
+      new URL("../package.json", import.meta.url),
+      new URL("../../../package.json", import.meta.url),
+    ].map((url) => JSON.parse(readFileSync(fileURLToPath(url), "utf8")));
+
+    const installed = manifests.flatMap((manifest) => [
+      ...Object.keys(manifest.dependencies ?? {}),
+      ...Object.keys(manifest.devDependencies ?? {}),
+    ]);
+
+    expect(installed.filter((name) => forbidden.includes(name))).toEqual([]);
+  });
 });
 
 describe("the patterns", () => {
