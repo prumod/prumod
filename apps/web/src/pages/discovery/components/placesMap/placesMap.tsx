@@ -5,10 +5,9 @@ import type {
   PlaceMarkerViewModel,
   PlacesMapViewModel,
 } from "../../viewModels/placesMap.viewModel.js";
-import { loadCaop2025Topology, outlinePathsOf } from "./outlinePaths.js";
+import { loadCaop2025Topology, outlinePathsForCompany } from "./outlinePaths.js";
 import type { OutlinePaths } from "./outlinePaths.js";
 import type { MapPoint } from "./projectFromCompany.js";
-import { projectFromCompany } from "./projectFromCompany.js";
 
 const MIN_ZOOM = 1;
 const MAX_ZOOM = 8;
@@ -130,11 +129,9 @@ export function PlacesMap({
 
   useEffect(() => {
     let current = true;
-    const project = projectFromCompany({ latitude, longitude });
-
     loadCaop2025Topology().then(
       (topology) => {
-        if (current) setOutline(outlinePathsOf(topology, project));
+        if (current) setOutline(outlinePathsForCompany(topology, { latitude, longitude }));
       },
       () => {
         if (current) setOutlineFailed(true);
