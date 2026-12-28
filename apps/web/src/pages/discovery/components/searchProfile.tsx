@@ -1,4 +1,5 @@
 import { Link } from "@tanstack/react-router";
+import { memo } from "react";
 import type { SearchProfile } from "../../../shared/modules/discovery/discovery.js";
 import { SearchProfileViewModel } from "../viewModels/searchProfile.viewModel.js";
 
@@ -9,7 +10,11 @@ const fields = [
   ["Alvará", "alvara"],
 ] as const;
 
-export function SearchProfileHeader({ profile }: { profile: SearchProfile }) {
+export const SearchProfileHeader = memo(function SearchProfileHeader({
+  profile,
+}: {
+  profile: SearchProfile;
+}) {
   const view = SearchProfileViewModel.fromDomain(profile);
 
   return (
@@ -35,4 +40,4 @@ export function SearchProfileHeader({ profile }: { profile: SearchProfile }) {
       </div>
     </div>
   );
-}
+});

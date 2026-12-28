@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useId, useRef, useState } from "react";
+import { memo, useEffect, useId, useRef, useState } from "react";
 import {
   assistantModeLabels,
   type AssistantMode,
@@ -10,7 +10,7 @@ import { setAssistantMode } from "../modules/assistant/useCases/setAssistantMode
 
 const modes = ["confirm", "off"] as const satisfies readonly AssistantMode[];
 
-export function AssistantOptions() {
+export const AssistantOptions = memo(function AssistantOptions() {
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
   const popoverId = useId();
@@ -115,4 +115,4 @@ export function AssistantOptions() {
       ) : null}
     </div>
   );
-}
+});

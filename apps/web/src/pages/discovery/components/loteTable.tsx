@@ -1,11 +1,12 @@
 import { Button } from "@ui-sdk/react/button";
-import { useEffect, useRef } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import type { KeyboardEvent, MouseEvent } from "react";
 import { CommentedMark } from "./context/commentedMark.js";
 import { LoteCategoriaCell } from "./loteCategoria.js";
 import type { SetCategoria } from "./loteCategoria.js";
 import type { Modifiers } from "./selection/SelectionGestures.js";
 import type {
+  ConcursoGroupViewModel,
   LoteTableViewModel,
   RecolhaNoticeViewModel,
 } from "../viewModels/loteTable.viewModel.js";
@@ -20,6 +21,8 @@ const columns = [
   "Freguesia",
   "Distância",
 ] as const;
+
+const emptySelectedIds: ReadonlySet<string> = new Set();
 
 function RecolhaNoticeView({ notice }: { notice: RecolhaNoticeViewModel }) {
   if (notice.kind === "day")
@@ -65,7 +68,134 @@ const rowTone = {
   idle: "hover:bg-panel2",
 };
 
-export function LoteTableView({
+const ConcursoGroup = memo(function ConcursoGroup({
+  group,
+  expanded,
+  selectedKey,
+  tabStopLoteId,
+  commentedLoteIds,
+  onOpen,
+  onSetCategoria,
+  onToggleGroup,
+  onRowMouseDown,
+  onRowClick,
+  onRowDoubleClick,
+  onRowFocus,
+}: {
+  group: ConcursoGroupViewModel;
+  expanded: boolean;
+  selectedKey: string;
+  tabStopLoteId: string | null;
+  commentedLoteIds: ReadonlySet<string>;
+  onOpen: (concursoId: string) => void;
+  onSetCategoria?: SetCategoria;
+  onToggleGroup: (concursoId: string) => void;
+  onRowMouseDown: (loteId: string, event: MouseEvent<HTMLTableRowElement>) => void;
+  onRowClick: (loteId: string, event: MouseEvent<HTMLTableRowElement>) => void;
+  onRowDoubleClick: (concursoId: string) => void;
+  onRowFocus: (loteId: string) => void;
+}) {
+  const collapsed = !expanded;
+  const selectedIds = selectedKey === "" ? emptySelectedIds : new Set(selectedKey.split("\0"));
+
+  return (
+    <tbody aria-label={group.titulo}>
+      <tr className="bg-panel2">
+        <th scope="rowgroup" colSpan={columns.length}>
+          <span className="flex flex-wrap items-baseline justify-between gap-x-4">
+            <span className="flex items-baseline gap-2">
+              <Button
+                aria-label={`${collapsed ? "Expandir" : "Recolher"} o grupo «${group.titulo}»`}
+                aria-expanded={!collapsed}
+                onClick={() => onToggleGroup(group.concursoId)}
+                className="m-0 w-5 rounded-[5px] border-0 bg-transparent p-0 text-muted hover:bg-panel"
+              >
+                {collapsed ? "▸" : "▾"}
+              </Button>
+
+              <span className="font-semibold">{group.titulo}</span>
+            </span>
+            <span className="flex flex-wrap items-center gap-x-4 text-xs text-muted">
+              <span>{group.estado}</span>
+              {group.alterado ? <span className="text-amber">Alterado</span> : null}
+              <span>{group.prazo}</span>
+              <Button
+                aria-label={`Consultar o concurso «${group.titulo}»`}
+                onClick={() => onOpen(group.concursoId)}
+              >
+                Consultar
+              </Button>
+            </span>
+          </span>
+          <dl className="mt-2 flex flex-wrap gap-x-6 gap-y-2 text-left text-xs font-normal">
+            {group.fields.map(({ label, value }) => (
+              <div key={label}>
+                <dt className="text-muted">{label}</dt>
+                <dd className="m-0 font-medium">{value}</dd>
+              </div>
+            ))}
+          </dl>
+        </th>
+      </tr>
+      {collapsed ? null : (
+        <tr>
+          {columns.map((column) => (
+            <th
+              key={column}
+              scope="col"
+              className="text-xs font-semibold whitespace-nowrap text-muted"
+            >
+              {column}
+            </th>
+          ))}
+        </tr>
+      )}
+      {collapsed
+        ? null
+        : group.lotes.map((lote) => {
+            const selected = selectedIds.has(lote.id);
+
+            return (
+              <tr
+                key={lote.numero}
+                data-lote-id={lote.id}
+                aria-label={`Lote ${lote.numero} de «${group.titulo}»`}
+                aria-selected={selected}
+                tabIndex={lote.id === tabStopLoteId ? 0 : -1}
+                className={`cursor-default select-none ${selected ? rowTone.selected : rowTone.idle}`}
+                onMouseDown={(event) => onRowMouseDown(lote.id, event)}
+                onClick={(event) => onRowClick(lote.id, event)}
+                onDoubleClick={() => onRowDoubleClick(group.concursoId)}
+                onFocus={() => onRowFocus(lote.id)}
+              >
+                <td className="whitespace-nowrap tabular-nums">
+                  {lote.numero}
+                  {commentedLoteIds.has(lote.id) ? <CommentedMark /> : null}
+                </td>
+                <td className="min-w-[14rem]">
+                  {lote.obra}
+                  {lote.avisos.map((aviso) => (
+                    <span key={aviso} className="block text-xs text-amber">
+                      ⚠ {aviso}
+                    </span>
+                  ))}
+                </td>
+                <td>
+                  <LoteCategoriaCell categoria={lote.categoria} onSet={onSetCategoria} />
+                </td>
+                <td className="whitespace-nowrap tabular-nums">{lote.valor}</td>
+                <td className="whitespace-nowrap">{lote.distrito}</td>
+                <td className="whitespace-nowrap">{lote.concelho}</td>
+                <td>{lote.freguesia}</td>
+                <td className="whitespace-nowrap tabular-nums">{lote.distancia}</td>
+              </tr>
+            );
+          })}
+    </tbody>
+  );
+});
+
+export const LoteTableView = memo(function LoteTableView({
   table,
   onOpen,
   onSetCategoria,
@@ -79,7 +209,13 @@ export function LoteTableView({
   commentedLoteIds: ReadonlySet<string>;
 }) {
   const tableRef = useRef<HTMLTableElement>(null);
+  const selectionRef = useRef(selection);
+  const pointerDownLoteId = useRef<string | null>(null);
   const { focus } = selection;
+
+  useLayoutEffect(() => {
+    selectionRef.current = selection;
+  }, [selection]);
 
   useEffect(() => {
     const element = tableRef.current;
@@ -89,21 +225,59 @@ export function LoteTableView({
     element.querySelector<HTMLElement>(`tr[data-lote-id="${focus}"]`)?.focus();
   }, [focus]);
 
-  const visible = table.groups
-    .filter((group) => selection.expanded.has(group.concursoId))
-    .flatMap((group) => group.lotes.map((lote) => lote.id));
+  const visible = useMemo(
+    () =>
+      table.groups
+        .filter((group) => selection.expanded.has(group.concursoId))
+        .flatMap((group) => group.lotes.map((lote) => lote.id)),
+    [table.groups, selection.expanded],
+  );
 
   const tabStop = focus !== null && visible.includes(focus) ? focus : (visible[0] ?? null);
 
-  function handleKeyDown(event: KeyboardEvent<HTMLTableElement>) {
+  const handleToggleGroup = useCallback((concursoId: string) => {
+    selectionRef.current.onToggleGroup(concursoId);
+  }, []);
+
+  const handleRowMouseDown = useCallback(
+    (loteId: string, event: MouseEvent<HTMLTableRowElement>) => {
+      if (event.shiftKey) event.preventDefault();
+
+      if (event.target instanceof Element && event.target.closest("button") !== null) return;
+
+      pointerDownLoteId.current = loteId;
+    },
+    [],
+  );
+
+  const handleRowClick = useCallback((loteId: string, event: MouseEvent<HTMLTableRowElement>) => {
+    pointerDownLoteId.current = null;
+    selectionRef.current.onClick(loteId, modifiersOf(event));
+  }, []);
+
+  const handleRowDoubleClick = useCallback((concursoId: string) => {
+    selectionRef.current.onDoubleClick(concursoId);
+  }, []);
+
+  const handleRowFocus = useCallback((loteId: string) => {
+    if (pointerDownLoteId.current === loteId) {
+      pointerDownLoteId.current = null;
+
+      return;
+    }
+
+    selectionRef.current.onFocus(loteId);
+  }, []);
+
+  const handleKeyDown = useCallback((event: KeyboardEvent<HTMLTableElement>) => {
     if (
       !(event.target instanceof HTMLTableRowElement) ||
       event.target.dataset["loteId"] === undefined
     )
       return;
 
-    if (selection.onKey(event.key, modifiersOf(event))) event.preventDefault();
-  }
+    if (selectionRef.current.onKey(event.key, modifiersOf(event))) event.preventDefault();
+  }, []);
 
   return (
     <>
@@ -120,107 +294,37 @@ export function LoteTableView({
             className="min-w-full rounded-lg border border-line bg-panel text-sm"
           >
             {table.groups.map((group) => {
-              const collapsed = !selection.expanded.has(group.concursoId);
+              const expanded = selection.expanded.has(group.concursoId);
+
+              const selectedKey =
+                expanded && selection.selected.size > 0
+                  ? group.lotes
+                      .filter((lote) => selection.selected.has(lote.id))
+                      .map((lote) => lote.id)
+                      .join("\0")
+                  : "";
+
+              const tabStopLoteId =
+                expanded && tabStop !== null && group.lotes.some((lote) => lote.id === tabStop)
+                  ? tabStop
+                  : null;
 
               return (
-                <tbody key={group.concursoId} aria-label={group.titulo}>
-                  <tr className="bg-panel2">
-                    <th scope="rowgroup" colSpan={columns.length}>
-                      <span className="flex flex-wrap items-baseline justify-between gap-x-4">
-                        <span className="flex items-baseline gap-2">
-                          <Button
-                            aria-label={`${collapsed ? "Expandir" : "Recolher"} o grupo «${group.titulo}»`}
-                            aria-expanded={!collapsed}
-                            onClick={() => selection.onToggleGroup(group.concursoId)}
-                            className="m-0 w-5 rounded-[5px] border-0 bg-transparent p-0 text-muted hover:bg-panel"
-                          >
-                            {collapsed ? "▸" : "▾"}
-                          </Button>
-
-                          <span className="font-semibold">{group.titulo}</span>
-                        </span>
-                        <span className="flex flex-wrap items-center gap-x-4 text-xs text-muted">
-                          <span>{group.estado}</span>
-                          {group.alterado ? <span className="text-amber">Alterado</span> : null}
-                          <span>{group.prazo}</span>
-                          <Button
-                            aria-label={`Consultar o concurso «${group.titulo}»`}
-                            onClick={() => onOpen(group.concursoId)}
-                          >
-                            Consultar
-                          </Button>
-                        </span>
-                      </span>
-                      <dl className="mt-2 flex flex-wrap gap-x-6 gap-y-2 text-left text-xs font-normal">
-                        {group.fields.map(({ label, value }) => (
-                          <div key={label}>
-                            <dt className="text-muted">{label}</dt>
-                            <dd className="m-0 font-medium">{value}</dd>
-                          </div>
-                        ))}
-                      </dl>
-                    </th>
-                  </tr>
-                  {collapsed ? null : (
-                    <tr>
-                      {columns.map((column) => (
-                        <th
-                          key={column}
-                          scope="col"
-                          className="text-xs font-semibold whitespace-nowrap text-muted"
-                        >
-                          {column}
-                        </th>
-                      ))}
-                    </tr>
-                  )}
-                  {collapsed
-                    ? null
-                    : group.lotes.map((lote) => {
-                        const selected = selection.selected.has(lote.id);
-
-                        return (
-                          <tr
-                            key={lote.numero}
-                            data-lote-id={lote.id}
-                            aria-label={`Lote ${lote.numero} de «${group.titulo}»`}
-                            aria-selected={selected}
-                            tabIndex={lote.id === tabStop ? 0 : -1}
-                            className={`cursor-default select-none ${selected ? rowTone.selected : rowTone.idle}`}
-                            onMouseDown={(event) => {
-                              if (event.shiftKey) event.preventDefault();
-                            }}
-                            onClick={(event) => selection.onClick(lote.id, modifiersOf(event))}
-                            onDoubleClick={() => selection.onDoubleClick(group.concursoId)}
-                            onFocus={() => selection.onFocus(lote.id)}
-                          >
-                            <td className="whitespace-nowrap tabular-nums">
-                              {lote.numero}
-                              {commentedLoteIds.has(lote.id) ? <CommentedMark /> : null}
-                            </td>
-                            <td className="min-w-[14rem]">
-                              {lote.obra}
-                              {lote.avisos.map((aviso) => (
-                                <span key={aviso} className="block text-xs text-amber">
-                                  ⚠ {aviso}
-                                </span>
-                              ))}
-                            </td>
-                            <td>
-                              <LoteCategoriaCell
-                                categoria={lote.categoria}
-                                onSet={onSetCategoria}
-                              />
-                            </td>
-                            <td className="whitespace-nowrap tabular-nums">{lote.valor}</td>
-                            <td className="whitespace-nowrap">{lote.distrito}</td>
-                            <td className="whitespace-nowrap">{lote.concelho}</td>
-                            <td>{lote.freguesia}</td>
-                            <td className="whitespace-nowrap tabular-nums">{lote.distancia}</td>
-                          </tr>
-                        );
-                      })}
-                </tbody>
+                <ConcursoGroup
+                  key={group.concursoId}
+                  group={group}
+                  expanded={expanded}
+                  selectedKey={selectedKey}
+                  tabStopLoteId={tabStopLoteId}
+                  commentedLoteIds={commentedLoteIds}
+                  onOpen={onOpen}
+                  onSetCategoria={onSetCategoria}
+                  onToggleGroup={handleToggleGroup}
+                  onRowMouseDown={handleRowMouseDown}
+                  onRowClick={handleRowClick}
+                  onRowDoubleClick={handleRowDoubleClick}
+                  onRowFocus={handleRowFocus}
+                />
               );
             })}
           </table>
@@ -228,4 +332,4 @@ export function LoteTableView({
       )}
     </>
   );
-}
+});

@@ -1,5 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Fragment, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
+import {
+  Fragment,
+  memo,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type FormEvent,
+} from "react";
 import type { StepOutcome } from "../../../shared/actions/actions.js";
 import {
   DiscoveryView,
@@ -272,17 +280,16 @@ export type AssistantViewChange = {
   readonly screen: Screen | null;
 };
 
-export function AssistantPanel({
+export const AssistantPanel = memo(function AssistantPanel({
   demo,
-  view,
+  getView,
   onShow,
 }: {
   readonly demo: boolean;
-  readonly view: DiscoveryView;
+  readonly getView: () => DiscoveryView;
   readonly onShow: (result: AssistantViewChange) => void | Promise<void>;
 }) {
   const queryClient = useQueryClient();
-  const shown = useRef(view);
   const mounted = useRef(true);
   const [offered, setOffered] = useState<AssistantViewChange | null>(null);
   const offer = useRef<AssistantViewChange | null>(null);
@@ -291,10 +298,6 @@ export function AssistantPanel({
     offer.current = result;
     setOffered(result);
   }
-
-  useLayoutEffect(() => {
-    shown.current = view;
-  }, [view]);
 
   useEffect(() => {
     mounted.current = true;
@@ -343,7 +346,7 @@ export function AssistantPanel({
 
     if (!changesWhatIsShown(result, sent) || !mounted.current) return;
 
-    if (DiscoveryView.same(shown.current, sent)) void onShow(result);
+    if (DiscoveryView.same(getView(), sent)) void onShow(result);
     else setOfferedResult(result);
   }
 
@@ -548,7 +551,7 @@ export function AssistantPanel({
     setAnswers(next);
 
     if (pending.every((step) => next.has(step.id)))
-      confirm.mutate({ answers: next, message, sent: view });
+      confirm.mutate({ answers: next, message, sent: getView() });
   }
 
   function submit(text: string) {
@@ -586,7 +589,7 @@ export function AssistantPanel({
     send.mutate({
       text: trimmed,
       position: nextPosition,
-      sent: view,
+      sent: getView(),
       itemIds,
     });
   }
@@ -775,4 +778,4 @@ export function AssistantPanel({
       </div>
     </section>
   );
-}
+});
