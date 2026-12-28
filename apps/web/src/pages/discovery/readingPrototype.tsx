@@ -260,7 +260,7 @@ function Listing({ onOpen }: { onOpen: (index: number) => void }) {
                 <Bar width={39} />
                 <Bar width={198} />
                 <button
-                  className="m-0 text-[13px]"
+                  className="m-0 text-popover-title"
                   onClick={() => onOpen(group.id % concursos.length)}
                 >
                   Consultar
