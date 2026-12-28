@@ -12,9 +12,17 @@ import { ENV } from "../../../../../env.server.js";
 
 export type ListLotesOutputDto = { profile: SearchProfile; list: LoteList };
 
-export const listLotes = createServerFn({ method: "GET" })
+type JsonValue =
+  | string
+  | number
+  | boolean
+  | null
+  | readonly JsonValue[]
+  | { readonly [key: string]: JsonValue };
+
+const listLotesAsJson = createServerFn({ method: "GET" })
   .validator(discoverySearchSchema)
-  .handler(async ({ data }): Promise<ListLotesOutputDto> => {
+  .handler(async ({ data }) => {
     const runtime = getRuntime();
     const context = await approvedContext(runtime, createAccessContextRepositories(runtime.db));
 
@@ -25,8 +33,18 @@ export const listLotes = createServerFn({ method: "GET" })
       data,
     );
 
-    return {
+    const output: ListLotesOutputDto = {
       profile: context.value.company.profile(),
       list: result.match({ ok: (list) => list, err: (error: never) => error }),
     };
+
+    return Response.json(output satisfies JsonValue);
   });
+
+export async function fetchListLotes(
+  options: Parameters<typeof listLotesAsJson>[0],
+): Promise<ListLotesOutputDto> {
+  const response = await listLotesAsJson(options);
+
+  return response.json();
+}

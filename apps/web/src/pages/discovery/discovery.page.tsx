@@ -41,7 +41,7 @@ import { getComparison } from "../../shared/modules/discovery/useCases/getCompar
 import { getConcurso } from "../../shared/modules/discovery/useCases/getConcurso/getConcurso.controller.js";
 import { setLoteCategoria } from "../../shared/modules/discovery/useCases/setLoteCategoria/setLoteCategoria.controller.js";
 import type { SetCategoria } from "./components/loteCategoria.js";
-import { listLotes } from "../../shared/modules/discovery/useCases/listLotes/listLotes.controller.js";
+import { fetchListLotes } from "../../shared/modules/discovery/useCases/listLotes/listLotes.controller.js";
 import type { CiteInputDto } from "./modules/assistant/assistant.js";
 import { cite } from "./modules/assistant/useCases/cite/cite.controller.js";
 import { comment } from "./modules/assistant/useCases/comment/comment.controller.js";
@@ -57,7 +57,7 @@ const comparisonSizeNotice = "Comparar aceita 2 a 4 lotes";
 
 const listingQuery = (listing: ReturnType<typeof DiscoveryView.listing>) => ({
   queryKey: ["listLotes", listing] as const,
-  queryFn: () => listLotes({ data: listing }),
+  queryFn: () => fetchListLotes({ data: listing }),
 });
 
 const sameLotes = (one: { readonly loteIds: readonly string[] }, other: typeof one) =>
