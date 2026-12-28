@@ -1,0 +1,1 @@
+CREATE INDEX "recolha_item_empreitada_idx" ON "recolha_item" ("publication_date") WHERE "status" = 'empreitada';
