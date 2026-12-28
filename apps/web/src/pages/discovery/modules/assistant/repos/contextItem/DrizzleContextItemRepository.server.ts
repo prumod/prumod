@@ -206,12 +206,19 @@ export class DrizzleContextItemRepository implements ContextItemRepository {
         .orderBy(asc(contextItemTargetTable.id)),
     ]);
 
-    return rows.map((row) =>
-      toItem(
-        row,
-        targets.map(({ target }) => target).filter((target) => target.itemId === row.id),
-      ),
-    );
+    const targetsByItem = new Map<string, StoredContextTarget[]>();
+
+    for (const { target } of targets) {
+      const list = targetsByItem.get(target.itemId);
+
+      if (list === undefined) {
+        targetsByItem.set(target.itemId, [target]);
+      } else {
+        list.push(target);
+      }
+    }
+
+    return rows.map((row) => toItem(row, targetsByItem.get(row.id) ?? []));
   }
 
   private ownedBy(companyId: string, ownerUserId: string) {

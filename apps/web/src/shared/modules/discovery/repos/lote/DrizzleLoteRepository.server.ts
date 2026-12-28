@@ -436,23 +436,46 @@ export class DrizzleLoteRepository implements LoteRepository {
         .where(inArray(loteTable.concursoId, [...ids])),
     ]);
 
+    const anunciosByConcurso = new Map<string, (typeof anuncios)[number][]>();
+
+    for (const row of anuncios) {
+      const list = anunciosByConcurso.get(row.concursoId);
+
+      if (list === undefined) {
+        anunciosByConcurso.set(row.concursoId, [row]);
+      } else {
+        list.push(row);
+      }
+    }
+
+    const lotesByConcurso = new Map<string, (typeof lotes)[number][]>();
+
+    for (const row of lotes) {
+      const list = lotesByConcurso.get(row.concursoId);
+
+      if (list === undefined) {
+        lotesByConcurso.set(row.concursoId, [row]);
+      } else {
+        list.push(row);
+      }
+    }
+
     return headers.map((header) => ({
       id: header.id,
       titulo: header.titulo,
-      anuncios: anuncios
-        .filter((row) => row.concursoId === header.id)
-        .map((row) => ({ id: row.id, numero: row.numero })),
-      lotes: lotes
-        .filter((row) => row.concursoId === header.id)
-        .map((row) => ({
-          id: row.id,
-          numero: row.numero,
-          placeKind: placeKindOf(row.placeKind),
-          placeId: row.placeId,
-          distritoCode: row.distritoCode,
-          latitude: row.latitude,
-          longitude: row.longitude,
-        })),
+      anuncios: (anunciosByConcurso.get(header.id) ?? []).map((row) => ({
+        id: row.id,
+        numero: row.numero,
+      })),
+      lotes: (lotesByConcurso.get(header.id) ?? []).map((row) => ({
+        id: row.id,
+        numero: row.numero,
+        placeKind: placeKindOf(row.placeKind),
+        placeId: row.placeId,
+        distritoCode: row.distritoCode,
+        latitude: row.latitude,
+        longitude: row.longitude,
+      })),
     }));
   }
 

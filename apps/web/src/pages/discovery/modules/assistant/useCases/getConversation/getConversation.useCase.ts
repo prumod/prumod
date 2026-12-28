@@ -4,7 +4,7 @@ import type { ActionContext } from "../../../../../../shared/actions/actions.js"
 import type { AssistantPreferenceRepository } from "../../repos/assistantPreference/assistantPreference.repository.js";
 import type { ContextItemRepository } from "../../repos/contextItem/contextItem.repository.js";
 import type { ConversationMessageView, ConversationView } from "../../domain/conversation.js";
-import type { SentContextView } from "../../domain/contextView.js";
+import type { ContextItemView, SentContextView } from "../../domain/contextView.js";
 import type { ConversationRepository } from "../../repos/conversation/conversation.repository.js";
 import type { GetContextUseCase } from "../getContext/getContext.useCase.js";
 import { stepViewOf } from "../conversationView.js";
@@ -29,19 +29,26 @@ export class GetConversationUseCase {
     ]);
 
     const views = await contextViews.viewsOf(context, sent);
+    const itemsByMessage = new Map<string, ContextItemView[]>();
 
-    const pairs = sent.flatMap((item, index) => {
+    for (const [index, item] of sent.entries()) {
       const view = views.at(index);
 
-      return item.sentWithMessageId === null || view === undefined
-        ? []
-        : [{ messageId: item.sentWithMessageId, view }];
-    });
+      if (item.sentWithMessageId === null || view === undefined) continue;
+
+      const list = itemsByMessage.get(item.sentWithMessageId);
+
+      if (list === undefined) {
+        itemsByMessage.set(item.sentWithMessageId, [view]);
+      } else {
+        list.push(view);
+      }
+    }
 
     const sentContext: SentContextView[] = loaded.messages.flatMap((message) => {
-      const items = pairs.filter((pair) => pair.messageId === message.id).map((pair) => pair.view);
+      const items = itemsByMessage.get(message.id);
 
-      return items.length === 0 ? [] : [{ messageId: message.id, items }];
+      return items === undefined ? [] : [{ messageId: message.id, items }];
     });
 
     const messages: ConversationMessageView[] = loaded.messages.map((message) => {
