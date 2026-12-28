@@ -3,6 +3,7 @@ import { createContext, useContext, useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { prototypeConcursos } from "./readingPrototypeData.js";
 import type { PrototypeConcurso } from "./readingPrototypeData.js";
+import { ContextReader } from "./readingPrototypeContext.js";
 import { ReadingReader } from "./readingPrototypeReaders.js";
 import type { Reader } from "./readingPrototypeReaders.js";
 import { worstCaseConcursos } from "./readingPrototypeWorstData.js";
@@ -16,7 +17,7 @@ const datasets = [
   { key: "worst", name: "Worst case" },
 ] as const;
 
-type Variant = "atual" | "A" | "B" | "C" | Reader;
+type Variant = "atual" | "A" | "B" | "C" | "H" | Reader;
 
 const variants: readonly { key: Variant; name: string }[] = [
   { key: "atual", name: "Página atual" },
@@ -24,9 +25,8 @@ const variants: readonly { key: Variant; name: string }[] = [
   { key: "B", name: "B · Leitor focado" },
   { key: "C", name: "C · Dossier estruturado" },
   { key: "D", name: "D · Citações" },
-  { key: "E", name: "E · Pesquisa no anúncio" },
-  { key: "F", name: "F · Selecionar e perguntar" },
   { key: "G", name: "G · Leitura rápida" },
+  { key: "H", name: "H · Assistente em contexto" },
 ];
 
 const field = "min-w-40 flex-[1_1_180px]";
@@ -756,8 +756,7 @@ export function ReadingPrototypePage() {
   const [selected, setSelected] = useState(0);
   const concurso = concursos[selected] ?? concursos[0];
 
-  const reader =
-    variant === "D" || variant === "E" || variant === "F" || variant === "G" ? variant : undefined;
+  const reader = variant === "D" || variant === "G" ? variant : undefined;
 
   function changeVariant(next: Variant) {
     setReading(true);
@@ -779,7 +778,21 @@ export function ReadingPrototypePage() {
 
   return (
     <Concursos value={concursos}>
-      {reader ? (
+      {variant === "H" ? (
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_24rem] lg:items-start">
+          <ContextReader
+            key={data ?? "demo"}
+            concursos={concursos}
+            surroundings={
+              <>
+                <Heading />
+                <Profile />
+                <CollapsedFilters />
+              </>
+            }
+          />
+        </div>
+      ) : reader ? (
         <ReadingReader
           key={`${reader} ${concurso.titulo}`}
           reader={reader}

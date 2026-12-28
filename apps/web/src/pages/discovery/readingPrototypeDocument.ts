@@ -13,7 +13,6 @@ export const facets: readonly {
   readonly key: Facet;
   readonly name: string;
   readonly question: string;
-  readonly term: string;
   readonly mark: string;
   readonly matches: RegExp;
 }[] = [
@@ -21,7 +20,6 @@ export const facets: readonly {
     key: "prazo",
     name: "Prazos",
     question: "Que prazos tenho?",
-    term: "prazo",
     mark: "bg-accent-soft",
     matches: /^Prazo (para apresentação das propostas|de execução do contrato):/,
   },
@@ -29,7 +27,6 @@ export const facets: readonly {
     key: "preco",
     name: "Preço",
     question: "Qual é o preço base?",
-    term: "preço",
     mark: "bg-panel2 shadow-[inset_3px_0_0_var(--color-fg)]",
     matches: /^(Preço base s\/IVA|Valor do preço base do procedimento):/,
   },
@@ -37,7 +34,6 @@ export const facets: readonly {
     key: "habilitacao",
     name: "Habilitação",
     question: "Que habilitação preciso?",
-    term: "alvará",
     mark: "bg-line",
     matches: /^Habilitação |alvará/i,
   },
@@ -45,7 +41,6 @@ export const facets: readonly {
     key: "caucao",
     name: "Caução",
     question: "É preciso caução?",
-    term: "caução",
     mark: "bg-line",
     matches: /^[^:]*caução/i,
   },
@@ -53,7 +48,6 @@ export const facets: readonly {
     key: "alteracao",
     name: "Alterações",
     question: "O que mudou nesta alteração?",
-    term: "altera",
     mark: "bg-accent-soft",
     matches: /^(Motivo da Alteração|Descrição das Alterações):/,
   },

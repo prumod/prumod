@@ -4,7 +4,7 @@ import type { PrototypeConcurso } from "./readingPrototypeData.js";
 import { facetOf, facets, paragraphsOf, quoteOf } from "./readingPrototypeDocument.js";
 import type { Facet, Paragraph } from "./readingPrototypeDocument.js";
 
-export type Reader = "D" | "E" | "F" | "G";
+export type Reader = "D" | "G";
 
 type Message = {
   readonly question: string;
@@ -19,11 +19,15 @@ const chip =
 
 const maxCites = 5;
 
-function anchor(id: number) {
+export function anchor(id: number) {
   return `linha-${id}`;
 }
 
-function answerFor(facet: Facet, question: string, paragraphs: readonly Paragraph[]): Message {
+export function answerFor(
+  facet: Facet,
+  question: string,
+  paragraphs: readonly Paragraph[],
+): Message {
   const found = paragraphs.filter((paragraph) => facetOf(paragraph) === facet);
   const hidden = found.length - maxCites;
 
@@ -66,7 +70,6 @@ function Citation({
 function Chat({
   paragraphs,
   messages,
-  attached,
   open,
   onOpen,
   onAsk,
@@ -74,7 +77,6 @@ function Chat({
 }: {
   paragraphs: readonly Paragraph[];
   messages: readonly Message[];
-  attached: string;
   open: boolean;
   onOpen: (open: boolean) => void;
   onAsk: (message: Message) => void;
@@ -98,7 +100,7 @@ function Chat({
         className="fixed right-3 bottom-32 z-30 rounded-full bg-accent px-4 py-2 text-xs font-semibold text-onaccent shadow-lg lg:hidden"
         onClick={() => onOpen(true)}
       >
-        {attached ? "Perguntar sobre a seleção" : "Perguntar"}
+        Perguntar
       </button>
       <section
         aria-label="Assistente"
@@ -131,25 +133,6 @@ function Chat({
           ))}
         </ol>
         <div className="border-t border-line p-3">
-          {attached ? (
-            <div className="mb-2 rounded-md border border-accent px-2.5 py-1.5 text-xs">
-              <p className="m-0 mb-1.5 line-clamp-3 wrap-anywhere">«{attached}»</p>
-              <button
-                className={chip}
-                onClick={() =>
-                  onAsk({
-                    question: `Explica isto: «${attached}»`,
-                    answer: "Protótipo: não há modelo ligado. O excerto seguiria com a pergunta.",
-                    cites: paragraphs
-                      .filter((paragraph) => quoteOf(paragraph).includes(attached))
-                      .slice(0, 1),
-                  })
-                }
-              >
-                Explicar este excerto
-              </button>
-            </div>
-          ) : null}
           <div className="flex flex-wrap gap-1.5">
             {suggested.map((facet) => (
               <button
@@ -170,7 +153,7 @@ function Chat({
   );
 }
 
-function Title({ concurso }: { concurso: PrototypeConcurso }) {
+export function Title({ concurso }: { concurso: PrototypeConcurso }) {
   const size = concurso.titulo.length > 120 ? "text-xl" : "text-3xl";
 
   return (
@@ -185,16 +168,16 @@ function Title({ concurso }: { concurso: PrototypeConcurso }) {
   );
 }
 
-function Text({
+export function Text({
   paragraphs,
   active,
   marks,
-  action,
+  onPick,
 }: {
   paragraphs: readonly Paragraph[];
   active: number | undefined;
   marks: readonly Facet[];
-  action?: (paragraph: Paragraph) => ReactNode;
+  onPick?: (paragraph: Paragraph) => void;
 }) {
   return (
     <div className="max-w-[46rem] text-base leading-relaxed wrap-anywhere">
@@ -213,78 +196,17 @@ function Text({
             id={anchor(paragraph.id)}
             className={`flex scroll-mt-24 items-start gap-2 rounded-sm px-2 py-0.5 ${shown}`}
           >
-            <p className="m-0 min-w-0 flex-1">
+            <p className="m-0 min-w-0 flex-1" onClick={onPick && (() => onPick(paragraph))}>
               {paragraph.label ? <span className="text-muted">{paragraph.label}: </span> : null}
               <span className={facet ? "font-semibold" : ""}>{paragraph.value}</span>
               {mark ? (
                 <span className="ml-2 text-xs font-semibold text-muted">{facet?.name}</span>
               ) : null}
             </p>
-            {action?.(paragraph)}
           </div>
         );
       })}
     </div>
-  );
-}
-
-function FindPane({
-  paragraphs,
-  saved,
-  onShow,
-}: {
-  paragraphs: readonly Paragraph[];
-  saved: readonly number[];
-  onShow: (id: number) => void;
-}) {
-  const [term, setTerm] = useState("prazo");
-  const wanted = term.trim().toLocaleLowerCase("pt-PT");
-
-  const hits = wanted
-    ? paragraphs.filter((paragraph) =>
-        quoteOf(paragraph).toLocaleLowerCase("pt-PT").includes(wanted),
-      )
-    : [];
-
-  const jump = (paragraph: Paragraph) => (
-    <button
-      key={paragraph.id}
-      className="m-0 block w-full rounded-none border-b border-line bg-transparent px-1 py-1.5 text-left text-xs text-fg wrap-anywhere hover:bg-panel2"
-      onClick={() => onShow(paragraph.id)}
-    >
-      <span className="line-clamp-2">{quoteOf(paragraph)}</span>
-    </button>
-  );
-
-  return (
-    <aside
-      aria-label="Encontrar no anúncio"
-      className={`overflow-y-auto p-3 max-xl:max-h-80 ${card}`}
-    >
-      <input
-        aria-label="Procurar no anúncio"
-        className="h-8 w-full rounded-[7px] border border-line bg-panel2 px-2.5 text-xs text-fg"
-        value={term}
-        onChange={(event) => setTerm(event.target.value)}
-      />
-      <div className="mt-2 flex flex-wrap gap-1.5">
-        {facets.map((facet) => (
-          <button key={facet.key} className={chip} onClick={() => setTerm(facet.term)}>
-            {facet.name}
-          </button>
-        ))}
-      </div>
-      <h3 className="mt-4 mb-1 text-xs text-muted">{hits.length} resultados</h3>
-      {hits.map(jump)}
-      {saved.length > 0 ? (
-        <>
-          <h3 className="mt-4 mb-1 text-xs text-muted">Guardados</h3>
-          {paragraphs.filter((paragraph) => saved.includes(paragraph.id)).map(jump)}
-        </>
-      ) : null}
-      <h3 className="mt-4 mb-1 text-xs text-muted">Secções</h3>
-      {paragraphs.filter((paragraph) => paragraph.heading).map(jump)}
-    </aside>
   );
 }
 
@@ -355,8 +277,6 @@ export function ReadingReader({
   const [active, setActive] = useState<number>();
   const [messages, setMessages] = useState<readonly Message[]>([]);
   const [sheet, setSheet] = useState(false);
-  const [attached, setAttached] = useState("");
-  const [saved, setSaved] = useState<readonly number[]>([]);
   const [marks, setMarks] = useState<readonly Facet[]>(facets.map((facet) => facet.key));
   const paragraphs = paragraphsOf(concurso);
 
@@ -366,69 +286,15 @@ export function ReadingReader({
     document.getElementById(anchor(id))?.scrollIntoView({ block: "center" });
   }
 
-  function attach(excerpt: string) {
-    setAttached(excerpt);
-    setSheet(true);
-  }
-
-  function attachSelection() {
-    const selection = window.getSelection()?.toString().trim() ?? "";
-
-    if (reader === "F" && selection.length > 3) setAttached(selection);
-  }
-
-  function toggleSaved(id: number) {
-    setSaved(saved.includes(id) ? saved.filter((each) => each !== id) : [...saved, id]);
-  }
-
-  const action = {
-    D: undefined,
-    E: (paragraph: Paragraph) => (
-      <button
-        aria-label="Guardar linha"
-        aria-pressed={saved.includes(paragraph.id)}
-        className="m-0 bg-transparent px-1 text-sm text-muted aria-pressed:text-accent"
-        onClick={() => toggleSaved(paragraph.id)}
-      >
-        {saved.includes(paragraph.id) ? "★" : "☆"}
-      </button>
-    ),
-    F: (paragraph: Paragraph) => (
-      <button className={chip} onClick={() => attach(quoteOf(paragraph))}>
-        Perguntar
-      </button>
-    ),
-    G: undefined,
-  }[reader];
-
   return (
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_24rem] lg:items-start">
       <section className="min-w-0">
         {heading}
-        <div
-          className={`grid grid-cols-1 gap-4 xl:items-start ${reader === "F" || reader === "G" ? "xl:grid-cols-[16rem_minmax(0,1fr)]" : "xl:grid-cols-[17rem_minmax(0,1fr)]"}`}
-        >
+        <div className="grid grid-cols-1 gap-4 xl:grid-cols-[16rem_minmax(0,1fr)] xl:items-start">
           <div className="min-w-0 wrap-anywhere xl:sticky xl:top-4 xl:max-h-[calc(100dvh-2rem)] xl:overflow-y-auto">
-            {reader === "E" ? (
-              <>
-                <details className="mb-2">
-                  <summary className="cursor-pointer text-xs font-semibold">
-                    Outros concursos
-                  </summary>
-                  {listing}
-                </details>
-                <FindPane paragraphs={paragraphs} saved={saved} onShow={show} />
-              </>
-            ) : (
-              listing
-            )}
+            {listing}
           </div>
-          <article
-            aria-label="Leitura"
-            className={`min-w-0 p-6 ${card}`}
-            onMouseUp={attachSelection}
-            onTouchEnd={attachSelection}
-          >
+          <article aria-label="Leitura" className={`min-w-0 p-6 ${card}`}>
             <Title concurso={concurso} />
             {reader === "G" ? (
               <SkimBar
@@ -439,12 +305,7 @@ export function ReadingReader({
                 onShow={show}
               />
             ) : null}
-            <Text
-              paragraphs={paragraphs}
-              active={active}
-              marks={reader === "G" ? marks : []}
-              action={action}
-            />
+            <Text paragraphs={paragraphs} active={active} marks={reader === "G" ? marks : []} />
           </article>
         </div>
       </section>
@@ -454,13 +315,9 @@ export function ReadingReader({
         <Chat
           paragraphs={paragraphs}
           messages={messages}
-          attached={attached}
           open={sheet}
           onOpen={setSheet}
-          onAsk={(message) => {
-            setMessages([...messages, message]);
-            setAttached("");
-          }}
+          onAsk={(message) => setMessages([...messages, message])}
           onShow={show}
         />
       )}
