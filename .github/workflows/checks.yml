@@ -80,7 +80,6 @@ jobs:
 
   fast-tests:
     name: Fast tests (${{ matrix.shard }})
-    needs: checks
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
@@ -123,7 +122,6 @@ jobs:
 
   browser-tests:
     name: Browser tests (${{ matrix.shard }})
-    needs: checks
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
