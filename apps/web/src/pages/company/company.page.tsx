@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import type { AlvaraEntry } from "../../shared/modules/company/company.js";
+import { saveFailureText } from "../../shared/api/serverFunction.js";
 import { useStageOptions } from "../../shared/account/stageOptions.js";
 import { getSignInOptions } from "../../shared/modules/access/useCases/getSignInOptions/getSignInOptions.controller.js";
 import { defaultSearch } from "../../shared/modules/discovery/discovery.js";
@@ -118,9 +119,11 @@ function CompanyProfileForm({
       setStatusMessage(response.message);
       onSaved(response.profile);
     },
-    onError() {
+    onError(error) {
       setStatusMessage(null);
-      setErrorMessage("Não foi possível guardar o perfil da empresa. Verifique os dados.");
+      setErrorMessage(
+        saveFailureText(error, "Não foi possível guardar o perfil da empresa. Verifique os dados."),
+      );
     },
   });
 

@@ -37,6 +37,41 @@ function safeFrames(cause: unknown) {
     .slice(0, 5);
 }
 
+type FailedRequest = {
+  readonly operation: string;
+  readonly requestId: string;
+  readonly revision: string;
+  /** When the request started, as performance.now() tells it. */
+  readonly started: number;
+};
+
+function logRequestFailed(cause: unknown, request: FailedRequest) {
+  console.error({
+    event: "request_failed",
+    operation: request.operation,
+    requestId: request.requestId,
+    revision: request.revision,
+    durationMs: Math.round(performance.now() - request.started),
+    errorType: errorType(cause),
+    stack: safeFrames(cause),
+  });
+}
+
+/**
+ * Logs a server function's unexpected error and makes its answer: a 500 with nothing of the error.
+ * It carries no `error` sentence, so the page shows its own.
+ */
+export function unexpectedFailure(cause: unknown, request: Omit<FailedRequest, "requestId">) {
+  const requestId = crypto.randomUUID();
+
+  logRequestFailed(cause, { ...request, requestId });
+
+  return Response.json(
+    { status: "failed" },
+    { status: 500, headers: { "Cache-Control": "no-store", "X-Request-ID": requestId } },
+  );
+}
+
 export async function handleRequest(
   operation: string,
   revision: string,
@@ -52,15 +87,11 @@ export async function handleRequest(
     if (error instanceof SyntaxError) {
       response = Response.json({ error: "Invalid JSON." }, { status: 400 });
     } else {
-      const cause = error instanceof DependencyUnavailable ? error.cause : error;
-      console.error({
-        event: "request_failed",
+      logRequestFailed(error instanceof DependencyUnavailable ? error.cause : error, {
         operation,
         requestId,
         revision,
-        durationMs: Math.round(performance.now() - started),
-        errorType: errorType(cause),
-        stack: safeFrames(cause),
+        started,
       });
       response =
         error instanceof DependencyUnavailable

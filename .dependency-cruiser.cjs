@@ -26,6 +26,9 @@ const webModuleIsomorphicRoot = `^${webModules}/(?<mod>[a-z][A-Za-z0-9]*)/\\k<mo
 const serverRoutes = "^apps/web/src/routes/(?:api/|healthz\\.ts$)";
 const featureController = `^${webModules}/[^/]+/useCases/[^/]+/[^/]+\\.controller\\.[jt]s$`;
 
+// src/start.ts is compiled the same way: the browser gets its middleware without the server bodies.
+const startEntry = "^apps/web/src/start\\.ts$";
+
 // A page's view models are the page's public contract for app code and tests: they hold the text
 // the page draws, so tests of that text import them. Other pages and modules still cannot.
 const pageViewModel = "^apps/web/src/pages/[^/]+/viewModels/[^/]+\\.viewModel\\.ts$";
@@ -133,6 +136,7 @@ module.exports = {
         pathNot: [
           serverSource,
           featureController,
+          startEntry,
           serverRoutes,
           "^apps/web/src/routeTree\\.gen\\.ts$",
           tests,

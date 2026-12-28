@@ -38,7 +38,7 @@ The Now modules, each built by the first slice that needed it (base: [What is th
 - `shared/modules/<m>/` holds a module that two or more pages use.
 - `shared/<support>/` (`account/`, `actions/`, `analytics/`, `api/`, `observability/`, `theme/`) holds support code that sits below the modules.
 - `routes/` holds the TanStack file routes. They stay thin: they compose pages and never hold behavior.
-- The app's wiring sits flat in `src/`: `compositionRoot.server.ts`, `application.server.ts`, `config.server.ts`, `runtime.server.ts` and `worker.ts` (the Worker entry, `main` in `packages/infra/alchemy.run.ts`).
+- The app's wiring sits flat in `src/`: `compositionRoot.server.ts`, `application.server.ts`, `config.server.ts`, `runtime.server.ts`, `worker.ts` (the Worker entry, `main` in `packages/infra/alchemy.run.ts`) and `start.ts` (TanStack Start's global middleware and server-function `fetch`).
 
 **Placement rule.** A module lives in the page that uses it. When a second page needs it, it moves to `shared/modules/`. Composition does not count as a use. A page never imports another page's modules; a page that wraps another takes it as `children`, as `routes/index.tsx` renders `<AccessPage><DiscoveryPage /></AccessPage>`. Today `shared/modules/` holds `access`, `company` and `discovery`, and `pages/discovery/modules/` holds `assistant`, because only the discovery page shows it.
 
@@ -169,7 +169,7 @@ The module roots are `apps/collector/src/modules`, `apps/web/src/pages`, `apps/w
 
 The dependency rules also enforce these workspace boundaries:
 
-- Client application code cannot import `.server.ts` files, `src/worker.ts`, server routes, server environment/services, database/infrastructure packages, Node APIs, or server runtime dependencies (`client-cannot-import-server`). `.controller.ts` entries and server-only files are classified separately; tests and the generated route tree have explicit exceptions.
+- Client application code cannot import `.server.ts` files, `src/worker.ts`, server routes, server environment/services, database/infrastructure packages, Node APIs, or server runtime dependencies (`client-cannot-import-server`). `.controller.ts` entries, `src/start.ts` (compiled like them, so the browser gets its middleware without the server bodies) and server-only files are classified separately; tests and the generated route tree have explicit exceptions.
 - A page's own UI reaches its page modules only through their root files and `.controller.ts` entries (`page-ui-imports-module-entries`).
 - Page UI is everything in `pages/<page>/` outside `modules/`, plus every `.tsx` file. `.server.ts` files (`server-cannot-import-client`) and `.controller.ts` entries (`rpc-cannot-import-client`) cannot import it. Start transforms the RPC entries' server handlers into client-callable stubs.
 - A page module may import its own page's other modules, and nothing else under `apps/web/src/pages/` (`page-module-cannot-import-pages`). Nothing under `apps/web/src/shared/` imports `apps/web/src/pages/` (`shared-cannot-import-pages`), and shared support code (`shared/` outside `modules/`) cannot import `shared/modules/` (`shared-support-cannot-import-modules`).

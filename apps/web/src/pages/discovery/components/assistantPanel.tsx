@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
+import { saveFailureText } from "../../../shared/api/serverFunction.js";
 import type { StepOutcome } from "../../../shared/actions/actions.js";
 import {
   DiscoveryView,
@@ -456,7 +457,7 @@ export function AssistantPanel({
         return;
       }
 
-      setNotice("Não foi possível enviar o pedido ao assistente.");
+      setNotice(saveFailureText(error, "Não foi possível enviar o pedido ao assistente."));
     },
   });
 

@@ -31,6 +31,7 @@ import {
   type SendMessageException,
 } from "./sendMessage.useCase.js";
 import { enforceRateLimit } from "../../../../../../shared/api/rateLimit.server.js";
+import { waitsForModel } from "../../../../../../shared/api/serverFunction.js";
 
 export type SendMessageOutputDto =
   | {
@@ -66,6 +67,7 @@ function answered(
 }
 
 export const sendMessage = createServerFn({ method: "POST" })
+  .middleware([waitsForModel])
   .validator((raw: SendMessageWireBody) => raw)
   .handler(async ({ data }): Promise<SendMessageOutputDto> => {
     const runtime = getRuntime();

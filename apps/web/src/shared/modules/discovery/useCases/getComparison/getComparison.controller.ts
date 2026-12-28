@@ -11,10 +11,11 @@ import { LoteComparison } from "../../domain/LoteComparison.value.js";
 import { comparisonStatusOf } from "../../infra/incoming/http/refusalStatus.js";
 import type { ComparisonOutcome } from "./getComparison.useCase.js";
 import { getComparisonInputSchema } from "./getComparison.schema.js";
+import { inputOf } from "../../../../api/serverFunction.js";
 
 /** The lotes of a comparison for an approved person, limited by the company's radius. */
 export const getComparison = createServerFn({ method: "GET" })
-  .validator(getComparisonInputSchema)
+  .validator(inputOf(getComparisonInputSchema))
   .handler(async ({ data }): Promise<ComparisonOutcome> => {
     const runtime = getRuntime();
     const context = await approvedContext(runtime, createAccessContextRepositories(runtime.db));

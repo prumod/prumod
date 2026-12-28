@@ -20,6 +20,7 @@ import type { ConversationMessageView } from "../../domain/conversation.js";
 import { confirmChangesInputSchema, type ConfirmChangesInputDto } from "./confirmChanges.schema.js";
 import { confirmChangesStatusOf } from "../../infra/incoming/http/refusalStatus.js";
 import { enforceRateLimit } from "../../../../../../shared/api/rateLimit.server.js";
+import { waitsForModel } from "../../../../../../shared/api/serverFunction.js";
 
 export type ConfirmChangesOutputDto = {
   readonly message: ConversationMessageView;
@@ -33,6 +34,7 @@ export type ConfirmChangesOutputDto = {
 
 /** The person's answers to the pending data changes of the last message; the request then continues. */
 export const confirmChanges = createServerFn({ method: "POST" })
+  .middleware([waitsForModel])
   .validator((raw: ConfirmChangesInputDto) => raw)
   .handler(async ({ data }): Promise<ConfirmChangesOutputDto> => {
     const runtime = getRuntime();

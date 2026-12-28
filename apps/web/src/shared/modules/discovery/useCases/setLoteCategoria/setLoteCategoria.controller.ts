@@ -11,6 +11,7 @@ import {
 } from "../../../../../compositionRoot.server.js";
 import { getRuntime } from "../../../../../runtime.server.js";
 import { ENV } from "../../../../../env.server.js";
+import { inputOf } from "../../../../api/serverFunction.js";
 
 export type SetLoteCategoriaOutputDto = {
   readonly outcome: StepOutcome;
@@ -21,7 +22,7 @@ export type SetLoteCategoriaOutputDto = {
 
 /** The company's own categoria of a lote, or «Repor categoria do CPV» with a null categoria. */
 export const setLoteCategoria = createServerFn({ method: "POST" })
-  .validator(setLoteCategoriaInputSchema)
+  .validator(inputOf(setLoteCategoriaInputSchema))
   .handler(async ({ data }): Promise<SetLoteCategoriaOutputDto> => {
     const runtime = getRuntime();
 

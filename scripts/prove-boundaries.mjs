@@ -103,9 +103,11 @@ try {
     "apps/web/src/routes/api/example.ts",
     importing("apps/web/src/routes/api/example.ts", `${shared}/entry.ts`),
   );
+  write("apps/web/src/env.server.ts", "export const value = 1;\n");
+  write("apps/web/src/start.ts", importing("apps/web/src/start.ts", "apps/web/src/env.server.ts"));
   cruise();
   console.log(
-    "PASS: public entry points, route-to-server imports, own-module tests, and integration tests.",
+    "PASS: public entry points, route-to-server and start-to-server imports, own-module tests, and integration tests.",
   );
 
   for (const { path: root, name } of roots) {

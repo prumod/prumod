@@ -10,6 +10,7 @@ import type { ViewChange } from "./components/filterControls.js";
 import { CommentBox } from "./components/context/commentBox.js";
 import { contextQueryKey } from "./components/context/contextList.js";
 import { refusalMessage } from "./components/context/refusalMessage.js";
+import { saveFailureText } from "../../shared/api/serverFunction.js";
 import { commentReplyToShow } from "./components/assistantAnswers.js";
 import { sendCommentToAssistant } from "./components/assistantCommentSend.js";
 import { PlacesFilter } from "./components/placesFilter.js";
@@ -181,7 +182,8 @@ export function DiscoveryPage() {
       await queryClient.invalidateQueries({ queryKey: ["listLotes"] });
       await queryClient.invalidateQueries({ queryKey: ["getConcurso"] });
     },
-    onError: () => setRefusal("Não foi possível guardar a categoria do lote."),
+    onError: (error) =>
+      setRefusal(saveFailureText(error, "Não foi possível guardar a categoria do lote.")),
   });
 
   const setCategoria: SetCategoria = (loteId, next) => categoria.mutate([loteId, next]);
