@@ -117,13 +117,13 @@ export class InMemoryConversationRepositorySpy
     const last = sorted[sorted.length - 1];
     const covered = sorted.find((message) => message.id === conversation.summary?.messageId);
 
-    const messages = sorted.map((message) =>
-      covered !== undefined &&
-      message.position <= covered.position &&
-      !message.runs.some((run) => run.steps.some((step) => step.confirmation === "applying"))
-        ? { ...message, runs: [] }
-        : message,
-    );
+    const isUncovered = (message: StoredConversationMessage) =>
+      message.position > (covered?.position ?? 0) ||
+      message.runs.some((run) => run.steps.some((step) => step.confirmation === "applying"));
+
+    const messages = sorted
+      .filter((message) => message === last || isUncovered(message))
+      .map((message) => (isUncovered(message) ? message : { ...message, runs: [] }));
 
     return {
       conversationId: conversation.id,

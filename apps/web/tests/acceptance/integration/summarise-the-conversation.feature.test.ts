@@ -237,7 +237,9 @@ function bind(createStore: () => Promise<AssistantStore>) {
 
       expect(loaded.summary?.throughPosition).toBe(16);
       expect(loaded.summary?.text).toBe(SCRIPTED_SUMMARY_TEXT);
-      expect(loaded.summary?.messageId).toBe(loaded.messages[15]?.id);
+      const { messages } = await world.store.conversations().history(world.company.id, ANA_ID);
+
+      expect(loaded.summary?.messageId).toBe(messages[15]?.id);
     })
     .scenario("Abaixo do limite a conversa segue sem resumo")
     .given("que são 10:00 de 02/12/2026, hora de Lisboa")(at10)

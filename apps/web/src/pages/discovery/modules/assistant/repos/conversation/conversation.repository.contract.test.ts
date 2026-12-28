@@ -666,7 +666,7 @@ function describeContract(name: string, createFixture: () => Promise<Conversatio
       });
     });
 
-    it("loads the runs of a message a summary covers when one of its changes is still applying", async () => {
+    it("loads a message a summary covers, with its runs, when one of its changes is still applying", async () => {
       const repo = fixture.repository();
       const conversationId = randomUUID();
       const turn = pendingTurn(fixture.companyA, fixture.userA, conversationId);
@@ -687,8 +687,10 @@ function describeContract(name: string, createFixture: () => Promise<Conversatio
       const loaded = await repo.load(fixture.companyA, fixture.userA, "2026-12-02");
 
       expect(loaded.summary?.throughPosition).toBe(2);
-      expect(loaded.messages.map((message) => message.runs.length)).toEqual([1, 0, 1]);
+      expect(loaded.messages.map((message) => message.position)).toEqual([1, 3]);
+      expect(loaded.messages.map((message) => message.runs.length)).toEqual([1, 1]);
       expect(loaded.messages[0]?.runs[0]?.steps[0]?.confirmation).toBe("applying");
+      expect(loaded.nextPosition).toBe(4);
     });
 
     it("refuses a confirmation for a message that does not exist and leaves the conversation as it was", async () => {
@@ -1086,16 +1088,15 @@ function describeContract(name: string, createFixture: () => Promise<Conversatio
       expect(second.summary?.text).toBe("Segundo resumo");
 
       await repo.discardFrom(fixture.companyA, fixture.userB, 1);
-      expect(
-        (await repo.load(fixture.companyA, fixture.userA, "2026-12-02")).messages,
-      ).toHaveLength(5);
+      expect((await repo.history(fixture.companyA, fixture.userA)).messages).toHaveLength(5);
 
       await repo.discardFrom(fixture.companyA, fixture.userA, 4);
 
       const kept = await repo.load(fixture.companyA, fixture.userA, "2026-12-02");
 
-      expect(kept.messages).toHaveLength(3);
+      expect(kept.messages.map((message) => message.position)).toEqual([3]);
       expect(kept.summary?.throughPosition).toBe(3);
+      expect(kept.nextPosition).toBe(4);
 
       await repo.discardFrom(fixture.companyA, fixture.userA, 3);
 
@@ -1128,7 +1129,7 @@ function describeContract(name: string, createFixture: () => Promise<Conversatio
       expect(after.summary).toBeNull();
     });
 
-    it("loads the runs only of the messages after the summary, and parses nothing of the covered ones", async () => {
+    it("loads only the messages after the summary, and parses nothing of the covered ones", async () => {
       const repo = fixture.repository();
       const conversationId = randomUUID();
       const ids = new Map<number, string>();
@@ -1157,24 +1158,89 @@ function describeContract(name: string, createFixture: () => Promise<Conversatio
       const loaded = await repo.load(fixture.companyA, fixture.userA, "2026-12-02");
 
       expect(loaded.summary?.throughPosition).toBe(2);
-      expect(loaded.messages.map((message) => message.runs.length)).toEqual([0, 0, 1, 1]);
+      expect(loaded.messages.map((message) => message.position)).toEqual([3, 4]);
       expect(loaded.messages.map((message) => message.turnInput)).toEqual([
-        "Bloco + Pedido 1",
-        "Bloco + Pedido 2",
         "Bloco + Pedido 3",
         "Bloco + Pedido 4",
       ]);
-      expect(loaded.messages[2]?.runs[0]?.modelMessages).toEqual([
+      expect(loaded.messages[0]?.runs[0]?.modelMessages).toEqual([
         { role: "assistant", content: "Resposta 3" },
       ]);
-      expect(loaded.messages[3]?.runs[0]?.steps).toEqual([
+      expect(loaded.messages[1]?.runs[0]?.steps).toEqual([
         expect.objectContaining({ action: "searchLotes", input: { distanceKm: 30 } }),
       ]);
+      expect(loaded.nextPosition).toBe(5);
 
       const history = await repo.history(fixture.companyA, fixture.userA);
 
       expect(history.summarizedThrough).toBe(2);
       expect(history.messages.map((message) => message.runs.length)).toEqual([1, 1, 1, 1]);
+    });
+
+    it("loads every message of a conversation without a summary, in order", async () => {
+      const repo = fixture.repository();
+
+      await seedMessages(fixture, fixture.userA, 6);
+
+      const loaded = await repo.load(fixture.companyA, fixture.userA, "2026-12-02");
+
+      expect(loaded.summary).toBeNull();
+      expect(loaded.messages.map((message) => message.position)).toEqual([1, 2, 3, 4, 5, 6]);
+      expect(loaded.messages.map((message) => message.runs.length)).toEqual([1, 1, 1, 1, 1, 1]);
+      expect(loaded.nextPosition).toBe(7);
+    });
+
+    it("loads no message of a conversation left without any, and starts it again at position 1", async () => {
+      const repo = fixture.repository();
+      const conversationId = randomUUID();
+
+      await saveTurnUnderClaim(
+        repo,
+        sampleTurn(fixture.companyA, fixture.userA, conversationId, 1, true),
+      );
+      await repo.discardFrom(fixture.companyA, fixture.userA, 1);
+
+      const loaded = await repo.load(fixture.companyA, fixture.userA, "2026-12-02");
+
+      expect(loaded.conversationId).toBe(conversationId);
+      expect(loaded.messages).toEqual([]);
+      expect(loaded.summary).toBeNull();
+      expect(loaded.nextPosition).toBe(1);
+    });
+
+    it("loads the last message, without its runs, when the summary covers it", async () => {
+      const repo = fixture.repository();
+      const conversationId = randomUUID();
+      const as = { companyId: fixture.companyA, ownerUserId: fixture.userA };
+      const applying = pendingTurn(as.companyId, as.ownerUserId, conversationId);
+
+      await saveTurnUnderClaim(repo, applying);
+      await claimOfConfirmation(repo, as);
+      await repo.recordAnswer(intentOf(applying, as));
+
+      const second = sampleTurn(as.companyId, as.ownerUserId, conversationId, 2, false);
+      const third = sampleTurn(as.companyId, as.ownerUserId, conversationId, 3, false);
+
+      await saveTurnUnderClaim(repo, second);
+      await saveTurnUnderClaim(repo, third);
+      await saveTurnUnderClaim(repo, {
+        ...sampleTurn(as.companyId, as.ownerUserId, conversationId, 4, false),
+        summary: { messageId: third.message.id, text: "Resumo" },
+      });
+      await repo.discardFrom(as.companyId, as.ownerUserId, 4);
+
+      const loaded = await repo.load(as.companyId, as.ownerUserId, "2026-12-02");
+
+      expect(loaded.summary?.throughPosition).toBe(3);
+      expect(loaded.messages.map((message) => message.position)).toEqual([1, 3]);
+      expect(loaded.messages.map((message) => message.runs.length)).toEqual([1, 0]);
+      expect(loaded.messages.at(-1)?.id).toBe(third.message.id);
+      expect(loaded.nextPosition).toBe(4);
+
+      const next = sampleTurn(as.companyId, as.ownerUserId, conversationId, 4, false);
+      const saved = await saveTurnUnderClaim(repo, next);
+
+      expect(saved.isOk).toBe(true);
     });
 
     it("keeps private rows inaccessible after the owning account is removed", async () => {
