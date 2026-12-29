@@ -1,8 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { user } from "@prumod/db/schema/auth";
+import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createDisposableDatabase } from "../../../../../../tests/support/disposableDatabase.js";
-import { companyTable } from "../../../company/company.server.js";
+import { Alvara, Company, CompanyLocation, SearchRadius } from "../../../company/company.js";
+import { companyAlvaraTable, companyTable } from "../../../company/company.server.js";
 import { Access } from "../../domain/Access.entity.js";
 import type { AccessRepository } from "./access.repository.js";
 import { DrizzleAccessRepository } from "./DrizzleAccessRepository.server.js";
@@ -12,12 +14,27 @@ type Harness = {
   repository: AccessRepository;
   companyId: string;
   addPerson(person: { userId: string; name: string; email: string }): Promise<void>;
+  setCompany(company: Company): Promise<void>;
   close(): Promise<void>;
 };
 
 const ana = { userId: "ana", name: "Ana", email: "ana@exemplo.test" };
 const bruno = { userId: "bruno", name: "Bruno", email: "bruno@exemplo.test" };
 const helena = { userId: "helena", name: "Helena", email: "helena@exemplo.test" };
+
+function companyWith(id: string, morada: string) {
+  return new Company(
+    id,
+    "Prumod de teste",
+    morada,
+    CompanyLocation.make({ label: "Leiria", latitude: 39.7436, longitude: -8.8071 }),
+    SearchRadius.make(50),
+    Alvara.make([
+      { subcategoria: "1.1", classe: 3 },
+      { subcategoria: "1.4", classe: 2 },
+    ]),
+  );
+}
 
 function contract(name: string, createHarness: () => Promise<Harness>) {
   describe(name + " repository contract", () => {
@@ -137,6 +154,55 @@ function contract(name: string, createHarness: () => Promise<Harness>) {
       expect(names).toEqual(["Ana", "Bruno", "Helena"]);
     });
 
+    it("finds no access with company for a person who has none", async () => {
+      await harness.addPerson(ana);
+
+      expect(await harness.repository.findAccessWithCompany(ana.userId)).toBeUndefined();
+    });
+
+    it("finds each person's own access, with the company and its alvará", async () => {
+      const company = companyWith(harness.companyId, "Rua de teste, 1");
+
+      await harness.setCompany(company);
+      await harness.addPerson(ana);
+      await harness.addPerson(bruno);
+      await harness.repository.insertAccessIfAbsent(
+        new Access(ana.userId, true, "approved", harness.companyId),
+      );
+      await harness.repository.insertAccessIfAbsent(
+        new Access(bruno.userId, false, "pending", harness.companyId),
+      );
+
+      const foundAna = await harness.repository.findAccessWithCompany(ana.userId);
+      const foundBruno = await harness.repository.findAccessWithCompany(bruno.userId);
+
+      expect(foundAna?.access).toEqual(new Access(ana.userId, true, "approved", harness.companyId));
+      expect(foundAna?.company()).toEqual(company);
+      expect(foundBruno?.access).toEqual(
+        new Access(bruno.userId, false, "pending", harness.companyId),
+      );
+      expect(foundBruno?.company()).toEqual(company);
+    });
+
+    it("sees a revocation and a company change on the next read", async () => {
+      await harness.setCompany(companyWith(harness.companyId, "Rua de teste, 1"));
+      await harness.addPerson(ana);
+      await harness.repository.insertAccessIfAbsent(
+        new Access(ana.userId, false, "approved", harness.companyId),
+      );
+      await harness.repository.findAccessWithCompany(ana.userId);
+
+      const moved = companyWith(harness.companyId, "Rua nova, 2");
+
+      await harness.setCompany(moved);
+      await harness.repository.transitionStatus(ana.userId, "approved", "revoked");
+
+      const found = await harness.repository.findAccessWithCompany(ana.userId);
+
+      expect(found?.access.status).toBe("revoked");
+      expect(found?.company()).toEqual(moved);
+    });
+
     it("reports the installation's company", async () => {
       expect(await harness.repository.installationCompanyId()).toBe(harness.companyId);
     });
@@ -151,6 +217,7 @@ contract("In-memory", async () => {
     repository,
     companyId,
     addPerson: async (person) => repository.addPerson(person),
+    setCompany: async (saved) => repository.addCompany(saved),
     close: async () => {},
   };
 });
@@ -176,6 +243,16 @@ contract("Drizzle", async () => {
       await disposable.db
         .insert(user)
         .values({ id: person.userId, name: person.name, email: person.email, emailVerified: true });
+    },
+    setCompany: async (saved) => {
+      await disposable.db
+        .update(companyTable)
+        .set({ name: saved.name, morada: saved.morada, radiusKm: saved.radius })
+        .where(eq(companyTable.id, saved.id));
+      await disposable.db
+        .insert(companyAlvaraTable)
+        .values(saved.alvara.entries.map((entry) => ({ companyId: saved.id, ...entry })))
+        .onConflictDoNothing();
     },
     close: () => disposable.close(),
   };

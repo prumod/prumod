@@ -1,4 +1,5 @@
 import { Spy } from "@prumod/shared/model";
+import type { Company } from "../../../company/company.js";
 import { Access, type AccessStatus } from "../../domain/Access.entity.js";
 import type { PersonAccessReadModel } from "../../domain/personAccess.readModel.js";
 import type { AccessRepository } from "./access.repository.js";
@@ -8,6 +9,7 @@ type FakePerson = { userId: string; name: string; email: string };
 export class InMemoryAccessRepositorySpy extends Spy<AccessRepository> implements AccessRepository {
   private readonly accesses = new Map<string, Access>();
   private readonly people = new Map<string, FakePerson>();
+  private readonly companies = new Map<string, Company>();
 
   constructor(private readonly companyId: string) {
     super();
@@ -17,10 +19,21 @@ export class InMemoryAccessRepositorySpy extends Spy<AccessRepository> implement
     this.people.set(person.userId, person);
   }
 
+  addCompany(company: Company) {
+    this.companies.set(company.id, company);
+  }
+
   async findAccess(userId: string) {
     this.record("findAccess", userId);
 
     return this.accesses.get(userId);
+  }
+
+  async findAccessWithCompany(userId: string) {
+    this.record("findAccessWithCompany", userId);
+    const access = this.accesses.get(userId);
+
+    return access && { access, company: () => this.companies.get(access.companyId) };
   }
 
   async insertAccessIfAbsent(access: Access) {

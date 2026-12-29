@@ -1,9 +1,10 @@
 import { and, asc, eq, ne, sql } from "drizzle-orm";
 import { user } from "@prumod/db/schema/auth";
 import type { Database } from "@prumod/db";
-import { companyTable } from "../../../company/company.server.js";
+import { companyAlvaraTable, companyTable, toCompany } from "../../../company/company.server.js";
 import { Access, type AccessStatus } from "../../domain/Access.entity.js";
 import type { PersonAccessReadModel } from "../../domain/personAccess.readModel.js";
+import type { AccessWithCompanyReadModel } from "../../domain/accessWithCompany.readModel.js";
 import type { AccessRepository } from "./access.repository.js";
 import { accessTable } from "../../infra/outgoing/drizzle/accessTable.server.js";
 
@@ -37,6 +38,31 @@ export class DrizzleAccessRepository implements AccessRepository {
       .limit(1);
 
     return row ? toAccess(row) : undefined;
+  }
+
+  async findAccessWithCompany(userId: string): Promise<AccessWithCompanyReadModel | undefined> {
+    const rows = await this.db
+      .select({ access: accessTable, company: companyTable, alvara: companyAlvaraTable })
+      .from(accessTable)
+      .leftJoin(companyTable, eq(companyTable.id, accessTable.companyId))
+      .leftJoin(companyAlvaraTable, eq(companyAlvaraTable.companyId, companyTable.id))
+      .where(eq(accessTable.userId, userId))
+      .orderBy(asc(companyAlvaraTable.subcategoria));
+
+    const [first] = rows;
+
+    if (first === undefined) return undefined;
+
+    return {
+      access: toAccess(first.access),
+      company: () =>
+        first.company === null
+          ? undefined
+          : toCompany(
+              first.company,
+              rows.flatMap(({ alvara }) => (alvara === null ? [] : [alvara])),
+            ),
+    };
   }
 
   async insertAccessIfAbsent(access: Access) {

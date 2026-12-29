@@ -94,7 +94,7 @@ Applies to: `modules/company/useCases/updateCompanyProfile/updateCompanyProfile.
 
 #### `approvedContext` is the one gate that keeps a read-only stage read-only
 
-`approvedContext` checks, in order: the origin of a write (403), a write on a read-only stage (403, `StageReadOnly`), the session (401), then approval (403). Every server function that writes passes `write: true`, so testing and demo refuse every write whoever asks, and the read-only stage test posts every write server function of the build and expects this refusal. `getSignInOptions` tells the pages `readOnly`, so they hide what writes. `approvedContext` only reads the access row and then the company; `GetMyAccess` is the one place that creates rows.
+`approvedContext` checks, in order: the origin of a write (403), a write on a read-only stage (403, `StageReadOnly`), the session (401), then approval (403). Every server function that writes passes `write: true`, so testing and demo refuse every write whoever asks, and the read-only stage test posts every write server function of the build and expects this refusal. `getSignInOptions` tells the pages `readOnly`, so they hide what writes. `approvedContext` reads the session with its user, and only then the access row with the company and its alvará, one query each, so a revocation committed before the second query refuses the request. It only reads; `GetMyAccess` is the one place that creates rows.
 
 Applies to: `modules/access/infra/incoming/http/context.server.ts` (`approvedContext`, `StageReadOnly`), `modules/access/useCases/getSignInOptions/getSignInOptions.controller.ts` (`SignInOptionsOutputDto`)
 
