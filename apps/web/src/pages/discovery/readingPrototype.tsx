@@ -6,6 +6,10 @@ import type { PrototypeConcurso } from "./readingPrototypeData.js";
 import { ContextReader } from "./readingPrototypeContext.js";
 import { ReadingReader } from "./readingPrototypeReaders.js";
 import type { Reader } from "./readingPrototypeReaders.js";
+import { ConcursoList, entryAnchor, listVariants } from "./readingPrototypeLists.js";
+import type { ListVariant } from "./readingPrototypeLists.js";
+import { ConcursoUnit, unitVariants } from "./readingPrototypeUnits.js";
+import type { UnitVariant } from "./readingPrototypeUnits.js";
 import { worstCaseConcursos } from "./readingPrototypeWorstData.js";
 
 const route = getRouteApi("/prototype/reading");
@@ -17,9 +21,9 @@ const datasets = [
   { key: "worst", name: "Worst case" },
 ] as const;
 
-type Variant = "atual" | "A" | "B" | "C" | "H" | Reader;
+type Variant = "atual" | "A" | "B" | "C" | "H" | Reader | ListVariant | UnitVariant;
 
-const variants: readonly { key: Variant; name: string }[] = [
+const pageVariants: readonly { key: Variant; name: string }[] = [
   { key: "atual", name: "Página atual" },
   { key: "A", name: "A · Lista + leitura" },
   { key: "B", name: "B · Leitor focado" },
@@ -28,6 +32,17 @@ const variants: readonly { key: Variant; name: string }[] = [
   { key: "G", name: "G · Leitura rápida" },
   { key: "H", name: "H · Assistente em contexto" },
 ];
+
+const variantGroups: readonly {
+  name: string;
+  variants: readonly { key: Variant; name: string }[];
+}[] = [
+  { name: "Variações da lista", variants: listVariants },
+  { name: "Variações do concurso", variants: unitVariants },
+  { name: "Páginas anteriores", variants: pageVariants },
+];
+
+const variants = variantGroups.flatMap((group) => group.variants);
 
 const field = "min-w-40 flex-[1_1_180px]";
 
@@ -92,7 +107,7 @@ function Fact({ label, width }: { label: string; width: number }) {
   );
 }
 
-function Heading() {
+export function Heading() {
   return (
     <div className="mb-3 flex h-9 items-center justify-between gap-3">
       <h1 className="m-0 text-xl font-semibold">Concursos dentro do raio</h1>
@@ -101,7 +116,7 @@ function Heading() {
   );
 }
 
-function Profile() {
+export function Profile() {
   return (
     <div className={`mb-4 px-4 py-3 ${card}`}>
       <div className="flex flex-wrap items-start justify-between gap-4">
@@ -215,7 +230,7 @@ function Filters() {
   );
 }
 
-function CollapsedFilters() {
+export function CollapsedFilters() {
   const [open, setOpen] = useState(false);
 
   return (
@@ -629,7 +644,7 @@ function VariantC({ concurso, onClose }: ReadingProps) {
   );
 }
 
-function Assistant() {
+export function Assistant({ onHide }: { onHide?: () => void }) {
   return (
     <section
       aria-label="Assistente"
@@ -637,8 +652,40 @@ function Assistant() {
     >
       <div className="flex items-baseline justify-between gap-2 border-b border-line px-3 py-2.5">
         <h2 className="m-0 text-sm font-semibold">Assistente</h2>
-        <span className="flex h-7 items-center rounded-[7px] border border-line px-3 text-xs text-muted">
-          Nova conversa
+        <span className="flex gap-1.5">
+          <span
+            className={`flex h-7 items-center rounded-[7px] border border-line text-xs whitespace-nowrap text-muted ${onHide ? "px-2" : "px-3"}`}
+          >
+            Nova conversa
+          </span>
+          {onHide ? (
+            <button
+              id="esconder-assistente"
+              aria-label="Esconder assistente"
+              title="Esconder assistente"
+              className="m-0 flex h-7 items-center rounded-[7px] border border-line bg-panel px-2 py-0 text-xs font-semibold text-fg"
+              onClick={onHide}
+            >
+              <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" fill="none">
+                <rect
+                  x="3"
+                  y="4"
+                  width="14"
+                  height="12"
+                  rx="1.5"
+                  stroke="currentColor"
+                  strokeWidth="1.5"
+                />
+                <path
+                  d="m11 8-3 2 3 2"
+                  stroke="currentColor"
+                  strokeWidth="1.5"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+            </button>
+          ) : null}
         </span>
       </div>
       <div className="flex flex-wrap gap-[5px] px-3 pt-2.5 pb-2">
@@ -686,7 +733,7 @@ function PrototypeSwitcher({
     function onKeyDown(event: KeyboardEvent) {
       if (
         event.target instanceof HTMLElement &&
-        event.target.matches("input, textarea, [contenteditable='true']")
+        event.target.matches("input, textarea, select, [contenteditable='true']")
       )
         return;
 
@@ -709,7 +756,26 @@ function PrototypeSwitcher({
       >
         ←
       </button>
-      <span className="min-w-36 text-center font-semibold">{variants[index].name}</span>
+      <select
+        aria-label="Variante"
+        className="w-60 max-w-[55vw] cursor-pointer border-0 bg-fg text-center font-sans text-xs font-semibold text-panel"
+        value={current}
+        onChange={(event) => {
+          const next = variants.find((variant) => variant.key === event.target.value);
+
+          if (next) onChange(next.key);
+        }}
+      >
+        {variantGroups.map((group) => (
+          <optgroup key={group.name} label={group.name}>
+            {group.variants.map((variant) => (
+              <option key={variant.key} value={variant.key}>
+                {variant.name}
+              </option>
+            ))}
+          </optgroup>
+        ))}
+      </select>
       <button
         aria-label="Variante seguinte"
         className="rounded-full bg-transparent px-2 text-panel hover:bg-muted"
@@ -749,18 +815,43 @@ function DataToggle({
 }
 
 export function ReadingPrototypePage() {
-  const { variant = "atual", data } = route.useSearch();
+  const { variant = "atual", data, n = 0 } = route.useSearch();
   const concursos = data === "worst" ? worstCaseConcursos : prototypeConcursos;
   const navigate = route.useNavigate();
   const [reading, setReading] = useState(true);
   const [selected, setSelected] = useState(0);
   const concurso = concursos[selected] ?? concursos[0];
 
+  const [lastList, setLastList] = useState<ListVariant>("L1");
+  const [lastUnit, setLastUnit] = useState<UnitVariant>("U1");
+  const list = listVariants.find((each) => each.key === variant)?.key;
+  const unit = unitVariants.find((each) => each.key === variant)?.key;
+
   const reader = variant === "D" || variant === "G" ? variant : undefined;
 
   function changeVariant(next: Variant) {
     setReading(true);
-    void navigate({ search: { variant: next, data }, replace: true });
+
+    if (list) setLastList(list);
+
+    if (unit) setLastUnit(unit);
+
+    void navigate({ search: { variant: next, data, n }, replace: true, resetScroll: false });
+  }
+
+  async function goTo(next: ListVariant | UnitVariant, index: number, target: string) {
+    await navigate({ search: { variant: next, data, n: index }, resetScroll: false });
+    requestAnimationFrame(() => document.getElementById(target)?.scrollIntoView());
+  }
+
+  function openUnit(from: ListVariant, index: number) {
+    setLastList(from);
+    void goTo(lastUnit, index, "concurso");
+  }
+
+  function closeUnit(from: UnitVariant) {
+    setLastUnit(from);
+    void goTo(lastList, n, entryAnchor(n));
   }
 
   function open(index: number) {
@@ -771,14 +862,37 @@ export function ReadingPrototypePage() {
   const close = () => setReading(false);
 
   function changeData(next: "worst" | undefined) {
-    void navigate({ search: { variant, data: next }, replace: true });
+    void navigate({ search: { variant, data: next, n }, replace: true });
   }
 
   const listed = variant === "atual" || (variant !== "A" && !reader && !reading);
 
   return (
     <Concursos value={concursos}>
-      {variant === "H" ? (
+      {list || unit ? (
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_24rem] lg:items-start">
+          <div className="min-w-0">
+            <Heading />
+            <Profile />
+            <CollapsedFilters />
+            {list ? (
+              <ConcursoList
+                variant={list}
+                concursos={concursos}
+                onOpen={(index) => openUnit(list, index)}
+              />
+            ) : null}
+            {unit ? (
+              <ConcursoUnit
+                variant={unit}
+                concurso={concursos[n] ?? concursos[0]}
+                onClose={() => closeUnit(unit)}
+              />
+            ) : null}
+          </div>
+          <Assistant />
+        </div>
+      ) : variant === "H" ? (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_24rem] lg:items-start">
           <ContextReader
             key={data ?? "demo"}
