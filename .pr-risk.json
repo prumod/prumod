@@ -1,0 +1,84 @@
+{
+  "paths": {
+    "default": "high",
+    "low": [
+      "docs/**",
+      "**/*.md",
+      "features/**",
+      "apps/web/src/pages/**/components/**",
+      "apps/web/src/pages/**/viewModels/**"
+    ],
+    "medium": [
+      "apps/web/src/**",
+      "apps/web/tests/**",
+      "apps/collector/src/**",
+      "apps/collector/tests/**",
+      "apps/assistant/src/**",
+      "apps/assistant/tests/**",
+      "apps/backup/src/**",
+      "apps/backup/tests/**",
+      "packages/shared/**",
+      "packages/config/**",
+      "packages/alint-plugin-semantic/**",
+      "tests/**",
+      "scripts/**",
+      "package.json",
+      "bun.lock",
+      "AGENTS.md",
+      "CODING_STANDARDS.md",
+      "ARCHITECTURE.md",
+      "GLOSSARY.md",
+      "ROLES.md",
+      "TESTING.md"
+    ],
+    "high": [
+      ".github/workflows/**",
+      ".github/CODEOWNERS",
+      ".prumod-factory/**",
+      ".pr-risk.json",
+      "compose.dev.yaml",
+      "compose.test.yaml",
+      "lefthook.yml",
+      "oxlint.config.ts",
+      ".oxfmtrc.json",
+      "alint.config.ts",
+      ".dependency-cruiser.cjs",
+      "vitest.config.ts",
+      "playwright.config.ts",
+      "tsconfig.checks.json",
+      "tsconfig.acceptance.json",
+      "scripts/{check-boundaries,check-irreversible-changes,check-secrets,check-test-guards,check-scope}.mjs",
+      "scripts/check-secrets.sh",
+      "scripts/check.sh",
+      "scripts/pre-commit.sh",
+      "scripts/pre-push.sh",
+      "apps/backup/store.sh",
+      "apps/backup/src/{manifest,restoreCheck,rowCounts}.ts",
+      "apps/web/src/{config,compositionRoot}.server.ts",
+      "apps/web/src/routes/api/auth/**",
+      "apps/web/src/pages/discovery/modules/assistant/useCases/guardedTools.ts",
+      "apps/web/src/pages/discovery/modules/assistant/infra/outgoing/assistantOrigin/**",
+      "packages/auth/**",
+      "packages/db/**",
+      "packages/infra/**"
+    ]
+  },
+  "oneWay": [
+    {
+      "paths": ["packages/db/migrations/**", "**/*.sql"],
+      "added": "\\b(?:DROP|TRUNCATE|RENAME|DELETE\\s+FROM|SET\\s+NOT\\s+NULL)\\b|ALTER\\s+(?:COLUMN\\s+)?\\S+\\s+(?:SET\\s+DATA\\s+)?TYPE",
+      "because": "a destructive schema or data change: a deploy rollback does not undo it"
+    },
+    {
+      "paths": ["packages/db/src/schema/**"],
+      "added": "\\bDROP\\s+(?:TABLE|COLUMN|SCHEMA)\\b|\\bTRUNCATE\\b|\\bRENAME\\s+(?:COLUMN|TO)\\b|ALTER\\s+COLUMN\\s+\\S+\\s+(?:SET\\s+DATA\\s+)?TYPE",
+      "because": "a destructive schema change: a deploy rollback does not undo it"
+    }
+  ],
+  "tests": {
+    "paths": ["**/*.test.*", "**/*.spec.*", "**/tests/**", "**/e2e/**"],
+    "declaration": "\\b(?:it|test|describe)(?:\\.each\\b[^(]*)?\\s*\\(",
+    "skip": "\\.(?:skip|only|todo)\\s*\\(|\\b(?:xit|xtest|xdescribe)\\s*\\("
+  },
+  "agentClears": "low"
+}
