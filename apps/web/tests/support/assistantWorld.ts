@@ -1056,6 +1056,7 @@ export function makeConfirmUseCase(
   runtime: AssistantRuntime = world.customRuntime ?? world.runtime,
 ) {
   return new ConfirmChangesUseCase({
+    alerts: (world.alerts ??= new InMemoryAlertClientSpy()),
     conversations: countedConversations(world),
     preferences: countedPreferences(world),
     companies: world.store.companies(),

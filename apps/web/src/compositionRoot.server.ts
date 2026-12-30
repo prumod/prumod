@@ -549,13 +549,14 @@ export function createServices(database: Database, env: AssistantEnvironment, re
       });
     },
     get confirmChanges() {
-      const { runtime, historyTokenLimit } = createAssistantRuntime(env, undefined, log);
+      const { runtime, historyTokenLimit } = createAssistantRuntime(env, request, log);
 
       return new ConfirmChangesUseCase({
         log,
         conversations,
         preferences,
         companies,
+        alerts: createAlertClient(env, log),
         listLotes,
         catalogue: assistantCatalogue(),
         runtime,

@@ -854,6 +854,7 @@ export class DrizzleConversationRepository implements ConversationRepository {
       )})`;
 
     const statements: [BatchItem<"pg">, ...BatchItem<"pg">[]] = [
+      this.lockClaim(confirmation.companyId, confirmation.ownerUserId, confirmation.claimUntil),
       this.db.insert(assistantRunTable).values({
         id: run.id,
         messageId: ownMessageId,

@@ -19,6 +19,7 @@ import {
   defaultCompany,
   ensureSeeded,
   contextFor,
+  makeConfirmUseCase,
   makeSendUseCase,
   type ConcursoInput,
 } from "../../support/assistantWorld.js";
@@ -1250,5 +1251,90 @@ describe("the view a confirmation carries (PRD story 37, design «Confirmar?»)"
         writtenInMessageId: reply.message.id,
       },
     ]);
+  });
+});
+
+describe("alerts when the model fails while confirming changes", () => {
+  it("sends assistant_model_failed when the resumed run throws and saves the unavailable run", async () => {
+    const world = worldWith([pombal], async (request) => {
+      if (isResumed(request)) throw new Error("provider down");
+
+      await request.tools.call("updateCompanyProfile", { name: "Obras do Oeste" });
+
+      return waiting(request);
+    });
+
+    await askAna(world, "muda o nome");
+
+    const message = await confirmAll(world);
+
+    expect(message.outcome).toBe("unavailable");
+    expect(world.alerts?.sent).toEqual(["assistant_model_failed"]);
+  });
+
+  it.each([
+    { reason: "error" as const, expected: ["assistant_model_failed"] },
+    { reason: "spendLimit" as const, expected: ["assistant_spend_limit_reached"] },
+    { reason: "dailyLimit" as const, expected: [] },
+  ])(
+    "sends the matching alert when the resumed run is unavailable ($reason)",
+    async ({ reason, expected }) => {
+      const world = worldWith([pombal], async (request) => {
+        if (isResumed(request)) {
+          return {
+            outcome: "unavailable",
+            reply: "Indisponível.",
+            modelMessages: [],
+            unavailableReason: reason,
+          };
+        }
+
+        await request.tools.call("updateCompanyProfile", { name: "Obras do Oeste" });
+
+        return waiting(request);
+      });
+
+      await askAna(world, "muda o nome");
+
+      const message = await confirmAll(world);
+
+      expect(message.outcome).toBe("unavailable");
+      expect(world.alerts?.sent).toEqual(expected);
+    },
+  );
+
+  it("sends no alert when the request signal is aborted while resuming", async () => {
+    const controller = new AbortController();
+
+    const world = worldWith([pombal], async (request) => {
+      if (isResumed(request)) {
+        controller.abort();
+        throw new Error("aborted");
+      }
+
+      await request.tools.call("updateCompanyProfile", { name: "Obras do Oeste" });
+
+      return waiting(request);
+    });
+
+    await askAna(world, "muda o nome");
+
+    const { stepIds, position } = await pendingStepIds(world);
+
+    const outcome = await makeConfirmUseCase(world).execute(
+      contextFor(world),
+      {
+        answers: stepIds.map((stepId) => ({ stepId, confirmed: true })),
+        view: viewDtoOf(DiscoveryView.initial()),
+        position,
+      },
+      controller.signal,
+    );
+
+    expect(outcome.isOk).toBe(true);
+
+    if (outcome.isOk) expect(outcome.value.message.outcome).toBe("unavailable");
+
+    expect(world.alerts?.sent).toEqual([]);
   });
 });
