@@ -25,6 +25,15 @@ export async function closeDatabase() {
   pool = undefined;
 }
 
+export async function runningWorkerQueries() {
+  const { rows } = await database().query<{ running: number }>(
+    `SELECT COUNT(*)::int AS running FROM pg_stat_activity
+      WHERE datname = current_database() AND usename = 'cairn_web' AND state <> 'idle'`,
+  );
+
+  return rows[0]?.running;
+}
+
 export async function resetDatabase() {
   await database().query(
     'TRUNCATE TABLE assistant_step, assistant_run, conversation_message, conversation, assistant_usage, company_alvara, company, session, account, verification, user_access, "user" RESTART IDENTITY CASCADE',

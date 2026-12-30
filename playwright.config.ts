@@ -1,28 +1,11 @@
 import { randomUUID } from "node:crypto";
-import { createServer } from "node:net";
 import { defineConfig, devices } from "@playwright/test";
 import { defineBddConfig } from "playwright-bdd";
+import { reserveTestPort } from "./apps/web/tests/support/testPort.js";
 
 process.env.PRUMOD_E2E_DATABASE ??= "prumod_e2e_" + randomUUID().replaceAll("-", "");
 
-async function freePort() {
-  const server = createServer();
-
-  await new Promise<void>((resolve, reject) => {
-    server.once("error", reject);
-    server.listen(0, "127.0.0.1", resolve);
-  });
-
-  const address = server.address();
-
-  await new Promise<void>((resolve) => server.close(() => resolve()));
-
-  if (!(address instanceof Object)) throw new Error("No free test port.");
-
-  return String(address.port);
-}
-
-process.env.PRUMOD_E2E_PORT ??= await freePort();
+process.env.PRUMOD_E2E_PORT ??= String((await reserveTestPort()).port);
 
 const origin = "http://127.0.0.1:" + process.env.PRUMOD_E2E_PORT;
 
@@ -50,5 +33,6 @@ export default defineConfig({
     env: { NODE_ENV: "test", PRUMOD_E2E_PORT: process.env.PRUMOD_E2E_PORT },
     url: origin,
     reuseExistingServer: false,
+    timeout: 200_000,
   },
 });

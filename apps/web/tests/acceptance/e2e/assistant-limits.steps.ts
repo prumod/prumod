@@ -1,6 +1,7 @@
 import { expect } from "@playwright/test";
 import { createBdd } from "playwright-bdd";
-import { actorFor, ORIGIN } from "./support/actors.js";
+import { actorFor } from "./support/actors.js";
+import { ORIGIN } from "./support/browsers.js";
 
 const SHOW = { timeout: 30_000 };
 

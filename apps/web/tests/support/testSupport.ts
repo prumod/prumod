@@ -1,6 +1,5 @@
 import { randomUUID } from "node:crypto";
 import { spawn, type ChildProcess } from "node:child_process";
-import { createServer as createNetServer } from "node:net";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import pg from "pg";
@@ -8,6 +7,7 @@ import { z } from "zod";
 import { createDb } from "@prumod/db";
 import { seedCompany } from "../../src/shared/modules/company/company.server.js";
 import { testAuthSettings } from "./testAuth.js";
+import { reserveTestPort } from "./testPort.js";
 
 const environmentKeys = [
   "APP_ENV",
@@ -23,8 +23,6 @@ const environmentKeys = [
   "READ_ONLY",
 ] as const;
 
-const ListeningAddress = z.object({ port: z.number() });
-
 const Health = z.object({ status: z.literal("ready") });
 
 export const testCompany = {
@@ -34,23 +32,6 @@ export const testCompany = {
   latitude: 39.7436,
   longitude: -8.8071,
 } as const;
-
-async function findAvailablePort(requested: number) {
-  if (requested !== 0) return requested;
-  const server = createNetServer();
-  await new Promise<void>((resolve, reject) => {
-    server.once("error", reject);
-    server.listen(0, "127.0.0.1", resolve);
-  });
-  const address = ListeningAddress.safeParse(server.address());
-
-  if (!address.success) throw new Error("No available test port.");
-  await new Promise<void>((resolve, reject) =>
-    server.close((error) => (error ? reject(error) : resolve())),
-  );
-
-  return address.data.port;
-}
 
 function captureOutput(child: ChildProcess) {
   const lines: string[] = [];
@@ -97,6 +78,7 @@ export async function createTestApplication(
   requestedPort = 0,
   databaseName?: string,
   stage: "test" | "development" | "testing" | "demo" = "test",
+  signal?: AbortSignal,
 ) {
   const connectionString = process.env.TEST_DATABASE_URL;
   const template = process.env.TEST_TEMPLATE_DATABASE;
@@ -115,6 +97,7 @@ export async function createTestApplication(
   let pool: pg.Pool | undefined;
   let appServer: ChildProcess | undefined;
   let databaseCreated = false;
+  let releasePort: (() => Promise<void>) | undefined;
 
   async function restoreEnvironment() {
     for (const key of environmentKeys) {
@@ -137,6 +120,8 @@ export async function createTestApplication(
     }
 
     await attempt(() => stop(appServer));
+
+    if (releasePort) await attempt(releasePort);
 
     if (pool) await attempt(() => pool!.end());
 
@@ -176,7 +161,15 @@ export async function createTestApplication(
     workerURL.username = "cairn_web";
     workerURL.password = webRolePassword;
 
-    const port = await findAvailablePort(requestedPort);
+    let port = requestedPort;
+
+    if (port === 0) {
+      const reserved = await reserveTestPort();
+
+      port = reserved.port;
+      releasePort = reserved.release;
+    }
+
     const origin = "http://127.0.0.1:" + port;
 
     const readOnly = stage === "testing" || stage === "demo";
@@ -198,6 +191,7 @@ export async function createTestApplication(
     };
 
     Object.assign(process.env, environment);
+    signal?.throwIfAborted();
 
     const infraRoot = fileURLToPath(new URL("../../../../packages/infra/", import.meta.url));
     appServer = spawn(
@@ -218,6 +212,9 @@ export async function createTestApplication(
           DEPLOYMENT_STAGE: readOnly ? stage : "test",
           HOME: process.env.HOME,
           PATH: process.env.PATH,
+          BUN_RUNTIME_TRANSPILER_CACHE_PATH: fileURLToPath(
+            new URL("../../../../node_modules/.cache/bun-transpiler/", import.meta.url),
+          ),
         },
         detached: process.platform !== "win32",
         stdio: ["ignore", "pipe", "pipe"],
@@ -237,6 +234,8 @@ export async function createTestApplication(
     const deadline = Date.now() + 180_000;
 
     while (!ready && Date.now() < deadline) {
+      signal?.throwIfAborted();
+
       const response = await Promise.race([
         fetch(origin + "/healthz", {
           headers: { Origin: origin },
@@ -250,7 +249,7 @@ export async function createTestApplication(
         const body = await response.text().catch(() => "unreadable response");
         lastObservation = `HTTP ${response.status} (${contentType}): ${body.slice(0, 160)}`;
 
-        if (response.status >= 500 && response.status !== 503) {
+        if (response.status === 404 || (response.status >= 500 && response.status !== 503)) {
           throw new Error(`TanStack Start returned ${lastObservation}: ${output()}`);
         }
 

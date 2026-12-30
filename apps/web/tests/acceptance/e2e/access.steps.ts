@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { expect, type Browser, type Page } from "@playwright/test";
 import { createBdd, type DataTable } from "playwright-bdd";
 import {
@@ -7,7 +8,8 @@ import {
   type FakeGoogleIdentity,
 } from "../../support/testAuth.js";
 import { database, resetDatabase } from "./support/database.js";
-import { actorFor, actorNamed, closeActors, ORIGIN } from "./support/actors.js";
+import { actorFor, actorNamed, closeActors } from "./support/actors.js";
+import { ORIGIN } from "./support/browsers.js";
 
 const SHOW = { timeout: 30_000 };
 
@@ -15,6 +17,7 @@ const { Before, After, Given, When, Then } = createBdd();
 
 const identities = new Map<string, FakeGoogleIdentity>();
 let administratorName: string | undefined;
+let scenarioId = randomUUID();
 
 const statusByLabel = { aprovado: "approved", pendente: "pending", revogado: "revoked" } as const;
 
@@ -26,7 +29,7 @@ function slug(name: string) {
 }
 
 function userIdOf(name: string) {
-  return "user-" + slug(name);
+  return `user-${slug(name)}-${scenarioId}`;
 }
 
 function identityOf(name: string) {
@@ -110,6 +113,7 @@ async function expectHidden(page: Page, text: string) {
 Before(async () => {
   identities.clear();
   administratorName = undefined;
+  scenarioId = randomUUID();
   await resetDatabase();
 });
 

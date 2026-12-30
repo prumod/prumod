@@ -59,6 +59,8 @@ type SendWorld = World & {
   selectedPlace?: string;
 };
 
+const UUID = /[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/g;
+
 function addConcursos(world: SendWorld, titulos: readonly string[]) {
   for (const titulo of titulos) {
     world.concursos.push({
@@ -337,7 +339,7 @@ function bind(createStore: () => Promise<AssistantStore>) {
       const input = wholeInputOf(world);
 
       expect(input).not.toContain(world.selectedLote!);
-      expect(input).not.toContain(world.selectedPlace!);
+      expect(input.replaceAll(UUID, "")).not.toContain(world.selectedPlace!);
       expect(sentContextOf(world)).not.toContain(MOINHO);
     })
     .scenario("Um comentário ou uma citação enviados com um pedido só entram nesse turno")

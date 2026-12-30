@@ -10,6 +10,7 @@ import {
 import { createBdd } from "playwright-bdd";
 import { defaultSearch } from "../../../src/shared/modules/discovery/discovery.js";
 import {
+  forgetLearnerConversation,
   releaseHeldAssistantRequest,
   withLearnerPage,
   withNumberProperty,
@@ -20,7 +21,8 @@ import {
   reloadWithItems,
   storeComment,
 } from "./send-context-to-the-assistant.steps.js";
-import { actorFor, ORIGIN } from "./support/actors.js";
+import { actorFor } from "./support/actors.js";
+import { ORIGIN } from "./support/browsers.js";
 import { database } from "./support/database.js";
 import { recordRefusalStatus, resetRefusalStatus } from "./support/refusal.js";
 
@@ -93,12 +95,7 @@ function learnFromOneMessage(
 
     const found = await captureNextWrite(page, () => act(page));
 
-    await database().query("DELETE FROM conversation WHERE owner_user_id = $1", [
-      "user-assistant-learner",
-    ]);
-    await database().query("DELETE FROM assistant_usage WHERE user_id = $1", [
-      "user-assistant-learner",
-    ]);
+    await forgetLearnerConversation();
 
     return found;
   });

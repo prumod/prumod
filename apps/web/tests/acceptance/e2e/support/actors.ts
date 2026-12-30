@@ -1,7 +1,5 @@
 import type { Browser, BrowserContext, Page } from "@playwright/test";
-import { ownClientAddress } from "../../../support/clientAddress.js";
-
-export const ORIGIN = "http://127.0.0.1:" + process.env.PRUMOD_E2E_PORT;
+import { closeBrowser, openBrowser } from "./browsers.js";
 
 export type ServerFnResponse = { readonly url: string; readonly status: number };
 
@@ -31,9 +29,7 @@ export async function actorFor(browser: Browser, name: string): Promise<Actor> {
 
   if (existing) return existing;
 
-  const actor = await openActor(
-    await browser.newContext({ baseURL: ORIGIN, extraHTTPHeaders: ownClientAddress() }),
-  );
+  const actor = await openActor(await openBrowser(browser));
 
   actors.set(name, actor);
 
@@ -43,13 +39,7 @@ export async function actorFor(browser: Browser, name: string): Promise<Actor> {
 export async function actorWithoutScripts(browser: Browser, name: string): Promise<Actor> {
   if (actors.has(name)) throw new Error(name + " already has a browser that runs JavaScript.");
 
-  const actor = await openActor(
-    await browser.newContext({
-      baseURL: ORIGIN,
-      extraHTTPHeaders: ownClientAddress(),
-      javaScriptEnabled: false,
-    }),
-  );
+  const actor = await openActor(await openBrowser(browser, { javaScriptEnabled: false }));
 
   actors.set(name, actor);
 
@@ -67,7 +57,7 @@ export async function setSystemScheme(browser: Browser, name: string, scheme: "l
 }
 
 export async function closeActors() {
-  for (const actor of actors.values()) await actor.context.close();
+  for (const actor of actors.values()) await closeBrowser(actor.context);
 
   actors.clear();
 }
