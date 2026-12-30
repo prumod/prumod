@@ -1,4 +1,5 @@
 import { expandAllGroups } from "./support/groups.js";
+import { assertNoCspViolations, attachCspMonitor } from "./support/actors.js";
 import { expect, type BrowserContext, type Page } from "@playwright/test";
 import { createBdd } from "playwright-bdd";
 import { spawnSync } from "node:child_process";
@@ -28,6 +29,7 @@ After(async () => {
   page = undefined;
   await readOnlyStage?.close();
   readOnlyStage = undefined;
+  assertNoCspViolations();
 });
 
 Given(
@@ -50,6 +52,7 @@ Given(
       baseURL: readOnlyStage.origin,
       extraHTTPHeaders: ownClientAddress(),
     });
+    await attachCspMonitor(context, "read-only-guest");
     page = await context.newPage();
   },
 );

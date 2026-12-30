@@ -9,15 +9,56 @@ type Actor = {
   context: BrowserContext;
   page: Page;
   serverFnResponses: ServerFnResponse[];
-  cspViolations: string[];
 };
 
 const actors = new Map<string, Actor>();
+const cspViolations: string[] = [];
 
-async function openActor(context: BrowserContext): Promise<Actor> {
+function recordCspViolation(label: string, message: string) {
+  cspViolations.push(`[${label}] ${message}`);
+}
+
+function attachPageCspListener(page: Page, label: string) {
+  page.on("console", (message) => {
+    const text = message.text();
+
+    if (text.startsWith("[CSP_VIOLATION]") || /content security policy/i.test(text)) {
+      recordCspViolation(label, text);
+    }
+  });
+}
+
+export async function attachCspMonitor(context: BrowserContext, label: string) {
+  await context.addInitScript(() => {
+    window.addEventListener(
+      "securitypolicyviolation",
+      (event) => {
+        console.error(
+          `[CSP_VIOLATION] ${event.effectiveDirective} blocked ${event.blockedURI || "inline"}`,
+        );
+      },
+      true,
+    );
+  });
+
+  for (const page of context.pages()) attachPageCspListener(page, label);
+
+  context.on("page", (page) => attachPageCspListener(page, label));
+}
+
+export function assertNoCspViolations() {
+  if (cspViolations.length === 0) return;
+
+  const reported = cspViolations.splice(0, cspViolations.length);
+
+  throw new Error(`CSP policy violations reported in browser:\n${reported.join("\n")}`);
+}
+
+async function openActor(context: BrowserContext, name: string): Promise<Actor> {
+  await attachCspMonitor(context, name);
+
   const page = await context.newPage();
   const serverFnResponses: ServerFnResponse[] = [];
-  const cspViolations: string[] = [];
 
   page.on("response", (response) => {
     if (response.url().includes("/_serverFn/")) {
@@ -25,13 +66,7 @@ async function openActor(context: BrowserContext): Promise<Actor> {
     }
   });
 
-  page.on("console", (message) => {
-    const text = message.text();
-
-    if (/content security policy/i.test(text)) cspViolations.push(text);
-  });
-
-  return { context, page, serverFnResponses, cspViolations };
+  return { context, page, serverFnResponses };
 }
 
 export async function actorFor(browser: Browser, name: string): Promise<Actor> {
@@ -41,6 +76,7 @@ export async function actorFor(browser: Browser, name: string): Promise<Actor> {
 
   const actor = await openActor(
     await browser.newContext({ baseURL: ORIGIN, extraHTTPHeaders: ownClientAddress() }),
+    name,
   );
 
   actors.set(name, actor);
@@ -57,6 +93,7 @@ export async function actorWithoutScripts(browser: Browser, name: string): Promi
       extraHTTPHeaders: ownClientAddress(),
       javaScriptEnabled: false,
     }),
+    name,
   );
 
   actors.set(name, actor);
@@ -75,15 +112,8 @@ export async function setSystemScheme(browser: Browser, name: string, scheme: "l
 }
 
 export async function closeActors() {
-  const violations = [...actors.entries()].flatMap(([name, actor]) =>
-    actor.cspViolations.map((message) => `[${name}] ${message}`),
-  );
-
   for (const actor of actors.values()) await actor.context.close();
 
   actors.clear();
-
-  if (violations.length > 0) {
-    throw new Error(`CSP policy violations reported in browser console:\n${violations.join("\n")}`);
-  }
+  assertNoCspViolations();
 }

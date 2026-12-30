@@ -1,3 +1,5 @@
+import { readdirSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { afterAll, expect } from "vitest";
 import { feature } from "../../features/security/security-headers-and-routes.feature";
 import { createTestApplication } from "../../apps/web/tests/support/testSupport.js";
@@ -8,6 +10,7 @@ type RouteProbe = {
   readonly method: string;
   readonly path: string;
   readonly body?: { readonly provider?: string; readonly name?: string };
+  readonly expectedStatuses?: readonly number[];
 };
 
 type ObservedResponse = {
@@ -16,6 +19,35 @@ type ObservedResponse = {
   readonly headers: Headers;
 };
 
+const EXPECTED_HSTS = "max-age=63072000; includeSubDomains; preload";
+
+const EXPECTED_CSP_DIRECTIVES = [
+  "default-src 'self'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  "frame-ancestors 'none'",
+  "object-src 'none'",
+  "https://eu-assets.i.posthog.com",
+  "https://eu.i.posthog.com",
+  "https://lh3.googleusercontent.com",
+] as const;
+
+function discoverBuiltAssetProbes(): RouteProbe[] {
+  const assetsDir = fileURLToPath(new URL("../../apps/web/dist/client/assets", import.meta.url));
+  const files = readdirSync(assetsDir).sort();
+  const jsAsset = files.find((name) => name.endsWith(".js"));
+  const cssAsset = files.find((name) => name.endsWith(".css"));
+
+  if (!jsAsset || !cssAsset) {
+    throw new Error(`Expected built JS and CSS assets in ${assetsDir}`);
+  }
+
+  return [
+    { label: `GET /assets/${jsAsset}`, method: "GET", path: `/assets/${jsAsset}` },
+    { label: `GET /assets/${cssAsset}`, method: "GET", path: `/assets/${cssAsset}` },
+  ];
+}
+
 const REPRESENTATIVE_ROUTES: readonly RouteProbe[] = [
   { label: "GET /", method: "GET", path: "/" },
   { label: "GET /privacy", method: "GET", path: "/privacy" },
@@ -23,7 +55,20 @@ const REPRESENTATIVE_ROUTES: readonly RouteProbe[] = [
   { label: "GET /healthz", method: "GET", path: "/healthz" },
   { label: "GET /api/analytics-config", method: "GET", path: "/api/analytics-config" },
   { label: "GET /api/auth/get-session", method: "GET", path: "/api/auth/get-session" },
-  { label: "GET /api/unknown", method: "GET", path: "/api/unknown" },
+  { label: "GET /api/unknown (404)", method: "GET", path: "/api/unknown" },
+  { label: "GET /nao-existe (404/SSR)", method: "GET", path: "/nao-existe" },
+  { label: "GET /_serverFn/unknown (error/500)", method: "GET", path: "/_serverFn/unknown" },
+  {
+    label: "GET /api/auth/callback/google (redirect/error)",
+    method: "GET",
+    path: "/api/auth/callback/google",
+  },
+  {
+    label: "POST /api/auth/update-user (refusal)",
+    method: "POST",
+    path: "/api/auth/update-user",
+    body: { name: "Injected" },
+  },
 ];
 
 const PUBLIC_ROUTES: readonly RouteProbe[] = [
@@ -32,27 +77,32 @@ const PUBLIC_ROUTES: readonly RouteProbe[] = [
     method: "POST",
     path: "/api/auth/sign-in/social",
     body: { provider: "google" },
+    expectedStatuses: [200, 302],
   },
   {
     label: "GET /api/auth/callback/google",
     method: "GET",
     path: "/api/auth/callback/google",
+    expectedStatuses: [200, 302, 400],
   },
   {
     label: "GET /api/auth/get-session",
     method: "GET",
     path: "/api/auth/get-session",
+    expectedStatuses: [200],
   },
   {
     label: "POST /api/auth/sign-out",
     method: "POST",
     path: "/api/auth/sign-out",
     body: {},
+    expectedStatuses: [200],
   },
   {
     label: "GET /api/analytics-config",
     method: "GET",
     path: "/api/analytics-config",
+    expectedStatuses: [200],
   },
 ];
 
@@ -108,7 +158,7 @@ feature
     return { application };
   })
   .when("se pedem as rotas representativas da aplicação")(async ({ application: app }) => ({
-    responses: await probeRoutes(app, REPRESENTATIVE_ROUTES),
+    responses: await probeRoutes(app, [...REPRESENTATIVE_ROUTES, ...discoverBuiltAssetProbes()]),
   }))
   .then("cada resposta inclui uma Content-Security-Policy em vigor com frame-ancestors")(
     ({ responses }) => {
@@ -120,10 +170,14 @@ feature
           csp,
           `${probe.label} (HTTP ${status}) is missing the enforced Content-Security-Policy header`,
         ).toBeTruthy();
-        expect(
-          csp,
-          `${probe.label} (HTTP ${status}) Content-Security-Policy must include frame-ancestors 'none'; got: ${String(csp)}`,
-        ).toContain("frame-ancestors 'none'");
+
+        for (const directive of EXPECTED_CSP_DIRECTIVES) {
+          expect(
+            csp,
+            `${probe.label} (HTTP ${status}) Content-Security-Policy must include ${directive}; got: ${String(csp)}`,
+          ).toContain(directive);
+        }
+
         expect(
           reportOnly,
           `${probe.label} (HTTP ${status}) must enforce CSP, not set Content-Security-Policy-Report-Only`,
@@ -140,8 +194,8 @@ feature
 
         expect(
           hsts,
-          `${probe.label} (HTTP ${status}) is missing Strict-Transport-Security`,
-        ).toMatch(/max-age=\d+/);
+          `${probe.label} (HTTP ${status}) must set Strict-Transport-Security: ${EXPECTED_HSTS}`,
+        ).toBe(EXPECTED_HSTS);
         expect(
           contentTypeOptions,
           `${probe.label} (HTTP ${status}) must set X-Content-Type-Options: nosniff`,
@@ -165,10 +219,12 @@ feature
   .then("as quatro rotas de autenticação e analytics-config respondem sem 404")(
     ({ publicResponses }) => {
       for (const { probe, status } of publicResponses) {
+        const allowed = probe.expectedStatuses ?? [200];
+
         expect(
-          status,
-          `Expected public route ${probe.label} to be reachable (not 404), got HTTP ${status}`,
-        ).not.toBe(404);
+          allowed,
+          `Expected public route ${probe.label} to return one of [${allowed.join(", ")}], got HTTP ${status}`,
+        ).toContain(status);
       }
     },
   )
