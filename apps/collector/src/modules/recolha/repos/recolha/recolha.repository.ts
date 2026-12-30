@@ -8,6 +8,7 @@ import type { WriteBatch } from "../../domain/writeBatch.unitOfWork";
 export interface RecolhaRepository {
   find(publicationDate: string): Promise<RecolhaReadModel | undefined>;
   findItem(fonte: "dr", identificacao: string): Promise<RecolhaItemReadModel | undefined>;
+  findItems(fonte: "dr", identificacoes: readonly string[]): Promise<RecolhaItemReadModel[]>;
   countItems(publicationDate: string, status: RecolhaItemStatus): Promise<number>;
   porLerReasons(publicationDate: string): Promise<(string | null)[]>;
   staleCountDates(): Promise<string[]>;

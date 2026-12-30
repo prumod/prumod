@@ -130,13 +130,19 @@ export class CollectAnunciosUseCase {
       one.identificacao.localeCompare(other.identificacao, "en", { numeric: true }),
     );
 
+    const existing = new Set(
+      (
+        await recolhas.findItems(
+          "dr",
+          items.map((item) => item.identificacao),
+        )
+      ).map((item) => item.identificacao),
+    );
+
     let unavailable = 0;
 
     for (const item of items)
-      if (
-        (await recolhas.findItem("dr", item.identificacao)) === undefined &&
-        (await this.collect(item)) === "unavailable"
-      )
+      if (!existing.has(item.identificacao) && (await this.collect(item)) === "unavailable")
         unavailable += 1;
 
     const collected = CollectionRun.next(listed, {

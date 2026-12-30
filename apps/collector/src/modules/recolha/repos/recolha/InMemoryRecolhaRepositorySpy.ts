@@ -28,6 +28,16 @@ export class InMemoryRecolhaRepositorySpy
     return this.items.get(`${fonte}|${identificacao}`);
   }
 
+  async findItems(fonte: "dr", identificacoes: readonly string[]) {
+    this.record("findItems", fonte, identificacoes);
+
+    const wanted = new Set(identificacoes);
+
+    return [...this.items.values()].filter(
+      (item) => item.fonte === fonte && wanted.has(item.identificacao),
+    );
+  }
+
   async countItems(publicationDate: string, status: RecolhaItemStatus) {
     this.record("countItems", publicationDate, status);
 

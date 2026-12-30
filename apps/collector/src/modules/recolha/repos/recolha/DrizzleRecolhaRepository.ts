@@ -1,6 +1,6 @@
 import type { Database } from "@prumod/db";
 import { recolhaItemTable, recolhaTable } from "@prumod/db/schema/recolha";
-import { and, asc, count, eq, isNull, lt, sql } from "drizzle-orm";
+import { and, asc, count, eq, inArray, isNull, lt, sql } from "drizzle-orm";
 import type { RecolhaRepository } from "./recolha.repository";
 import { recolhaItemStatuses } from "../../domain/recolha.readModel";
 import type {
@@ -50,6 +50,22 @@ export class DrizzleRecolhaRepository implements RecolhaRepository {
       .limit(1);
 
     return row ? toItem(row) : undefined;
+  }
+
+  async findItems(fonte: "dr", identificacoes: readonly string[]) {
+    if (identificacoes.length === 0) return [];
+
+    const rows = await this.db
+      .select()
+      .from(recolhaItemTable)
+      .where(
+        and(
+          eq(recolhaItemTable.fonte, fonte),
+          inArray(recolhaItemTable.identificacao, [...identificacoes]),
+        ),
+      );
+
+    return rows.map(toItem);
   }
 
   async countItems(publicationDate: string, status: RecolhaItemStatus) {

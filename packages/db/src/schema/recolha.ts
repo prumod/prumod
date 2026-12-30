@@ -52,5 +52,8 @@ export const recolhaItemTable = pgTable(
     index("recolha_item_por_ler_idx")
       .on(table.publicationDate)
       .where(sql`${table.status} = 'porLer'`),
+    index("recolha_item_empreitada_idx")
+      .on(table.publicationDate)
+      .where(sql`${table.status} = 'empreitada'`),
   ],
 );
