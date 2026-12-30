@@ -43,6 +43,15 @@ export async function wrapWorkerFetch(
   } catch (error) {
     if (error instanceof Response) return applySecurityHeaders(error);
 
+    const pathname = new URL(request.url).pathname;
+    const message = error instanceof Error ? error.message : "Unknown error";
+
+    console.error("worker.fetch.unhandled", {
+      method: request.method,
+      pathname,
+      error: message,
+    });
+
     return applySecurityHeaders(new Response("Internal Server Error", { status: 500 }));
   }
 }
