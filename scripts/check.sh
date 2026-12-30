@@ -59,5 +59,7 @@ run bun run test:test-guards
 run bun run test:boundaries
 run bun run audit
 [[ "$scope" == static ]] && exit 0
-run bun run test:fast:run
-run bun run test:browser:run
+run bun run test:unit
+run bun run test:integration
+run bun run test:system:run
+run bun run test:e2e:run

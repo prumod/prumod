@@ -22,7 +22,7 @@ Este guia mostra como melhorar a estrutura do código sem mudar o comportamento.
 
 1. Siga os passos 1 a 4 de [Como desenvolver uma funcionalidade](desenvolver-uma-funcionalidade.md). Use uma branch `chore/descricao-curta`.
 2. Se a parte a alterar não tiver testes, acrescente-os antes de mudar o código.
-3. Faça a alteração em passos pequenos. Depois de cada passo, execute `bun run test:fast`.
+3. Faça a alteração em passos pequenos. Depois de cada passo, execute `bun run test:unit`; execute `bun run test:integration` ou `bun run test:system` quando a alteração alcançar essa fronteira.
 4. Não altere cenários em `features/`. Se um cenário tiver de mudar, a alteração muda o comportamento e não é um refactor.
 5. Siga os passos 7 a 10 do mesmo guia.
 

@@ -4,7 +4,8 @@ function databaseUrl() {
   const server = process.env.TEST_DATABASE_URL;
   const name = process.env.PRUMOD_E2E_DATABASE;
 
-  if (!server || !name) throw new Error("Run the browser tests via the PostgreSQL test wrapper.");
+  if (!server || !name)
+    throw new Error("Run the end-to-end tests via the PostgreSQL test wrapper.");
 
   const url = new URL(server);
   url.pathname = "/" + name;

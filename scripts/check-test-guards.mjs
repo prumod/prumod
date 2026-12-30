@@ -2,6 +2,7 @@ import { execFileSync, spawn } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { posix, resolve } from "node:path";
 import { parseSync } from "@swc/core";
+import { boundaryConfigs, boundaryOf, testFiles as boundaryTestFiles } from "./test-boundaries.mjs";
 
 export const withoutContractTest = new Map([
   [
@@ -16,6 +17,7 @@ export const withoutContractTest = new Map([
 
 export const vitestConfigs = [
   "vitest.config.ts",
+  ...Object.values(boundaryConfigs),
   "apps/web/tests/learning/vitest.learning.config.ts",
 ];
 
@@ -350,6 +352,35 @@ export function orphanProblems({ files, listed }) {
     .map((file) => `${file}: no Vitest config lists it (${vitestConfigs.join(", ")})`);
 }
 
+export function boundaryProblems({ files, listedByConfig, root }) {
+  const testFiles = new Set(boundaryTestFiles(root));
+  const problems = [];
+
+  for (const [boundary, config] of Object.entries(boundaryConfigs)) {
+    const listed = listedByConfig.get(config) ?? new Set();
+    const expected = new Set([...testFiles].filter((file) => boundaryOf(root, file) === boundary));
+
+    for (const file of expected) {
+      if (!listed.has(file))
+        problems.push(`${file}: derived ${boundary} test is not listed by ${config}`);
+    }
+
+    for (const file of listed) {
+      if (!expected.has(file) && testFile.test(file)) {
+        problems.push(`${file}: ${config} lists a ${boundaryOf(root, file)} test`);
+      }
+    }
+  }
+
+  const configFiles = files.filter((file) => /(?:^|\/)vitest(?:\.[^/]+)?\.config\.ts$/.test(file));
+
+  for (const file of configFiles) {
+    if (!vitestConfigs.includes(file)) problems.push(`${file}: Vitest config is not registered`);
+  }
+
+  return problems;
+}
+
 function listedByVitest(root, config) {
   return new Promise((done, fail) => {
     const child = spawn(
@@ -393,12 +424,23 @@ async function main() {
     read: (file) => readFileSync(resolve(root, file), "utf8"),
   });
 
+  const listedByConfig = new Map(
+    await Promise.all(
+      vitestConfigs.map(async (config) => [config, new Set(await listedByVitest(root, config))]),
+    ),
+  );
+
   const listed = new Set(
-    (await Promise.all(vitestConfigs.map((config) => listedByVitest(root, config)))).flat(),
+    [...listedByConfig.values()].flatMap((filesForConfig) => [...filesForConfig]),
   );
 
   const orphans = orphanProblems({ files, listed });
-  const problems = [...contracts.problems, ...orphans];
+
+  const problems = [
+    ...contracts.problems,
+    ...orphans,
+    ...boundaryProblems({ files, listedByConfig, root }),
+  ];
 
   if (problems.length > 0) {
     console.error(`Test guards failed:\n${problems.map((problem) => `- ${problem}`).join("\n")}`);

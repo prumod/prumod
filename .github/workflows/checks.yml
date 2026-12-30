@@ -79,7 +79,7 @@ jobs:
         run: git diff --exit-code && git diff --cached --exit-code
 
   fast-tests:
-    name: Fast tests (${{ matrix.shard }})
+    name: Vitest tests (${{ matrix.shard }})
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
@@ -115,13 +115,13 @@ jobs:
               exit 1
             fi
           done
-      - name: Run fast tests
+      - name: Run Vitest tests
         run: |
           bun run build
-          node scripts/with-test-postgres.mjs node scripts/run-tests.mjs fast "${{ matrix.shard }}"
+          node scripts/with-test-postgres.mjs node scripts/run-tests.mjs all "${{ matrix.shard }}"
 
   browser-tests:
-    name: Browser tests (${{ matrix.shard }})
+    name: End-to-end tests (${{ matrix.shard }})
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
@@ -143,10 +143,10 @@ jobs:
         run: bun install --frozen-lockfile --ignore-scripts
       - name: Install Chromium and system dependencies
         run: bunx --no-install playwright install --with-deps chromium
-      - name: Run browser tests
+      - name: Run end-to-end tests
         run: |
           bun run build
-          node scripts/with-test-postgres.mjs node scripts/run-tests.mjs browser "${{ matrix.shard }}"
+          node scripts/with-test-postgres.mjs node scripts/run-tests.mjs e2e "${{ matrix.shard }}"
 
   agent-checks:
     name: Agent checks

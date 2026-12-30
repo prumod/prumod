@@ -6,6 +6,9 @@
   "include": [
     "alint.config.ts",
     "vitest.config.ts",
+    "vitest.unit.config.ts",
+    "vitest.integration.config.ts",
+    "vitest.system.config.ts",
     "playwright.config.ts",
     "apps/web/tests/**/*.ts",
     "tools/oxlint/pattern-naming/**/*.ts",
