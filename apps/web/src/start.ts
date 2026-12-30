@@ -3,6 +3,7 @@ import { isNotFound } from "@tanstack/react-router";
 import { createCsrfMiddleware, createMiddleware, createStart } from "@tanstack/react-start";
 import { createAlertClient } from "./compositionRoot.server.js";
 import { ENV } from "./env.server.js";
+import { applySecurityHeaders, SECURITY_HEADERS } from "./shared/api/securityHeaders.js";
 import {
   failureFields,
   isHttpRefusal,
@@ -11,6 +12,20 @@ import {
   requestIdOf,
   requestLog,
 } from "./shared/observability/observability.js";
+
+const securityHeaders = createMiddleware().server(async ({ next }) => {
+  try {
+    const result = await next();
+
+    for (const [name, value] of SECURITY_HEADERS) result.response.headers.set(name, value);
+
+    return result;
+  } catch (error) {
+    if (error instanceof Response) throw applySecurityHeaders(error);
+
+    throw error;
+  }
+});
 
 const csrf = createCsrfMiddleware({ filter: ({ handlerType }) => handlerType === "serverFn" });
 
@@ -61,6 +76,6 @@ const reportFailure = createMiddleware({ type: "function" })
   });
 
 export const startInstance = createStart(() => ({
-  requestMiddleware: [csrf, identifyRequest],
+  requestMiddleware: [securityHeaders, csrf, identifyRequest],
   functionMiddleware: [reportFailure],
 }));

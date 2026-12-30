@@ -9,6 +9,7 @@ type Actor = {
   context: BrowserContext;
   page: Page;
   serverFnResponses: ServerFnResponse[];
+  cspViolations: string[];
 };
 
 const actors = new Map<string, Actor>();
@@ -16,6 +17,7 @@ const actors = new Map<string, Actor>();
 async function openActor(context: BrowserContext): Promise<Actor> {
   const page = await context.newPage();
   const serverFnResponses: ServerFnResponse[] = [];
+  const cspViolations: string[] = [];
 
   page.on("response", (response) => {
     if (response.url().includes("/_serverFn/")) {
@@ -23,7 +25,13 @@ async function openActor(context: BrowserContext): Promise<Actor> {
     }
   });
 
-  return { context, page, serverFnResponses };
+  page.on("console", (message) => {
+    const text = message.text();
+
+    if (/content security policy/i.test(text)) cspViolations.push(text);
+  });
+
+  return { context, page, serverFnResponses, cspViolations };
 }
 
 export async function actorFor(browser: Browser, name: string): Promise<Actor> {
@@ -67,7 +75,15 @@ export async function setSystemScheme(browser: Browser, name: string, scheme: "l
 }
 
 export async function closeActors() {
+  const violations = [...actors.entries()].flatMap(([name, actor]) =>
+    actor.cspViolations.map((message) => `[${name}] ${message}`),
+  );
+
   for (const actor of actors.values()) await actor.context.close();
 
   actors.clear();
+
+  if (violations.length > 0) {
+    throw new Error(`CSP policy violations reported in browser console:\n${violations.join("\n")}`);
+  }
 }
