@@ -1,5 +1,5 @@
 import type { Database } from "@prumod/db";
-import { eq } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import { extractText, getDocumentProxy } from "unpdf";
 import type { AnuncioRead } from "../../../domain/anuncio";
 import { FeedUnavailable } from "./anuncio.source";
@@ -168,13 +168,27 @@ export class DiarioDaRepublicaSource implements AnuncioSource {
       confirm: async () => {
         const checkedAt = this.clock.now();
 
-        await this.db
+        const update = this.db
           .insert(feedCursorTable)
           .values({ ...next, checkedAt })
           .onConflictDoUpdate({
             target: feedCursorTable.feedUrl,
             set: { ...next, checkedAt },
+            setWhere:
+              cursor === undefined
+                ? sql`false`
+                : and(
+                    eq(feedCursorTable.feedDate, cursor.feedDate),
+                    cursor.etag === null
+                      ? isNull(feedCursorTable.etag)
+                      : eq(feedCursorTable.etag, cursor.etag),
+                    cursor.lastModified === null
+                      ? isNull(feedCursorTable.lastModified)
+                      : eq(feedCursorTable.lastModified, cursor.lastModified),
+                  ),
           });
+
+        await update;
       },
     };
   }

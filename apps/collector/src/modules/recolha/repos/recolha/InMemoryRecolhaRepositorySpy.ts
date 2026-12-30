@@ -100,7 +100,13 @@ export class InMemoryRecolhaRepositorySpy
       if (!this.recolhas.has(item.publicationDate))
         throw new Error("No recolha row for " + item.publicationDate + ".");
 
-      this.items.set(`${item.fonte}|${item.identificacao}`, item);
+      const key = `${item.fonte}|${item.identificacao}`;
+      const existing = this.items.get(key);
+
+      this.items.set(
+        key,
+        existing === undefined ? item : { ...item, attempts: existing.attempts + 1 },
+      );
     });
   }
 

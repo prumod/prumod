@@ -117,6 +117,7 @@ export class DrizzleRecolhaRepository implements RecolhaRepository {
         .onConflictDoUpdate({
           target: recolhaTable.publicationDate,
           set: { lastOutcome: "failed", lastRunAt: at },
+          setWhere: sql`${recolhaTable.lastRunAt} <= ${at}`,
         }),
     );
   }
@@ -131,7 +132,7 @@ export class DrizzleRecolhaRepository implements RecolhaRepository {
           set: {
             link: item.link,
             status: item.status,
-            attempts: item.attempts,
+            attempts: sql`${recolhaItemTable.attempts} + 1`,
             lastError: item.lastError,
             lastAttemptAt: item.lastAttemptAt,
           },
@@ -151,6 +152,7 @@ export class DrizzleRecolhaRepository implements RecolhaRepository {
             lastRunAt: recolha.lastRunAt,
             empreitadaAnuncios: recolha.empreitadaAnuncios,
           },
+          setWhere: sql`${recolhaTable.lastRunAt} <= ${recolha.lastRunAt}`,
         }),
     );
   }
