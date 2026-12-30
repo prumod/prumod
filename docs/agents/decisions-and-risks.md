@@ -36,5 +36,5 @@ Every guard above was mutation-checked: removing it makes at least one named tes
 
 ## Reviews
 
-- 2026-12-19: two cold reviews of intermediate diffs. Both are now marked superseded: [access-hardening-review.md](access-hardening-review.md) and [access-hardening-review-native.md](access-hardening-review-native.md).
+- 2026-12-19: two cold reviews of intermediate diffs (superseded on 2026-12-21 and removed after PR #451 merged).
 - 2026-12-21: a cold, read-only review (Opus 5.5) of the final diff found 0 high, 0 medium, 4 low, and 5 nit findings. All but one were addressed: the throw-path restore, the redundant guest check, the doc wording, the combined failure message, the dead unmount checks, the disabled-button assertion, the single demotion, and the map banner. One nit was declined: reusing the use case's `AccessAction` type in the page breaks the `lint:boundaries` rule that pages import only controllers, so the panel keeps a one-line local union. That reviewer could not run the Drizzle contract test because Docker had run out of network address pools.
