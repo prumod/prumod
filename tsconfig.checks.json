@@ -10,6 +10,7 @@
     "vitest.integration.config.ts",
     "vitest.system.config.ts",
     "vitest.properties.config.ts",
+    "vitest.properties.db.config.ts",
     "playwright.config.ts",
     "apps/web/tests/**/*.ts",
     "tools/oxlint/pattern-naming/**/*.ts",
