@@ -1,6 +1,7 @@
 export declare const boundaryConfigs: Readonly<Record<string, string>>;
 
 export declare const propertyTests: string;
+export declare const dbPropertyTests: string;
 
 export declare const include: string[];
 

@@ -9,6 +9,7 @@ export const boundaryConfigs = {
 };
 
 export const propertyTests = "**/*.property.test.{ts,tsx}";
+export const dbPropertyTests = "**/*.db.property.test.{ts,tsx}";
 
 export const include = [
   "apps/web/src/**/*.{spec,test}.{ts,tsx}",

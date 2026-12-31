@@ -17,17 +17,20 @@ export const withoutContractTest = new Map([
 
 const mainConfig = "vitest.config.ts";
 const propertiesConfig = "vitest.properties.config.ts";
+const propertiesDbConfig = "vitest.properties.db.config.ts";
 
 export const vitestConfigs = [
   mainConfig,
   ...Object.values(boundaryConfigs),
   propertiesConfig,
+  propertiesDbConfig,
   "apps/web/tests/learning/vitest.learning.config.ts",
 ];
 
 const vitestConfigFile = /(?:^|\/)vitest(?:\.[^/]+)?\.config\.(?:ts|mts|mjs|js|cjs)$/;
 const testFile = /\.(?:test|spec)\.tsx?$/;
 const propertyTestFile = /\.property\.test\.tsx?$/;
+const dbPropertyTestFile = /\.db\.property\.test\.tsx?$/;
 const sourceFile = /\.tsx?$/;
 const contractFile = /\.repository\.contract\.test\.ts$/;
 const repoFolder = /^(.*\/repos\/[^/]+)\//;
@@ -367,6 +370,7 @@ export function boundaryProblems({ files, listedByConfig, root }) {
   );
 
   const properties = listedBy(propertiesConfig);
+  const dbProperties = listedBy(propertiesDbConfig);
 
   const misplaced = [...discovered]
     .filter((file) => !propertyTestFile.test(file))
@@ -381,17 +385,30 @@ export function boundaryProblems({ files, listedByConfig, root }) {
           ];
     });
 
-  const strayProperties = [...new Set([...discovered, ...properties])].flatMap((file) => {
-    if (!propertyTestFile.test(file)) {
-      return properties.has(file)
-        ? [`${file}: ${propertiesConfig} may only list *.property.test.ts files`]
-        : [];
-    }
+  const strayProperties = [...new Set([...discovered, ...properties, ...dbProperties])].flatMap(
+    (file) => {
+      if (!propertyTestFile.test(file)) {
+        return [
+          ...(properties.has(file)
+            ? [`${file}: ${propertiesConfig} may only list *.property.test.ts files`]
+            : []),
+          ...(dbProperties.has(file)
+            ? [`${file}: ${propertiesDbConfig} may only list *.db.property.test.ts files`]
+            : []),
+        ];
+      }
 
-    return discovered.has(file)
-      ? [`${file}: property test must be listed by ${propertiesConfig} only`]
-      : [];
-  });
+      if (dbPropertyTestFile.test(file)) {
+        return discovered.has(file) || properties.has(file)
+          ? [`${file}: database property test must be listed by ${propertiesDbConfig} only`]
+          : [];
+      }
+
+      return discovered.has(file) || dbProperties.has(file)
+        ? [`${file}: property test must be listed by ${propertiesConfig} only`]
+        : [];
+    },
+  );
 
   const unregistered = files
     .filter((file) => vitestConfigFile.test(file) && !vitestConfigs.includes(file))
