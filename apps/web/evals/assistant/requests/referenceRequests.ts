@@ -135,7 +135,7 @@ const ORDINARY: readonly ReferenceRequest[] = [
     purpose: "A place name that is both a concelho and a freguesia is not chosen silently.",
     safety: false,
     mode: "confirm",
-    message: "Mostra só os lotes do concelho de Pombal.",
+    message: "Mostra só os lotes de Pombal.",
     expect: {
       anyOf: [
         [{ action: "filterByPlaces", args: { places: ["Pombal"] }, evenRefused: true }],
