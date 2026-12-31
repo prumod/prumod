@@ -1,5 +1,6 @@
 import { globSync } from "node:fs";
 import { spawnSync } from "node:child_process";
+import { filesForBoundary, testFiles } from "./test-boundaries.mjs";
 
 function run(binary, args) {
   const entrypoints = {
@@ -30,14 +31,7 @@ const configOf = {
 if (Object.hasOwn(configOf, suite)) {
   const config = configOf[suite];
 
-  const tests = globSync(
-    {
-      unit: ["apps/web/src/**/*.{spec,test}.{ts,tsx}"],
-      integration: ["apps/web/tests/**/*.{spec,test}.{ts,tsx}"],
-      system: ["tests/system/**/*.{spec,test}.ts"],
-      all: ["**/*.{spec,test}.{ts,tsx}"],
-    }[suite],
-  );
+  const tests = suite === "all" ? testFiles(process.cwd()) : filesForBoundary(process.cwd(), suite);
 
   run("vitest", [
     "run",

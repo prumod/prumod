@@ -6,7 +6,7 @@ import {
   defaultSearch,
   viewDtoOf,
 } from "../../../src/shared/modules/discovery/discovery.js";
-import { contextFor, ensureSeeded, makeSendUseCase } from "../../support/assistantWorld.js";
+import { contextFor, ensureSeeded, buildSendUseCase } from "../../support/assistantWorld.js";
 import { escolaIds, worldWithEscola } from "../../support/contextWorld.js";
 
 const LEIRIA = PlaceCatalogue.caop2025().findDistrito("Leiria");
@@ -19,7 +19,7 @@ async function inputWith(selection: { loteIds: boolean; placeIds: boolean }) {
 
   const runtime = new ScriptedAssistantRuntime();
 
-  const sent = await makeSendUseCase(world, runtime).execute(contextFor(world), {
+  const sent = await buildSendUseCase(world, runtime).execute(contextFor(world), {
     text: "bom dia",
     view: viewDtoOf(
       DiscoveryView.of(defaultSearch, {

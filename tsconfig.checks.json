@@ -16,6 +16,7 @@
   ],
   "exclude": [
     "apps/web/tests/**/*.feature.test.ts",
+    "apps/web/tests/acceptance/scenarios/**",
     "tools/oxlint/pattern-naming/fixtures/**",
     "tools/oxlint/comment-ban/fixtures/**"
   ]

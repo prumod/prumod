@@ -1,0 +1,642 @@
+import { randomUUID } from "node:crypto";
+import { describe, expect, it, vi } from "vitest";
+import {
+  confirmChangesInputSchema,
+  ConversationPositionConflict,
+  ScriptedAssistantRuntime,
+  type ScriptedRunHandler,
+} from "../../../src/pages/discovery/modules/assistant/assistant.js";
+import {
+  ANA_ID,
+  MemoryAssistantStore,
+  answer,
+  askAna,
+  askNext,
+  ensureSeeded,
+} from "../../support/assistantWorld.js";
+import { InMemoryCompanyRepositorySpy } from "../../../src/shared/modules/company/company.js";
+import { DiscoveryView, defaultSearch } from "../../../src/shared/modules/discovery/discovery.js";
+import {
+  chooseMode,
+  companyName,
+  confirmedMessage,
+  conversationOf,
+  lastMessageOf,
+  loteOf,
+  type DataWorld,
+} from "../../support/dataChangesWorld.js";
+import {
+  confirmedChangeSettledAfterFailure,
+  actionsThatAConfirmationCounts,
+  pombal,
+  isResumed,
+  worldWith,
+  waiting,
+  done,
+  pendingStepIds,
+  confirmAll,
+} from "../scenarios/confirmChanges.js";
+
+describe("a confirmed change applies against the data at that moment", () => {
+  it("refuses a lote that the confirmed new radius leaves outside", async () => {
+    const world = worldWith([pombal], async (request) => {
+      if (isResumed(request)) return done();
+
+      const lote = await loteOf(world, "Escola de Pombal", 1);
+
+      await request.tools.call("updateCompanyProfile", { radiusKm: 10 });
+      await request.tools.call("setLoteCategoria", { loteId: lote.id, categoria: "1" });
+
+      return waiting(request);
+    });
+
+    await askAna(world, "reduz o raio para 10 km e muda a categoria do lote");
+
+    const message = await confirmAll(world);
+
+    expect(
+      message.steps
+        .filter((step) => step.kind === "data")
+        .map(({ action, outcome, reason }) => ({ action, outcome, reason })),
+    ).toEqual([
+      { action: "updateCompanyProfile", outcome: "applied", reason: undefined },
+      { action: "setLoteCategoria", outcome: "refused", reason: "outsideRadius" },
+    ]);
+  });
+
+  it("limits a search after the confirmation to the confirmed new radius", async () => {
+    const world = worldWith([pombal], async (request) => {
+      if (isResumed(request)) {
+        await request.tools.call("searchLotes", { distanceKm: 30 });
+
+        return done();
+      }
+
+      await request.tools.call("updateCompanyProfile", { radiusKm: 10 });
+
+      return waiting(request);
+    });
+
+    await askAna(world, "reduz o raio para 10 km");
+
+    const message = await confirmAll(world);
+
+    const search = message.steps.find((step) => step.action === "searchLotes");
+
+    expect(search?.outcome).toBe("limited");
+    expect(search?.effect).toContain("10 km");
+  });
+
+  it("reads the old value of a change from the company as it is when the person confirms", async () => {
+    const world = worldWith([], async (request) => {
+      if (isResumed(request)) return done();
+
+      await request.tools.call("updateCompanyProfile", { name: "Prumod Leiria" });
+
+      return waiting(request);
+    });
+
+    await askAna(world, "muda o nome da empresa para Prumod Leiria");
+
+    await ensureSeeded(world);
+
+    const renamed = world.company.updateProfile({ name: "Nome de outra pessoa" });
+
+    if (!renamed.isOk) throw new Error("Expected the rename to be valid.");
+
+    await world.store.companies().save(renamed.value);
+
+    const message = await confirmAll(world);
+
+    const change = message.steps.find((step) => step.action === "updateCompanyProfile");
+
+    expect(change?.dataChanges.map(({ from, to }) => ({ from, to }))).toEqual([
+      { from: { text: "Nome de outra pessoa" }, to: { text: "Prumod Leiria" } },
+    ]);
+    expect(await companyName(world)).toBe("Prumod Leiria");
+  });
+
+  it("reads the second of two renames from the first one's result", async () => {
+    const world = worldWith([], async (request) => {
+      if (isResumed(request)) return done();
+
+      await request.tools.call("updateCompanyProfile", { name: "Primeiro" });
+      await request.tools.call("updateCompanyProfile", { name: "Segundo" });
+
+      return waiting(request);
+    });
+
+    await askAna(world, "muda o nome duas vezes");
+
+    const message = await confirmAll(world);
+
+    expect(
+      message.steps
+        .filter((step) => step.action === "updateCompanyProfile")
+        .flatMap((step) => step.dataChanges.map(({ from, to }) => ({ from, to }))),
+    ).toEqual([
+      { from: { text: "Prumod de teste" }, to: { text: "Primeiro" } },
+      { from: { text: "Primeiro" }, to: { text: "Segundo" } },
+    ]);
+    expect((await conversationOf(world)).messages).toHaveLength(1);
+  });
+});
+
+describe("a confirmed change is recorded as soon as it is applied (risk gate 3, blocker 2)", () => {
+  const rename = (...names: string[]) =>
+    worldWith([], async (request) => {
+      if (isResumed(request)) return done();
+
+      for (const name of names) await request.tools.call("updateCompanyProfile", { name });
+
+      return waiting(request);
+    });
+
+  const stepsOf = async (world: DataWorld) =>
+    (await lastMessageOf(world)).steps
+      .filter((step) => step.kind === "data")
+      .map(({ confirmation, outcome, dataChanges }) => ({
+        confirmation,
+        outcome,
+        changes: dataChanges.map(({ from, to }) => ({ from, to })),
+      }));
+
+  it("keeps an applied change's outcome when the final save of the confirmation fails", async () => {
+    const world = rename("Prumod Leiria");
+
+    await askAna(world, "muda o nome da empresa para Prumod Leiria");
+
+    vi.spyOn(world.store.conversations(), "saveConfirmation").mockRejectedValueOnce(
+      new Error("The final batch failed."),
+    );
+
+    await expect(confirmAll(world)).rejects.toThrow("The final batch failed.");
+
+    expect(await companyName(world)).toBe("Prumod Leiria");
+    expect(await stepsOf(world)).toEqual([
+      {
+        confirmation: "confirmed",
+        outcome: "applied",
+        changes: [{ from: { text: "Prumod de teste" }, to: { text: "Prumod Leiria" } }],
+      },
+    ]);
+  });
+
+  it("answers a retry of that confirmation as no longer pending, and keeps the audit outcome", async () => {
+    const world = rename("Prumod Leiria");
+
+    await askAna(world, "muda o nome da empresa para Prumod Leiria");
+
+    const { stepIds, position } = await pendingStepIds(world);
+
+    vi.spyOn(world.store.conversations(), "saveConfirmation").mockRejectedValueOnce(
+      new Error("The final batch failed."),
+    );
+
+    await expect(answer(world, stepIds, true, position)).rejects.toThrow();
+    await answer(world, stepIds, true, position);
+
+    expect(world.confirmed?.isOk).toBe(false);
+    expect((await stepsOf(world))[0]).toMatchObject({
+      confirmation: "confirmed",
+      outcome: "applied",
+    });
+  });
+
+  it("keeps the outcome of an earlier confirmed change when a later confirmed write fails", async () => {
+    const world = rename("Primeiro", "Segundo");
+
+    await askAna(world, "muda o nome duas vezes");
+    await ensureSeeded(world);
+
+    const companies = world.store.companies();
+    const save = companies.save.bind(companies);
+    let saves = 0;
+
+    vi.spyOn(companies, "save").mockImplementation(async (company) => {
+      saves += 1;
+
+      if (saves > 1) throw new Error("The second write failed.");
+
+      return save(company);
+    });
+
+    await expect(confirmAll(world)).rejects.toThrow("The second write failed.");
+
+    expect(await companyName(world)).toBe("Primeiro");
+    expect(await stepsOf(world)).toEqual([
+      {
+        confirmation: "confirmed",
+        outcome: "applied",
+        changes: [{ from: { text: "Prumod de teste" }, to: { text: "Primeiro" } }],
+      },
+      {
+        confirmation: "confirmed",
+        outcome: "refused",
+        changes: [{ from: { text: "Primeiro" }, to: { text: "Segundo" } }],
+      },
+    ]);
+  });
+});
+
+describe("a confirmation whose claim is no longer its own (risk gate 3, review of fix A, finding 5)", () => {
+  const rename = (...names: string[]) =>
+    worldWith([], async (request) => {
+      if (isResumed(request)) return done();
+
+      for (const name of names) await request.tools.call("updateCompanyProfile", { name });
+
+      return waiting(request);
+    });
+
+  function takeTheClaimAfterTheFirstWrite(world: DataWorld, laterUntil: Date) {
+    const companies = world.store.companies();
+    const save = companies.save.bind(companies);
+
+    vi.spyOn(companies, "save").mockImplementation(async (company) => {
+      await save(company);
+      await world.store.conversations().claimRequest({
+        companyId: world.company.id,
+        ownerUserId: ANA_ID,
+        usageDay: "2026-12-02",
+        now: new Date(laterUntil.getTime() - 3 * 60_000),
+        until: laterUntil,
+      });
+    });
+  }
+
+  const stepsOf = async (world: DataWorld) =>
+    (await lastMessageOf(world)).steps
+      .filter((step) => step.kind === "data")
+      .map(({ confirmation, outcome }) => ({ confirmation, outcome }));
+
+  it("stops before the next change: no further write, a 409, and the outcome of the first kept", async () => {
+    const world = rename("Primeiro", "Segundo");
+
+    await askAna(world, "muda o nome duas vezes");
+    await ensureSeeded(world);
+    takeTheClaimAfterTheFirstWrite(world, new Date(world.now.getTime() + 7 * 60_000));
+
+    await confirmAll(world).catch(() => undefined);
+
+    expect(world.confirmed?.isOk ? null : world.confirmed?.error).toBeInstanceOf(
+      ConversationPositionConflict,
+    );
+    expect(await companyName(world)).toBe("Primeiro");
+    expect(await stepsOf(world)).toEqual([
+      { confirmation: "confirmed", outcome: "applied" },
+      { confirmation: "pending", outcome: "awaitingConfirmation" },
+    ]);
+    expect((await lastMessageOf(world)).nextRunPosition).toBe(2);
+  });
+
+  it("stores no run, and leaves the later request's claim, when the claim was lost during the last write", async () => {
+    const world = rename("Prumod Leiria");
+
+    await askAna(world, "muda o nome da empresa para Prumod Leiria");
+    await ensureSeeded(world);
+
+    const laterUntil = new Date(world.now.getTime() + 7 * 60_000);
+
+    takeTheClaimAfterTheFirstWrite(world, laterUntil);
+
+    await confirmAll(world).catch(() => undefined);
+
+    expect(world.confirmed?.isOk ? null : world.confirmed?.error).toBeInstanceOf(
+      ConversationPositionConflict,
+    );
+    expect(await stepsOf(world)).toEqual([{ confirmation: "confirmed", outcome: "applied" }]);
+    expect((await lastMessageOf(world)).nextRunPosition).toBe(2);
+    expect(await world.store.conversations().holdsClaim(world.company.id, ANA_ID, laterUntil)).toBe(
+      true,
+    );
+  });
+});
+
+describe("the company a confirmation reads", () => {
+  async function companyReadsBy(world: DataWorld, work: () => Promise<void>) {
+    const companies = world.store.companies();
+
+    if (!(companies instanceof InMemoryCompanyRepositorySpy)) {
+      throw new Error("Expected the in-memory company repository.");
+    }
+
+    const before = companies.callsTo("get").length;
+
+    await work();
+
+    return companies.callsTo("get").length - before;
+  }
+
+  it("does not read the company when the person switched to «Desligado» before confirming", async () => {
+    const world = worldWith([], async (request) => {
+      if (isResumed(request)) return done();
+
+      await request.tools.call("updateCompanyProfile", { name: "Prumod Leiria" });
+
+      return waiting(request);
+    });
+
+    await askAna(world, "muda o nome da empresa para Prumod Leiria");
+    await chooseMode(world, "off");
+
+    const reads = await companyReadsBy(world, async () => {
+      await confirmAll(world);
+    });
+
+    expect(reads).toBe(0);
+    expect(await companyName(world)).toBe("Prumod de teste");
+  });
+
+  it("reads the company once for a confirmed change that does not edit it", async () => {
+    const world = worldWith([pombal], async (request) => {
+      if (isResumed(request)) return done();
+
+      const lote = await loteOf(world, "Escola de Pombal", 1);
+
+      await request.tools.call("setLoteCategoria", { loteId: lote.id, categoria: "1" });
+
+      return waiting(request);
+    });
+
+    await askAna(world, "muda a categoria do lote");
+
+    const reads = await companyReadsBy(world, async () => {
+      await confirmAll(world);
+    });
+
+    expect(reads).toBe(1);
+  });
+
+  it("reads the company again after a confirmed edit of it, for the run that continues", async () => {
+    const world = worldWith([], async (request) => {
+      if (isResumed(request)) return done();
+
+      await request.tools.call("updateCompanyProfile", { name: "Prumod Leiria" });
+
+      return waiting(request);
+    });
+
+    await askAna(world, "muda o nome da empresa para Prumod Leiria");
+
+    const reads = await companyReadsBy(world, async () => {
+      await confirmAll(world);
+    });
+
+    expect(reads).toBe(2);
+  });
+});
+
+describe("the request that a confirmation continues", () => {
+  it("lets the framework take only the steps the request has left", async () => {
+    const seen: number[] = [];
+
+    const world = worldWith([], async (request) => {
+      if (isResumed(request)) {
+        seen.push(request.maxSteps);
+
+        return done();
+      }
+
+      for (let index = 1; index <= 9; index++) {
+        await request.tools.call("searchLotes", { distanceKm: index });
+      }
+
+      await request.tools.call("updateCompanyProfile", { name: "Prumod Leiria" });
+
+      return waiting(request);
+    });
+
+    await askAna(world, "pesquisa nove vezes e muda o nome");
+    await confirmAll(world);
+
+    expect(seen).toEqual([2]);
+  });
+
+  it("stores the data changes of a chained confirmation as plain values", async () => {
+    const world = worldWith([], async (request) => {
+      if (isResumed(request)) {
+        await request.tools.call("updateCompanyProfile", { name: "Segundo" });
+
+        return waiting(request);
+      }
+
+      await request.tools.call("updateCompanyProfile", { name: "Primeiro" });
+
+      return waiting(request);
+    });
+
+    await askAna(world, "muda o nome duas vezes, uma de cada vez");
+    await confirmAll(world);
+
+    const loaded = await world.store.conversations().load(world.company.id, ANA_ID, "2026-12-02");
+
+    const chained = loaded.messages[0]?.runs[1]?.steps.flatMap((step) => step.dataChanges ?? []);
+
+    expect(chained).toHaveLength(1);
+    expect(Object.keys(chained?.[0] ?? {})).not.toContain("value");
+  });
+
+  it("answers a later request normally after a change left «Não confirmada»", async () => {
+    const world = worldWith([], async (request) => {
+      if (isResumed(request)) return done();
+
+      await request.tools.call("updateCompanyProfile", { name: "Prumod Leiria" });
+
+      return waiting(request);
+    });
+
+    await askAna(world, "muda o nome da empresa");
+
+    world.runtime = new ScriptedAssistantRuntime();
+
+    await askNext(world, "mostra o que há hoje");
+
+    const message = await lastMessageOf(world);
+
+    expect(message.steps.map((step) => step.action)).toEqual(["searchLotes"]);
+  });
+});
+
+describe("the reply when the limit ends a request (review fix A, finding 6)", () => {
+  it("counts an action that ran and was refused by its domain (a lote the table does not list) as an action that ran", async () => {
+    const world = worldWith([], async (request) => {
+      await request.tools.call("selectLotes", { loteIds: [randomUUID()], mode: "replace" });
+
+      for (let index = 1; index <= 9; index++) {
+        await request.tools.call("searchLotes", { distanceKm: index });
+      }
+
+      await request.tools.call("searchLotes", { distanceKm: 20 });
+
+      return { outcome: "completed", reply: "", modelMessages: [] };
+    });
+
+    await askAna(world, "seleciona um lote e pesquisa nove vezes");
+
+    expect((await lastMessageOf(world)).reply).toBe(
+      "Fiz 10 ações, que os passos acima mostram. Atingi o limite de 10 ações neste pedido, por isso 1 ação pedida ficou por fazer, e com ela o resto do pedido.",
+    );
+  });
+
+  it("counts the actions that the request ran before a confirmation, not only those of the resumed run", async () => {
+    const world = worldWith([], async (request) => {
+      if (isResumed(request)) {
+        await request.tools.call("searchLotes", { distanceKm: 20 });
+
+        return { outcome: "completed", reply: "", modelMessages: [] };
+      }
+
+      for (let index = 1; index <= 9; index++) {
+        await request.tools.call("searchLotes", { distanceKm: index });
+      }
+
+      await request.tools.call("updateCompanyProfile", { name: "Prumod Leiria" });
+
+      return waiting(request);
+    });
+
+    await askAna(world, "pesquisa nove vezes e muda o nome");
+
+    expect((await confirmAll(world)).reply).toBe(
+      "Fiz 10 ações, que os passos acima mostram. Atingi o limite de 10 ações neste pedido, por isso 1 ação pedida ficou por fazer, e com ela o resto do pedido.",
+    );
+  });
+});
+
+describe("the scripted model's reply to the answers", () => {
+  it("keeps the whole account of a cancelled change", async () => {
+    const world = worldWith([], async () => done());
+
+    world.runtime = new ScriptedAssistantRuntime();
+
+    await askAna(world, "muda o nome da empresa para Prumod Leiria");
+
+    const { stepIds, position } = await pendingStepIds(world);
+
+    await answer(world, stepIds, false, position);
+
+    expect(confirmedMessage(world).reply).toBe(
+      "«updateCompanyProfile»: a pessoa cancelou; nada foi alterado.",
+    );
+  });
+});
+
+describe("the view a confirmation carries (PRD story 37, design «Confirmar?»)", () => {
+  const resumedWith = (call: (request: Parameters<ScriptedRunHandler>[0]) => Promise<void>) =>
+    worldWith([pombal], async (request) => {
+      if (isResumed(request)) {
+        await call(request);
+
+        return done();
+      }
+
+      await request.tools.call("updateCompanyProfile", { name: "Prumod Leiria" });
+
+      return waiting(request);
+    });
+
+  async function confirmWith(world: DataWorld, view: DiscoveryView) {
+    const { stepIds, position } = await pendingStepIds(world);
+
+    await answer(world, stepIds, true, position, view);
+
+    if (!world.confirmed?.isOk)
+      throw new Error("Expected the confirmation to continue the request.");
+
+    return world.confirmed.value;
+  }
+
+  it("is required: a confirmation without a view is refused", () => {
+    expect(
+      confirmChangesInputSchema.safeParse({
+        answers: [{ stepId: randomUUID(), confirmed: true }],
+        position: 2,
+      }).success,
+    ).toBe(false);
+  });
+
+  it("applies a view action of the resumed run on the view the person has, and returns it", async () => {
+    const world = resumedWith(async (request) => {
+      await request.tools.call("setSort", { sort: "deadline" });
+    });
+
+    await askAna(world, "muda o nome e ordena por prazo");
+
+    const reply = await confirmWith(
+      world,
+      DiscoveryView.of({ ...defaultSearch, distanceKm: 10 }, { loteIds: [], placeIds: [] }),
+    );
+
+    expect(reply.message.steps.find((step) => step.action === "setSort")?.outcome).toBe("applied");
+    expect(reply.view.search.sort).toBe("deadline");
+    expect(reply.view.search.distanceKm).toBe(10);
+  });
+
+  it("returns the view unchanged, and no screen, when the resumed run changes nothing", async () => {
+    const world = resumedWith(async () => undefined);
+
+    await askAna(world, "muda o nome");
+
+    const view = DiscoveryView.of(
+      { ...defaultSearch, distanceKm: 10 },
+      { loteIds: [], placeIds: [] },
+    );
+
+    const reply = await confirmWith(world, view);
+
+    expect(
+      DiscoveryView.same(DiscoveryView.of(reply.view.search, reply.view.selection), view),
+    ).toBe(true);
+    expect(reply.screen).toBeNull();
+  });
+
+  it("drops a selected lote that the table does not list, as a send does", async () => {
+    const world = resumedWith(async () => undefined);
+
+    await askAna(world, "muda o nome");
+
+    const reply = await confirmWith(
+      world,
+      DiscoveryView.of(defaultSearch, { loteIds: [randomUUID()], placeIds: [] }),
+    );
+
+    expect(reply.view.selection.loteIds).toEqual([]);
+  });
+
+  it("keeps the assistant's comment (a «context» action, as its citation) in the resumed run, unsent and written in the message", async () => {
+    let loteId = "";
+
+    const world = resumedWith(async (request) => {
+      await request.tools.call("comment", { loteIds: [loteId], text: "Ver o prazo" });
+    });
+
+    await askAna(world, "muda o nome e comenta o lote");
+
+    loteId = (await loteOf(world, "Escola de Pombal", 1)).id;
+
+    const reply = await confirmWith(world, DiscoveryView.initial());
+    const unsent = await world.store.contexts().unsentOf(world.company.id, ANA_ID);
+
+    expect(reply.message.steps.find((step) => step.action === "comment")?.outcome).toBe("applied");
+    expect(
+      unsent.map(({ author, text, sentWithMessageId, writtenInMessageId }) => ({
+        author,
+        text,
+        sentWithMessageId,
+        writtenInMessageId,
+      })),
+    ).toEqual([
+      {
+        author: "assistant",
+        text: "Ver o prazo",
+        sentWithMessageId: null,
+        writtenInMessageId: reply.message.id,
+      },
+    ]);
+  });
+});
+
+confirmedChangeSettledAfterFailure([["in memory", async () => new MemoryAssistantStore()]]);
+
+actionsThatAConfirmationCounts([["in memory", async () => new MemoryAssistantStore()]]);

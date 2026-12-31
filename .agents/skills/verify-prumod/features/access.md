@@ -21,7 +21,7 @@ Preconditions: `verify.mjs launch <run-id>` succeeded (`--stage=test` for fake G
 
 - Verify signed-out landing: open `<origin>/` and assert `page.getByRole("button", { name: "Entrar com Google" })` is visible; save ARIA snapshot and screenshot to `$EVIDENCE/`.
 - Sign in via test auth: use `signInWithFakeGoogle` and `addSessionCookies` from `apps/web/tests/support/testAuth.ts` with the run's `<origin>`, reload `<origin>/`, and assert the discovery view or pending-access message renders.
-- Exercise full approval/revocation flows: run `bun run test:browser -- --grep "access"` or bind scenarios from `features/access/*.feature`.
+- Exercise full approval/revocation flows: run `bun run test:e2e -- --grep "access"` or bind scenarios from `features/access/*.feature`.
 
 ## Gotchas
 

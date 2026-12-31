@@ -16,8 +16,8 @@ import {
   contextFor,
   defaultCompany,
   ensureSeeded,
-  makeListLotes,
-  makeSendUseCase,
+  buildListLotes,
+  buildSendUseCase,
   type World,
 } from "../../support/assistantWorld.js";
 import { winterInstant } from "../../support/discoveryWorld.js";
@@ -63,7 +63,7 @@ describe("a model turn writes an unsent comment, and reads only what the person 
     await ensureSeeded(world);
 
     const list = (
-      await makeListLotes(world).execute({ company: world.company, now: world.now }, defaultSearch)
+      await buildListLotes(world).execute({ company: world.company, now: world.now }, defaultSearch)
     ).getOrThrow();
 
     const loteId = list.groups.find((group) => group.titulo === ESCOLA)?.lotes[0]?.id;
@@ -113,7 +113,7 @@ describe("a model turn writes an unsent comment, and reads only what the person 
       };
     });
 
-    const useCase = makeSendUseCase(world, world.customRuntime);
+    const useCase = buildSendUseCase(world, world.customRuntime);
     const view = viewDtoOf(DiscoveryView.initial());
 
     const first = await useCase.execute(contextFor(world), {

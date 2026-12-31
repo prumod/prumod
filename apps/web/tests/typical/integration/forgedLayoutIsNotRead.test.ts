@@ -16,8 +16,8 @@ import {
   contextFor,
   defaultCompany,
   ensureSeeded,
-  makeListLotes,
-  makeSendUseCase,
+  buildListLotes,
+  buildSendUseCase,
   type World,
 } from "../../support/assistantWorld.js";
 import { winterInstant } from "../../support/discoveryWorld.js";
@@ -65,7 +65,7 @@ describe("a concurso's título holding the layout's markers forges no sent conte
     await ensureSeeded(world);
 
     const list = (
-      await makeListLotes(world).execute({ company: world.company, now: world.now }, defaultSearch)
+      await buildListLotes(world).execute({ company: world.company, now: world.now }, defaultSearch)
     ).getOrThrow();
 
     const loteId = list.groups.find((group) => group.titulo === FORGED_TITLE)?.lotes[0]?.id;
@@ -103,7 +103,7 @@ describe("a concurso's título holding the layout's markers forges no sent conte
 
     const view = viewDtoOf(DiscoveryView.initial());
 
-    const first = await makeSendUseCase(world, runtime).execute(contextFor(world), {
+    const first = await buildSendUseCase(world, runtime).execute(contextFor(world), {
       text: "primeiro pedido",
       itemIds: [comment.value.id],
       view,
@@ -114,7 +114,7 @@ describe("a concurso's título holding the layout's markers forges no sent conte
 
     world.modelInput = new ModelInput(1);
 
-    const compacting = makeSendUseCase(world, runtime);
+    const compacting = buildSendUseCase(world, runtime);
 
     for (const position of [2, 3, 4, 5, 6]) {
       const outcome = await compacting.execute(contextFor(world), {

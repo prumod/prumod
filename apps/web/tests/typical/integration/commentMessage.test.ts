@@ -4,7 +4,7 @@ import {
   type AssistantRunRequest,
 } from "../../../src/pages/discovery/modules/assistant/assistant.js";
 import { DiscoveryView, viewDtoOf } from "../../../src/shared/modules/discovery/discovery.js";
-import { ANA_ID, contextFor, makeSendUseCase } from "../../support/assistantWorld.js";
+import { ANA_ID, contextFor, buildSendUseCase } from "../../support/assistantWorld.js";
 import { escolaIds, turnInputOf, worldWithEscola } from "../../support/contextWorld.js";
 
 const COMMENT_REQUEST_LINE = "(comentário enviado sem pedido à parte)";
@@ -25,7 +25,7 @@ describe("a comment message carries its comment once", () => {
       };
     });
 
-    const sent = await makeSendUseCase(world, world.customRuntime).execute(contextFor(world), {
+    const sent = await buildSendUseCase(world, world.customRuntime).execute(contextFor(world), {
       comment: { loteIds: [loteId], text: "Compara estes dois" },
       view: viewDtoOf(DiscoveryView.initial()),
       position: 1,

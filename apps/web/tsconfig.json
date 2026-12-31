@@ -1,6 +1,6 @@
 {
   "include": ["**/*.ts", "**/*.tsx"],
-  "exclude": ["tests/**/*.feature.test.ts"],
+  "exclude": ["tests/**/*.feature.test.ts", "tests/acceptance/scenarios/**"],
   "compilerOptions": {
     "target": "ES2023",
     "jsx": "react-jsx",

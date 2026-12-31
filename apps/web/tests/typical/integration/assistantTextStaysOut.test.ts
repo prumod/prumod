@@ -16,8 +16,8 @@ import {
   contextFor,
   defaultCompany,
   ensureSeeded,
-  makeListLotes,
-  makeSendUseCase,
+  buildListLotes,
+  buildSendUseCase,
   type World,
 } from "../../support/assistantWorld.js";
 import { winterInstant } from "../../support/discoveryWorld.js";
@@ -80,7 +80,7 @@ async function firstTurnWritesComment(world: World) {
   await ensureSeeded(world);
 
   const list = (
-    await makeListLotes(world).execute({ company: world.company, now: world.now }, defaultSearch)
+    await buildListLotes(world).execute({ company: world.company, now: world.now }, defaultSearch)
   ).getOrThrow();
 
   const loteId = list.groups.find((group) => group.titulo === ESCOLA)?.lotes[0]?.id;
@@ -97,7 +97,7 @@ async function firstTurnWritesComment(world: World) {
 
   world.customRuntime = runtime;
 
-  const useCase = makeSendUseCase(world, runtime);
+  const useCase = buildSendUseCase(world, runtime);
   const view = viewDtoOf(DiscoveryView.initial());
 
   const first = await useCase.execute(contextFor(world), {
@@ -183,7 +183,7 @@ describe("the assistant's unsent comment text never reaches a later turn", () =>
 
     world.modelInput = new ModelInput(1);
 
-    const compacting = makeSendUseCase(world, runtime);
+    const compacting = buildSendUseCase(world, runtime);
 
     for (const position of [2, 3, 4, 5, 6]) {
       const outcome = await compacting.execute(contextFor(world), {

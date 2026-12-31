@@ -2,7 +2,7 @@ import { execFileSync, spawn } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { posix, resolve } from "node:path";
 import { parseSync } from "@swc/core";
-import { boundaryConfigs, boundaryOf, testFiles as boundaryTestFiles } from "./test-boundaries.mjs";
+import { boundaryConfigs, boundaryOf } from "./test-boundaries.mjs";
 
 export const withoutContractTest = new Map([
   [
@@ -15,12 +15,15 @@ export const withoutContractTest = new Map([
   ],
 ]);
 
+const mainConfig = "vitest.config.ts";
+
 export const vitestConfigs = [
-  "vitest.config.ts",
+  mainConfig,
   ...Object.values(boundaryConfigs),
   "apps/web/tests/learning/vitest.learning.config.ts",
 ];
 
+const vitestConfigFile = /(?:^|\/)vitest(?:\.[^/]+)?\.config\.(?:ts|mts|mjs|js|cjs)$/;
 const testFile = /\.(?:test|spec)\.tsx?$/;
 const sourceFile = /\.tsx?$/;
 const contractFile = /\.repository\.contract\.test\.ts$/;
@@ -353,32 +356,29 @@ export function orphanProblems({ files, listed }) {
 }
 
 export function boundaryProblems({ files, listedByConfig, root }) {
-  const testFiles = new Set(boundaryTestFiles(root));
-  const problems = [];
+  const listedBy = (config) => listedByConfig.get(config) ?? new Set();
+  const entries = Object.entries(boundaryConfigs);
 
-  for (const [boundary, config] of Object.entries(boundaryConfigs)) {
-    const listed = listedByConfig.get(config) ?? new Set();
-    const expected = new Set([...testFiles].filter((file) => boundaryOf(root, file) === boundary));
+  const discovered = new Set(
+    [mainConfig, ...entries.map(([, config]) => config)].flatMap((config) => [...listedBy(config)]),
+  );
 
-    for (const file of expected) {
-      if (!listed.has(file))
-        problems.push(`${file}: derived ${boundary} test is not listed by ${config}`);
-    }
+  const misplaced = [...discovered].flatMap((file) => {
+    const derived = boundaryOf(root, file);
+    const running = entries.filter(([, config]) => listedBy(config).has(file));
 
-    for (const file of listed) {
-      if (!expected.has(file) && testFile.test(file)) {
-        problems.push(`${file}: ${config} lists a ${boundaryOf(root, file)} test`);
-      }
-    }
-  }
+    return running.length === 1 && running[0][0] === derived
+      ? []
+      : [
+          `${file}: derived ${derived} test must be listed by ${boundaryConfigs[derived]} only, but is listed by ${running.map(([, config]) => config).join(", ") || "no boundary config"}`,
+        ];
+  });
 
-  const configFiles = files.filter((file) => /(?:^|\/)vitest(?:\.[^/]+)?\.config\.ts$/.test(file));
+  const unregistered = files
+    .filter((file) => vitestConfigFile.test(file) && !vitestConfigs.includes(file))
+    .map((file) => `${file}: Vitest config is not registered`);
 
-  for (const file of configFiles) {
-    if (!vitestConfigs.includes(file)) problems.push(`${file}: Vitest config is not registered`);
-  }
-
-  return problems;
+  return [...misplaced, ...unregistered];
 }
 
 function listedByVitest(root, config) {

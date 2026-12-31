@@ -1,5 +1,9 @@
 import assert from "node:assert/strict";
-import { contractReport, orphanProblems } from "./check-test-guards.mjs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { boundaryProblems, contractReport, orphanProblems } from "./check-test-guards.mjs";
+import { boundaryOf } from "./test-boundaries.mjs";
 
 const dir = "apps/web/src/proof/repos/widget";
 const port = `export interface WidgetRepository { find(): Promise<string> }\n`;
@@ -431,6 +435,138 @@ check("orphan test files", () => {
       (problem) => problem.split(":")[0],
     ),
     ["a/y.spec.tsx", "a/z.test.tsx"],
+  );
+});
+
+function onDisk(sources, run) {
+  const root = mkdtempSync(join(tmpdir(), "prove-test-guards-"));
+
+  try {
+    Object.entries(sources).forEach(([file, source]) => {
+      mkdirSync(dirname(join(root, file)), { recursive: true });
+      writeFileSync(join(root, file), source);
+    });
+
+    run(root);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+}
+
+const usesDatabase = `import { createDb } from "@prumod/db";\nexport const connect = () => createDb();\n`;
+const subject = "apps/web/src/proof/subject.test.ts";
+const beside = (file) => `apps/web/src/proof/${file}`;
+
+const derives = (name, expected, source, others = {}) =>
+  check(name, () =>
+    onDisk({ [subject]: source, ...others }, (root) =>
+      assert.equal(boundaryOf(root, subject), expected),
+    ),
+  );
+
+derives(
+  "a database import behind two local helpers is integration",
+  "integration",
+  `import { open } from "./fixtures.js";\nopen();\n`,
+  {
+    [beside("fixtures.ts")]:
+      `import { connect } from "./connection.js";\nexport const open = () => connect();\n`,
+    [beside("connection.ts")]: usesDatabase,
+  },
+);
+
+derives(
+  "a database import behind a named re-export is integration",
+  "integration",
+  `import { connect } from "./barrel.js";\nconnect();\n`,
+  {
+    [beside("barrel.ts")]: `export { connect } from "./connection.js";\n`,
+    [beside("connection.ts")]: usesDatabase,
+  },
+);
+
+derives(
+  "a database import behind a star re-export is integration",
+  "integration",
+  `import { connect } from "./barrel.js";\nconnect();\n`,
+  {
+    [beside("barrel.ts")]: `export * from "./connection.js";\n`,
+    [beside("connection.ts")]: usesDatabase,
+  },
+);
+
+derives(
+  "a dynamic database import is integration",
+  "integration",
+  `export const load = () => import("@prumod/db");\n`,
+);
+
+derives(
+  "type-only imports and re-exports are unit",
+  "unit",
+  `import type { Database } from "@prumod/db";\nimport { type Pool } from "pg";\nexport type { Row } from "drizzle-orm";\n`,
+);
+
+derives(
+  "a barrel export that reaches no database leaves the test unit",
+  "unit",
+  `import { pure } from "./barrel.js";\npure();\n`,
+  {
+    [beside("barrel.ts")]:
+      `export { pure } from "./pure.js";\nexport { connect } from "./connection.js";\n`,
+    [beside("pure.ts")]: `export const pure = () => 1;\n`,
+    [beside("connection.ts")]: usesDatabase,
+  },
+);
+
+derives(
+  "a test that imports the test application is system",
+  "system",
+  `import { createTestApplication } from "../../tests/support/testSupport.js";\ncreateTestApplication();\n`,
+  { "apps/web/tests/support/testSupport.ts": `export const createTestApplication = () => 1;\n` },
+);
+
+check("a folder name alone does not make a test a system test", () =>
+  onDisk({ "tests/system/pure.test.ts": "export const one = 1;\n" }, (root) =>
+    assert.equal(boundaryOf(root, "tests/system/pure.test.ts"), "unit"),
+  ),
+);
+
+const placement = (name, configs, expected) =>
+  check(name, () =>
+    onDisk({ [subject]: usesDatabase }, (root) => {
+      const listedByConfig = new Map(
+        ["vitest.config.ts", ...configs].map((config) => [config, new Set([subject])]),
+      );
+
+      const problems = boundaryProblems({ files: [], listedByConfig, root });
+
+      assert.equal(problems.length, expected, JSON.stringify(problems));
+    }),
+  );
+
+placement("a test in its derived boundary config alone", ["vitest.integration.config.ts"], 0);
+
+placement("a misplaced test", ["vitest.unit.config.ts"], 1);
+
+placement("a test that no boundary command runs", [], 1);
+
+placement(
+  "a test that two boundary commands run",
+  ["vitest.unit.config.ts", "vitest.integration.config.ts"],
+  1,
+);
+
+check("an unregistered Vitest config of any extension", () => {
+  const configs = ["ts", "mts", "mjs", "js", "cjs"].map(
+    (extension) => `a/vitest.x.config.${extension}`,
+  );
+
+  const problems = boundaryProblems({ files: configs, listedByConfig: new Map(), root: "." });
+
+  assert.deepEqual(
+    problems.map((problem) => problem.split(":")[0]),
+    configs,
   );
 });
 

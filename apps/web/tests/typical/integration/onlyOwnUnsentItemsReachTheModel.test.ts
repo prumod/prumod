@@ -10,7 +10,7 @@ import {
   BRUNO_ID,
   contextFor,
   ensureSeeded,
-  makeSendUseCase,
+  buildSendUseCase,
   type World,
 } from "../../support/assistantWorld.js";
 import { escolaIds, turnInputOf, worldWithEscola } from "../../support/contextWorld.js";
@@ -64,7 +64,7 @@ describe("a request's itemIds reach the model only for the person's own unsent i
     });
 
     const runtime = new ScriptedAssistantRuntime();
-    const useCase = makeSendUseCase(world, runtime);
+    const useCase = buildSendUseCase(world, runtime);
     const view = viewDtoOf(DiscoveryView.initial());
 
     const first = await useCase.execute(contextFor(world), {
@@ -119,7 +119,7 @@ describe("a comment sent with «Enviar ao assistente» takes no other unsent ite
 
     const runtime = new ScriptedAssistantRuntime();
 
-    const sent = await makeSendUseCase(world, runtime).execute(contextFor(world), {
+    const sent = await buildSendUseCase(world, runtime).execute(contextFor(world), {
       comment: { loteIds: [loteId], text: "Compara estes dois" },
       view: viewDtoOf(DiscoveryView.initial()),
       position: 1,

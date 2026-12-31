@@ -1,0 +1,346 @@
+import { randomUUID } from "node:crypto";
+import { afterAll, beforeAll, expect } from "vitest";
+import { feature } from "../../../../../features/company/update-the-company-profile.feature";
+import {
+  profileRefusalStep,
+  UpdateCompanyProfileUseCase,
+} from "../../../src/shared/modules/company/company.js";
+import type { UpdateCompanyProfileInputDto } from "../../../src/shared/modules/company/company.js";
+import { createActionCatalogue } from "../../../src/compositionRoot.server.js";
+import {
+  Alvara,
+  Company,
+  CompanyLocation,
+  SearchRadius,
+} from "../../../src/shared/modules/company/company.js";
+import type { ActionContext, Step } from "../../../src/shared/actions/actions.js";
+import { fields } from "../../support/tables.js";
+import type { CompanyStore } from "../../support/companyStore.js";
+
+type World = {
+  store: CompanyStore;
+  company: Company;
+  otherCompany?: Company;
+  step?: Step;
+  actionKind?: string;
+};
+
+function defaultCompany(morada = "Rua de teste, 1", alvara = Alvara.empty()) {
+  return new Company(
+    randomUUID(),
+    "Prumod de teste",
+    morada,
+    CompanyLocation.make({ label: "Leiria", latitude: 39.7436, longitude: -8.8071 }),
+    SearchRadius.make(50),
+    alvara,
+  );
+}
+
+function parseAlvaraRaw(text: string): { subcategoria: string; classe: number }[] {
+  if (text.trim() === "") return [];
+
+  return text.split(",").map((part) => {
+    const [subcategoria, classe] = part.trim().split(":");
+
+    return { subcategoria: subcategoria?.trim() ?? "", classe: Number(classe?.trim()) };
+  });
+}
+
+function formatAlvara(company: Company) {
+  return company.alvara.entries.map((entry) => `${entry.subcategoria}:${entry.classe}`).join(", ");
+}
+
+function contextFor(company: Company): ActionContext<Company> {
+  return {
+    company,
+    actor: { kind: "person", userId: "user-ana" },
+    now: new Date("2026-12-02T10:00:00Z"),
+  };
+}
+
+async function seedWorld(world: World) {
+  const all = world.otherCompany ? [world.company, world.otherCompany] : [world.company];
+
+  await world.store.reset(all);
+}
+
+async function reloadCompany(world: World) {
+  const reloaded = await world.store.repository().get(world.company.id);
+
+  expect(reloaded).toBeDefined();
+
+  return reloaded!;
+}
+
+async function run(
+  useCase: UpdateCompanyProfileUseCase,
+  company: Company,
+  input: UpdateCompanyProfileInputDto,
+): Promise<Step> {
+  const result = await useCase.execute(contextFor(company), input);
+
+  return result.match({
+    ok: ({ step }) => step,
+    err: (exception) => profileRefusalStep(input, exception),
+  });
+}
+
+export function bind(createStore: () => Promise<CompanyStore>) {
+  let store: CompanyStore | undefined;
+
+  beforeAll(async () => {
+    store = await createStore();
+  });
+
+  afterAll(async () => {
+    await store?.close();
+  });
+
+  feature
+    .background()
+    .given("que a empresa «Prumod de teste» fica em Leiria e tem o raio de pesquisa de 50 km")(
+      async (): Promise<World> => {
+        if (store === undefined) throw new Error("The company store was not created.");
+
+        const world: World = { store, company: defaultCompany() };
+
+        await seedWorld(world);
+
+        return world;
+      },
+    )
+    .scenario(
+      "Alterar nome, morada, alvará e raio guarda o perfil e regista uma alteração por campo",
+    )
+    .given("que a empresa tem a morada «Rua de teste, 1» e sem alvará")(async (world: World) => {
+      world.company = defaultCompany("Rua de teste, 1", Alvara.empty());
+      await seedWorld(world);
+    })
+    .when("a Ana atualiza o perfil da empresa com:")(async (world: World, { table }) => {
+      const map = fields(table);
+      const useCase = new UpdateCompanyProfileUseCase(world.store.repository());
+
+      world.step = await run(useCase, world.company, {
+        name: map.get("nome"),
+        morada: map.get("morada"),
+        radiusKm: Number(map.get("raio")),
+        alvara: parseAlvaraRaw(map.get("alvará")),
+      });
+    })
+    .then("a empresa passa a ter:")(async (world: World, { table }) => {
+      const saved = await reloadCompany(world);
+      const map = fields(table);
+
+      expect(saved.name).toBe(map.get("nome"));
+      expect(saved.morada).toBe(map.get("morada"));
+      expect(saved.location.value).toBe(map.get("localização"));
+      expect(saved.radius).toBe(Number(map.get("raio")));
+      expect(formatAlvara(saved)).toBe(map.get("alvará"));
+    })
+    .and("são registadas 4 alterações de dados nos campos «name», «morada», «radiusKm» e «alvara»")(
+      (world: World) => {
+        expect(world.step?.outcome).toBe("applied");
+        expect(world.step?.dataChanges?.map((change) => change.field)).toEqual([
+          "name",
+          "morada",
+          "radiusKm",
+          "alvara",
+        ]);
+      },
+    )
+    .scenario("Alterar apenas o raio mantém os restantes campos e regista uma única alteração")
+    .given("que a empresa tem a morada «Rua de teste, 1» e o alvará «1.1:5»")(
+      async (world: World) => {
+        world.company = defaultCompany("Rua de teste, 1", Alvara.make(parseAlvaraRaw("1.1:5")));
+        await seedWorld(world);
+      },
+    )
+    .when("a Ana atualiza apenas o raio da empresa para 25 km")(async (world: World) => {
+      const useCase = new UpdateCompanyProfileUseCase(world.store.repository());
+      world.step = await run(useCase, world.company, { radiusKm: 25 });
+    })
+    .then("a empresa passa a ter:")(async (world: World, { table }) => {
+      const saved = await reloadCompany(world);
+      const map = fields(table);
+
+      expect(saved.name).toBe(map.get("nome"));
+      expect(saved.morada).toBe(map.get("morada"));
+      expect(saved.location.value).toBe(map.get("localização"));
+      expect(saved.radius).toBe(Number(map.get("raio")));
+      expect(formatAlvara(saved)).toBe(map.get("alvará"));
+    })
+    .and("é registada 1 alteração de dados no campo «radiusKm» de 50 para 25")((world: World) => {
+      expect(world.step?.outcome).toBe("applied");
+      expect(world.step?.dataChanges).toHaveLength(1);
+      expect(world.step?.dataChanges?.[0]?.field).toBe("radiusKm");
+      expect(world.step?.dataChanges?.[0]?.oldValue).toBe(50);
+      expect(world.step?.dataChanges?.[0]?.newValue).toBe(25);
+    })
+    .scenario("Um pedido sem alterações é recusado sem gravar")
+    .when("a Ana atualiza apenas o raio da empresa para 50 km")(async (world: World) => {
+      const useCase = new UpdateCompanyProfileUseCase(world.store.repository());
+      world.step = await run(useCase, world.company, { radiusKm: 50 });
+    })
+    .then("a atualização do perfil é recusada com o motivo «nothingToChange»")((world: World) => {
+      expect(world.step?.outcome).toBe("refused");
+      expect(world.step?.reason).toBe("nothingToChange");
+    })
+    .and("não é registada nenhuma alteração de dados")((world: World) => {
+      expect(world.step?.dataChanges ?? []).toHaveLength(0);
+    })
+    .scenario("Um raio fora de 1 a 200 km ou não inteiro é recusado")
+    .when("a Ana tenta atualizar o raio da empresa para «<raio>»")(
+      async (world: World, { rawExample }) => {
+        const useCase = new UpdateCompanyProfileUseCase(world.store.repository());
+
+        world.step = await run(useCase, world.company, {
+          radiusKm: Number(rawExample["raio"]),
+        });
+      },
+    )
+    .then("a atualização do perfil é recusada com o motivo «invalidInput»")((world: World) => {
+      expect(world.step?.outcome).toBe("refused");
+      expect(world.step?.reason).toBe("invalidInput");
+    })
+    .and("o raio da empresa continua a ser 50 km")(async (world: World) => {
+      expect((await reloadCompany(world)).radius).toBe(50);
+    })
+    .scenario("Um nome ou morada vazios são recusados")
+    .when("a Ana tenta atualizar o campo «<campo>» da empresa para «   »")(
+      async (world: World, { rawExample }) => {
+        const useCase = new UpdateCompanyProfileUseCase(world.store.repository());
+
+        const input: UpdateCompanyProfileInputDto =
+          rawExample["campo"] === "nome" ? { name: "   " } : { morada: "   " };
+
+        world.step = await run(useCase, world.company, input);
+      },
+    )
+    .then("a atualização do perfil é recusada com o motivo «invalidInput»")((world: World) => {
+      expect(world.step?.outcome).toBe("refused");
+      expect(world.step?.reason).toBe("invalidInput");
+    })
+    .and("o nome da empresa continua a ser «Prumod de teste»")(async (world: World) => {
+      expect((await reloadCompany(world)).name).toBe("Prumod de teste");
+    })
+    .scenario("Um alvará inválido é recusado sem alterar o perfil")
+    .given("que a empresa tem a morada «Rua de teste, 1» e o alvará «1.1:5»")(
+      async (world: World) => {
+        world.company = defaultCompany("Rua de teste, 1", Alvara.make(parseAlvaraRaw("1.1:5")));
+        await seedWorld(world);
+      },
+    )
+    .when("a Ana tenta atualizar o alvará da empresa para «<alvará>»")(
+      async (world: World, { rawExample }) => {
+        const useCase = new UpdateCompanyProfileUseCase(world.store.repository());
+
+        world.step = await run(useCase, world.company, {
+          alvara: parseAlvaraRaw(rawExample["alvará"]!),
+        });
+      },
+    )
+    .then("a atualização do perfil é recusada com o motivo «invalidInput»")((world: World) => {
+      expect(world.step?.outcome).toBe("refused");
+      expect(world.step?.reason).toBe("invalidInput");
+    })
+    .and("o alvará da empresa continua a ser «1.1:5»")(async (world: World) => {
+      expect(formatAlvara(await reloadCompany(world))).toBe("1.1:5");
+    })
+    .scenario("Alterar o perfil de uma empresa não altera o de outra empresa")
+    .given("que existe outra empresa «Obras do Sul» em Faro com o raio de pesquisa de 40 km")(
+      async (world: World) => {
+        world.otherCompany = new Company(
+          randomUUID(),
+          "Obras do Sul",
+          "Rua do Sul, 2",
+          CompanyLocation.make({ label: "Faro", latitude: 37.0194, longitude: -7.9304 }),
+          SearchRadius.make(40),
+          Alvara.empty(),
+        );
+        await seedWorld(world);
+      },
+    )
+    .when("a Ana atualiza apenas o raio da empresa para 20 km")(async (world: World) => {
+      const useCase = new UpdateCompanyProfileUseCase(world.store.repository());
+      world.step = await run(useCase, world.company, { radiusKm: 20 });
+    })
+    .then("o raio da empresa continua a ser 20 km")(async (world: World) => {
+      expect((await reloadCompany(world)).radius).toBe(20);
+    })
+    .but("a empresa «Obras do Sul» mantém o raio de pesquisa de 40 km")(async (world: World) => {
+      const other = await world.store.repository().get(world.otherCompany!.id);
+
+      expect(other?.radius).toBe(40);
+    })
+    .scenario(
+      "Alterar um campo a partir de uma leitura anterior não desfaz alterações noutros campos",
+    )
+    .given("que a empresa tem a morada «Rua de teste, 1» e o alvará «1.1:5»")(
+      async (world: World) => {
+        world.company = defaultCompany("Rua de teste, 1", Alvara.make(parseAlvaraRaw("1.1:5")));
+        await seedWorld(world);
+      },
+    )
+    .when("a Ana atualiza o raio da empresa para 80 km e o alvará para «2.1:3»")(
+      async (world: World) => {
+        const useCase = new UpdateCompanyProfileUseCase(world.store.repository());
+
+        world.step = await run(useCase, world.company, {
+          radiusKm: 80,
+          alvara: parseAlvaraRaw("2.1:3"),
+        });
+      },
+    )
+    .and(
+      "o Bruno atualiza apenas o nome da empresa para «Construções Leiria, Lda.» a partir do perfil anterior",
+    )(async (world: World) => {
+      const useCase = new UpdateCompanyProfileUseCase(world.store.repository());
+
+      const input = { name: "Construções Leiria, Lda." };
+
+      const result = await useCase.execute(
+        {
+          company: world.company,
+          actor: { kind: "person", userId: "user-bruno" },
+          now: new Date("2026-12-02T10:01:00Z"),
+        },
+        input,
+      );
+
+      world.step = result.match({
+        ok: ({ step }) => step,
+        err: (exception) => profileRefusalStep(input, exception),
+      });
+    })
+    .then("a empresa passa a ter:")(async (world: World, { table }) => {
+      const saved = await reloadCompany(world);
+      const map = fields(table);
+
+      expect(saved.name).toBe(map.get("nome"));
+      expect(saved.morada).toBe(map.get("morada"));
+      expect(saved.location.value).toBe(map.get("localização"));
+      expect(saved.radius).toBe(Number(map.get("raio")));
+      expect(formatAlvara(saved)).toBe(map.get("alvará"));
+    })
+    .scenario("A ação de atualização do perfil está registada no catálogo como ação de dados")
+    .when("o catálogo de ações executa «updateCompanyProfile» com o raio 35")(
+      async (world: World) => {
+        const catalogue = createActionCatalogue(world.store.repository());
+        const entry = catalogue.get("updateCompanyProfile");
+
+        world.actionKind = entry?.kind;
+        world.step = await catalogue.execute("updateCompanyProfile", contextFor(world.company), {
+          radiusKm: 35,
+        });
+      },
+    )
+    .then("a ação do catálogo tem o tipo «data» e o resultado «applied»")((world: World) => {
+      expect(world.actionKind).toBe("data");
+      expect(world.step?.outcome).toBe("applied");
+      expect(world.step?.dataChanges).toHaveLength(1);
+    })
+    .and("o raio da empresa continua a ser 35 km")(async (world: World) => {
+      expect((await reloadCompany(world)).radius).toBe(35);
+    })
+    .run({ includeTags: ["@backend"] });
+}

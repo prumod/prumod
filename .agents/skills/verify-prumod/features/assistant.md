@@ -18,7 +18,7 @@ The discovery assistant panel lets approved users ask questions about lotes, req
 Preconditions: `verify.mjs launch <run-id>` succeeded (`--stage=test` for full panel or `--stage=demo` for the scripted demo assistant) and `doctor <run-id>` returned `"ok": true`.
 
 - Check empty state: open `<origin>/` as an approved user and confirm the assistant panel and suggested requests render; capture screenshot + ARIA snapshot.
-- Exercise scripted flows: run `bun run test:browser -- features/assistant/*.feature` (uses the controlled/scripted runtime rather than a live model provider).
+- Exercise scripted flows: run `bun run test:e2e -- features/assistant/*.feature` (uses the controlled/scripted runtime rather than a live model provider).
 - Check read-only demo mode: launch with `--stage=demo`, sign in as guest, send a prompt, and verify a scripted reply appears with no external model call.
 
 ## Gotchas

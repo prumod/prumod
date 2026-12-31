@@ -19,7 +19,7 @@ Discovery (`/`) is the primary workspace where approved users view public-works 
 Preconditions: `verify.mjs launch <run-id>` succeeded, `doctor <run-id>` returned `"ok": true`, and an approved user session exists with seeded lotes in `databaseName`.
 
 - Verify baseline discovery table: navigate to `<origin>/`, confirm the search profile header for `Prumod de teste` is visible, and capture screenshot + ARIA snapshot.
-- Exercise filters, sorting, selection, comparison, and consulta: run `bun run test:browser -- features/discovery/*.feature` or seed specific concursos/lotes into `testDatabaseUrl` / `databaseName` (following `apps/web/tests/acceptance/e2e/discovery.steps.ts`).
+- Exercise filters, sorting, selection, comparison, and consulta: run `bun run test:e2e -- features/discovery/*.feature` or seed specific concursos/lotes into `testDatabaseUrl` / `databaseName` (following `apps/web/tests/acceptance/e2e/discovery.steps.ts`).
 - Check side effects after a manual categoria override by reloading `<origin>/` and verifying the persisted value appears in both the table and consulta.
 
 ## Gotchas
