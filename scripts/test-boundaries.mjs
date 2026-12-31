@@ -8,6 +8,8 @@ export const boundaryConfigs = {
   system: "vitest.system.config.ts",
 };
 
+export const propertyTests = "**/*.property.test.{ts,tsx}";
+
 export const include = [
   "apps/web/src/**/*.{spec,test}.{ts,tsx}",
   "apps/collector/src/**/*.{spec,test}.ts",
@@ -325,7 +327,9 @@ export function boundaryOf(root, file) {
 }
 
 export function testFiles(root) {
-  return globSync(include, { cwd: root, nodir: true }).map((file) => file.replaceAll("\\", "/"));
+  return globSync(include, { cwd: root, exclude: [propertyTests] }).map((file) =>
+    file.replaceAll("\\", "/"),
+  );
 }
 
 export function boundaryReport(root) {
@@ -341,5 +345,5 @@ export function filesForBoundary(root, boundary) {
   if (!Object.hasOwn(boundaryConfigs, boundary))
     throw new Error(`Unknown test boundary: ${boundary}`);
 
-  return boundaryReport(root)[boundary].filter((file) => !file.endsWith(".property.test.ts"));
+  return boundaryReport(root)[boundary];
 }

@@ -1,5 +1,7 @@
 export declare const boundaryConfigs: Readonly<Record<string, string>>;
 
+export declare const propertyTests: string;
+
 export declare const include: string[];
 
 export declare function boundaryOf(root: string, file: string): string;

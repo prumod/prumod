@@ -22,7 +22,7 @@ Property tests have their own Vitest configuration and are discovered only by `b
 
 The keep-only-scenarios decision has an exception for these tests. A property test may stay without a `.feature` scenario when it protects a general invariant that cannot be stated as one scenario, such as the assistant tool guard. It must use a hand-written generator for every action and malformed input, preserve each real counterexample as a scenario or repository contract case when one can state it, and keep irreducible examples in the property's `examples`.
 
-Property failures retain fast-check's replay data. The failure output includes the seed and shrinking path. Re-running `bun run test:properties` with the same test selection and those values reproduces the counterexample, while the random seed used by a nightly run is recorded with its result.
+Property failures retain fast-check's replay data. The failure output includes the seed and shrinking path. Passing them as `FC_SEED` and `FC_PATH`, with `-t` selecting that property, reproduces the counterexample.
 
 Applies to: `vitest.properties.config.ts`, the property-test files and generators for issue [#583](https://github.com/prumod/prumod/issues/583)
 

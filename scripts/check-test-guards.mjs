@@ -16,11 +16,12 @@ export const withoutContractTest = new Map([
 ]);
 
 const mainConfig = "vitest.config.ts";
+const propertiesConfig = "vitest.properties.config.ts";
 
 export const vitestConfigs = [
   mainConfig,
   ...Object.values(boundaryConfigs),
-  "vitest.properties.config.ts",
+  propertiesConfig,
   "apps/web/tests/learning/vitest.learning.config.ts",
 ];
 
@@ -365,6 +366,8 @@ export function boundaryProblems({ files, listedByConfig, root }) {
     [mainConfig, ...entries.map(([, config]) => config)].flatMap((config) => [...listedBy(config)]),
   );
 
+  const properties = listedBy(propertiesConfig);
+
   const misplaced = [...discovered]
     .filter((file) => !propertyTestFile.test(file))
     .flatMap((file) => {
@@ -378,11 +381,23 @@ export function boundaryProblems({ files, listedByConfig, root }) {
           ];
     });
 
+  const strayProperties = [...new Set([...discovered, ...properties])].flatMap((file) => {
+    if (!propertyTestFile.test(file)) {
+      return properties.has(file)
+        ? [`${file}: ${propertiesConfig} may only list *.property.test.ts files`]
+        : [];
+    }
+
+    return discovered.has(file)
+      ? [`${file}: property test must be listed by ${propertiesConfig} only`]
+      : [];
+  });
+
   const unregistered = files
     .filter((file) => vitestConfigFile.test(file) && !vitestConfigs.includes(file))
     .map((file) => `${file}: Vitest config is not registered`);
 
-  return [...misplaced, ...unregistered];
+  return [...misplaced, ...strayProperties, ...unregistered];
 }
 
 function listedByVitest(root, config) {

@@ -557,6 +557,46 @@ placement(
   1,
 );
 
+const propertyPlacement = (name, file, configs, expected) =>
+  check(name, () =>
+    onDisk({ [file]: "export const one = 1;\n" }, (root) => {
+      const listedByConfig = new Map(configs.map((config) => [config, new Set([file])]));
+      const problems = boundaryProblems({ files: [], listedByConfig, root });
+
+      assert.equal(problems.length, expected, JSON.stringify(problems));
+    }),
+  );
+
+const property = "apps/web/src/proof/subject.property.test.ts";
+
+propertyPlacement(
+  "a property test in the properties config alone",
+  property,
+  ["vitest.properties.config.ts"],
+  0,
+);
+
+propertyPlacement(
+  "a property test that the main config runs",
+  property,
+  ["vitest.properties.config.ts", "vitest.config.ts"],
+  1,
+);
+
+propertyPlacement(
+  "a property test that a boundary command runs",
+  property,
+  ["vitest.properties.config.ts", "vitest.unit.config.ts"],
+  1,
+);
+
+propertyPlacement(
+  "an example test in the properties config",
+  subject,
+  ["vitest.config.ts", "vitest.unit.config.ts", "vitest.properties.config.ts"],
+  1,
+);
+
 check("an unregistered Vitest config of any extension", () => {
   const configs = ["ts", "mts", "mjs", "js", "cjs"].map(
     (extension) => `a/vitest.x.config.${extension}`,
