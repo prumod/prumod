@@ -136,6 +136,8 @@ export type { ViewActionContext };
 export {
   openScreenInputSchema,
   screens,
+  selectionModes,
+  selectionTargets,
   type Screen,
 } from "./useCases/changeView/changeView.schema.js";
 

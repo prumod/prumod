@@ -16,6 +16,16 @@ The learning tests have their own Vitest config, kept out of the boundary config
 
 Applies to: `apps/web/tests/learning/vitest.learning.config.ts`, `apps/web/tests/learning/ai-sdk/assistantRuntime.learning.test.ts`, `apps/web/tests/learning/backup-pg/backup.learning.test.ts`
 
+### Property tests run on demand, outside the boundary suites
+
+Property tests have their own Vitest configuration and are discovered only by `bun run test:properties`. The four boundary commands and their configs do not include them, so generated cases cannot make ordinary unit, integration, system or browser runs nondeterministic or unexpectedly expensive. The configuration is registered with the test guard like the learning configuration.
+
+The keep-only-scenarios decision has an exception for these tests. A property test may stay without a `.feature` scenario when it protects a general invariant that cannot be stated as one scenario, such as the assistant tool guard. It must use a hand-written generator for every action and malformed input, preserve each real counterexample as a scenario or repository contract case when one can state it, and keep irreducible examples in the property's `examples`.
+
+Property failures retain fast-check's replay data. The failure output includes the seed and shrinking path. Passing them as `FC_SEED` and `FC_PATH`, with `-t` selecting that property, reproduces the counterexample.
+
+Applies to: `vitest.properties.config.ts`, the property-test files and generators for issue [#583](https://github.com/prumod/prumod/issues/583)
+
 ### The controlled Anthropic server is checked against a scripted stand-in
 
 Each AI SDK learning case runs against two servers: the scripted stand-in and the controlled Anthropic server of the acceptance tests. A difference between them is drift in the fake. No call is paid: the API key is a placeholder and both servers listen on 127.0.0.1. AI SDK 7 rejects system messages in `messages`, so instructions go in `instructions`.
