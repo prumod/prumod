@@ -8,6 +8,7 @@ apps/web/src/env.ts
 .tools/
 .features-gen/
 .vitest/
+coverage/
 test-results/
 playwright-report/
 .alintcache
