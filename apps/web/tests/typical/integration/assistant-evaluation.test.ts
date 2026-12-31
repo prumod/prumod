@@ -9,7 +9,7 @@ import {
   ModelInput,
   renderSentContext,
 } from "../../../src/pages/discovery/modules/assistant/assistant.js";
-import { main } from "../../../evals/assistant/cli.js";
+import { commandOf, main } from "../../../evals/assistant/cli.js";
 import {
   currentFingerprint,
   datasetHashOf,
@@ -860,6 +860,14 @@ describe("the runner and the harness", () => {
         FACTS,
       ),
     ).toEqual({ kind: "invalid", reason: "emptyReply" });
+  });
+
+  test("`bun run eval:assistant --record` passes flags to the run command", () => {
+    expect(commandOf(["--record", "--no-judge"])).toEqual({
+      command: "run",
+      rest: ["--record", "--no-judge"],
+    });
+    expect(commandOf(["check"])).toEqual({ command: "check", rest: [] });
   });
 
   test("--record refuses --only, and --model is not an option the run takes", async () => {

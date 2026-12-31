@@ -157,8 +157,16 @@ async function captureCommand() {
   return 0;
 }
 
+export function commandOf(args: readonly string[]) {
+  const [first] = args;
+
+  return first === undefined || first.startsWith("--")
+    ? { command: "run", rest: args }
+    : { command: first, rest: args.slice(1) };
+}
+
 export async function main(args: readonly string[]) {
-  const [command = "run", ...rest] = args;
+  const { command, rest } = commandOf(args);
 
   if (command === "capture") return captureCommand();
 
