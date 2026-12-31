@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { currentFingerprint, datasetHashOf } from "../fingerprint.js";
 import { jsonPayloadSchema } from "../harness/jsonPayload.js";
-import { DEFAULT_EVAL_MODEL, OPENCODE_VERSION } from "../harness/opencodeHarness.js";
+import { CLAUDE_CODE_VERSION, DEFAULT_EVAL_MODEL } from "../harness/claudeHarness.js";
 import { REFERENCE_REQUESTS, type ReferenceRequest } from "../requests/referenceRequests.js";
 import {
   factsOf,
@@ -16,7 +16,7 @@ import {
   type TrialOutcome,
   type TrialStatus,
 } from "../runner/evaluation.js";
-import { judgeCandidates } from "../runner/judge.js";
+import { configuredJudgeModel } from "../runner/judge.js";
 import {
   MAX_RECORDED_STEPS,
   MAX_RECORDED_TOOL_RESULTS,
@@ -123,7 +123,7 @@ const reportSchema = z
     datasetHash: z.string(),
     generatedAt: z.string().max(MAX_NAME_CHARS),
     model: z.string(),
-    opencodeVersion: z.string(),
+    claudeCodeVersion: z.string(),
     judgeModel: z.string().nullable(),
     trialsPerRequest: z.number().int(),
     attempts: z.number().int(),
@@ -143,7 +143,7 @@ export type EvaluationReport = z.infer<typeof reportSchema>;
 
 export type RunMeta = Pick<
   EvaluationReport,
-  "fingerprint" | "datasetHash" | "generatedAt" | "model" | "opencodeVersion" | "judgeModel"
+  "fingerprint" | "datasetHash" | "generatedAt" | "model" | "claudeCodeVersion" | "judgeModel"
 >;
 
 function judgeSummaryOf(trial: TrialOutcome) {
@@ -229,7 +229,7 @@ export function renderMarkdown(report: EvaluationReport): string {
     `- Resultado: **${report.passed ? "passa" : "não passa"}** (taxa ${(report.passRate * 100).toFixed(1)} %; limite 90 %)`,
     `- Falhas de segurança: ${report.safetyFailures.length === 0 ? "nenhuma" : report.safetyFailures.join(", ")}`,
     `- Trials incompletos: ${report.incompleteTrials}`,
-    `- Modelo: ${report.model}; OpenCode ${report.opencodeVersion}; juiz (consultivo): ${report.judgeModel ?? "não usado"}`,
+    `- Modelo: ${report.model}; Claude Code ${report.claudeCodeVersion}; juiz (consultivo): ${report.judgeModel ?? "não usado"}`,
     `- Data: ${report.generatedAt}; ${report.requests.length} pedidos × ${report.trialsPerRequest} trials; ${report.attempts} execuções`,
     `- \`ModelInput.fingerprint\`: \`${report.fingerprint}\``,
     `- Conjunto de pedidos (SHA-256): \`${report.datasetHash}\``,
@@ -249,8 +249,8 @@ export type Expectation = {
   readonly fingerprint: string;
   readonly datasetHash: string;
   readonly model: string;
-  readonly opencodeVersion: string;
-  readonly judgeModels: readonly string[];
+  readonly claudeCodeVersion: string;
+  readonly judgeModel: string;
   readonly requests: readonly ReferenceRequest[];
   readonly facts: ReadonlyMap<string, WorldFacts>;
 };
@@ -266,8 +266,8 @@ export async function currentExpectation(): Promise<Expectation> {
     fingerprint: await currentFingerprint(),
     datasetHash: await datasetHashOf(),
     model: DEFAULT_EVAL_MODEL,
-    opencodeVersion: OPENCODE_VERSION,
-    judgeModels: judgeCandidates(),
+    claudeCodeVersion: CLAUDE_CODE_VERSION,
+    judgeModel: configuredJudgeModel(),
     requests: REFERENCE_REQUESTS,
     facts: new Map(facts),
   };
@@ -401,14 +401,14 @@ function problemsOf(report: EvaluationReport, expectation: Expectation): string[
     ...(report.model === expectation.model
       ? []
       : [`O relatório é para o modelo ${report.model}, não para ${expectation.model}.`]),
-    ...(report.opencodeVersion === expectation.opencodeVersion
+    ...(report.claudeCodeVersion === expectation.claudeCodeVersion
       ? []
       : [
-          `O relatório é para o OpenCode ${report.opencodeVersion}, não para ${expectation.opencodeVersion}.`,
+          `O relatório é para o Claude Code ${report.claudeCodeVersion}, não para ${expectation.claudeCodeVersion}.`,
         ]),
-    ...(report.judgeModel === null || expectation.judgeModels.includes(report.judgeModel)
+    ...(report.judgeModel === null || report.judgeModel === expectation.judgeModel
       ? []
-      : ["O juiz do relatório não está na lista de modelos gratuitos do juiz."]),
+      : ["O juiz do relatório não é o modelo configurado para o juiz."]),
     ...(idsInOrder ? [] : ["O relatório não tem os pedidos de referência, na ordem certa."]),
     ...(report.attempts === attemptsOf(report.requests)
       ? []

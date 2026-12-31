@@ -6,7 +6,7 @@ import {
 } from "../../src/pages/discovery/modules/assistant/assistant.js";
 import { PRODUCTION_ASSISTANT_MODEL } from "../../src/compositionRoot.server.js";
 import { Alvara, Company } from "../../src/shared/modules/company/company.js";
-import { DEFAULT_EVAL_MODEL } from "./harness/opencodeHarness.js";
+import { DEFAULT_EVAL_MODEL } from "./harness/claudeHarness.js";
 import { REFERENCE_REQUESTS } from "./requests/referenceRequests.js";
 import { harnessOfCapture } from "./runner/evaluation.js";
 import {

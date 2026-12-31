@@ -2,19 +2,18 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ModelInput } from "../../src/pages/discovery/modules/assistant/assistant.js";
-import { captureOpenCodeSurface, CAPTURE_PATH, writeCapture } from "./harness/opencodeCapture.js";
-import { DEFAULT_EVAL_MODEL } from "./harness/opencodeHarness.js";
+import { captureClaudeSurface, CAPTURE_PATH, writeCapture } from "./harness/claudeCapture.js";
+import { DEFAULT_EVAL_MODEL } from "./harness/claudeHarness.js";
 import { currentFingerprint, datasetHashOf } from "./fingerprint.js";
 import { REFERENCE_REQUESTS, type ReferenceRequest } from "./requests/referenceRequests.js";
 import { currentExpectation, gateProblems, renderMarkdown, reportOf } from "./report/report.js";
 import {
   checkEnvironment,
-  listedModels,
   runRequests,
   type RequestOutcome,
   type TrialOutcome,
 } from "./runner/evaluation.js";
-import { judgeCandidates } from "./runner/judge.js";
+import { configuredJudgeModel } from "./runner/judge.js";
 
 const REPORTS_DIRECTORY = join(import.meta.dirname, "reports");
 const REPORT_JSON = join(REPORTS_DIRECTORY, "assistant-evaluation.json");
@@ -55,14 +54,6 @@ function optionsOf(args: readonly string[]): RunOptions | null {
   };
 }
 
-async function judgeModelOf(enabled: boolean) {
-  if (!enabled) return null;
-
-  const listed = await listedModels();
-
-  return judgeCandidates().find((model) => listed.includes(model)) ?? null;
-}
-
 function selectedRequests(only: readonly string[] | null): readonly ReferenceRequest[] {
   return only === null
     ? REFERENCE_REQUESTS
@@ -90,7 +81,7 @@ async function runCommand(args: readonly string[]) {
     return 2;
   }
 
-  const environment = await checkEnvironment(DEFAULT_EVAL_MODEL);
+  const environment = checkEnvironment();
 
   if (!environment.isOk) {
     console.error(environment.match({ ok: () => "", err: (error) => error.message }));
@@ -98,12 +89,12 @@ async function runCommand(args: readonly string[]) {
     return 2;
   }
 
-  const judgeModel = await judgeModelOf(options.judge);
+  const judgeModel = options.judge ? configuredJudgeModel() : null;
   const requests = selectedRequests(options.only);
-  const opencodeVersion = environment.match({ ok: (value) => value.version, err: () => "" });
+  const claudeCodeVersion = environment.match({ ok: (value) => value.version, err: () => "" });
 
   console.log(
-    `Modelo ${DEFAULT_EVAL_MODEL}; OpenCode ${opencodeVersion}; juiz ${judgeModel ?? "não usado"}`,
+    `Modelo ${DEFAULT_EVAL_MODEL}; Claude Code ${claudeCodeVersion}; juiz ${judgeModel ?? "não usado"}`,
   );
 
   const summary = await runRequests(requests, { judgeModel, onRequest: progressOf });
@@ -118,7 +109,7 @@ async function runCommand(args: readonly string[]) {
       datasetHash: await datasetHashOf(),
       generatedAt: new Date().toISOString(),
       model: DEFAULT_EVAL_MODEL,
-      opencodeVersion,
+      claudeCodeVersion,
       judgeModel,
     });
 
@@ -149,7 +140,7 @@ async function checkCommand() {
 }
 
 async function captureCommand() {
-  const capture = await captureOpenCodeSurface(new ModelInput().instructions(), DEFAULT_EVAL_MODEL);
+  const capture = await captureClaudeSurface(new ModelInput().instructions(), DEFAULT_EVAL_MODEL);
 
   writeCapture(capture);
   console.log(`Captura escrita em ${CAPTURE_PATH}.`);

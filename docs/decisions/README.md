@@ -14,3 +14,4 @@ One file per decision that is not an [ADR](../adr/): a choice about process, tes
 - [2026-12-16: Demo answers assistant questions in the browser](2026-12-16-demo-assistant.md) (superseded)
 - [2026-12-16: Demo uses the scripted assistant runtime](2026-12-16-demo-scripted-runtime.md)
 - [2026-12-22: Rate limits use Cloudflare's binding](2026-12-22-rate-limits-in-cloudflare.md)
+- [2026-12-31: Assistant evaluation runs on Claude Haiku 5.5 through Claude Code](2026-12-31-assistant-evaluation-on-claude-haiku.md)

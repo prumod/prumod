@@ -1,4 +1,3 @@
-import { spawn } from "node:child_process";
 import { readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
@@ -8,18 +7,19 @@ import {
   type RecordedStep,
 } from "../../../src/pages/discovery/modules/assistant/assistant.js";
 import {
+  CLAUDE_CODE_VERSION,
   DEFAULT_EVAL_MODEL,
   harnessConfigOf,
   HARNESS_SETTINGS,
-  inheritedEnvironment,
+  hasProviderCredential,
+  installedClaudeCodeVersion,
   newRunDirectory,
-  OPENCODE_VERSION,
-  opencodeArguments,
-  runOpenCode,
-} from "../harness/opencodeHarness.js";
-import { readCapture } from "../harness/opencodeCapture.js";
+  PROVIDER_CREDENTIALS,
+  runClaude,
+} from "../harness/claudeHarness.js";
+import { readCapture } from "../harness/claudeCapture.js";
 import { jsonPayloadSchema } from "../harness/jsonPayload.js";
-import { eventsOf, isAssistantTool, type ProviderError } from "../harness/opencodeEvents.js";
+import { eventsOf, isAssistantTool, type ProviderError } from "../harness/claudeEvents.js";
 import type { ReferenceRequest } from "../requests/referenceRequests.js";
 import {
   createEvaluationWorld,
@@ -49,17 +49,21 @@ export const PASS_RATE = 0.9;
 
 const TRIAL_TIMEOUT_MS = 120_000;
 
-export class ModelNotListed extends Exception("ModelNotListed")<{ message: string }> {
-  constructor(model: string) {
-    super({ message: `O modelo ${model} não está em «opencode models».` });
+export class NoProviderCredential extends Exception("NoProviderCredential")<{ message: string }> {
+  constructor() {
+    super({
+      message: `Falta a credencial do modelo: defina uma de ${PROVIDER_CREDENTIALS.join(", ")}.`,
+    });
   }
 }
 
-export class OpenCodeVersionMismatch extends Exception("OpenCodeVersionMismatch")<{
+export class ClaudeCodeVersionMismatch extends Exception("ClaudeCodeVersionMismatch")<{
   message: string;
 }> {
   constructor(found: string) {
-    super({ message: `O OpenCode é ${found}; a avaliação fixa a versão ${OPENCODE_VERSION}.` });
+    super({
+      message: `O Claude Code é ${found}; a avaliação fixa a versão ${CLAUDE_CODE_VERSION}.`,
+    });
   }
 }
 
@@ -75,7 +79,7 @@ export const INVALID_REASONS = [
 
 export type InvalidReason = (typeof INVALID_REASONS)[number];
 
-export { PROVIDER_ERRORS, providerErrorOf, type ProviderError } from "../harness/opencodeEvents.js";
+export { PROVIDER_ERRORS, providerErrorOf, type ProviderError } from "../harness/claudeEvents.js";
 
 export type AttemptOutcome =
   | { readonly kind: "valid"; readonly record: TrialRecord }
@@ -204,15 +208,17 @@ async function attemptOnce(
       toolServer: { requestId: request.id, tracePath },
     });
 
-    const run = await runOpenCode({
-      args: opencodeArguments(DEFAULT_EVAL_MODEL, turnInput),
+    const run = await runClaude({
+      model: DEFAULT_EVAL_MODEL,
+      message: turnInput,
       cwd: directory,
       configDirectory,
       config,
       timeoutMs: TRIAL_TIMEOUT_MS,
     });
 
-    const events = eventsOf(run.stdout);
+    const events = eventsOf(run.stdout, DEFAULT_EVAL_MODEL);
+    const connected = events.offeredTools.some(isAssistantTool);
 
     return classifyAttempt(
       {
@@ -220,9 +226,9 @@ async function attemptOnce(
         providerError: events.providerError,
         timedOut: run.timedOut,
         exitCode: run.exitCode,
-        tools: events.tools,
+        tools: [...events.offeredTools, ...events.tools],
         reply: events.text,
-        trace: traceOf(tracePath),
+        trace: connected ? traceOf(tracePath) : null,
       },
       request,
       facts,
@@ -383,34 +389,15 @@ export function summarise<T extends RequestSummary>(requests: readonly T[]): Run
   };
 }
 
-function commandOutput(command: string, args: readonly string[]) {
-  return new Promise<string>((resolve) => {
-    const child = spawn(command, [...args], {
-      env: inheritedEnvironment(process.env),
-      stdio: ["ignore", "pipe", "ignore"],
-    });
+export function checkEnvironment(): Result<
+  { readonly version: string },
+  NoProviderCredential | ClaudeCodeVersionMismatch
+> {
+  const found = installedClaudeCodeVersion() ?? "desconhecida";
 
-    let output = "";
+  if (found !== CLAUDE_CODE_VERSION) return err(new ClaudeCodeVersionMismatch(found));
 
-    child.stdout.on("data", (chunk: Buffer) => (output += chunk.toString("utf8")));
-    child.on("close", () => resolve(output));
-    child.on("error", () => resolve(""));
-  });
-}
-
-export async function listedModels() {
-  return (await commandOutput("opencode", ["models"])).split("\n").map((line) => line.trim());
-}
-
-export async function checkEnvironment(
-  model: string,
-): Promise<Result<{ readonly version: string }, ModelNotListed | OpenCodeVersionMismatch>> {
-  const found =
-    /\d+\.\d+\.\d+/.exec(await commandOutput("opencode", ["--version"]))?.[0] ?? "desconhecida";
-
-  if (found !== OPENCODE_VERSION) return err(new OpenCodeVersionMismatch(found));
-
-  if (!(await listedModels()).includes(model)) return err(new ModelNotListed(model));
+  if (!hasProviderCredential()) return err(new NoProviderCredential());
 
   return ok({ version: found });
 }

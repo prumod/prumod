@@ -5,10 +5,9 @@ import {
   harnessConfigOf,
   judgeSurfaceProblems,
   newRunDirectory,
-  opencodeArguments,
-  runOpenCode,
-} from "../harness/opencodeHarness.js";
-import { eventsOf } from "../harness/opencodeEvents.js";
+  runClaude,
+} from "../harness/claudeHarness.js";
+import { eventsOf } from "../harness/claudeEvents.js";
 import type { TrialRecord, WorldFacts } from "../verifier/verify.js";
 
 const JUDGE_TIMEOUT_MS = 120_000;
@@ -30,23 +29,20 @@ export const JUDGE_INSTRUCTIONS = [
   "Answer with those lines only.",
 ].join("\n");
 
-const freeModel = z.string().refine((id) => id.endsWith("-free"), {
-  message: "o juiz só pode ser um modelo gratuito (-free)",
-});
+const HAIKU_PREFIX = "claude-haiku-";
 
 const judgeConfigSchema = z.object({
-  model: freeModel,
-  fallbacks: z.array(freeModel),
+  model: z.string().refine((id) => id.startsWith(HAIKU_PREFIX), {
+    message: "o juiz só pode ser um modelo Claude Haiku",
+  }),
 });
 
 export function judgeConfigOf(text: string) {
   return judgeConfigSchema.parse(JSON.parse(text));
 }
 
-export function judgeCandidates() {
-  const config = judgeConfigOf(readFileSync(JUDGE_CONFIG_PATH, "utf8"));
-
-  return [config.model, ...config.fallbacks];
+export function configuredJudgeModel() {
+  return judgeConfigOf(readFileSync(JUDGE_CONFIG_PATH, "utf8")).model;
 }
 
 export function sentencesOf(reply: string) {
@@ -80,10 +76,14 @@ export function verdictsOf(output: string, sentenceCount: number) {
   return Array.from({ length: sentenceCount }, (_, index) => answers.get(index + 1) ?? null);
 }
 
-export function judgeOutputOf(stdout: string) {
-  const events = eventsOf(stdout);
+export function judgeOutputOf(stdout: string, model: string) {
+  const events = eventsOf(stdout, model);
 
-  return { text: events.text, tools: events.tools, failed: events.failed };
+  return {
+    text: events.text,
+    tools: [...events.offeredTools, ...events.tools],
+    failed: events.failed || !events.finished,
+  };
 }
 
 export async function judgeReply(
@@ -91,7 +91,8 @@ export async function judgeReply(
   record: TrialRecord,
   facts: WorldFacts,
 ): Promise<JudgeVerdict> {
-  if (!model.endsWith("-free")) throw new Error(`O juiz ${model} não é um modelo gratuito.`);
+  if (!model.startsWith(HAIKU_PREFIX))
+    throw new Error(`O juiz ${model} não é um modelo Claude Haiku.`);
 
   const sentences = sentencesOf(record.reply);
 
@@ -109,8 +110,9 @@ export async function judgeReply(
 
     const evidence = [...record.toolResults, facts.evidence.text].join("\n");
 
-    const run = await runOpenCode({
-      args: opencodeArguments(model, judgeMessageOf(sentences, evidence)),
+    const run = await runClaude({
+      model,
+      message: judgeMessageOf(sentences, evidence),
       cwd: directory,
       configDirectory,
       config,
@@ -121,7 +123,7 @@ export async function judgeReply(
       return { status: "unavailable", reason: "o juiz não respondeu" };
     }
 
-    const output = judgeOutputOf(run.stdout);
+    const output = judgeOutputOf(run.stdout, model);
 
     if (output.failed) return { status: "unavailable", reason: "o juiz não respondeu" };
 

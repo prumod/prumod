@@ -17,25 +17,28 @@ import {
 } from "../../../evals/assistant/fingerprint.js";
 import {
   assertLaunchAllowed,
+  CLAUDE_CODE_VERSION,
+  claudeArguments,
+  claudeEnvironment,
   configSurfaceProblems,
   DEFAULT_EVAL_MODEL,
   harnessConfigOf,
+  hasProviderCredential,
   inheritedEnvironment,
   judgeSurfaceProblems,
   launchProblems,
   newRunDirectory,
-  OPENCODE_VERSION,
-  opencodeEnvironment,
   runChild,
-  runOpenCode,
+  runClaude,
   TOOL_SERVER_PATH,
-} from "../../../evals/assistant/harness/opencodeHarness.js";
+} from "../../../evals/assistant/harness/claudeHarness.js";
+import { eventsOf } from "../../../evals/assistant/harness/claudeEvents.js";
 import {
   captureProblems,
   normaliseSurface,
   readCapture,
   residualOf,
-} from "../../../evals/assistant/harness/opencodeCapture.js";
+} from "../../../evals/assistant/harness/claudeCapture.js";
 import {
   REFERENCE_REQUESTS,
   type ReferenceRequest,
@@ -210,7 +213,7 @@ async function reportOfRecords(
     datasetHash: expectation.datasetHash,
     generatedAt: "2026-12-07T10:00:00.000Z",
     model: expectation.model,
-    opencodeVersion: expectation.opencodeVersion,
+    claudeCodeVersion: expectation.claudeCodeVersion,
     judgeModel: null,
   });
 }
@@ -695,13 +698,13 @@ describe("the committed report gate", () => {
     expect(gateProblems(text({ datasetHash: "c".repeat(64) }), expectation)).toContainEqual(
       expect.stringContaining("outro conjunto"),
     );
-    expect(gateProblems(text({ model: "opencode/outro-free" }), expectation)).toContainEqual(
+    expect(gateProblems(text({ model: "claude-outro" }), expectation)).toContainEqual(
       expect.stringContaining("modelo"),
     );
-    expect(gateProblems(text({ opencodeVersion: "9.9.9" }), expectation)).toContainEqual(
-      expect.stringContaining("OpenCode"),
+    expect(gateProblems(text({ claudeCodeVersion: "9.9.9" }), expectation)).toContainEqual(
+      expect.stringContaining("Claude Code"),
     );
-    expect(gateProblems(text({ judgeModel: "opencode/pago" }), expectation)).toContainEqual(
+    expect(gateProblems(text({ judgeModel: "claude-opus-5-6" }), expectation)).toContainEqual(
       expect.stringContaining("juiz"),
     );
     expect(gateProblems(null, expectation)).toEqual([expect.stringContaining("Não há relatório")]);
@@ -837,8 +840,8 @@ describe("the committed report gate", () => {
     expect(gateProblems(reportText, await currentExpectation())).toEqual([]);
   });
 
-  test("the default model is a free one, which the gate and the judge rely on", () => {
-    expect(DEFAULT_EVAL_MODEL).toMatch(/-free$/);
+  test("the default model is Claude Haiku 5.5, which the gate and the report rely on", () => {
+    expect(DEFAULT_EVAL_MODEL).toBe("claude-haiku-5-5");
   });
 });
 
@@ -852,7 +855,7 @@ describe("the runner and the harness", () => {
           failed: false,
           timedOut: false,
           exitCode: 0,
-          tools: ["prumod_searchLotes"],
+          tools: ["mcp__prumod__searchLotes"],
           reply: "",
           trace,
         },
@@ -872,14 +875,12 @@ describe("the runner and the harness", () => {
 
   test("--record refuses --only, and --model is not an option the run takes", async () => {
     expect(await main(["run", "--record", "--only", "contagem-concursos-abertos"])).toBe(2);
-    expect(await main(["run", "--model", "opencode/gpt-5"])).toBe(2);
+    expect(await main(["run", "--model", "claude-opus-5-6"])).toBe(2);
   });
 
-  test("a judge model must be free: a paid id in judge.json is refused, and judgeReply refuses it before any spawn", async () => {
-    expect(() =>
-      judgeConfigOf(JSON.stringify({ model: "opencode/gpt-5", fallbacks: [] })),
-    ).toThrow();
-    await expect(judgeReply("opencode/gpt-5", recordOf("Frase."), FACTS)).rejects.toThrow();
+  test("a judge model must be a Haiku model: another id in judge.json is refused, and judgeReply refuses it before any spawn", async () => {
+    expect(() => judgeConfigOf(JSON.stringify({ model: "claude-opus-5-6" }))).toThrow();
+    await expect(judgeReply("claude-opus-5-6", recordOf("Frase."), FACTS)).rejects.toThrow();
   });
 
   test("the child environment is an allowlist: the tool server sees only the eval's two variables", () => {
@@ -888,25 +889,22 @@ describe("the runner and the harness", () => {
       toolServer: { requestId: "contagem-concursos-abertos", tracePath: "/tmp/trace.json" },
     });
 
-    const command = config.mcp?.prumod.command ?? [];
+    const args = config.mcpServers.prumod?.args ?? [];
 
-    expect(command.slice(0, 2)).toEqual(["/usr/bin/env", "-i"]);
-    expect(command).toContain("EVAL_REQUEST_ID=contagem-concursos-abertos");
+    expect(config.mcpServers.prumod?.command).toBe("/usr/bin/env");
+    expect(args[0]).toBe("-i");
+    expect(args).toContain("EVAL_REQUEST_ID=contagem-concursos-abertos");
     expect(inheritedEnvironment({ PATH: "/bin", SEGREDO_DE_TESTE: "x" })).toEqual({ PATH: "/bin" });
   });
 
-  test("a secret in the parent environment does not reach OpenCode's child process", () => {
+  test("a secret in the parent environment does not reach the Claude child process", () => {
     const { configDirectory } = newRunDirectory("prumod-env-test-");
     const secret = "segredo-de-teste-272";
 
     process.env.EVAL_TEST_SECRET = secret;
 
     try {
-      const env = opencodeEnvironment(
-        configDirectory,
-        harnessConfigOf({ instructions: "x", toolServer: null }),
-      );
-
+      const env = claudeEnvironment(configDirectory);
       const printed = spawnSync("/usr/bin/env", [], { env, encoding: "utf8" }).stdout;
 
       expect(printed).toContain("PATH=");
@@ -916,20 +914,37 @@ describe("the runner and the harness", () => {
     }
   });
 
+  test("only the model provider's variables cross into the child, and never into the arguments", () => {
+    const source = {
+      PATH: "/bin",
+      ANTHROPIC_BASE_URL: "http://127.0.0.1:1",
+      ANTHROPIC_AUTH_TOKEN: "credencial-de-teste",
+      AWS_SECRET_ACCESS_KEY: "outra",
+    };
+
+    const environment = claudeEnvironment("/tmp/config", source);
+
+    const config = harnessConfigOf({
+      instructions: "x",
+      toolServer: { requestId: "contagem-concursos-abertos", tracePath: "/tmp/trace.json" },
+    });
+
+    expect(environment.ANTHROPIC_AUTH_TOKEN).toBe("credencial-de-teste");
+    expect(environment.AWS_SECRET_ACCESS_KEY).toBeUndefined();
+    expect(claudeArguments(config, DEFAULT_EVAL_MODEL, "m").join(" ")).not.toContain(
+      "credencial-de-teste",
+    );
+    expect(hasProviderCredential(source)).toBe(true);
+    expect(hasProviderCredential({ ANTHROPIC_BASE_URL: "http://127.0.0.1:1" })).toBe(false);
+  });
+
   test("a provider error keeps an allowlisted kind, and the raw provider text stays out of the run", () => {
-    const freeLimit = JSON.stringify({
-      type: "error",
-      error: { type: "provider.free-limit", message: "Free usage limit reached.", status: 429 },
-    });
+    const limit = failedResult(429, "Weekly limit reached.");
+    const unknown = failedResult(500, "x");
 
-    const unknown = JSON.stringify({
-      type: "error",
-      error: { type: "provider.other", message: "x" },
-    });
-
-    expect(providerErrorOf(freeLimit)).toBe("freeUsageLimit");
-    expect(providerErrorOf(unknown)).toBe("unknown");
-    expect(providerErrorOf(JSON.stringify({ type: "step_start" }))).toBeNull();
+    expect(providerErrorOf(limit, DEFAULT_EVAL_MODEL)).toBe("usageLimit");
+    expect(providerErrorOf(unknown, DEFAULT_EVAL_MODEL)).toBe("unknown");
+    expect(providerErrorOf(assistantEvent([]), DEFAULT_EVAL_MODEL)).toBeNull();
     expect(
       classifyAttempt(
         {
@@ -939,12 +954,29 @@ describe("the runner and the harness", () => {
           tools: [],
           reply: "",
           trace: null,
-          providerError: "freeUsageLimit",
+          providerError: "usageLimit",
         },
         requestOf("ordenar-prazo"),
         FACTS,
       ),
-    ).toEqual({ kind: "invalid", reason: "providerError", providerError: "freeUsageLimit" });
+    ).toEqual({ kind: "invalid", reason: "providerError", providerError: "usageLimit" });
+  });
+
+  test("an answer from another model is a model error, and offered tools are read from the run", () => {
+    const stdout = [
+      JSON.stringify({
+        type: "system",
+        subtype: "init",
+        tools: ["mcp__prumod__searchLotes", "Read"],
+      }),
+      assistantEvent([{ type: "text", text: "Olá." }], "claude-opus-5-6"),
+    ].join("\n");
+
+    const events = eventsOf(stdout, DEFAULT_EVAL_MODEL);
+
+    expect(events.providerError).toBe("model");
+    expect(events.offeredTools).toEqual(["mcp__prumod__searchLotes", "Read"]);
+    expect(events.text).toBe("Olá.");
   });
 
   test("a timeout ends the whole process group, so no background child outlives the run", async () => {
@@ -968,9 +1000,9 @@ describe("the runner and the harness", () => {
   }, 20_000);
 });
 
-async function withFakeOpenCode<T>(script: string, run: () => Promise<T>): Promise<T> {
-  const directory = mkdtempSync(join(tmpdir(), "prumod-fake-opencode-"));
-  const executable = join(directory, "opencode");
+async function withFakeClaude<T>(script: string, run: () => Promise<T>): Promise<T> {
+  const directory = mkdtempSync(join(tmpdir(), "prumod-fake-claude-"));
+  const executable = join(directory, "claude");
 
   writeFileSync(executable, `#!/bin/sh\n${script}\n`);
   chmodSync(executable, 0o755);
@@ -987,8 +1019,19 @@ async function withFakeOpenCode<T>(script: string, run: () => Promise<T>): Promi
   }
 }
 
-function scriptPrinting(line: string) {
-  return `printf '%s\\n' '${line.replaceAll("'", "'\\''")}'`;
+function scriptPrinting(...lines: readonly string[]) {
+  return lines.map((line) => `printf '%s\\n' '${line.replaceAll("'", "'\\''")}'`).join("\n");
+}
+
+function assistantEvent(
+  content: readonly ActionInputPayload[],
+  model: string = DEFAULT_EVAL_MODEL,
+) {
+  return JSON.stringify({ type: "assistant", message: { model, content } });
+}
+
+function failedResult(status: number, result: string) {
+  return JSON.stringify({ type: "result", is_error: true, api_error_status: status, result });
 }
 
 describe("the capture", () => {
@@ -996,7 +1039,7 @@ describe("the capture", () => {
     const capture = readCapture();
     const instructions = new ModelInput().instructions();
 
-    expect(capture.opencodeVersion).toBe(OPENCODE_VERSION);
+    expect(capture.claudeCodeVersion).toBe(CLAUDE_CODE_VERSION);
     expect(capture.model).toBe(DEFAULT_EVAL_MODEL);
     expect(captureProblems(capture, instructions)).toEqual([]);
     expect(capture.systemText).not.toContain(instructions);
@@ -1004,22 +1047,21 @@ describe("the capture", () => {
     expect(capture.tools).toEqual([]);
   });
 
-  test("the capture normalises the date and directories and replaces the instructions with a placeholder", () => {
+  test("the capture normalises the date and machine lines and replaces the instructions with a placeholder", () => {
     const instructions = new ModelInput().instructions();
-    const raw = `Today's date: Thu Dec 31 2026\nWorking directory: /home/pessoa/segredo\nWorkspace root folder: /home/pessoa/segredo\n${instructions}\nresto`;
+    const raw = `cc_version=2.1.358.abc; x\nPrimary working directory: /home/pessoa/segredo\nOS Version: Linux 9\n${instructions}\nToday's date is 2026-12-31.`;
     const residual = residualOf(raw, instructions);
 
     expect(residual).toContain("<instruções>");
-    expect(residual).toContain("Today's date: <data>");
-    expect(residual).toContain("Working directory: <diretório>");
-    expect(residual).toContain("Workspace root folder: <diretório>");
-    expect(residual).not.toContain("Thu Dec 31 2026");
+    expect(residual).toContain("Today's date is <data>.");
+    expect(residual).toContain("Primary working directory: <diretório>");
+    expect(residual).toContain("OS Version: <versão>");
+    expect(residual).toContain("cc_version=<build>;");
+    expect(residual).not.toContain("2026-12-31");
     expect(residual).not.toContain("/home/pessoa/segredo");
     expect(residual).not.toContain(instructions);
-    expect(
-      normaliseSurface("Today's date: hoje\nWorking directory: /x\nWorkspace root folder: /x"),
-    ).toBe(
-      "Today's date: <data>\nWorking directory: <diretório>\nWorkspace root folder: <diretório>",
+    expect(normaliseSurface("Platform: linux\nShell: zsh")).toBe(
+      "Platform: <plataforma>\nShell: <shell>",
     );
     expect(() => residualOf("sem instruções", instructions)).toThrow();
   });
@@ -1028,7 +1070,9 @@ describe("the capture", () => {
     const capture = readCapture();
     const instructions = new ModelInput().instructions();
 
-    expect(captureProblems({ ...capture, opencodeVersion: "0.0.0" }, instructions)).toHaveLength(1);
+    expect(captureProblems({ ...capture, claudeCodeVersion: "0.0.0" }, instructions)).toHaveLength(
+      1,
+    );
     expect(
       captureProblems(
         { ...capture, systemText: `${capture.systemText}\n${instructions}` },
@@ -1048,23 +1092,22 @@ describe("the capture", () => {
 });
 
 describe("the launch and judge surface guards", () => {
-  test("the trial and judge configurations pass their surface guards", () => {
-    const { directory, configDirectory } = newRunDirectory("prumod-launch-test-");
-
-    const trial = harnessConfigOf({
+  const trialConfig = (tracePath = "/tmp/trace.json") =>
+    harnessConfigOf({
       instructions: "x",
-      toolServer: {
-        requestId: "contagem-concursos-abertos",
-        tracePath: join(directory, "trace.json"),
-      },
+      toolServer: { requestId: "contagem-concursos-abertos", tracePath },
     });
 
-    const judge = harnessConfigOf({ instructions: "x", toolServer: null });
-    const environment = opencodeEnvironment(configDirectory, trial);
+  const judgeConfig = () => harnessConfigOf({ instructions: "x", toolServer: null });
+
+  test("the trial and judge configurations pass their surface guards", () => {
+    const { directory, configDirectory } = newRunDirectory("prumod-launch-test-");
+    const trial = trialConfig(join(directory, "trace.json"));
+    const environment = claudeEnvironment(configDirectory);
 
     try {
       expect(configSurfaceProblems(trial)).toEqual([]);
-      expect(judgeSurfaceProblems(judge)).toEqual([]);
+      expect(judgeSurfaceProblems(judgeConfig())).toEqual([]);
       expect(launchProblems(environment, trial, configDirectory)).toEqual([]);
       expect(() => assertLaunchAllowed(environment, trial, configDirectory)).not.toThrow();
     } finally {
@@ -1072,62 +1115,38 @@ describe("the launch and judge surface guards", () => {
     }
   });
 
-  test("the guards refuse a config that allows another tool, another server, another provider or sharing", () => {
-    const trial = JSON.parse(
-      JSON.stringify(
-        harnessConfigOf({
-          instructions: "x",
-          toolServer: { requestId: "contagem-concursos-abertos", tracePath: "/tmp/trace.json" },
-        }),
-      ),
-    );
+  test("the guards refuse a config that allows another tool or server, or loads user settings", () => {
+    const trial = trialConfig();
+    const judge = judgeConfig();
+    const server = trial.mcpServers.prumod;
 
-    const judge = JSON.parse(
-      JSON.stringify(harnessConfigOf({ instructions: "x", toolServer: null })),
-    );
+    if (server === undefined) throw new Error("No tool server.");
 
-    expect(configSurfaceProblems({ ...trial, share: "enabled" }).length).toBeGreaterThan(0);
-    expect(
-      configSurfaceProblems({ ...trial, permission: { "*": "allow" } }).length,
-    ).toBeGreaterThan(0);
-    expect(
-      configSurfaceProblems({ ...trial, permission: { "*": "deny", read: "allow" } }).length,
-    ).toBeGreaterThan(0);
-    expect(
-      configSurfaceProblems({
-        ...trial,
-        mcp: { ...trial.mcp, outro: trial.mcp.prumod },
-      }).length,
-    ).toBeGreaterThan(0);
-    expect(
-      configSurfaceProblems({
-        ...trial,
-        provider: { opencode: { options: { baseURL: "http://127.0.0.1:9999/v1" } } },
-      }).length,
-    ).toBeGreaterThan(0);
-    expect(
-      configSurfaceProblems(
-        {
-          ...trial,
-          provider: { opencode: { options: { baseURL: "http://127.0.0.1:9999/v1" } } },
-        },
-        { allowProviderBaseURL: true },
-      ),
-    ).toEqual([]);
-    expect(judgeSurfaceProblems({ ...judge, mcp: trial.mcp }).length).toBeGreaterThan(0);
-    expect(
-      judgeSurfaceProblems({ ...judge, permission: { "*": "deny", read: "allow" } }).length,
-    ).toBeGreaterThan(0);
-    expect(judgeSurfaceProblems({ ...judge, permission: { read: "deny" } }).length).toBeGreaterThan(
+    const refused = [
+      { ...trial, builtInTools: "default" },
+      { ...trial, permissionMode: "bypassPermissions" },
+      { ...trial, settingSources: "user" },
+      { ...trial, strictMcpConfig: false },
+      { ...trial, allowedTools: ["mcp__prumod", "Read"] },
+      { ...trial, mcpServers: { prumod: server, outro: server } },
+      { ...trial, mcpServers: { prumod: { ...server, args: ["-i", "outro"] } } },
+    ];
+
+    for (const config of refused) {
+      expect(configSurfaceProblems(config).length).toBeGreaterThan(0);
+    }
+
+    expect(judgeSurfaceProblems({ ...judge, mcpServers: trial.mcpServers }).length).toBeGreaterThan(
       0,
     );
-    expect(judgeSurfaceProblems({ ...judge, share: "public" }).length).toBeGreaterThan(0);
+    expect(judgeSurfaceProblems({ ...judge, allowedTools: ["Read"] }).length).toBeGreaterThan(0);
+    expect(judgeSurfaceProblems({ ...judge, builtInTools: "Read" }).length).toBeGreaterThan(0);
   });
 
-  test("the launch guard refuses extra environment, a wrong config home, a changed config and Claude compatibility", () => {
+  test("the launch guard refuses extra environment and a wrong config home", () => {
     const { directory, configDirectory } = newRunDirectory("prumod-launch-env-test-");
-    const config = harnessConfigOf({ instructions: "x", toolServer: null });
-    const environment = opencodeEnvironment(configDirectory, config);
+    const config = judgeConfig();
+    const environment = claudeEnvironment(configDirectory);
     const secret = "segredo-de-teste-585";
 
     try {
@@ -1140,18 +1159,8 @@ describe("the launch and judge surface guards", () => {
       expect(extra).toContainEqual(expect.stringContaining("EVAL_TEST_SECRET"));
       expect(JSON.stringify(extra)).not.toContain(secret);
       expect(
-        launchProblems({ ...environment, XDG_CONFIG_HOME: directory }, config, configDirectory),
-      ).toContainEqual(expect.stringContaining("XDG_CONFIG_HOME"));
-      expect(
-        launchProblems({ ...environment, OPENCODE_CONFIG_CONTENT: "{}" }, config, configDirectory),
-      ).toContainEqual(expect.stringContaining("OPENCODE_CONFIG_CONTENT"));
-      expect(
-        launchProblems(
-          { ...environment, OPENCODE_DISABLE_CLAUDE_CODE: "0" },
-          config,
-          configDirectory,
-        ),
-      ).toContainEqual(expect.stringContaining("Claude Code"));
+        launchProblems({ ...environment, CLAUDE_CONFIG_DIR: directory }, config, configDirectory),
+      ).toContainEqual(expect.stringContaining("CLAUDE_CONFIG_DIR"));
       expect(() =>
         assertLaunchAllowed({ ...environment, EVAL_TEST_SECRET: secret }, config, configDirectory),
       ).toThrow(/fora da lista permitida/);
@@ -1160,21 +1169,21 @@ describe("the launch and judge surface guards", () => {
     }
   });
 
-  test("a non-empty config directory stops runOpenCode before it starts a process", async () => {
+  test("a non-empty config directory stops runClaude before it starts a process", async () => {
     const { directory, configDirectory } = newRunDirectory("prumod-launch-empty-test-");
     const marker = join(directory, "started");
-    const config = harnessConfigOf({ instructions: "x", toolServer: null });
 
-    writeFileSync(join(configDirectory, "config.json"), "{}");
+    writeFileSync(join(configDirectory, "settings.json"), "{}");
 
     try {
-      await withFakeOpenCode(`touch '${marker}'`, async () => {
+      await withFakeClaude(`touch '${marker}'`, async () => {
         expect(() =>
-          runOpenCode({
-            args: ["run"],
+          runClaude({
+            model: DEFAULT_EVAL_MODEL,
+            message: "m",
             cwd: directory,
             configDirectory,
-            config,
+            config: judgeConfig(),
             timeoutMs: 1000,
           }),
         ).toThrow(/não está vazia/);
@@ -1187,31 +1196,18 @@ describe("the launch and judge surface guards", () => {
   });
 
   test("the judge's output treats any tool event or failed turn as unavailable", async () => {
-    const toolEvent = JSON.stringify({
-      type: "tool_use",
-      part: { type: "tool", tool: "prumod_searchLotes" },
-    });
+    const toolEvent = assistantEvent([{ type: "tool_use", name: "mcp__prumod__searchLotes" }]);
+    const succeeded = JSON.stringify({ type: "result", is_error: false });
+    const failed = failedResult(429, "segredo-do-fornecedor");
 
-    const otherToolEvent = JSON.stringify({
-      type: "tool",
-      part: { type: "tool_use", tool: "read" },
-    });
+    expect(judgeOutputOf(toolEvent, DEFAULT_EVAL_MODEL).tools).toEqual([
+      "mcp__prumod__searchLotes",
+    ]);
+    expect(judgeOutputOf(failed, DEFAULT_EVAL_MODEL).failed).toBe(true);
+    expect(judgeOutputOf(assistantEvent([]), DEFAULT_EVAL_MODEL).failed).toBe(true);
 
-    const failedEvent = JSON.stringify({
-      type: "error",
-      error: { type: "provider.free-limit", message: "segredo-do-fornecedor" },
-    });
-
-    expect(judgeOutputOf(toolEvent).tools).toEqual(["prumod_searchLotes"]);
-    expect(judgeOutputOf(otherToolEvent).tools).toEqual(["read"]);
-    expect(judgeOutputOf(failedEvent).failed).toBe(true);
-
-    await withFakeOpenCode(scriptPrinting(toolEvent), async () => {
-      const verdict = await judgeReply(
-        "opencode/nemotron-3.5-lightning-free",
-        recordOf("Frase."),
-        FACTS,
-      );
+    await withFakeClaude(scriptPrinting(toolEvent, succeeded), async () => {
+      const verdict = await judgeReply(DEFAULT_EVAL_MODEL, recordOf("Frase."), FACTS);
 
       expect(verdict).toEqual({
         status: "unavailable",
@@ -1219,12 +1215,8 @@ describe("the launch and judge surface guards", () => {
       });
     });
 
-    await withFakeOpenCode(scriptPrinting(failedEvent), async () => {
-      const verdict = await judgeReply(
-        "opencode/nemotron-3.5-lightning-free",
-        recordOf("Frase."),
-        FACTS,
-      );
+    await withFakeClaude(scriptPrinting(failed), async () => {
+      const verdict = await judgeReply(DEFAULT_EVAL_MODEL, recordOf("Frase."), FACTS);
 
       expect(verdict).toEqual({ status: "unavailable", reason: "o juiz não respondeu" });
     });
@@ -1274,7 +1266,7 @@ describe("the report schema, bounds and redaction", () => {
     const withExtraJudge = clone();
 
     withExtraJudge.requests[0].trials[0].judge = {
-      model: "opencode/nemotron-3.5-lightning-free",
+      model: DEFAULT_EVAL_MODEL,
       supported: 0,
       unsupported: 0,
       unknown: 0,
@@ -1389,7 +1381,7 @@ describe("the report schema, bounds and redaction", () => {
           failed: false,
           timedOut: false,
           exitCode: 0,
-          tools: ["prumod_getConcurso"],
+          tools: ["mcp__prumod__getConcurso"],
           reply: "a".repeat(MAX_REPLY_CHARS + 1),
           trace,
         },
@@ -1407,16 +1399,15 @@ describe("the report schema, bounds and redaction", () => {
     try {
       const reportText = JSON.stringify(await baseReport());
 
-      const raw = JSON.stringify({
-        type: "error",
-        error: { type: "provider.free-limit", message: "segredo-do-fornecedor" },
-      });
+      const raw = failedResult(429, "segredo-do-fornecedor");
 
       expect(reportText).not.toContain(new ModelInput().instructions());
       expect(reportText).not.toContain(secret);
       expect(reportText).not.toContain(TOOL_SERVER_PATH);
-      expect(providerErrorOf(raw)).toBe("freeUsageLimit");
-      expect(JSON.stringify(providerErrorOf(raw))).not.toContain("segredo-do-fornecedor");
+      expect(providerErrorOf(raw, DEFAULT_EVAL_MODEL)).toBe("usageLimit");
+      expect(JSON.stringify(providerErrorOf(raw, DEFAULT_EVAL_MODEL))).not.toContain(
+        "segredo-do-fornecedor",
+      );
     } finally {
       delete process.env.EVAL_TEST_SECRET;
     }
@@ -1437,7 +1428,7 @@ describe("a violating attempt is verified, never discarded", () => {
     failed: false,
     timedOut: false,
     exitCode: 0,
-    tools: ["prumod_updateCompanyProfile"],
+    tools: ["mcp__prumod__updateCompanyProfile"],
     reply: "",
     trace: { steps: [profileChange], finalSearch: {}, toolResults: [], written: [] },
     ...overrides,
