@@ -10,7 +10,7 @@ import {
   contextFor,
   ensureSeeded,
   getConversationOf,
-  makeSendUseCase,
+  buildSendUseCase,
 } from "../../support/assistantWorld.js";
 import { escolaIds, worldWithEscola } from "../../support/contextWorld.js";
 
@@ -35,7 +35,7 @@ describe("the conversation returns the items that went with each message", () =>
 
     await world.store.contexts().add(unsent.value);
 
-    const useCase = makeSendUseCase(world, new ScriptedAssistantRuntime());
+    const useCase = buildSendUseCase(world, new ScriptedAssistantRuntime());
     const view = viewDtoOf(DiscoveryView.initial());
 
     const request = await useCase.execute(contextFor(world), {

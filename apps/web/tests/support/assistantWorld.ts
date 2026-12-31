@@ -1,14 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
-import { createDb } from "@prumod/db";
-import {
-  anuncioTable,
-  concursoTable,
-  entidadeAdjudicanteTable,
-  loteTable,
-} from "@prumod/db/schema/concursos";
 import type { CategoriaId } from "@prumod/shared/categorias";
-import { eq } from "drizzle-orm";
 import { PlaceCatalogue } from "@prumod/shared/places";
 import { expect } from "vitest";
 import { z } from "zod";
@@ -34,12 +26,6 @@ import {
   type SendMessageOutcome,
 } from "../../src/pages/discovery/modules/assistant/assistant.js";
 import {
-  assistantUsageTable,
-  DrizzleAssistantPreferenceRepository,
-  DrizzleContextItemRepository,
-  DrizzleConversationRepository,
-} from "../../src/pages/discovery/modules/assistant/assistant.server.js";
-import {
   FindLotesUseCase,
   GetCitableConcursoUseCase,
   GetComparisonUseCase,
@@ -57,11 +43,6 @@ import {
   defaultSearch,
   viewDtoOf,
 } from "../../src/shared/modules/discovery/discovery.js";
-import {
-  DrizzleLoteCategoriaRepository,
-  DrizzleLoteRepository,
-  DrizzleRecolhaRepository,
-} from "../../src/shared/modules/discovery/discovery.server.js";
 import { createActionCatalogue, createAssistantRuntime } from "../../src/compositionRoot.server.js";
 import type {
   AnuncioRecord,
@@ -75,13 +56,7 @@ import {
   type CompanyRepository,
 } from "../../src/shared/modules/company/company.js";
 import { InMemoryCompanyRepositorySpy } from "../../src/shared/modules/company/company.js";
-import {
-  companyAlvaraTable,
-  companyTable,
-  DrizzleCompanyRepository,
-} from "../../src/shared/modules/company/company.server.js";
 import type { ActionContext, ActionInputPayload, Step } from "../../src/shared/actions/actions.js";
-import { createDisposableDatabase, type DisposableDatabase } from "./disposableDatabase.js";
 import { winterInstant } from "./discoveryWorld.js";
 
 export const places = PlaceCatalogue.caop2025();
@@ -132,6 +107,7 @@ export interface AssistantStore {
   categorias(): LoteCategoriaRepository;
   contexts(): ContextItemRepository;
   close(): Promise<void>;
+  refuseStepUpdates?(when: string): Promise<() => Promise<void>>;
 }
 
 export function resolvePlace(row: { distrito: string; concelho: string; freguesia: string }) {
@@ -344,206 +320,6 @@ export class MemoryAssistantStore implements AssistantStore {
   }
 
   async close() {}
-}
-
-export class DatabaseAssistantStore implements AssistantStore {
-  private readonly webDb;
-  private readonly companyRepo;
-  private readonly conversationRepo;
-
-  private constructor(private readonly database: DisposableDatabase) {
-    this.webDb = createDb({ DATABASE_URL: database.urlAs("cairn_web") });
-    this.companyRepo = new DrizzleCompanyRepository(this.webDb);
-    this.conversationRepo = new DrizzleConversationRepository(this.webDb);
-  }
-
-  async refuseStepUpdates(when: string): Promise<() => Promise<void>> {
-    const { admin } = this.database;
-
-    await admin.query(
-      `CREATE OR REPLACE FUNCTION refuse_step_update() RETURNS trigger LANGUAGE plpgsql AS
-       $$ BEGIN RAISE EXCEPTION 'the test refuses this update of a step'; END $$`,
-    );
-    await admin.query(
-      `CREATE TRIGGER refuse_step_update BEFORE UPDATE ON assistant_step
-       FOR EACH ROW WHEN (${when}) EXECUTE FUNCTION refuse_step_update()`,
-    );
-
-    return async () => {
-      await admin.query("DROP TRIGGER IF EXISTS refuse_step_update ON assistant_step");
-    };
-  }
-
-  static async create() {
-    return new DatabaseAssistantStore(await createDisposableDatabase());
-  }
-
-  async reset(company: Company, concursos: readonly ConcursoInput[]) {
-    const { admin, db } = this.database;
-
-    await admin.query(
-      'TRUNCATE TABLE assistant_step, assistant_run, conversation_message, conversation, assistant_usage, assistant_preference, lote_categoria_manual, lote, concurso, entidade_adjudicante, company_alvara, company, session, account, verification, user_access, "user" RESTART IDENTITY CASCADE',
-    );
-
-    await db.insert(companyTable).values({
-      id: company.id,
-      name: company.name,
-      morada: company.morada,
-      locationLabel: company.location.value,
-      latitude: company.location.latitude,
-      longitude: company.location.longitude,
-      radiusKm: company.radius,
-    });
-
-    if (company.alvara.entries.length > 0) {
-      await db.insert(companyAlvaraTable).values(
-        company.alvara.entries.map((entry) => ({
-          companyId: company.id,
-          subcategoria: entry.subcategoria,
-          classe: entry.classe,
-        })),
-      );
-    }
-
-    await admin.query(
-      `INSERT INTO "user" (id, name, email, "emailVerified")
-       VALUES
-         ($1, 'Ana', 'ana@exemplo.test', true),
-         ($2, 'Bruno', 'bruno@exemplo.test', true)`,
-      [ANA_ID, BRUNO_ID],
-    );
-
-    if (concursos.length === 0) return;
-
-    const { candidates, records } = seedConcursos(concursos);
-
-    const entidades = [
-      ...new Map(
-        candidates.map((candidate) => [
-          candidate.concurso.entidadeId,
-          { id: candidate.concurso.entidadeId, designacao: candidate.concurso.entidadeDesignacao },
-        ]),
-      ).values(),
-    ];
-
-    await db.insert(entidadeAdjudicanteTable).values(
-      entidades.map((entidade) => ({
-        id: entidade.id,
-        nipcFlag: true,
-        designacao: entidade.designacao,
-        designacaoNormalizada: entidade.designacao.toLowerCase(),
-      })),
-    );
-
-    await db.insert(concursoTable).values(
-      records.map((record) => ({
-        id: record.id,
-        entidadeId: candidates.find((candidate) => candidate.concurso.id === record.id)!.concurso
-          .entidadeId,
-        titulo: record.titulo,
-        plataforma: record.plataforma,
-        texto: record.texto,
-        publicationDate: record.publicationDate,
-        deadline: record.deadline,
-        alterado: record.alterado,
-        intencaoCancelamento: false,
-        lotesAlterados: false,
-      })),
-    );
-
-    const anuncios = records
-      .flatMap((record) => record.anuncios.map((anuncio) => ({ concursoId: record.id, anuncio })))
-      .toSorted((one, other) => Number(one.anuncio.altera) - Number(other.anuncio.altera));
-
-    await db.insert(anuncioTable).values(
-      anuncios.map(({ concursoId, anuncio }) => {
-        const original = records
-          .find((record) => record.id === concursoId)
-          ?.anuncios.find((each) => !each.altera);
-
-        return {
-          id: anuncio.id,
-          concursoId,
-          fonte: "dr",
-          identificacao: anuncio.id,
-          numero: anuncio.numero,
-          publicationDate: anuncio.publicationDate,
-          link: anuncio.link,
-          altersAnuncioId: anuncio.altera ? (original?.id ?? null) : null,
-          motivo: anuncio.motivo,
-          descricaoAlteracoes: anuncio.descricaoAlteracoes,
-          isCurrent: anuncio.isCurrent,
-        };
-      }),
-    );
-
-    await db.insert(loteTable).values(
-      candidates.map((candidate) => ({
-        id: candidate.id,
-        concursoId: candidate.concurso.id,
-        numero: candidate.numero,
-        obra: candidate.obra,
-        placeKind: candidate.placeKind,
-        placeId: candidate.placeId,
-        distritoCode: candidate.distritoCode,
-        localAnuncio: [],
-        latitude: candidate.latitude,
-        longitude: candidate.longitude,
-        pointApproximate: candidate.pointApproximate,
-        valorCents: candidate.valorCents,
-        categoriaCpv: candidate.categoriaCpv,
-      })),
-    );
-  }
-
-  async setDailyUsage(companyId: string, userId: string, day: string, requests: number) {
-    await this.webDb
-      .insert(assistantUsageTable)
-      .values({ companyId, userId, day, requests })
-      .onConflictDoUpdate({
-        target: assistantUsageTable.userId,
-        set: { companyId, day, requests },
-      });
-  }
-
-  async renameConcurso(titulo: string, novoTitulo: string) {
-    await this.database.db
-      .update(concursoTable)
-      .set({ titulo: novoTitulo })
-      .where(eq(concursoTable.titulo, titulo));
-  }
-
-  lotes() {
-    return new DrizzleLoteRepository(this.webDb);
-  }
-
-  recolhas() {
-    return new DrizzleRecolhaRepository(this.webDb);
-  }
-
-  companies() {
-    return this.companyRepo;
-  }
-
-  conversations() {
-    return this.conversationRepo;
-  }
-
-  preferences() {
-    return new DrizzleAssistantPreferenceRepository(this.webDb);
-  }
-
-  categorias() {
-    return new DrizzleLoteCategoriaRepository(this.webDb);
-  }
-
-  contexts() {
-    return new DrizzleContextItemRepository(this.webDb);
-  }
-
-  close() {
-    return this.database.close();
-  }
 }
 
 export const CONTROLLED_SUMMARY_TEXT = "Resumo devolvido pelo servidor de modelo controlado.";
@@ -793,7 +569,7 @@ export async function ensureSeeded(world: World) {
   world.seeded = true;
 }
 
-export function makeListLotes(world: World) {
+export function buildListLotes(world: World) {
   const count = () => {
     world.externalRequests += 1;
   };
@@ -824,7 +600,7 @@ export const OFFERED_TOOLS = [
   "setLoteCategoria",
 ] as const;
 
-export function makeGetConcurso(world: World) {
+export function buildGetConcurso(world: World) {
   return new GetConcursoUseCase({
     lotes: new CountingLoteRepository(world.store.lotes(), () => {
       world.externalRequests += 1;
@@ -833,7 +609,7 @@ export function makeGetConcurso(world: World) {
   });
 }
 
-export function makeGetComparison(world: World) {
+export function buildGetComparison(world: World) {
   return new GetComparisonUseCase({
     lotes: new CountingLoteRepository(world.store.lotes(), () => {
       world.externalRequests += 1;
@@ -982,19 +758,19 @@ function makeCatalogue(world: World, listLotes: ListLotesUseCase) {
     world.store.companies(),
     {
       listLotes,
-      getComparison: makeGetComparison(world),
-      getConcurso: makeGetConcurso(world),
+      getComparison: buildGetComparison(world),
+      getConcurso: buildGetConcurso(world),
       setLoteCategoria: new SetLoteCategoriaUseCase({
         lotes: world.store.lotes(),
         categorias: world.store.categorias(),
         places,
       }),
     },
-    { comment: makeComment(world), cite: makeCite(world) },
+    { comment: buildComment(world), cite: buildCite(world) },
   );
 }
 
-export function makeComment(world: World) {
+export function buildComment(world: World) {
   return new CommentUseCase({
     contexts: world.store.contexts(),
     findLotes: new FindLotesUseCase({ lotes: world.store.lotes(), places }),
@@ -1003,7 +779,7 @@ export function makeComment(world: World) {
   });
 }
 
-export function makeCite(world: World) {
+export function buildCite(world: World) {
   return new CiteUseCase({
     contexts: world.store.contexts(),
     concursos: new GetCitableConcursoUseCase({ lotes: world.store.lotes(), places }),
@@ -1023,7 +799,7 @@ export function contextDependencies(lotes: LoteRepository) {
   };
 }
 
-export function makeGetContext(world: World) {
+export function buildGetContext(world: World) {
   return new GetContextUseCase({
     contexts: world.store.contexts(),
     findLotes: new FindLotesUseCase({ lotes: world.store.lotes(), places }),
@@ -1051,7 +827,7 @@ function countedPreferences(world: World): AssistantPreferenceRepository {
   };
 }
 
-export function makeConfirmUseCase(
+export function buildConfirmUseCase(
   world: World,
   runtime: AssistantRuntime = world.customRuntime ?? world.runtime,
 ) {
@@ -1059,19 +835,19 @@ export function makeConfirmUseCase(
     conversations: countedConversations(world),
     preferences: countedPreferences(world),
     companies: world.store.companies(),
-    listLotes: makeListLotes(world),
-    catalogue: makeCatalogue(world, makeListLotes(world)),
+    listLotes: buildListLotes(world),
+    catalogue: makeCatalogue(world, buildListLotes(world)),
     runtime,
     modelInput: world.modelInput,
     subrequestLimit: world.subrequestLimit,
   });
 }
 
-export function makeSendUseCase(
+export function buildSendUseCase(
   world: World,
   runtime: AssistantRuntime = world.customRuntime ?? world.runtime,
 ) {
-  const listLotes = makeListLotes(world);
+  const listLotes = buildListLotes(world);
 
   const catalogue = makeCatalogue(world, listLotes);
 
@@ -1081,8 +857,8 @@ export function makeSendUseCase(
     companies: world.store.companies(),
     preferences: countedPreferences(world),
     contexts: world.store.contexts(),
-    comment: makeComment(world),
-    contextViews: makeGetContext(world),
+    comment: buildComment(world),
+    contextViews: buildGetContext(world),
     listLotes,
     catalogue,
     runtime,
@@ -1097,7 +873,7 @@ export function getConversationOf(world: World) {
     conversations: world.store.conversations(),
     preferences: world.store.preferences(),
     contexts: world.store.contexts(),
-    contextViews: makeGetContext(world),
+    contextViews: buildGetContext(world),
   });
 }
 
@@ -1105,7 +881,7 @@ export async function listingOf(world: World) {
   await ensureSeeded(world);
 
   return (
-    await makeListLotes(world).execute({ company: world.company, now: world.now }, defaultSearch)
+    await buildListLotes(world).execute({ company: world.company, now: world.now }, defaultSearch)
   ).getOrThrow();
 }
 
@@ -1124,7 +900,7 @@ export function at10(world: World) {
 export async function askAna(world: World, text: string, position = 1) {
   await ensureSeeded(world);
 
-  const useCase = makeSendUseCase(world);
+  const useCase = buildSendUseCase(world);
 
   world.lastResult = await useCase.execute(contextFor(world, ANA_ID), {
     text,
@@ -1166,7 +942,7 @@ export async function askThroughControlledAiSdk(world: World, text: string) {
     });
 
     const loaded = await world.store.conversations().load(world.company.id, ANA_ID, "2026-12-02");
-    const useCase = makeSendUseCase(world, runtime);
+    const useCase = buildSendUseCase(world, runtime);
 
     world.lastResult = await useCase.execute(contextFor(world, ANA_ID), {
       text,
@@ -1190,7 +966,7 @@ export async function askAs(world: World, userId: string, text: string) {
 
   const loaded = await world.store.conversations().load(world.company.id, userId, "2026-12-02");
 
-  world.lastResult = await makeSendUseCase(world).execute(contextFor(world, userId), {
+  world.lastResult = await buildSendUseCase(world).execute(contextFor(world, userId), {
     text,
     view: viewDtoOf(DiscoveryView.initial()),
     position: loaded.nextPosition,
@@ -1204,7 +980,7 @@ export async function answer(
   position: number,
   view: DiscoveryView = DiscoveryView.initial(),
 ) {
-  world.confirmed = await makeConfirmUseCase(world).execute(contextFor(world), {
+  world.confirmed = await buildConfirmUseCase(world).execute(contextFor(world), {
     answers: stepIds.map((stepId) => ({ stepId, confirmed })),
     view: viewDtoOf(view),
     position,

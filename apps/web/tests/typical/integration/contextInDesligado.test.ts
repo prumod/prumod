@@ -15,8 +15,8 @@ import {
   contextFor,
   defaultCompany,
   ensureSeeded,
-  makeListLotes,
-  makeSendUseCase,
+  buildListLotes,
+  buildSendUseCase,
   type World,
 } from "../../support/assistantWorld.js";
 import { winterInstant } from "../../support/discoveryWorld.js";
@@ -52,7 +52,7 @@ async function idsOf(world: World) {
   await ensureSeeded(world);
 
   const list = (
-    await makeListLotes(world).execute({ company: world.company, now: world.now }, defaultSearch)
+    await buildListLotes(world).execute({ company: world.company, now: world.now }, defaultSearch)
   ).getOrThrow();
 
   const group = list.groups.find((each) => each.titulo === ESCOLA);
@@ -98,7 +98,7 @@ describe("«Desligado» still lets the assistant comment and cite, and refuses a
       };
     });
 
-    const sent = await makeSendUseCase(world, world.customRuntime).execute(contextFor(world), {
+    const sent = await buildSendUseCase(world, world.customRuntime).execute(contextFor(world), {
       text: "deixa notas e muda o nome",
       itemIds: [],
       view: viewDtoOf(DiscoveryView.initial()),

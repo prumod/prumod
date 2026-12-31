@@ -2,6 +2,7 @@ import { execFileSync, spawn } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { posix, resolve } from "node:path";
 import { parseSync } from "@swc/core";
+import { boundaryConfigs, boundaryOf } from "./test-boundaries.mjs";
 
 export const withoutContractTest = new Map([
   [
@@ -14,11 +15,15 @@ export const withoutContractTest = new Map([
   ],
 ]);
 
+const mainConfig = "vitest.config.ts";
+
 export const vitestConfigs = [
-  "vitest.config.ts",
+  mainConfig,
+  ...Object.values(boundaryConfigs),
   "apps/web/tests/learning/vitest.learning.config.ts",
 ];
 
+const vitestConfigFile = /(?:^|\/)vitest(?:\.[^/]+)?\.config\.(?:ts|mts|mjs|js|cjs)$/;
 const testFile = /\.(?:test|spec)\.tsx?$/;
 const sourceFile = /\.tsx?$/;
 const contractFile = /\.repository\.contract\.test\.ts$/;
@@ -350,6 +355,32 @@ export function orphanProblems({ files, listed }) {
     .map((file) => `${file}: no Vitest config lists it (${vitestConfigs.join(", ")})`);
 }
 
+export function boundaryProblems({ files, listedByConfig, root }) {
+  const listedBy = (config) => listedByConfig.get(config) ?? new Set();
+  const entries = Object.entries(boundaryConfigs);
+
+  const discovered = new Set(
+    [mainConfig, ...entries.map(([, config]) => config)].flatMap((config) => [...listedBy(config)]),
+  );
+
+  const misplaced = [...discovered].flatMap((file) => {
+    const derived = boundaryOf(root, file);
+    const running = entries.filter(([, config]) => listedBy(config).has(file));
+
+    return running.length === 1 && running[0][0] === derived
+      ? []
+      : [
+          `${file}: derived ${derived} test must be listed by ${boundaryConfigs[derived]} only, but is listed by ${running.map(([, config]) => config).join(", ") || "no boundary config"}`,
+        ];
+  });
+
+  const unregistered = files
+    .filter((file) => vitestConfigFile.test(file) && !vitestConfigs.includes(file))
+    .map((file) => `${file}: Vitest config is not registered`);
+
+  return [...misplaced, ...unregistered];
+}
+
 function listedByVitest(root, config) {
   return new Promise((done, fail) => {
     const child = spawn(
@@ -393,12 +424,23 @@ async function main() {
     read: (file) => readFileSync(resolve(root, file), "utf8"),
   });
 
+  const listedByConfig = new Map(
+    await Promise.all(
+      vitestConfigs.map(async (config) => [config, new Set(await listedByVitest(root, config))]),
+    ),
+  );
+
   const listed = new Set(
-    (await Promise.all(vitestConfigs.map((config) => listedByVitest(root, config)))).flat(),
+    [...listedByConfig.values()].flatMap((filesForConfig) => [...filesForConfig]),
   );
 
   const orphans = orphanProblems({ files, listed });
-  const problems = [...contracts.problems, ...orphans];
+
+  const problems = [
+    ...contracts.problems,
+    ...orphans,
+    ...boundaryProblems({ files, listedByConfig, root }),
+  ];
 
   if (problems.length > 0) {
     console.error(`Test guards failed:\n${problems.map((problem) => `- ${problem}`).join("\n")}`);

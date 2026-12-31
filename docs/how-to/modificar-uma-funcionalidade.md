@@ -18,7 +18,7 @@ Skills úteis: `/grill-with-docs` se a Issue tiver dúvidas, `/domain-modeling` 
 
 1. Siga os passos 1 a 4 de [Como desenvolver uma funcionalidade](desenvolver-uma-funcionalidade.md).
 2. Encontre o cenário afetado em `features/` e os bindings em `apps/web/tests/acceptance/e2e/`.
-3. Altere o cenário para o novo comportamento. Execute `bun run test:browser` e confirme que o cenário falha.
+3. Altere o cenário para o novo comportamento. Execute `bun run test:e2e` e confirme que o cenário falha.
 4. Altere o código até o cenário passar. Atualize os testes unitários e de integração afetados.
 5. Siga os passos 6 a 10 do mesmo guia.
 

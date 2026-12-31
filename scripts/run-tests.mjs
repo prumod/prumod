@@ -1,5 +1,6 @@
 import { globSync } from "node:fs";
 import { spawnSync } from "node:child_process";
+import { filesForBoundary, testFiles } from "./test-boundaries.mjs";
 
 function run(binary, args) {
   const entrypoints = {
@@ -20,19 +21,26 @@ function run(binary, args) {
 const [suite, shard] = process.argv.slice(2);
 const shardArgs = shard === undefined ? [] : ["--shard", shard];
 
-if (suite === "fast") {
-  const tests = globSync([
-    "{apps/web,shared}/src/**/*.{spec,test}.{ts,tsx}",
-    "apps/collector/{src,tests}/**/*.{spec,test}.ts",
-    "apps/backup/tests/**/*.{spec,test}.ts",
-    "packages/*/src/**/*.{spec,test}.{ts,tsx}",
-    "apps/web/tests/{acceptance,typical}/integration/**/*.{spec,test}.{ts,tsx}",
+const configOf = {
+  unit: "vitest.unit.config.ts",
+  integration: "vitest.integration.config.ts",
+  system: "vitest.system.config.ts",
+  all: "vitest.config.ts",
+};
+
+if (Object.hasOwn(configOf, suite)) {
+  const config = configOf[suite];
+
+  const tests = suite === "all" ? testFiles(process.cwd()) : filesForBoundary(process.cwd(), suite);
+
+  run("vitest", [
+    "run",
+    "--config",
+    config,
+    ...shardArgs,
+    ...(tests.length === 0 ? ["--passWithNoTests"] : []),
   ]);
-
-  run("vitest", ["run", ...shardArgs, ...(tests.length === 0 ? ["--passWithNoTests"] : [])]);
-
-  if (tests.length === 0) console.log("SKIPPED: no Vitest tests yet; no behavior verified.");
-} else if (suite === "browser") {
+} else if (suite === "e2e") {
   run("bddgen", []);
 
   if (globSync("features/**/*.feature").length === 0) {
@@ -42,5 +50,5 @@ if (suite === "fast") {
     run("playwright", ["test", ...shardArgs]);
   }
 } else {
-  throw new Error("Expected fast or browser suite.");
+  throw new Error("Expected unit, integration, system, e2e, or all suite.");
 }

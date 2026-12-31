@@ -18,7 +18,7 @@ Preconditions: `verify.mjs launch <run-id>` succeeded, `doctor <run-id>` returne
 
 - Open profile: navigate to `<origin>/empresa`, verify page title `Prumod | Perfil da empresa` and `Prumod de teste` details, and capture screenshot + ARIA snapshot.
 - Update radius: change the radius field, submit, reload `<origin>/empresa`, and verify the new radius persists both in the UI and via a read-only `SELECT` on the `company` table in `databaseName`.
-- Exercise full contract including refusals: run `bun run test:browser -- features/company/update-the-company-profile.feature`.
+- Exercise full contract including refusals: run `bun run test:e2e -- features/company/update-the-company-profile.feature`.
 
 ## Gotchas
 

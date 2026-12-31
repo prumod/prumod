@@ -57,7 +57,7 @@ Exit code is `0` only when every check passes.
 - **Read-only / stage endpoints:** `curl -sf <origin>/healthz`, `curl -sf <origin>/privacy`, `curl -sf <origin>/terms`, and `GET <origin>/api/analytics-config`.
 - **Existing automated acceptance suite:** to run the maintained Playwright-BDD scenarios against a fresh stack managed by `playwright.config.ts`:
   ```bash
-  bun run test:browser
+  bun run test:e2e
   ```
 - **Isolate:** never drive another run's URL or `compose.dev.yaml` unless explicitly verifying the user's dev server. Two `verify.mjs` runs with different `<run-id>` values run safely side by side.
 

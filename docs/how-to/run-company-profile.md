@@ -53,11 +53,13 @@ Open `http://localhost:3001`. The root `bun run dev` command starts `packages/in
 
 ## Run local tests
 
-Tests use a separate disposable environment. Docker Compose starts a temporary PostgreSQL 18.6 container and the pinned local Neon HTTP proxy; the test fixture builds the app, runs it in `workerd`, creates isolated test databases, and cleans up its containers. Browser tests use Chromium and run the sign-in and approval scenarios from `features/access/`.
+Tests use a separate disposable environment. Docker Compose starts a temporary PostgreSQL 18.6 container and the pinned local Neon HTTP proxy for the integration, system and browser boundaries; the system and browser fixtures build the app, run it in `workerd`, create isolated test databases, and clean up their containers. Browser tests use Chromium and run the sign-in and approval scenarios from `features/access/`.
 
 ```sh
-bun run test:fast
-bun run test:browser
+bun run test:unit
+bun run test:integration
+bun run test:system
+bun run test:e2e
 ```
 
 For test boundaries and the current verification status, see [Testing](../../TESTING.md).

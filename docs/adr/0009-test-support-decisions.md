@@ -12,7 +12,7 @@ These decisions were written as code comments until comments were banned ([ADR 0
 
 ### Learning tests run on demand, outside the fast suite
 
-The learning tests have their own Vitest config, kept out of the root `vitest.config.ts`, so `bun run test:fast` never runs them. Their findings hold for the versions they pin, not for any later one ([issue #337](https://github.com/prumod/prumod/issues/337)).
+The learning tests have their own Vitest config, kept out of the boundary configs, so the four boundary commands never run them. Their findings hold for the versions they pin, not for any later one ([issue #337](https://github.com/prumod/prumod/issues/337)).
 
 Applies to: `apps/web/tests/learning/vitest.learning.config.ts`, `apps/web/tests/learning/ai-sdk/assistantRuntime.learning.test.ts`, `apps/web/tests/learning/backup-pg/backup.learning.test.ts`
 
