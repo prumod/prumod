@@ -37,6 +37,7 @@
     "lint": "oxlint .",
     "lint:comments": "node scripts/update-comment-baseline.mjs --check",
     "lint:boundaries": "node scripts/check-boundaries.mjs",
+    "check:lifecycle-writes": "node scripts/check-lifecycle-writes.mjs",
     "lint:semantic": "alint",
     "check:links": "node scripts/check-doc-links.mjs",
     "check:test-guards": "node scripts/check-test-guards.mjs",

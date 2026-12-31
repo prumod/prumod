@@ -766,13 +766,7 @@ export class DrizzleConversationRepository implements ConversationRepository {
 
     const [, stored] = await this.db.batch([
       this.lockClaim(companyId, ownerUserId, claimUntil),
-      this.answerStep(
-        record,
-        and(
-          or(eq(assistantStepTable.confirmation, "pending"), eq(assistantStepTable.applying, true)),
-          claimHeld,
-        ),
-      ),
+      this.answerStep(record, claimHeld),
     ]);
 
     return stored.length === 1;
@@ -819,6 +813,7 @@ export class DrizzleConversationRepository implements ConversationRepository {
         and(
           eq(assistantStepTable.id, answer.stepId),
           inArray(assistantStepTable.runId, messageRuns),
+          or(eq(assistantStepTable.confirmation, "pending"), eq(assistantStepTable.applying, true)),
           where,
         ),
       )
@@ -854,6 +849,7 @@ export class DrizzleConversationRepository implements ConversationRepository {
       )})`;
 
     const statements: [BatchItem<"pg">, ...BatchItem<"pg">[]] = [
+      this.lockClaim(confirmation.companyId, confirmation.ownerUserId, confirmation.claimUntil),
       this.db.insert(assistantRunTable).values({
         id: run.id,
         messageId: ownMessageId,

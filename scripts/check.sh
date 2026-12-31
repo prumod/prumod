@@ -47,6 +47,7 @@ run bun run format:check
 run bun run lint
 run bun run lint:comments
 run bun run lint:boundaries
+run bun run check:lifecycle-writes
 [[ "$scope" == commit ]] && exit 0
 
 run bun run typecheck
