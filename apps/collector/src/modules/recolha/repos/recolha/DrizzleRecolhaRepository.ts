@@ -1,6 +1,6 @@
 import type { Database } from "@prumod/db";
 import { recolhaItemTable, recolhaTable } from "@prumod/db/schema/recolha";
-import { and, asc, count, eq, isNull, lt, sql } from "drizzle-orm";
+import { and, asc, count, eq, isNull, lt, lte, sql } from "drizzle-orm";
 import type { RecolhaRepository } from "./recolha.repository";
 import { recolhaItemStatuses } from "../../domain/recolha.readModel";
 import type {
@@ -117,6 +117,7 @@ export class DrizzleRecolhaRepository implements RecolhaRepository {
         .onConflictDoUpdate({
           target: recolhaTable.publicationDate,
           set: { lastOutcome: "failed", lastRunAt: at },
+          setWhere: lte(recolhaTable.lastRunAt, at),
         }),
     );
   }
@@ -139,7 +140,7 @@ export class DrizzleRecolhaRepository implements RecolhaRepository {
     );
   }
 
-  recordRun(recolha: Omit<RecolhaReadModel, "closedAt">, batch: WriteBatch) {
+  recordRun(recolha: Omit<RecolhaReadModel, "closedAt">, markedAt: Date, batch: WriteBatch) {
     neonBatch(batch).add(
       this.db
         .insert(recolhaTable)
@@ -151,7 +152,17 @@ export class DrizzleRecolhaRepository implements RecolhaRepository {
             lastRunAt: recolha.lastRunAt,
             empreitadaAnuncios: recolha.empreitadaAnuncios,
           },
+          setWhere: eq(recolhaTable.lastRunAt, markedAt),
         }),
+    );
+  }
+
+  recordCount(publicationDate: string, empreitadaAnuncios: number, batch: WriteBatch) {
+    neonBatch(batch).add(
+      this.db
+        .update(recolhaTable)
+        .set({ empreitadaAnuncios })
+        .where(eq(recolhaTable.publicationDate, publicationDate)),
     );
   }
 

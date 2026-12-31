@@ -85,6 +85,7 @@ export class RecolhaWorld {
 
     this.recolhas.recordRun(
       { publicationDate, lastOutcome: "ok", lastRunAt: at, empreitadaAnuncios: 0 },
+      at,
       batch,
     );
     this.recolhas.saveItem(
@@ -107,10 +108,9 @@ export class RecolhaWorld {
   }
 
   async forgetCount(publicationDate: string) {
-    const recolha = (await this.recolhas.find(publicationDate))!;
     const batch = this.batches.open();
 
-    this.recolhas.recordRun({ ...recolha, empreitadaAnuncios: 0 }, batch);
+    this.recolhas.recordCount(publicationDate, 0, batch);
     await batch.commit();
   }
 

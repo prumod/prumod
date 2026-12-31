@@ -83,6 +83,8 @@ export class InMemoryRecolhaRepositorySpy
     inMemoryBatch(batch).add(this, () => {
       const existing = this.recolhas.get(publicationDate);
 
+      if (existing !== undefined && existing.lastRunAt > at) return;
+
       this.recolhas.set(publicationDate, {
         publicationDate,
         lastOutcome: "failed",
@@ -104,13 +106,29 @@ export class InMemoryRecolhaRepositorySpy
     });
   }
 
-  recordRun(recolha: Omit<RecolhaReadModel, "closedAt">, batch: WriteBatch) {
-    this.record("recordRun", recolha, batch);
+  recordRun(recolha: Omit<RecolhaReadModel, "closedAt">, markedAt: Date, batch: WriteBatch) {
+    this.record("recordRun", recolha, markedAt, batch);
 
     inMemoryBatch(batch).add(this, () => {
-      const closedAt = this.recolhas.get(recolha.publicationDate)?.closedAt ?? null;
+      const existing = this.recolhas.get(recolha.publicationDate);
 
-      this.recolhas.set(recolha.publicationDate, { ...recolha, closedAt });
+      if (existing !== undefined && existing.lastRunAt.getTime() !== markedAt.getTime()) return;
+
+      this.recolhas.set(recolha.publicationDate, {
+        ...recolha,
+        closedAt: existing?.closedAt ?? null,
+      });
+    });
+  }
+
+  recordCount(publicationDate: string, empreitadaAnuncios: number, batch: WriteBatch) {
+    this.record("recordCount", publicationDate, empreitadaAnuncios, batch);
+
+    inMemoryBatch(batch).add(this, () => {
+      const existing = this.recolhas.get(publicationDate);
+
+      if (existing !== undefined)
+        this.recolhas.set(publicationDate, { ...existing, empreitadaAnuncios });
     });
   }
 

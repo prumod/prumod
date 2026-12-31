@@ -96,6 +96,10 @@ Circular and unresolved imports fail except the runtime-resolved `cloudflare:wor
 
 `bun run lint:boundaries` scans application, package, infrastructure declaration/test, and shared source paths. `bun run test:boundaries` exercises accepted and rejected imports, including workspace package imports. These checks enforce dependency shape; they do not prove application behavior, OAuth, or deployment correctness. See [Project structure](docs/reference/project-structure.md).
 
+## Lifecycle writes
+
+A write decided on an earlier read applies only while that state still holds. A recolha run marks its date with its start time and records its result only while the mark is there; a later run's mark or result is never replaced by an earlier run's, and a replay writes only the count of empreitadas. A confirmed change and its run are stored only under the request's claim, which is locked first. `bun run check:lifecycle-writes`, part of `scripts/check.sh`, refuses an unconditional write to a listed column ([Coding standards](CODING_STANDARDS.md#data-safety)).
+
 ## Deployment and verification limits
 
 `packages/infra/alchemy.run.ts` defines an Alchemy Cloudflare `Website.Vite` stack and a Neon provider; `packages/infra/package.json` exposes `dev`, `deploy:testing`, `deploy:production`, `destroy:testing`, and `destroy:production`, with no implicit production deploy/destroy aliases.
