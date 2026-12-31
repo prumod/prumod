@@ -43,24 +43,62 @@ export function postServerFunctionNames() {
   );
 }
 
-function payloadOf(data: Readonly<Record<string, string>>) {
-  return JSON.stringify({
-    t: {
+export type ServerFunctionPayload =
+  | null
+  | boolean
+  | number
+  | string
+  | readonly ServerFunctionPayload[]
+  | { readonly [key: string]: ServerFunctionPayload };
+
+type SerovalNode =
+  | { readonly t: 0; readonly s: number }
+  | { readonly t: 1; readonly s: string }
+  | { readonly t: 2; readonly s: 0 | 1 | 2 | 3 }
+  | { readonly t: 9; readonly i: number; readonly a: readonly SerovalNode[]; readonly o: 0 }
+  | {
+      readonly t: 10;
+      readonly i: number;
+      readonly p: { readonly k: readonly string[]; readonly v: readonly SerovalNode[] };
+      readonly o: 0;
+    };
+
+function encodeSeroval(value: ServerFunctionPayload, nextId: () => number): SerovalNode {
+  if (value === null) return { t: 2, s: 0 };
+
+  if (value === true) return { t: 2, s: 2 };
+
+  if (value === false) return { t: 2, s: 3 };
+
+  if (Number.isFinite(value)) return { t: 0, s: Number(value) };
+
+  if (Array.isArray(value)) {
+    return { t: 9, i: nextId(), a: value.map((item) => encodeSeroval(item, nextId)), o: 0 };
+  }
+
+  if (value instanceof Object) {
+    const entries = Object.entries(value);
+    const id = nextId();
+
+    return {
       t: 10,
-      i: 0,
+      i: id,
       p: {
-        k: ["data"],
-        v: [
-          {
-            t: 10,
-            i: 1,
-            p: { k: Object.keys(data), v: Object.values(data).map((s) => ({ t: 1, s })) },
-            o: 0,
-          },
-        ],
+        k: entries.map(([key]) => key),
+        v: entries.map(([, item]) => encodeSeroval(item, nextId)),
       },
       o: 0,
-    },
+    };
+  }
+
+  return { t: 1, s: String(value) };
+}
+
+export function payloadOf(data: ServerFunctionPayload) {
+  let id = 0;
+
+  return JSON.stringify({
+    t: encodeSeroval({ data }, () => id++),
     f: 127,
     m: [],
   });
@@ -71,7 +109,7 @@ export function postServerFunction(
   functionName: string,
   options: {
     cookie?: string;
-    data?: Readonly<Record<string, string>> | undefined;
+    data?: ServerFunctionPayload;
     clientAddress?: ReturnType<typeof ownClientAddress>;
   } = {},
 ) {
@@ -83,25 +121,30 @@ export function postServerFunction(
 
   if (options.cookie) headers.set("cookie", options.cookie);
 
-  if (options.data) headers.set("content-type", "application/json");
+  if (options.data !== undefined) headers.set("content-type", "application/json");
 
   return fetch(application.origin + "/_serverFn/" + serverFunctionId(functionName), {
     method: "POST",
     headers,
-    body: options.data ? payloadOf(options.data) : null,
+    body: options.data !== undefined ? payloadOf(options.data) : null,
   });
 }
 
 export function getServerFunction(
   application: TestApplication,
   functionName: string,
-  options: { cookie?: string } = {},
+  options: { cookie?: string; data?: ServerFunctionPayload } = {},
 ) {
   const headers = new Headers({ origin: application.origin, "x-tsr-serverFn": "true" });
 
   if (options.cookie) headers.set("cookie", options.cookie);
 
-  return fetch(application.origin + "/_serverFn/" + serverFunctionId(functionName), { headers });
+  const query =
+    options.data !== undefined ? `?payload=${encodeURIComponent(payloadOf(options.data))}` : "";
+
+  return fetch(application.origin + "/_serverFn/" + serverFunctionId(functionName) + query, {
+    headers,
+  });
 }
 
 export async function signInAsGuest(application: TestApplication, role: GuestRole) {
