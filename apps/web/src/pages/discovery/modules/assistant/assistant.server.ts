@@ -1,5 +1,7 @@
 export {
   AiSdkAssistantRuntime,
+  MAX_OUTPUT_TOKENS,
+  SUMMARY_MAX_OUTPUT_TOKENS,
   type AiSdkModelSettings,
 } from "./infra/outgoing/assistantRuntime/AiSdkAssistantRuntime.server.js";
 

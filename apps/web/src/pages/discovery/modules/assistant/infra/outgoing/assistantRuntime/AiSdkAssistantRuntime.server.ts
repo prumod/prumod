@@ -29,9 +29,9 @@ import {
 } from "./providerUnavailability.js";
 import type { AssistantModelMessage, AssistantToolCall } from "../../../domain/conversation.js";
 
-const MAX_OUTPUT_TOKENS = 4_096;
+export const MAX_OUTPUT_TOKENS = 4_096;
 
-const SUMMARY_MAX_OUTPUT_TOKENS = 1_024;
+export const SUMMARY_MAX_OUTPUT_TOKENS = 1_024;
 
 export type ModelTimeouts = {
   readonly callMs: number;

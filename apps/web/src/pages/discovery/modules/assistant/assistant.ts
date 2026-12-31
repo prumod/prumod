@@ -128,6 +128,12 @@ export type { ContextItemRepository } from "./repos/contextItem/contextItem.repo
 
 export { InMemoryContextItemRepositorySpy } from "./repos/contextItem/InMemoryContextItemRepositorySpy.js";
 
+export { RequestContextItems } from "./useCases/requestContextItems.js";
+
+export { COMMENT_REQUEST_LINE, renderSentContext } from "./useCases/sentContext.js";
+
+export { subrequestsBeforeLoop } from "./useCases/requestView.js";
+
 export { contextItemRefusalResponse } from "./infra/incoming/http/contextItemResponse.js";
 
 export {
@@ -163,13 +169,19 @@ export { DeleteContextItemUseCase } from "./useCases/deleteContextItem/deleteCon
 
 export { ClearUnsentContextUseCase } from "./useCases/clearUnsentContext/clearUnsentContext.useCase.js";
 
-export { GuardedTools, type GuardedToolsOptions } from "./useCases/guardedTools.js";
+export {
+  GuardedTools,
+  SUBREQUEST_LIMIT,
+  type GuardedToolsOptions,
+} from "./useCases/guardedTools.js";
 
 export {
   ModelInput,
   type BuiltModelInput,
   type CompactionPlan,
   type CompactionSummary,
+  type HarnessFingerprint,
+  type ModelFingerprintInput,
   type ModelTurnInput,
 } from "./useCases/modelInput.js";
 

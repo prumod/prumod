@@ -1,0 +1,6 @@
+{
+  "model": "claude-haiku-5-5",
+  "threshold": 0.9,
+  "gating": false,
+  "calibrated": false
+}
