@@ -6,7 +6,7 @@ import { createBdd, type DataTable } from "playwright-bdd";
 import { centsOf } from "../../support/tables.js";
 import { addSessionCookies, signInWithFakeGoogle } from "../../support/testAuth.js";
 import { database } from "./support/database.js";
-import { actorFor, ORIGIN } from "./support/actors.js";
+import { actorFor, attachCspMonitor, ORIGIN } from "./support/actors.js";
 import { lastRefusalStatus, recordRefusalStatus, resetRefusalStatus } from "./support/refusal.js";
 import { serverFunctionId } from "../../support/serverFunctions.js";
 import { ownClientAddress } from "../../support/clientAddress.js";
@@ -303,6 +303,8 @@ async function learnListLotesRequest(
     baseURL: ORIGIN,
     extraHTTPHeaders: ownClientAddress(),
   });
+
+  await attachCspMonitor(context, "discovery-learner");
 
   try {
     await addSessionCookies(context, ORIGIN, cookies);

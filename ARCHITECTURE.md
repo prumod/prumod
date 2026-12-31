@@ -60,6 +60,24 @@ Log lines are single JSON objects written through `Log` (`@prumod/shared/log`), 
 
 Built so far (#268): when the assistant's model does not answer, `SendMessageUseCase` sends `assistant_model_failed` (any provider error) or `assistant_spend_limit_reached` (a recognised spend-limit response) through `PostHogAlertClient`. The global server-function boundary also sends the content-free `server_request_failed` event for unexpected exceptions. Each event holds only its name, the project token and the fixed `distinct_id` `prumod-server`. It is posted to `https://eu.i.posthog.com/i/v0/e/` only when `DEPLOYMENT_STAGE=production` and `POSTHOG_PROJECT_TOKEN` is set; every stage also logs it as an `assistant_alert` line. Each model call logs an `assistant_model_call` line with its input, cached, cache-write and output token counts, and no content. The PostHog alerts that e-mail the owner are configured in PostHog, not in this repository.
 
+## Browser security headers
+
+Every HTTP response from the web application—including SSR pages, API routes, `/_serverFn/*` calls, redirects, thrown refusals, 500 error responses, and static `/assets/*` files—carries four enforced headers:
+
+- `Content-Security-Policy` (enforced, never `Report-Only`): `default-src 'self'`, `base-uri 'self'`, `form-action 'self'`, `frame-ancestors 'none'`, `object-src 'none'`, `font-src 'self'`, plus the provider allowlist below.
+- `Strict-Transport-Security: max-age=63072000; includeSubDomains; preload`
+- `X-Content-Type-Options: nosniff`
+- `Referrer-Policy: strict-origin-when-cross-origin`
+
+Dynamic responses are wrapped by `wrapWorkerFetch` in `apps/web/src/shared/api/securityHeaders.ts` (used by both the production Worker entry `apps/web/src/worker.ts` and the local acceptance Worker in `packages/infra/test/alchemy.run.ts`) and reinforced by the `securityHeaders` request middleware in `apps/web/src/start.ts`. Static assets served directly by Cloudflare Workers Static Assets receive the same headers from `apps/web/public/_headers` (copied into `apps/web/dist/client/_headers` during `vite build`).
+
+Allowed external origins in CSP:
+
+- PostHog EU: `https://eu-assets.i.posthog.com` (`script-src`, `connect-src`) and `https://eu.i.posthog.com` (`connect-src`).
+- Google profile avatars: `https://lh3.googleusercontent.com` (`img-src`).
+
+`script-src` currently retains `'unsafe-inline'` because TanStack Start `<Scripts />` emits inline hydration/dehydration payloads and `apps/web/src/routes/__root.tsx` runs an inline theme bootstrap script. `style-src` retains `'unsafe-inline'` for inline styles emitted by UI components.
+
 ## Test runtime
 
 Local acceptance tests build the production Worker and client assets, then run the compiled application in a test-only Alchemy `Cloudflare.Worker` stack. That stack uses local Alchemy state and `workerd`; it is not a cloud deployment. `scripts/with-test-postgres.mjs` starts disposable Docker Compose services for PostgreSQL 18.6 and a pinned Neon HTTP proxy. Test support creates isolated databases, applies the committed migrations through the Neon HTTP driver, and tears down the Worker, proxy, databases, and Compose project.

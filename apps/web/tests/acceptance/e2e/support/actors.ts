@@ -12,8 +12,51 @@ type Actor = {
 };
 
 const actors = new Map<string, Actor>();
+const cspViolations: string[] = [];
 
-async function openActor(context: BrowserContext): Promise<Actor> {
+function recordCspViolation(label: string, message: string) {
+  cspViolations.push(`[${label}] ${message}`);
+}
+
+function attachPageCspListener(page: Page, label: string) {
+  page.on("console", (message) => {
+    const text = message.text();
+
+    if (text.startsWith("[CSP_VIOLATION]") || /content security policy/i.test(text)) {
+      recordCspViolation(label, text);
+    }
+  });
+}
+
+export async function attachCspMonitor(context: BrowserContext, label: string) {
+  await context.addInitScript(() => {
+    window.addEventListener(
+      "securitypolicyviolation",
+      (event) => {
+        console.error(
+          `[CSP_VIOLATION] ${event.effectiveDirective} blocked ${event.blockedURI || "inline"}`,
+        );
+      },
+      true,
+    );
+  });
+
+  for (const page of context.pages()) attachPageCspListener(page, label);
+
+  context.on("page", (page) => attachPageCspListener(page, label));
+}
+
+export function assertNoCspViolations() {
+  if (cspViolations.length === 0) return;
+
+  const reported = cspViolations.splice(0, cspViolations.length);
+
+  throw new Error(`CSP policy violations reported in browser:\n${reported.join("\n")}`);
+}
+
+async function openActor(context: BrowserContext, name: string): Promise<Actor> {
+  await attachCspMonitor(context, name);
+
   const page = await context.newPage();
   const serverFnResponses: ServerFnResponse[] = [];
 
@@ -33,6 +76,7 @@ export async function actorFor(browser: Browser, name: string): Promise<Actor> {
 
   const actor = await openActor(
     await browser.newContext({ baseURL: ORIGIN, extraHTTPHeaders: ownClientAddress() }),
+    name,
   );
 
   actors.set(name, actor);
@@ -49,6 +93,7 @@ export async function actorWithoutScripts(browser: Browser, name: string): Promi
       extraHTTPHeaders: ownClientAddress(),
       javaScriptEnabled: false,
     }),
+    name,
   );
 
   actors.set(name, actor);
@@ -70,4 +115,5 @@ export async function closeActors() {
   for (const actor of actors.values()) await actor.context.close();
 
   actors.clear();
+  assertNoCspViolations();
 }
