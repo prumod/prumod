@@ -140,7 +140,7 @@ function answersMessage(accounts: readonly string[], continuing: boolean): Assis
     role: "user",
     content: [
       ANSWERS_START,
-      ...accounts.map(quoted),
+      ...accounts.map(neutralised),
       ANSWERS_END,
       ...(continuing ? ["Continue o pedido da pessoa com estas respostas."] : []),
     ].join("\n"),
@@ -434,7 +434,7 @@ export class ModelInput {
     return [
       {
         role: "user",
-        content: [SUMMARY_START, quoted(summary.text), SUMMARY_END].join("\n\n"),
+        content: [SUMMARY_START, neutralised(summary.text), SUMMARY_END].join("\n\n"),
       },
     ];
   }

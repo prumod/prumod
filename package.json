@@ -47,6 +47,7 @@
     "test": "bash scripts/test.sh",
     "test:unit": "node scripts/run-tests.mjs unit",
     "test:properties": "vitest run --config vitest.properties.config.ts",
+    "test:properties:db": "node scripts/with-test-postgres.mjs vitest run --config vitest.properties.db.config.ts",
     "test:integration": "node scripts/with-test-postgres.mjs node scripts/run-tests.mjs integration",
     "test:system": "bun run build && bun run test:system:run",
     "test:system:run": "node scripts/with-test-postgres.mjs node scripts/run-tests.mjs system",

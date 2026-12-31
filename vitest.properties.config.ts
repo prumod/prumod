@@ -1,11 +1,12 @@
 import { availableParallelism } from "node:os";
 import { defineConfig } from "vitest/config";
-import { propertyTests } from "./scripts/test-boundaries.mjs";
+import { dbPropertyTests, propertyTests } from "./scripts/test-boundaries.mjs";
 
 export default defineConfig({
   test: {
     environment: "node",
     include: [`apps/${propertyTests}`, `packages/${propertyTests}`],
+    exclude: [`apps/${dbPropertyTests}`, `packages/${dbPropertyTests}`],
     setupFiles: ["apps/web/tests/properties/replay.ts"],
     fileParallelism: true,
     maxWorkers: Math.min(8, Math.max(1, availableParallelism() - 1)),

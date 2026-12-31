@@ -568,12 +568,34 @@ const propertyPlacement = (name, file, configs, expected) =>
   );
 
 const property = "apps/web/src/proof/subject.property.test.ts";
+const dbProperty = "apps/web/src/proof/subject.db.property.test.ts";
 
 propertyPlacement(
   "a property test in the properties config alone",
   property,
   ["vitest.properties.config.ts"],
   0,
+);
+
+propertyPlacement(
+  "a database property test in the database properties config alone",
+  dbProperty,
+  ["vitest.properties.db.config.ts"],
+  0,
+);
+
+propertyPlacement(
+  "a database property test in the in-memory properties config",
+  dbProperty,
+  ["vitest.properties.config.ts"],
+  1,
+);
+
+propertyPlacement(
+  "an in-memory property test in the database properties config",
+  property,
+  ["vitest.properties.db.config.ts"],
+  1,
 );
 
 propertyPlacement(
@@ -594,6 +616,13 @@ propertyPlacement(
   "an example test in the properties config",
   subject,
   ["vitest.config.ts", "vitest.unit.config.ts", "vitest.properties.config.ts"],
+  1,
+);
+
+propertyPlacement(
+  "an example test in the database properties config",
+  subject,
+  ["vitest.config.ts", "vitest.unit.config.ts", "vitest.properties.db.config.ts"],
   1,
 );
 
