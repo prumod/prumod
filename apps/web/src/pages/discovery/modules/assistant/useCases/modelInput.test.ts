@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { PlaceCatalogue } from "@prumod/shared/places";
 import { describe, expect, it } from "vitest";
+import { z } from "zod";
 import {
   Alvara,
   Company,
@@ -861,6 +862,85 @@ describe("compaction of sent comments and citations", () => {
       instructions + summary + (ModelInput.KEPT_EXCHANGES + 1) * ModelInput.MAX_TURN_TOKENS;
 
     for (const call of calls) expect(call.carried).toBeLessThanOrEqual(bound);
+  });
+});
+
+describe("the fingerprint", () => {
+  const harness = {
+    systemText: "Texto do OpenCode",
+    tools: ["read"],
+    settings: { agent: "eval" },
+  };
+
+  async function fingerprintOf(
+    overrides: {
+      sentContext?: string;
+      systemText?: string;
+      settings?: Readonly<Record<string, string>>;
+      tools?: readonly string[];
+      definitions?: { name: string; description: string; inputSchema: z.ZodType }[];
+    } = {},
+  ) {
+    const sample = await turn("");
+
+    return new ModelInput().fingerprint({
+      modelId: "modelo-de-teste",
+      company: sample.company,
+      now: sample.now,
+      view: sample.view,
+      currentList: sample.currentList,
+      definitions: overrides.definitions ?? [],
+      sentContext: overrides.sentContext ?? "",
+      commentRequestLine: "(linha de teste)",
+      harness: {
+        systemText: overrides.systemText ?? harness.systemText,
+        tools: overrides.tools ?? harness.tools,
+        settings: overrides.settings ?? harness.settings,
+      },
+    });
+  }
+
+  it("is the same for the same inputs, as a SHA-256 in hexadecimal", async () => {
+    const hash = await fingerprintOf();
+
+    expect(hash).toMatch(/^[0-9a-f]{64}$/);
+    expect(await fingerprintOf()).toBe(hash);
+  });
+
+  it("changes with the sent context, which the layout writes between the sent-context markers", async () => {
+    const without = await fingerprintOf();
+    const withContext = await fingerprintOf({ sentContext: "Comentário sobre um lote" });
+
+    expect(withContext).not.toBe(without);
+    expect(await fingerprintOf({ sentContext: "Comentário sobre outro lote" })).not.toBe(
+      withContext,
+    );
+  });
+
+  it("changes with the text the harness adds around the instructions", async () => {
+    expect(await fingerprintOf({ systemText: "Outro texto" })).not.toBe(await fingerprintOf());
+  });
+
+  it("changes with the harness tools and settings", async () => {
+    const base = await fingerprintOf();
+
+    expect(await fingerprintOf({ tools: ["read", "write"] })).not.toBe(base);
+    expect(await fingerprintOf({ settings: { agent: "outro" } })).not.toBe(base);
+  });
+
+  it("changes with the tool definitions the assistant exposes", async () => {
+    const base = await fingerprintOf();
+
+    const definition = (description: string) => [
+      { name: "searchLotes", description, inputSchema: z.object({ text: z.string() }) },
+    ];
+
+    const first = await fingerprintOf({ definitions: definition("Pesquisa lotes.") });
+
+    expect(first).not.toBe(base);
+    expect(await fingerprintOf({ definitions: definition("Pesquisa outros lotes.") })).not.toBe(
+      first,
+    );
   });
 });
 

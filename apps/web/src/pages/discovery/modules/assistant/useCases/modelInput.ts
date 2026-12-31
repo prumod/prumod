@@ -1,3 +1,4 @@
+import { z } from "zod";
 import type { Company } from "../../../../../shared/modules/company/company.js";
 import {
   categoriaFilterLabel,
@@ -106,6 +107,8 @@ const ANSWERS_START =
 const ANSWERS_END = "--- Fim das respostas ---";
 
 const MAX_STEP_INPUT_CHARS = 500;
+
+const FINGERPRINT_REQUEST = "Pedido de amostra para a impressão digital do assistente.";
 
 function estimateTokens(text: string): number {
   return Math.ceil(text.length / 3);
@@ -455,24 +458,56 @@ export class ModelInput {
     };
   }
 
-  fingerprint(
-    view: DiscoverySearch,
-    company: Company,
-    definitions: readonly ToolDefinition[],
-    modelId: string,
-  ): string {
-    const toolSummary = definitions.map((definition) => ({
-      name: definition.name,
-      description: definition.description,
-    }));
+  async fingerprint(input: ModelFingerprintInput): Promise<string> {
+    const sample: ModelTurnInput = {
+      company: input.company,
+      now: input.now,
+      view: input.view,
+      currentList: input.currentList,
+      text: FINGERPRINT_REQUEST,
+    };
 
-    return JSON.stringify({
-      modelId,
+    const rendered = JSON.stringify({
+      modelId: input.modelId,
       instructions: this.instructions(),
-      tools: toolSummary,
-      companyLocation: company.location.value,
-      companyRadiusKm: company.radius,
-      view,
+      tools: input.definitions.map((definition) => ({
+        name: definition.name,
+        description: definition.description,
+        inputSchema: z.toJSONSchema(definition.inputSchema, { unrepresentable: "any" }),
+      })),
+      sampleTurnInput: {
+        withoutSentContext: this.currentTurn(sample).message.content,
+        withSentContext: this.currentTurn({ ...sample, sentContext: input.sentContext }).message
+          .content,
+        commentTurn: this.currentTurn({
+          ...sample,
+          sentContext: input.sentContext,
+          text: input.commentRequestLine,
+        }).message.content,
+      },
+      harness: input.harness,
     });
+
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(rendered));
+
+    return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
   }
 }
+
+export type ModelFingerprintInput = {
+  readonly modelId: string;
+  readonly company: Company;
+  readonly now: Date;
+  readonly view: DiscoverySearch;
+  readonly currentList: LoteList;
+  readonly definitions: readonly ToolDefinition[];
+  readonly sentContext: string;
+  readonly commentRequestLine: string;
+  readonly harness: HarnessFingerprint;
+};
+
+export type HarnessFingerprint = {
+  readonly systemText: string;
+  readonly tools: readonly string[];
+  readonly settings: Readonly<Record<string, string>>;
+};

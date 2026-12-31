@@ -55,6 +55,7 @@ run bun run build
 
 run bun run check:links
 run bun run check:test-guards
+run bun run eval:assistant:check
 run bun run test:test-guards
 run bun run test:boundaries
 run bun run audit

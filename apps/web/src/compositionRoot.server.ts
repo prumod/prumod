@@ -16,6 +16,7 @@ import {
   EditContextItemUseCase,
   GetContextUseCase,
   GetConversationUseCase,
+  InMemoryContextItemRepositorySpy,
   ModelInput,
   NewConversationUseCase,
   ReadOriginConversationUseCase,
@@ -40,7 +41,11 @@ import {
   DrizzleConversationRepository,
   PostHogAlertClient,
 } from "./pages/discovery/modules/assistant/assistant.server.js";
-import { companyActions, UpdateCompanyProfileUseCase } from "./shared/modules/company/company.js";
+import {
+  companyActions,
+  InMemoryCompanyRepositorySpy,
+  UpdateCompanyProfileUseCase,
+} from "./shared/modules/company/company.js";
 import {
   ChangeViewUseCase,
   concursoActions,
@@ -50,11 +55,17 @@ import {
   GetComparisonUseCase,
   GetCitableConcursoUseCase,
   GetConcursoUseCase,
+  InMemoryLoteCategoriaRepositorySpy,
+  InMemoryLoteRepositorySpy,
+  InMemoryRecolhaRepositorySpy,
   ListLotesUseCase,
   loteCategoriaActions,
   SetLoteCategoriaUseCase,
+  type ConcursoReadModel,
   type DiscoveryActionContext,
   type DiscoveryView,
+  type PublicLoteReadModel,
+  type RecolhaReadModel,
 } from "./shared/modules/discovery/discovery.js";
 import {
   DrizzleLoteCategoriaRepository,
@@ -431,6 +442,56 @@ export function createActionCatalogue(
     ...companyActions(updateCompanyProfile),
     ...(reads?.setLoteCategoria ? loteCategoriaActions<Company>(reads.setLoteCategoria) : []),
   ]);
+}
+
+export type EvaluationData = {
+  readonly company: Company;
+  readonly lotes: readonly PublicLoteReadModel[];
+  readonly concursos: readonly ConcursoReadModel[];
+  readonly recolhas: readonly RecolhaReadModel[];
+};
+
+export function createEvaluationServices(data: EvaluationData) {
+  const places = PlaceCatalogue.caop2025();
+  const companies = new InMemoryCompanyRepositorySpy([data.company]);
+  const categorias = new InMemoryLoteCategoriaRepositorySpy();
+  const lotes = new InMemoryLoteRepositorySpy(data.lotes, data.concursos, categorias);
+  const contexts = new InMemoryContextItemRepositorySpy();
+
+  const listLotes = new ListLotesUseCase({
+    lotes,
+    recolhas: new InMemoryRecolhaRepositorySpy(data.recolhas),
+    places,
+  });
+
+  const findLotes = new FindLotesUseCase({ lotes, places });
+
+  const cite = new CiteUseCase({
+    contexts,
+    concursos: new GetCitableConcursoUseCase({ lotes, places }),
+    newId: () => crypto.randomUUID(),
+  });
+
+  const comment = new CommentUseCase({
+    contexts,
+    findLotes,
+    places,
+    newId: () => crypto.randomUUID(),
+  });
+
+  const catalogue = createActionCatalogue(
+    companies,
+    {
+      listLotes,
+      getComparison: new GetComparisonUseCase({ lotes, places }),
+      getConcurso: new GetConcursoUseCase({ lotes, places }),
+      findConcurso: new FindConcursoUseCase({ lotes, places, listLotes }),
+      setLoteCategoria: new SetLoteCategoriaUseCase({ lotes, categorias, places }),
+    },
+    { comment, cite },
+  );
+
+  return { catalogue, listLotes };
 }
 
 export function createCompanyRepository(database: Database): CompanyRepository {

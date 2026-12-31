@@ -52,6 +52,9 @@
     "test:e2e": "bun run build && bun run test:e2e:run",
     "test:e2e:run": "node scripts/with-test-postgres.mjs node scripts/run-tests.mjs e2e",
     "test:learning": "bash apps/web/tests/learning/run.sh",
+    "eval:assistant": "bun apps/web/evals/assistant/cli.ts",
+    "eval:assistant:capture": "bun apps/web/evals/assistant/cli.ts capture",
+    "eval:assistant:check": "bun apps/web/evals/assistant/cli.ts check",
     "check": "bash scripts/check.sh full",
     "checks:timings": "node scripts/check-timings.mjs"
   },
