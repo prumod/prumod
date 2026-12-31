@@ -20,11 +20,13 @@ const mainConfig = "vitest.config.ts";
 export const vitestConfigs = [
   mainConfig,
   ...Object.values(boundaryConfigs),
+  "vitest.properties.config.ts",
   "apps/web/tests/learning/vitest.learning.config.ts",
 ];
 
 const vitestConfigFile = /(?:^|\/)vitest(?:\.[^/]+)?\.config\.(?:ts|mts|mjs|js|cjs)$/;
 const testFile = /\.(?:test|spec)\.tsx?$/;
+const propertyTestFile = /\.property\.test\.tsx?$/;
 const sourceFile = /\.tsx?$/;
 const contractFile = /\.repository\.contract\.test\.ts$/;
 const repoFolder = /^(.*\/repos\/[^/]+)\//;
@@ -363,16 +365,18 @@ export function boundaryProblems({ files, listedByConfig, root }) {
     [mainConfig, ...entries.map(([, config]) => config)].flatMap((config) => [...listedBy(config)]),
   );
 
-  const misplaced = [...discovered].flatMap((file) => {
-    const derived = boundaryOf(root, file);
-    const running = entries.filter(([, config]) => listedBy(config).has(file));
+  const misplaced = [...discovered]
+    .filter((file) => !propertyTestFile.test(file))
+    .flatMap((file) => {
+      const derived = boundaryOf(root, file);
+      const running = entries.filter(([, config]) => listedBy(config).has(file));
 
-    return running.length === 1 && running[0][0] === derived
-      ? []
-      : [
-          `${file}: derived ${derived} test must be listed by ${boundaryConfigs[derived]} only, but is listed by ${running.map(([, config]) => config).join(", ") || "no boundary config"}`,
-        ];
-  });
+      return running.length === 1 && running[0][0] === derived
+        ? []
+        : [
+            `${file}: derived ${derived} test must be listed by ${boundaryConfigs[derived]} only, but is listed by ${running.map(([, config]) => config).join(", ") || "no boundary config"}`,
+          ];
+    });
 
   const unregistered = files
     .filter((file) => vitestConfigFile.test(file) && !vitestConfigs.includes(file))

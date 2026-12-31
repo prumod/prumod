@@ -341,5 +341,5 @@ export function filesForBoundary(root, boundary) {
   if (!Object.hasOwn(boundaryConfigs, boundary))
     throw new Error(`Unknown test boundary: ${boundary}`);
 
-  return boundaryReport(root)[boundary];
+  return boundaryReport(root)[boundary].filter((file) => !file.endsWith(".property.test.ts"));
 }
