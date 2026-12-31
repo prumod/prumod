@@ -21,11 +21,11 @@ import type { FakeGoogleIdentity } from "../../support/testAuth.js";
 
 const bundlePath = fileURLToPath(new URL("../../../dist/server/server.js", import.meta.url));
 
-const builtFunctions = new Set(
-  [
-    ...readFileSync(bundlePath, "utf8").matchAll(/functionName: "(\w+)_createServerFn_handler/g),
-  ].map((match) => match[1]!),
-);
+const builtFunctionList = [
+  ...readFileSync(bundlePath, "utf8").matchAll(/functionName: "(\w+)_createServerFn_handler/g),
+].map((match) => match[1]!);
+
+const builtFunctions = new Set(builtFunctionList);
 
 type AccessLevel = "public" | "signedIn" | "approved" | "administrator";
 
@@ -37,6 +37,7 @@ type AccessMatrixEntry = {
   readonly level: AccessLevel;
   readonly input: ServerFunctionPayload | undefined;
   readonly writes: boolean;
+  readonly allowedStatuses: readonly number[];
 };
 
 const sampleUuid = "00000000-0000-4000-8000-000000000001";
@@ -44,17 +45,53 @@ const secondUuid = "00000000-0000-4000-8000-000000000002";
 const sampleView = viewDtoOf(DiscoveryView.initial());
 
 const matrix: readonly AccessMatrixEntry[] = [
-  { name: "getSignInOptions", method: "GET", level: "public", input: undefined, writes: false },
-  { name: "getAssistantProvider", method: "GET", level: "public", input: undefined, writes: false },
-  { name: "signInAsGuest", method: "POST", level: "public", input: { role: "user" }, writes: true },
-  { name: "getMyAccess", method: "POST", level: "signedIn", input: undefined, writes: false },
-  { name: "getCompanyProfile", method: "GET", level: "approved", input: undefined, writes: false },
+  {
+    name: "getSignInOptions",
+    method: "GET",
+    level: "public",
+    input: undefined,
+    writes: false,
+    allowedStatuses: [200],
+  },
+  {
+    name: "getAssistantProvider",
+    method: "GET",
+    level: "public",
+    input: undefined,
+    writes: false,
+    allowedStatuses: [200],
+  },
+  {
+    name: "signInAsGuest",
+    method: "POST",
+    level: "public",
+    input: { role: "user" },
+    writes: true,
+    allowedStatuses: [404],
+  },
+  {
+    name: "getMyAccess",
+    method: "POST",
+    level: "signedIn",
+    input: undefined,
+    writes: true,
+    allowedStatuses: [200],
+  },
+  {
+    name: "getCompanyProfile",
+    method: "GET",
+    level: "approved",
+    input: undefined,
+    writes: false,
+    allowedStatuses: [200],
+  },
   {
     name: "updateCompanyProfile",
     method: "POST",
     level: "approved",
-    input: { name: "Prumod", morada: "Rua 1", locationLabel: "Leiria", radiusKm: 30, alvara: [] },
+    input: { name: "Prumod", morada: "Rua 1", radiusKm: 30, alvara: [] },
     writes: true,
+    allowedStatuses: [200],
   },
   {
     name: "listLotesAsJson",
@@ -69,6 +106,7 @@ const matrix: readonly AccessMatrixEntry[] = [
       distanceKm: 30,
     },
     writes: false,
+    allowedStatuses: [200],
   },
   {
     name: "getComparison",
@@ -76,6 +114,7 @@ const matrix: readonly AccessMatrixEntry[] = [
     level: "approved",
     input: { loteIds: [sampleUuid, secondUuid] },
     writes: false,
+    allowedStatuses: [404],
   },
   {
     name: "getConcurso",
@@ -83,6 +122,7 @@ const matrix: readonly AccessMatrixEntry[] = [
     level: "approved",
     input: { concursoId: sampleUuid },
     writes: false,
+    allowedStatuses: [404],
   },
   {
     name: "setLoteCategoria",
@@ -90,14 +130,23 @@ const matrix: readonly AccessMatrixEntry[] = [
     level: "approved",
     input: { loteId: sampleUuid, categoria: null },
     writes: true,
+    allowedStatuses: [404],
   },
-  { name: "getContext", method: "GET", level: "approved", input: undefined, writes: false },
+  {
+    name: "getContext",
+    method: "GET",
+    level: "approved",
+    input: undefined,
+    writes: false,
+    allowedStatuses: [200],
+  },
   {
     name: "editContextItem",
     method: "POST",
     level: "approved",
     input: { id: sampleUuid, text: "texto" },
     writes: true,
+    allowedStatuses: [404],
   },
   {
     name: "deleteContextItem",
@@ -105,16 +154,39 @@ const matrix: readonly AccessMatrixEntry[] = [
     level: "approved",
     input: { id: sampleUuid },
     writes: true,
+    allowedStatuses: [404],
   },
-  { name: "getConversation", method: "GET", level: "approved", input: undefined, writes: false },
-  { name: "newConversation", method: "POST", level: "approved", input: undefined, writes: true },
-  { name: "clearUnsentContext", method: "POST", level: "approved", input: undefined, writes: true },
+  {
+    name: "getConversation",
+    method: "GET",
+    level: "approved",
+    input: undefined,
+    writes: false,
+    allowedStatuses: [200],
+  },
+  {
+    name: "newConversation",
+    method: "POST",
+    level: "approved",
+    input: undefined,
+    writes: true,
+    allowedStatuses: [200],
+  },
+  {
+    name: "clearUnsentContext",
+    method: "POST",
+    level: "approved",
+    input: undefined,
+    writes: true,
+    allowedStatuses: [200],
+  },
   {
     name: "setAssistantMode",
     method: "POST",
     level: "approved",
-    input: { mode: "ligado" },
+    input: { mode: "confirm" },
     writes: true,
+    allowedStatuses: [200],
   },
   {
     name: "sendMessage",
@@ -122,21 +194,31 @@ const matrix: readonly AccessMatrixEntry[] = [
     level: "approved",
     input: { text: "Olá", itemIds: [], view: sampleView, position: 1 },
     writes: true,
+    allowedStatuses: [200],
   },
-  { name: "revert", method: "POST", level: "approved", input: { position: 1 }, writes: true },
+  {
+    name: "revert",
+    method: "POST",
+    level: "approved",
+    input: { position: 1 },
+    writes: true,
+    allowedStatuses: [200],
+  },
   {
     name: "cite",
     method: "POST",
     level: "approved",
     input: { concursoId: sampleUuid, field: "titulo", excerpt: "título" },
     writes: true,
+    allowedStatuses: [404],
   },
   {
     name: "comment",
     method: "POST",
     level: "approved",
-    input: { text: "comentário" },
+    input: { loteIds: [sampleUuid], text: "comentário" },
     writes: true,
+    allowedStatuses: [404],
   },
   {
     name: "confirmChanges",
@@ -148,14 +230,23 @@ const matrix: readonly AccessMatrixEntry[] = [
       position: 1,
     },
     writes: true,
+    allowedStatuses: [409],
   },
-  { name: "listPeople", method: "GET", level: "administrator", input: undefined, writes: false },
+  {
+    name: "listPeople",
+    method: "GET",
+    level: "administrator",
+    input: undefined,
+    writes: false,
+    allowedStatuses: [200],
+  },
   {
     name: "changeAccess",
     method: "POST",
     level: "administrator",
     input: { userId: "user-pending", action: "revoke" },
     writes: true,
+    allowedStatuses: [200],
   },
 ];
 
@@ -194,6 +285,9 @@ function assertInventory() {
   const missingFromMatrix = [...builtFunctions].filter((name) => !declared.has(name)).sort();
   const missingFromBuild = [...declared].filter((name) => !builtFunctions.has(name)).sort();
 
+  expect(builtFunctionList.length, "Duplicate server function names in built server").toBe(
+    builtFunctions.size,
+  );
   expect(missingFromMatrix, `Built server functions missing from access matrix`).toEqual([]);
   expect(missingFromBuild, `Access matrix rows missing from built server`).toEqual([]);
   expect(matrix).toHaveLength(builtFunctions.size);
@@ -331,8 +425,10 @@ async function runMatrix(kind: ActorKind) {
       expect(response.status, `${kind} ${row.name}`).toBe(kind === "anonymous" ? 401 : 403);
       expect(await snapshot(app), `${kind} ${row.name} mutated the database`).toEqual(before);
     } else {
-      expect(response.status, `${kind} ${row.name}`).not.toBe(401);
-      expect(response.status, `${kind} ${row.name}`).not.toBe(403);
+      expect(
+        row.allowedStatuses,
+        `${kind} ${row.name} returned unexpected status ${response.status}`,
+      ).toContain(response.status);
     }
   }
 }
@@ -398,16 +494,36 @@ feature
   .when("outra pessoa chama as funções com identificadores privados da pessoa A")(
     async ({ app }) => {
       const foreignItemId = "00000000-0000-4000-8000-0000000000aa";
+      const foreignConversationId = "00000000-0000-4000-8000-0000000000ab";
+      const foreignMessageId = "00000000-0000-4000-8000-0000000000ac";
+      const foreignRunId = "00000000-0000-4000-8000-0000000000ad";
+      const foreignStepId = "00000000-0000-4000-8000-0000000000ae";
 
       await app.db.execute(sql`
         INSERT INTO context_item (id, company_id, owner_user_id, kind, author, text)
         VALUES (${foreignItemId}, (SELECT id FROM company LIMIT 1), 'user-approved', 'comment', 'person', 'nota privada da pessoa A')`);
 
-      return { app, foreignItemId };
+      await app.db.execute(sql`
+        INSERT INTO conversation (id, company_id, owner_user_id)
+        VALUES (${foreignConversationId}, (SELECT id FROM company LIMIT 1), 'user-approved')`);
+
+      await app.db.execute(sql`
+        INSERT INTO conversation_message (id, conversation_id, position, kind, text, view_at_send, turn_input)
+        VALUES (${foreignMessageId}, ${foreignConversationId}, 1, 'request', 'alterar raio', ${JSON.stringify(sampleView)}::jsonb, 'alterar raio')`);
+
+      await app.db.execute(sql`
+        INSERT INTO assistant_run (id, message_id, position, model_messages, outcome, reply)
+        VALUES (${foreignRunId}, ${foreignMessageId}, 1, '[]'::jsonb, 'awaitingConfirmation', 'Confirma a alteração?')`);
+
+      await app.db.execute(sql`
+        INSERT INTO assistant_step (id, run_id, position, action, kind, input, outcome, effect, confirmation)
+        VALUES (${foreignStepId}, ${foreignRunId}, 1, 'updateCompanyProfile', 'data', '{"radiusKm":40}'::jsonb, 'awaitingConfirmation', 'Alterar o raio para 40 km', 'pending')`);
+
+      return { app, foreignItemId, foreignStepId };
     },
   )
   .then("cada tentativa é recusada sem revelar se o identificador existe")(
-    async ({ app, foreignItemId }) => {
+    async ({ app, foreignItemId, foreignStepId }) => {
       const nonexistentId = "00000000-0000-4000-8000-000000000099";
       const callers = [actors!.approvedOther, actors!.administrator];
 
@@ -483,12 +599,14 @@ feature
         expect(sendForeign.status, `${caller.kind} sendMessage`).toBe(sendMissing.status);
         expect(normalize(await sendForeign.text())).toBe(normalize(await sendMissing.text()));
 
+        const beforeConfirm = await snapshot(app);
+
         const confirmForeign = await postServerFunction(app, "confirmChanges", {
           cookie: caller.cookie,
           data: {
-            answers: [{ stepId: foreignItemId, confirmed: true }],
+            answers: [{ stepId: foreignStepId, confirmed: true }],
             view: sampleView,
-            position: 1,
+            position: 2,
           },
           clientAddress: ownClientAddress(),
         });
@@ -498,13 +616,17 @@ feature
           data: {
             answers: [{ stepId: nonexistentId, confirmed: true }],
             view: sampleView,
-            position: 1,
+            position: 2,
           },
           clientAddress: ownClientAddress(),
         });
 
         expect(confirmForeign.status, `${caller.kind} confirmChanges`).toBe(confirmMissing.status);
+        expect(confirmForeign.status).toBe(409);
         expect(await confirmForeign.text()).toBe(await confirmMissing.text());
+        expect(await snapshot(app), `${caller.kind} confirmChanges mutated the database`).toEqual(
+          beforeConfirm,
+        );
 
         const ownContext = await getServerFunction(app, "getContext", { cookie: caller.cookie });
 
@@ -517,6 +639,12 @@ feature
       );
 
       expect(rows).toEqual([{ text: "nota privada da pessoa A" }]);
+
+      const { rows: stepRows } = await app.db.execute<{ confirmation: string | null }>(
+        sql`SELECT confirmation FROM assistant_step WHERE id = ${foreignStepId}`,
+      );
+
+      expect(stepRows).toEqual([{ confirmation: "pending" }]);
     },
   )
 
@@ -541,7 +669,14 @@ feature
 
     expect((await app.request("/api/analytics-config")).status).toBe(200);
     expect((await app.request("/api/auth/get-session")).status).toBe(200);
-    expect((await app.request("/api/auth/update-user", cookie)).status).toBe(404);
+
+    const updateUser = await fetch(`${app.origin}/api/auth/update-user`, {
+      method: "POST",
+      headers: { cookie, "content-type": "application/json", ...ownClientAddress() },
+      body: "{}",
+    });
+
+    expect(updateUser.status).toBe(404);
     expect((await app.request("/api/unknown", cookie)).status).toBe(404);
   })
 
@@ -570,13 +705,20 @@ feature
       if (row.level === "administrator") {
         expect(response.status, `read-only ${row.name}`).toBe(403);
         expect(await snapshot(app), `read-only ${row.name} mutated the database`).toEqual(before);
-      } else if (row.writes && row.name !== "signInAsGuest" && row.name !== "sendMessage") {
+      } else if (row.name === "getMyAccess") {
+        expect(response.status, `read-only ${row.name}`).toBe(200);
+        expect(await snapshot(app), `read-only ${row.name} mutated the database`).toEqual(before);
+      } else if (row.name === "signInAsGuest" || row.name === "sendMessage") {
+        expect(response.status, `read-only ${row.name}`).toBe(200);
+      } else if (row.writes) {
         expect(response.status, `read-only ${row.name}`).toBe(403);
         expect(await response.json()).toEqual({ error: "Esta instalação é só de leitura." });
         expect(await snapshot(app), `read-only ${row.name} mutated the database`).toEqual(before);
       } else {
-        expect(response.status, `read-only ${row.name}`).not.toBe(401);
-        expect(response.status, `read-only ${row.name}`).not.toBe(403);
+        expect(
+          row.allowedStatuses,
+          `read-only ${row.name} returned unexpected status ${response.status}`,
+        ).toContain(response.status);
       }
     }
 
