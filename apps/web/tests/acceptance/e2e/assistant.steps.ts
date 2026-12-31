@@ -3,7 +3,7 @@ import { createBdd, type DataTable } from "playwright-bdd";
 import { z } from "zod";
 import { addSessionCookies, signInWithFakeGoogle } from "../../support/testAuth.js";
 import { concursoId, insertLote } from "./discovery.steps.js";
-import { actorFor, ORIGIN } from "./support/actors.js";
+import { actorFor, attachCspMonitor, ORIGIN } from "./support/actors.js";
 import { database } from "./support/database.js";
 import {
   lastRefusalCacheControl,
@@ -79,6 +79,8 @@ export async function withLearnerPage<T>(
     baseURL: ORIGIN,
     extraHTTPHeaders: ownClientAddress(),
   });
+
+  await attachCspMonitor(context, "assistant-learner");
 
   try {
     await addSessionCookies(context, ORIGIN, cookies);

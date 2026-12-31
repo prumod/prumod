@@ -21,7 +21,18 @@ export default Alchemy.Stack(
   },
   Effect.gen(function* () {
     const entry = new URL("../../../apps/web/dist/server/worker.js", import.meta.url);
-    const entrySource = 'export { default } from "./server.js";\n';
+
+    const entrySource = [
+      'import handler from "./server.js";',
+      'import { wrapWorkerFetch } from "../../src/shared/api/securityHeaders.ts";',
+      "",
+      "export default {",
+      "  fetch(request) {",
+      "    return wrapWorkerFetch(handler, request);",
+      "  },",
+      "};",
+      "",
+    ].join("\n");
 
     if (!existsSync(entry) || readFileSync(entry, "utf8") !== entrySource) {
       writeFileSync(entry, entrySource);
