@@ -79,21 +79,9 @@ export class ReplayUnreadUseCase {
     const { recolhas, batches } = this.dependencies;
 
     for (const date of dates) {
-      const recolha = await recolhas.find(date);
-
-      if (recolha === undefined) continue;
-
       const batch = batches.open();
 
-      recolhas.recordRun(
-        {
-          publicationDate: date,
-          lastOutcome: recolha.lastOutcome,
-          lastRunAt: recolha.lastRunAt,
-          empreitadaAnuncios: await recolhas.countItems(date, "empreitada"),
-        },
-        batch,
-      );
+      recolhas.recordCount(date, await recolhas.countItems(date, "empreitada"), batch);
       await batch.commit();
     }
   }

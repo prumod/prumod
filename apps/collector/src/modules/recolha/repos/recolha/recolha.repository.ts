@@ -14,6 +14,7 @@ export interface RecolhaRepository {
   listPorLer(): Promise<RecolhaItemReadModel[]>;
   start(publicationDate: string, at: Date, batch: WriteBatch): void;
   saveItem(item: RecolhaItemReadModel, batch: WriteBatch): void;
-  recordRun(recolha: Omit<RecolhaReadModel, "closedAt">, batch: WriteBatch): void;
+  recordRun(recolha: Omit<RecolhaReadModel, "closedAt">, markedAt: Date, batch: WriteBatch): void;
+  recordCount(publicationDate: string, empreitadaAnuncios: number, batch: WriteBatch): void;
   closeBefore(publicationDate: string, at: Date, batch: WriteBatch): void;
 }

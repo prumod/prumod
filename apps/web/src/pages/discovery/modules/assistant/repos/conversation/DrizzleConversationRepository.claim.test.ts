@@ -176,4 +176,84 @@ describe("an intent waits for the claim it checks (review E, finding 1)", () => 
     expect(row.rows[0]).toEqual({ confirmation: "confirmed", applying: true });
     expect(claim.rows[0]?.until).toEqual(secondClaim);
   });
+
+  it("lets no successor replace the claim before saveConfirmation has committed", async () => {
+    const order: string[] = [];
+    const holder = await database.admin.connect();
+    const thirdClaim = new Date("2026-12-02T10:12:00Z");
+
+    try {
+      await holder.query("BEGIN");
+      await holder.query("SELECT 1 FROM conversation_message WHERE id = $1 FOR UPDATE", [
+        messageId,
+      ]);
+
+      const saved = repo
+        .saveConfirmation({
+          companyId,
+          ownerUserId,
+          messageId,
+          claimUntil: secondClaim,
+          run: {
+            id: randomUUID(),
+            position: 2,
+            modelMessages: [],
+            outcome: "completed",
+            reply: "Feito.",
+            createdAt: new Date("2026-12-02T10:08:00Z"),
+          },
+          steps: [],
+        })
+        .then((value) => {
+          order.push("confirmation");
+
+          return value;
+        });
+
+      await vi.waitFor(async () => expect(await waitingOn('insert into "assistant_run"')).toBe(1), {
+        timeout: 10_000,
+      });
+
+      const successor = repo
+        .claimRequest({
+          companyId,
+          ownerUserId,
+          usageDay: DAY,
+          now: new Date("2026-12-02T10:09:00Z"),
+          until: thirdClaim,
+        })
+        .then((value) => {
+          order.push("successor");
+
+          return value;
+        });
+
+      await vi.waitFor(
+        async () => {
+          const waiting = (await waitingOn('insert into "assistant_usage"')) === 1;
+
+          expect(waiting || order.includes("successor")).toBe(true);
+        },
+        { timeout: 10_000 },
+      );
+
+      expect(order).toEqual([]);
+
+      await holder.query("COMMIT");
+
+      expect((await saved).isOk).toBe(true);
+      expect(await successor).toBe(true);
+      expect(order).toEqual(["confirmation", "successor"]);
+    } finally {
+      await holder.query("ROLLBACK").catch(() => undefined);
+      holder.release();
+    }
+
+    const claim = await database.admin.query<{ until: Date }>(
+      "SELECT in_flight_until AS until FROM assistant_usage WHERE company_id = $1 AND user_id = $2",
+      [companyId, ownerUserId],
+    );
+
+    expect(claim.rows[0]?.until).toEqual(thirdClaim);
+  });
 });

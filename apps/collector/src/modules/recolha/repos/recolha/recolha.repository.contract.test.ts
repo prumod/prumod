@@ -56,6 +56,7 @@ function contract(name: string, createHarness: () => Promise<Harness>) {
         for (const date of ["2026-12-01", "2026-12-02"])
           harness.repository.recordRun(
             { publicationDate: date, lastOutcome: "ok", lastRunAt: morning, empreitadaAnuncios: 0 },
+            morning,
             batch,
           );
 
@@ -96,6 +97,7 @@ function contract(name: string, createHarness: () => Promise<Harness>) {
               lastRunAt: morning,
               empreitadaAnuncios: count,
             },
+            morning,
             batch,
           );
 
@@ -132,6 +134,7 @@ function contract(name: string, createHarness: () => Promise<Harness>) {
             lastRunAt: noon,
             empreitadaAnuncios: 3,
           },
+          morning,
           batch,
         ),
       );
@@ -142,6 +145,32 @@ function contract(name: string, createHarness: () => Promise<Harness>) {
         lastOutcome: "failed",
         lastRunAt: noon,
         empreitadaAnuncios: 3,
+        closedAt: null,
+      });
+    });
+
+    it("ignores a result whose run no longer holds the date, and a mark older than the date's", async () => {
+      await inBatch(harness, (batch) => harness.repository.start("2026-12-02", noon, batch));
+      await inBatch(harness, (batch) =>
+        harness.repository.recordRun(
+          {
+            publicationDate: "2026-12-02",
+            lastOutcome: "ok",
+            lastRunAt: noon,
+            empreitadaAnuncios: 9,
+          },
+          morning,
+          batch,
+        ),
+      );
+      await inBatch(harness, (batch) => harness.repository.start("2026-12-02", morning, batch));
+      await inBatch(harness, (batch) => harness.repository.recordCount("2026-12-02", 2, batch));
+
+      expect(await harness.repository.find("2026-12-02")).toEqual({
+        publicationDate: "2026-12-02",
+        lastOutcome: "failed",
+        lastRunAt: noon,
+        empreitadaAnuncios: 2,
         closedAt: null,
       });
     });
@@ -220,6 +249,7 @@ function contract(name: string, createHarness: () => Promise<Harness>) {
               lastRunAt: morning,
               empreitadaAnuncios: 0,
             },
+            morning,
             batch,
           );
           harness.repository.saveItem(item("419900001"), batch);
@@ -243,6 +273,7 @@ function contract(name: string, createHarness: () => Promise<Harness>) {
             lastRunAt: noon,
             empreitadaAnuncios: 1,
           },
+          morning,
           batch,
         ),
       );

@@ -98,12 +98,16 @@ export class CollectAnunciosUseCase {
       listing = await source.listToday();
     } catch (error) {
       if (!(error instanceof FeedUnavailable)) {
-        await this.recordRun(today, "failed", startedAt);
+        await this.recordRun(today, "failed", startedAt, startedAt);
 
         throw error;
       }
 
-      return this.finish(CollectionRun.next(started, { type: "feedUnavailable" }), startedAt);
+      return this.finish(
+        CollectionRun.next(started, { type: "feedUnavailable" }),
+        startedAt,
+        startedAt,
+      );
     }
 
     const { publicationDate } = listing;
@@ -121,6 +125,7 @@ export class CollectAnunciosUseCase {
           lastRunAt: before.lastRunAt,
           empreitadaAnuncios: before.empreitadaAnuncios,
         },
+        startedAt,
         opening,
       );
 
@@ -145,22 +150,27 @@ export class CollectAnunciosUseCase {
       porLerReasons: await recolhas.porLerReasons(publicationDate),
     });
 
-    const result = await this.finish(collected, clock.now());
+    const result = await this.finish(collected, clock.now(), startedAt);
 
     if (result.outcome === "ok") await listing.confirm();
 
     return result;
   }
 
-  private async finish(run: CollectionRun, at: Date): Promise<CollectionOutcome> {
+  private async finish(run: CollectionRun, at: Date, markedAt: Date): Promise<CollectionOutcome> {
     if (run.phase !== "finished") throw new Error(`A ${run.phase} collection run has no result`);
 
-    await this.recordRun(run.result.publicationDate, run.result.outcome, at);
+    await this.recordRun(run.result.publicationDate, run.result.outcome, at, markedAt);
 
     return run.result;
   }
 
-  private async recordRun(publicationDate: string, lastOutcome: "ok" | "failed", at: Date) {
+  private async recordRun(
+    publicationDate: string,
+    lastOutcome: "ok" | "failed",
+    at: Date,
+    markedAt: Date,
+  ) {
     const { recolhas, batches } = this.dependencies;
     const batch = batches.open();
 
@@ -171,6 +181,7 @@ export class CollectAnunciosUseCase {
         lastRunAt: at,
         empreitadaAnuncios: await recolhas.countItems(publicationDate, "empreitada"),
       },
+      markedAt,
       batch,
     );
     await batch.commit();

@@ -120,7 +120,7 @@ Applies to: `apps/web/tests/support/serverFunctions.ts`
 
 Start answers a plain «Forbidden» 403 to a request from another site, so such a request never reaches the application. The application's guard (`approvedContext`) adds an exact comparison with `APP_ORIGIN`. The tests therefore post to `localhost` while `APP_ORIGIN` is `127.0.0.1`: same-origin for Start, foreign for the application. The refusal comes before the body is read. A request without a body passes Start, so a request the guard lets through ends with 400 for the missing input.
 
-Applies to: `apps/web/tests/typical/integration/writeOriginOverHttp.test.ts`
+Applies to: `apps/web/tests/acceptance/integration/server-function-access.feature.test.ts`
 
 ### Seeded discovery data is saved only when a Given changed it
 
