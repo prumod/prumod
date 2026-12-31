@@ -1,7 +1,7 @@
 import { availableParallelism } from "node:os";
-import { defineConfig } from "vitest/config";
+import { configDefaults, defineConfig } from "vitest/config";
 import { gherkinFeaturePlugin } from "vitest-cucumber-context-mapper/vite";
-import { include } from "./scripts/test-boundaries.mjs";
+import { include, propertyTests } from "./scripts/test-boundaries.mjs";
 
 export default defineConfig({
   plugins: [gherkinFeaturePlugin()],
@@ -12,6 +12,7 @@ export default defineConfig({
     hookTimeout: 240_000,
     testTimeout: 15_000,
     include,
+    exclude: [...configDefaults.exclude, propertyTests],
     allowOnly: false,
   },
 });
