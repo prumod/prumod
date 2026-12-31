@@ -3,6 +3,8 @@ import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { verifyAssertion, type Assertion, type AssertionExpectation } from "./verifyAssertion.ts";
 
+const reporting = process.env.PROPERTY_REPORT === "1";
+
 const primaryKeyPair = generateKeyPairSync("ed25519");
 const foreignKeyPair = generateKeyPairSync("ed25519");
 
@@ -90,27 +92,39 @@ const scenarioArbitrary = expectationArbitrary.chain((expected) =>
   }),
 );
 
+function tokenFor(scenario: {
+  claims: Assertion;
+  usePrimaryKey: boolean;
+  tamperBody: boolean;
+  tamperSignature: boolean;
+  flipIndex: number;
+}): string {
+  const originalBody = Buffer.from(JSON.stringify(scenario.claims), "utf8");
+
+  const signer = scenario.usePrimaryKey ? primaryKeyPair.privateKey : foreignKeyPair.privateKey;
+
+  const originalSignature = sign(null, originalBody, signer);
+
+  const body = scenario.tamperBody ? flipOneByte(originalBody, scenario.flipIndex) : originalBody;
+
+  const signature = scenario.tamperSignature
+    ? flipOneByte(originalSignature, scenario.flipIndex)
+    : originalSignature;
+
+  return `${body.toString("base64url")}.${signature.toString("base64url")}`;
+}
+
+function outcomeOf(token: string, expected: AssertionExpectation): string {
+  const result = verifyAssertion(token, expected);
+
+  return result.isOk ? "accepted" : result.error;
+}
+
 describe("verifyAssertion properties", () => {
   it("accepts an assertion if and only if its signature is valid, all claims match, and it is before expiry", () => {
     fc.assert(
       fc.property(scenarioArbitrary, (scenario) => {
-        const originalBody = Buffer.from(JSON.stringify(scenario.claims), "utf8");
-
-        const signer = scenario.usePrimaryKey
-          ? primaryKeyPair.privateKey
-          : foreignKeyPair.privateKey;
-
-        const originalSignature = sign(null, originalBody, signer);
-
-        const body = scenario.tamperBody
-          ? flipOneByte(originalBody, scenario.flipIndex)
-          : originalBody;
-
-        const signature = scenario.tamperSignature
-          ? flipOneByte(originalSignature, scenario.flipIndex)
-          : originalSignature;
-
-        const token = `${body.toString("base64url")}.${signature.toString("base64url")}`;
+        const token = tokenFor(scenario);
         const result = verifyAssertion(token, scenario.expected);
 
         const signatureValid =
@@ -144,6 +158,14 @@ describe("verifyAssertion properties", () => {
         }
       }),
     );
+
+    if (reporting) {
+      fc.statistics(
+        scenarioArbitrary,
+        (scenario) => outcomeOf(tokenFor(scenario), scenario.expected),
+        { logger: console.log },
+      );
+    }
   });
 
   it("never accepts or throws on arbitrary or malformed token strings", () => {
@@ -172,5 +194,14 @@ describe("verifyAssertion properties", () => {
         expect(result.isOk).toBe(false);
       }),
     );
+
+    if (reporting) {
+      fc.statistics(
+        fc.tuple(malformedToken, expectationArbitrary),
+        ([token, expected]) =>
+          outcomeOf(token, { ...expected, publicKey: primaryKeyPair.publicKey }),
+        { logger: console.log },
+      );
+    }
   });
 });

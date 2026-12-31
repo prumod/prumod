@@ -13,5 +13,14 @@ export default defineConfig({
     hookTimeout: 240_000,
     testTimeout: 15_000,
     allowOnly: false,
+    coverage: {
+      include: [
+        "apps/assistant/src/assertion/verifyAssertion.ts",
+        "apps/web/src/pages/discovery/modules/assistant/useCases/**/*.ts",
+        "apps/web/src/pages/discovery/modules/assistant/repos/**/InMemory*.ts",
+      ],
+      exclude: ["**/*.test.ts", "**/*.controller.ts"],
+      reporter: [["text", { maxCols: 160 }]],
+    },
   },
 });
