@@ -879,6 +879,7 @@ describe("the fingerprint", () => {
       settings?: Readonly<Record<string, string>>;
       tools?: readonly string[];
       definitions?: { name: string; description: string; inputSchema: z.ZodType }[];
+      productionModel?: { modelId: string };
     } = {},
   ) {
     const sample = await turn("");
@@ -890,6 +891,7 @@ describe("the fingerprint", () => {
       view: sample.view,
       currentList: sample.currentList,
       definitions: overrides.definitions ?? [],
+      productionModel: overrides.productionModel ?? { modelId: "modelo-de-producao" },
       sentContext: overrides.sentContext ?? "",
       commentRequestLine: "(linha de teste)",
       harness: {
@@ -926,6 +928,12 @@ describe("the fingerprint", () => {
 
     expect(await fingerprintOf({ tools: ["read", "write"] })).not.toBe(base);
     expect(await fingerprintOf({ settings: { agent: "outro" } })).not.toBe(base);
+  });
+
+  it("changes with the production model settings", async () => {
+    expect(await fingerprintOf({ productionModel: { modelId: "outro" } })).not.toBe(
+      await fingerprintOf(),
+    );
   });
 
   it("changes with the tool definitions the assistant exposes", async () => {

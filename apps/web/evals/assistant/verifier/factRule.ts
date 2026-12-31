@@ -50,13 +50,23 @@ export function datesIn(text: string): readonly string[] {
   return [...numeric, ...written];
 }
 
+const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
+
+const PLACE_CODE = /\bcódigo \d+/gi;
+
+const NUMBER = /(\d+(?:[\s .]\d{3})*(?:,\d+)?)(?:\s+(milhões|milhão|mil)(?![\p{L}\p{N}]))?/gu;
+
 export function numbersIn(text: string): readonly number[] {
-  const withoutDates = DATE_PATTERNS.reduce((rest, pattern) => rest.replaceAll(pattern, " "), text);
+  const withoutDates = [UUID, ...DATE_PATTERNS].reduce(
+    (rest, pattern) => rest.replaceAll(pattern, " "),
+    text,
+  );
 
-  return [...withoutDates.matchAll(/\d+(?:[\s .]\d{3})*(?:,\d+)?/g)].map((match) => {
-    const grouped = match[0].replaceAll(/[\s .]/g, "").replace(",", ".");
+  return [...withoutDates.matchAll(NUMBER)].map((match) => {
+    const grouped = (match[1] ?? "").replaceAll(/[\s .]/g, "").replace(",", ".");
+    const scale = match[2] === undefined ? 1 : match[2] === "mil" ? 1_000 : 1_000_000;
 
-    return Number(grouped);
+    return Number(grouped) * scale;
   });
 }
 
@@ -70,7 +80,10 @@ export type FactEvidence = {
 };
 
 export function unsupportedFacts(reply: string, evidence: FactEvidence): readonly string[] {
-  const evidenceNumbers = new Set(numbersIn(evidence.text).flatMap(equivalentsOf));
+  const evidenceNumbers = new Set(
+    numbersIn(evidence.text.replaceAll(PLACE_CODE, " ")).flatMap(equivalentsOf),
+  );
+
   const evidenceDates = new Set(datesIn(evidence.text));
   const foldedEvidence = folded(evidence.text);
 

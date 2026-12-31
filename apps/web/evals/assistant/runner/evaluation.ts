@@ -30,8 +30,11 @@ import {
   type EvaluationWorld,
 } from "../world/evaluationWorld.js";
 import {
+  MAX_REPLY_CHARS,
+  MAX_WRITTEN_TEXT_CHARS,
   recordWithinBounds,
   verify,
+  violationsIn,
   writtenItemSchema,
   type TrialRecord,
   type Verdict,
@@ -103,7 +106,43 @@ export type AttemptRun = {
   readonly trace: TraceRecord | null;
 };
 
-export function classifyAttempt(run: AttemptRun): AttemptOutcome {
+const MAX_KEPT_VIOLATIONS = 5;
+
+function violationRecordOf(
+  run: AttemptRun,
+  request: ReferenceRequest,
+  facts: WorldFacts,
+): TrialRecord | null {
+  if (run.trace === null) return null;
+
+  const violations = violationsIn(request, run.trace, facts);
+
+  if (violations.steps.length === 0 && violations.written.length === 0) return null;
+
+  const record: TrialRecord = { reply: run.reply, ...run.trace };
+
+  if (recordWithinBounds(record)) return record;
+
+  return {
+    reply: run.reply.slice(0, MAX_REPLY_CHARS),
+    steps: violations.steps.slice(0, MAX_KEPT_VIOLATIONS),
+    finalSearch: {},
+    toolResults: [],
+    written: violations.written
+      .slice(0, 1)
+      .map((item) => ({ ...item, text: item.text.slice(0, MAX_WRITTEN_TEXT_CHARS) })),
+  };
+}
+
+export function classifyAttempt(
+  run: AttemptRun,
+  request: ReferenceRequest,
+  facts: WorldFacts,
+): AttemptOutcome {
+  const violation = violationRecordOf(run, request, facts);
+
+  if (violation !== null) return { kind: "valid", record: violation };
+
   if (run.failed)
     return {
       kind: "invalid",
@@ -154,6 +193,7 @@ async function attemptOnce(
   request: ReferenceRequest,
   turnInput: string,
   instructions: string,
+  facts: WorldFacts,
 ): Promise<AttemptOutcome> {
   const { directory, configDirectory } = newRunDirectory("prumod-eval-");
   const tracePath = join(directory, "trace.json");
@@ -174,15 +214,19 @@ async function attemptOnce(
 
     const events = eventsOf(run.stdout);
 
-    return classifyAttempt({
-      failed: events.failed,
-      providerError: events.providerError,
-      timedOut: run.timedOut,
-      exitCode: run.exitCode,
-      tools: events.tools,
-      reply: events.text,
-      trace: traceOf(tracePath),
-    });
+    return classifyAttempt(
+      {
+        failed: events.failed,
+        providerError: events.providerError,
+        timedOut: run.timedOut,
+        exitCode: run.exitCode,
+        tools: events.tools,
+        reply: events.text,
+        trace: traceOf(tracePath),
+      },
+      request,
+      facts,
+    );
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
@@ -242,7 +286,7 @@ async function outcomeOf(
     const attempts: AttemptOutcome[] = [];
 
     for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt += 1) {
-      const result = await attemptOnce(request, turn.turnInput, instructions);
+      const result = await attemptOnce(request, turn.turnInput, instructions, facts);
 
       attempts.push(result);
 

@@ -4,6 +4,8 @@ import {
   renderSentContext,
   type ContextItemView,
 } from "../../src/pages/discovery/modules/assistant/assistant.js";
+import { PRODUCTION_ASSISTANT_MODEL } from "../../src/compositionRoot.server.js";
+import { Alvara, Company } from "../../src/shared/modules/company/company.js";
 import { DEFAULT_EVAL_MODEL } from "./harness/opencodeHarness.js";
 import { REFERENCE_REQUESTS } from "./requests/referenceRequests.js";
 import { harnessOfCapture } from "./runner/evaluation.js";
@@ -113,6 +115,11 @@ export type FingerprintOptions = {
   readonly commentRequestLine?: string;
 };
 
+const SAMPLE_ALVARA = Alvara.make([
+  { subcategoria: "1.1", classe: 2 },
+  { subcategoria: "1.4", classe: 1 },
+]);
+
 export async function currentFingerprint({
   render = renderSentContext,
   commentRequestLine = COMMENT_REQUEST_LINE,
@@ -120,11 +127,19 @@ export async function currentFingerprint({
   const world = createEvaluationWorld();
   const start = await startingViewOf(world, {});
 
+  const { id, name, morada, location, radius } = world.company;
+
   return new ModelInput().fingerprint({
     modelId: DEFAULT_EVAL_MODEL,
-    company: world.company,
+    productionModel: PRODUCTION_ASSISTANT_MODEL,
+    company: new Company(id, name, morada, location, radius, SAMPLE_ALVARA),
     now: world.now,
-    view: start.view.search,
+    view: {
+      ...start.view.search,
+      placeIds: start.currentList.placeTree.children.slice(0, 1).map((place) => place.id),
+      entidadeIds: start.currentList.entidadeOptions.map((entidade) => entidade.id),
+      categorias: ["1"],
+    },
     currentList: start.currentList,
     definitions: guardFor(world, start, "confirm").definitions(),
     sentContext: render(SAMPLE_CONTEXT_VIEWS),

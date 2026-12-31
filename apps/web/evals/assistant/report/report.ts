@@ -32,6 +32,8 @@ import {
 } from "../verifier/verify.js";
 import { createEvaluationWorld } from "../world/evaluationWorld.js";
 
+const MAX_NAME_CHARS = 128;
+
 const stepSchema = z
   .object({
     action: z.string(),
@@ -85,7 +87,7 @@ const recordSchema = z.custom<TrialRecord>((value) => {
 
 const judgeSummarySchema = z
   .object({
-    model: z.string(),
+    model: z.string().max(MAX_NAME_CHARS),
     supported: z.number().int(),
     unsupported: z.number().int(),
     unknown: z.number().int(),
@@ -119,7 +121,7 @@ const reportSchema = z
   .object({
     fingerprint: z.string(),
     datasetHash: z.string(),
-    generatedAt: z.string(),
+    generatedAt: z.string().max(MAX_NAME_CHARS),
     model: z.string(),
     opencodeVersion: z.string(),
     judgeModel: z.string().nullable(),

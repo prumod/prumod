@@ -470,6 +470,24 @@ export class ModelInput {
     const rendered = JSON.stringify({
       modelId: input.modelId,
       instructions: this.instructions(),
+      historyTokenLimit: this.historyTokenLimit,
+      productionModel: input.productionModel,
+      compaction: {
+        request: this.summaryRequest(null, []),
+        summary: this.summaryMessages({
+          messageId: "amostra",
+          throughPosition: 1,
+          text: FINGERPRINT_REQUEST,
+        }),
+      },
+      answers: answersMessage(
+        (["cancelled", "naoConfirmada", "confirmed"] as const).flatMap((confirmation) =>
+          (["applied", "refused"] as const).map((outcome) =>
+            describeAnswer({ action: "amostra", confirmation, outcome, effect: "Efeito." }),
+          ),
+        ),
+        true,
+      ),
       tools: input.definitions.map((definition) => ({
         name: definition.name,
         description: definition.description,
@@ -504,6 +522,14 @@ export type ModelFingerprintInput = {
   readonly sentContext: string;
   readonly commentRequestLine: string;
   readonly harness: HarnessFingerprint;
+  readonly productionModel: ProductionModelFingerprint;
+};
+
+export type ProductionModelFingerprint = {
+  readonly modelId: string;
+  readonly maxOutputTokens?: number;
+  readonly summaryMaxOutputTokens?: number;
+  readonly callOptions?: string;
 };
 
 export type HarnessFingerprint = {

@@ -33,6 +33,8 @@ import {
 } from "./pages/discovery/modules/assistant/assistant.js";
 import {
   AiSdkAssistantRuntime,
+  MAX_OUTPUT_TOKENS,
+  SUMMARY_MAX_OUTPUT_TOKENS,
   AssistantOriginClient,
   type AssistantOriginSettings,
   DrizzleAssistantPreferenceRepository,
@@ -87,6 +89,13 @@ const DEFAULT_WORKERS_AI_MODEL = "@cf/openai/gpt-oss-120b";
 const ANTHROPIC_SETTINGS: AiSdkModelSettings = {
   callOptions: { anthropic: { effort: "low" } },
   cacheBreakpoint: { anthropic: { cacheControl: { type: "ephemeral" } } },
+};
+
+export const PRODUCTION_ASSISTANT_MODEL = {
+  modelId: DEFAULT_ANTHROPIC_MODEL,
+  maxOutputTokens: MAX_OUTPUT_TOKENS,
+  summaryMaxOutputTokens: SUMMARY_MAX_OUTPUT_TOKENS,
+  callOptions: JSON.stringify(ANTHROPIC_SETTINGS.callOptions),
 };
 
 export const SCRIPTED_MODEL_UNAVAILABLE_COOKIE = "prumod-test-model-unavailable";
