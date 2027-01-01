@@ -1,0 +1,25 @@
+('candidate', 'lot_class:B_LABEL_DIFFERS') 992
+('candidate', 'lot_class:CONSISTENT') 101248
+('candidate', 'lot_class:C_SUBLABEL_DIFFERS') 140
+('candidate', 'lot_class:D_EMBEDDED_DIFFERS') 294
+('candidate', 'lot_class:E_LABEL_OK_PLUS_OTHER') 42
+('candidate', 'lot_class:F_CADASTRAL') 89
+('candidate', 'lot_class:NO_REF') 77597
+('candidate', 'lots') 180402
+('candidate', 'notice_class:B_LABEL_DIFFERS') 133
+('candidate', 'notice_class:CONSISTENT') 11567
+('candidate', 'notice_class:C_SUBLABEL_DIFFERS') 20
+('candidate', 'notice_class:D_EMBEDDED_DIFFERS') 25
+('candidate', 'notice_class:E_LABEL_OK_PLUS_OTHER') 9
+('candidate', 'notice_class:F_CADASTRAL') 26
+('candidate', 'notice_class:NO_REF') 9245
+('candidate', 'notices') 27909
+('candidate', 'notices_flagged_BCDE') 171
+('candidate', 'notices_flagged_BCDEF') 193
+('candidate', 'notices_with_lots') 20639
+('candidate', 'pdf_has_LOT_id') 20639
+('candidate', 'pdf_lotes_sim') 20602
+('zero_sample', 'notices') 400
+YEAR 2024 {'lot_class:B_LABEL_DIFFERS': 256, 'lot_class:CONSISTENT': 23359, 'lot_class:C_SUBLABEL_DIFFERS': 44, 'lot_class:D_EMBEDDED_DIFFERS': 176, 'lot_class:E_LABEL_OK_PLUS_OTHER': 2, 'lot_class:F_CADASTRAL': 30, 'lot_class:NO_REF': 23799, 'lots': 47666, 'notice_class:B_LABEL_DIFFERS': 34, 'notice_class:CONSISTENT': 2923, 'notice_class:C_SUBLABEL_DIFFERS': 5, 'notice_class:D_EMBEDDED_DIFFERS': 12, 'notice_class:E_LABEL_OK_PLUS_OTHER': 2, 'notice_class:F_CADASTRAL': 10, 'notice_class:NO_REF': 2811, 'notices_flagged_BCDE': 50, 'notices_with_lots': 5633}
+YEAR 2025 {'lot_class:B_LABEL_DIFFERS': 364, 'lot_class:CONSISTENT': 42004, 'lot_class:C_SUBLABEL_DIFFERS': 44, 'lot_class:D_EMBEDDED_DIFFERS': 96, 'lot_class:E_LABEL_OK_PLUS_OTHER': 15, 'lot_class:F_CADASTRAL': 34, 'lot_class:NO_REF': 28574, 'lots': 71131, 'notice_class:B_LABEL_DIFFERS': 49, 'notice_class:CONSISTENT': 4632, 'notice_class:C_SUBLABEL_DIFFERS': 6, 'notice_class:D_EMBEDDED_DIFFERS': 5, 'notice_class:E_LABEL_OK_PLUS_OTHER': 4, 'notice_class:F_CADASTRAL': 10, 'notice_class:NO_REF': 3361, 'notices_flagged_BCDE': 59, 'notices_with_lots': 7951}
+YEAR 2026 {'lot_class:B_LABEL_DIFFERS': 372, 'lot_class:CONSISTENT': 35885, 'lot_class:C_SUBLABEL_DIFFERS': 52, 'lot_class:D_EMBEDDED_DIFFERS': 22, 'lot_class:E_LABEL_OK_PLUS_OTHER': 25, 'lot_class:F_CADASTRAL': 25, 'lot_class:NO_REF': 25224, 'lots': 61605, 'notice_class:B_LABEL_DIFFERS': 50, 'notice_class:CONSISTENT': 4012, 'notice_class:C_SUBLABEL_DIFFERS': 9, 'notice_class:D_EMBEDDED_DIFFERS': 8, 'notice_class:E_LABEL_OK_PLUS_OTHER': 3, 'notice_class:F_CADASTRAL': 6, 'notice_class:NO_REF': 3073, 'notices_flagged_BCDE': 62, 'notices_with_lots': 7055}
