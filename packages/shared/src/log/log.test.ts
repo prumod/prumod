@@ -53,4 +53,33 @@ describe("Log", () => {
       ],
     ]);
   });
+
+  it("redacts sensitive fields before writing them", () => {
+    const written = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    new Log({ email: "ana@example.invalid" }).error("request_failed", {
+      password: "database password",
+      apiKey: "fake-api-key",
+      cookie: "session=fake-cookie",
+      requestBody: "full request body",
+      requestId: "request-1",
+    });
+
+    expect(written).toHaveBeenCalledWith(
+      JSON.stringify({
+        event: "request_failed",
+        email: "[REDACTED]",
+        password: "[REDACTED]",
+        apiKey: "[REDACTED]",
+        cookie: "[REDACTED]",
+        requestBody: "[REDACTED]",
+        requestId: "request-1",
+      }),
+    );
+    expect(JSON.stringify(written.mock.calls)).not.toContain("database password");
+    expect(JSON.stringify(written.mock.calls)).not.toContain("fake-api-key");
+    expect(JSON.stringify(written.mock.calls)).not.toContain("fake-cookie");
+    expect(JSON.stringify(written.mock.calls)).not.toContain("ana@example.invalid");
+    expect(JSON.stringify(written.mock.calls)).not.toContain("full request body");
+  });
 });

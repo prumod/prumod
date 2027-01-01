@@ -2,8 +2,47 @@ export type LogFields = Readonly<
   Record<string, string | number | boolean | null | undefined | readonly string[]>
 >;
 
+const REDACTED = "[REDACTED]";
+
+const sensitiveFieldNames = new Set([
+  "apikey",
+  "authorization",
+  "body",
+  "cookie",
+  "email",
+  "password",
+  "payload",
+  "privatekey",
+  "secret",
+  "token",
+]);
+
+function isSensitiveField(name: string): boolean {
+  const normalized = name.replaceAll(/[^a-zA-Z0-9]/g, "").toLowerCase();
+
+  return [...sensitiveFieldNames].some(
+    (sensitive) =>
+      normalized === sensitive ||
+      normalized.startsWith(sensitive) ||
+      normalized.endsWith(sensitive),
+  );
+}
+
+function redactFields(fields: LogFields): LogFields {
+  return Object.fromEntries(
+    Object.entries(fields).map(([name, value]) => [
+      name,
+      isSensitiveField(name) ? REDACTED : value,
+    ]),
+  );
+}
+
 export class Log {
-  constructor(private readonly context: LogFields = {}) {}
+  private readonly context: LogFields;
+
+  constructor(context: LogFields = {}) {
+    this.context = redactFields(context);
+  }
 
   info(event: string, fields: LogFields = {}): void {
     console.log(this.line(event, fields));
@@ -18,7 +57,7 @@ export class Log {
   }
 
   private line(event: string, fields: LogFields): string {
-    return JSON.stringify({ event, ...this.context, ...fields });
+    return JSON.stringify({ event, ...this.context, ...redactFields(fields) });
   }
 }
 
