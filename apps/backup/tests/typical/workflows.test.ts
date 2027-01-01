@@ -26,6 +26,7 @@ type Workflow = { permissions?: Record<string, string>; jobs: Record<string, Job
 
 const root = fileURLToPath(new URL("../../../../", import.meta.url));
 const backupFile = join(root, ".github/workflows/daily-backup.yml");
+const collectFile = join(root, ".github/workflows/collect-environment.yml");
 const checksFile = join(root, ".github/workflows/checks.yml");
 
 const readText = (file: string) => readFileSync(file, "utf8");
@@ -39,6 +40,73 @@ const indexOfName = (steps: Step[], pattern: RegExp) =>
 
 const backup = loadWorkflow(backupFile);
 const backupJob = backup.jobs.backup;
+
+const healthcheckRequirement = (file: string) => {
+  const text = readText(file);
+
+  const step =
+    /- name: Require the Healthchecks\.io monitor\n(?<body>(?:        .+\n)+?)(?=      - name:)/.exec(
+      text,
+    )?.groups?.body ?? "";
+
+  const run = /        run: \|\n(?<script>(?:          .+\n)+)/.exec(step)?.groups?.script ?? "";
+
+  return { step, script: run.replace(/^          /gm, "") };
+};
+
+const failurePingScript = (file: string) =>
+  /- name: Report the failure to Healthchecks\.io\n[\s\S]*?\n        run: (?<script>.+)/.exec(
+    readText(file),
+  )?.groups?.script ?? "";
+
+describe("scheduled jobs require a dead-man's switch", () => {
+  test.each([
+    ["the collector workflow", collectFile],
+    ["the backup workflow", backupFile],
+  ])("%s requires its Healthchecks.io URL", (_, file) => {
+    const requirement = healthcheckRequirement(file);
+    expect(requirement.step).toContain("PING_URL: ${{ secrets.HEALTHCHECKS_PING_URL }}");
+    expect(requirement.script).toContain('if [[ -z "$PING_URL" ]]');
+
+    const run = (pingUrl: string) =>
+      spawnSync("bash", ["-euo", "pipefail", "-c", requirement.script], {
+        encoding: "utf8",
+        env: { ...process.env, PING_URL: pingUrl },
+      });
+
+    expect(run("https://hc.example/abc").status).toBe(0);
+    expect(run("").status).not.toBe(0);
+    expect(run("").stderr + run("").stdout).toContain("HEALTHCHECKS_PING_URL is required");
+  });
+});
+
+describe("scheduled job failures ping the dead-man's switch", () => {
+  test.each([collectFile, backupFile])("%s reports a failed run", (file) => {
+    const script = failurePingScript(file);
+    expect(script).toContain("${PING_URL%/}/fail");
+    const bin = mkdtempSync(join(tmpdir(), "healthcheck-fake-"));
+    const capture = join(bin, "curl-args");
+    writeFileSync(join(bin, "curl"), '#!/usr/bin/env bash\nprintf "%s\\n" "$*" > "$CAPTURE"\n');
+    chmodSync(join(bin, "curl"), 0o755);
+
+    try {
+      const result = spawnSync("bash", ["-euo", "pipefail", "-c", script], {
+        encoding: "utf8",
+        env: {
+          ...process.env,
+          CAPTURE: capture,
+          PATH: `${bin}:${process.env.PATH ?? ""}`,
+          PING_URL: "https://hc.example/monitor/",
+        },
+      });
+
+      expect(result.status).toBe(0);
+      expect(readFileSync(capture, "utf8")).toContain("https://hc.example/monitor/fail");
+    } finally {
+      rmSync(bin, { recursive: true, force: true });
+    }
+  });
+});
 
 describe("#497 the backup workflow keeps the data private in a public repository", () => {
   const steps = backupJob?.steps ?? [];

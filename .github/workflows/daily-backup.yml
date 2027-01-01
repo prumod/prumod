@@ -57,6 +57,14 @@ jobs:
           done
       - name: Install locked dependencies
         run: bun install --frozen-lockfile --ignore-scripts
+      - name: Require the Healthchecks.io monitor
+        env:
+          PING_URL: ${{ secrets.HEALTHCHECKS_PING_URL }}
+        run: |
+          if [[ -z "$PING_URL" ]]; then
+            echo "::error::HEALTHCHECKS_PING_URL is required for the scheduled backup."
+            exit 1
+          fi
       - name: Dump the database
         env:
           BACKUP_DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}

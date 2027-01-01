@@ -60,6 +60,14 @@ jobs:
           bun-version: "1.3.14"
       - name: Install locked dependencies
         run: bun install --frozen-lockfile --ignore-scripts
+      - name: Require the Healthchecks.io monitor
+        env:
+          PING_URL: ${{ secrets.HEALTHCHECKS_PING_URL }}
+        run: |
+          if [[ -z "$PING_URL" ]]; then
+            echo "::error::HEALTHCHECKS_PING_URL is required for the scheduled collector."
+            exit 1
+          fi
       - name: Collect
         env:
           DATABASE_URL: ${{ secrets.COLLECTOR_DATABASE_URL }}
