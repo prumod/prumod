@@ -1,14 +1,9 @@
 import { Toolbar, ToolbarButton } from "@ui-sdk/react/toolbar";
-import { useEffect, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { CommentedMark } from "./context/commentedMark.js";
 import { PlacesMap } from "./placesMap/placesMap.js";
 import { PlacesMapViewModel } from "../viewModels/placesMap.viewModel.js";
-import {
-  isPlaceChecked,
-  leafCountOf,
-  pathTo,
-  placeLabelOf,
-} from "../../../shared/modules/discovery/discovery.js";
+import { leafCountOf, pathTo, placeLabelOf } from "../../../shared/modules/discovery/discovery.js";
 import type { PlaceNode } from "../../../shared/modules/discovery/discovery.js";
 
 export type PlacesFilterProps = {
@@ -45,15 +40,18 @@ function countTextOf(node: PlaceNode) {
 function PlaceRows(props: {
   node: PlaceNode;
   parent?: PlaceNode;
-  tree: PlaceNode;
-  selection: readonly string[];
+  selectedIds: ReadonlySet<string>;
+  ancestorChecked: boolean;
+  isRoot: boolean;
   commented: ReadonlySet<string>;
   onToggle: (placeId: string) => void;
 }) {
-  const { node, parent, tree, selection, commented, onToggle } = props;
+  const { node, parent, selectedIds, ancestorChecked, isRoot, commented, onToggle } = props;
+  const checked = isRoot ? selectedIds.has(node.id) : ancestorChecked || selectedIds.has(node.id);
+  const childAncestorChecked = isRoot ? false : checked;
 
   const shown = node.children.filter(
-    (child) => child.lotes > 0 || isPlaceChecked(tree, selection, child.id),
+    (child) => child.lotes > 0 || childAncestorChecked || selectedIds.has(child.id),
   );
 
   return (
@@ -63,7 +61,7 @@ function PlaceRows(props: {
           type="checkbox"
           aria-label={placeLabelOf(node, parent)}
           className="m-0 w-auto p-0 accent-accent"
-          checked={isPlaceChecked(tree, selection, node.id)}
+          checked={checked}
           onChange={() => onToggle(node.id)}
         />
         <span>
@@ -79,8 +77,9 @@ function PlaceRows(props: {
               key={child.id}
               node={child}
               parent={node}
-              tree={tree}
-              selection={selection}
+              selectedIds={selectedIds}
+              ancestorChecked={childAncestorChecked}
+              isRoot={false}
               commented={commented}
               onToggle={onToggle}
             />
@@ -91,7 +90,7 @@ function PlaceRows(props: {
   );
 }
 
-export function PlacesFilter(props: PlacesFilterProps) {
+export const PlacesFilter = memo(function PlacesFilter(props: PlacesFilterProps) {
   const [open, setOpen] = useState(false);
   const container = useRef<HTMLElement>(null);
 
@@ -120,15 +119,34 @@ export function PlacesFilter(props: PlacesFilterProps) {
   const { tree, company, applied, selection, commented, onToggle, onApply, onComment, onRemove } =
     props;
 
-  const names = applied.flatMap((id) => {
-    const path = pathTo(tree, id);
+  const selectedIds = useMemo(() => new Set(selection), [selection]);
 
-    if (path === undefined) return [];
+  const mapViewModel = useMemo(
+    () =>
+      open
+        ? PlacesMapViewModel.fromDomain({
+            tree,
+            location: company.location,
+            radiusKm: company.radiusKm,
+            selection,
+          })
+        : null,
+    [open, tree, company.location, company.radiusKm, selection],
+  );
 
-    const place = path[path.length - 1]!;
+  const names = useMemo(
+    () =>
+      applied.flatMap((id) => {
+        const path = pathTo(tree, id);
 
-    return [placeLabelOf(place, path[path.length - 2])];
-  });
+        if (path === undefined) return [];
+
+        const place = path[path.length - 1]!;
+
+        return [placeLabelOf(place, path[path.length - 2])];
+      }),
+    [tree, applied],
+  );
 
   return (
     <section aria-label="Locais" ref={container} className="relative mb-4 grid gap-2">
@@ -167,23 +185,21 @@ export function PlacesFilter(props: PlacesFilterProps) {
           aria-label="Escolher locais"
           className="absolute top-full left-0 z-40 mt-1 grid max-h-[80vh] w-[min(44rem,100%)] gap-2 overflow-y-auto rounded-[10px] border border-line bg-panel p-3 shadow-[0_4px_16px_var(--shadow)]"
         >
-          <PlacesMap
-            map={PlacesMapViewModel.fromDomain({
-              tree,
-              location: company.location,
-              radiusKm: company.radiusKm,
-              selection,
-            })}
-            location={company.location}
-            companyLabel={company.label}
-            onToggle={onToggle}
-          />
+          {mapViewModel === null ? null : (
+            <PlacesMap
+              map={mapViewModel}
+              location={company.location}
+              companyLabel={company.label}
+              onToggle={onToggle}
+            />
+          )}
           <div className="max-h-96 overflow-y-auto">
             <ul className="grid list-none gap-0.5 text-xs">
               <PlaceRows
                 node={tree}
-                tree={tree}
-                selection={selection}
+                selectedIds={selectedIds}
+                ancestorChecked={false}
+                isRoot={true}
                 commented={commented}
                 onToggle={onToggle}
               />
@@ -214,4 +230,4 @@ export function PlacesFilter(props: PlacesFilterProps) {
       )}
     </section>
   );
-}
+});

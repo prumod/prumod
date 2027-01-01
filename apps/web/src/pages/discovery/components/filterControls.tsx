@@ -6,7 +6,7 @@ import {
   AutocompleteList,
 } from "@ui-sdk/react/autocomplete";
 import { Toggle, ToggleGroup } from "@ui-sdk/react/toggle";
-import { useState } from "react";
+import { memo, useState } from "react";
 import type { CategoriaOfCpv } from "@prumod/shared/categorias";
 import {
   DiscoveryView,
@@ -210,13 +210,32 @@ function ValorEndField(props: {
 
 export type ViewChange = (latest: DiscoveryView) => DiscoveryView;
 
-export function FilterControls(props: {
+type FilterControlsProps = {
   search: DiscoverySearch;
   radiusKm: number;
   entidadeOptions: readonly EntidadeOption[];
   categoriaOptions: readonly CategoriaOfCpv[];
   onChange: (change: ViewChange) => void;
-}) {
+};
+
+function sameFilterControlsProps(prev: FilterControlsProps, next: FilterControlsProps) {
+  return (
+    prev.radiusKm === next.radiusKm &&
+    prev.entidadeOptions === next.entidadeOptions &&
+    prev.categoriaOptions === next.categoriaOptions &&
+    prev.onChange === next.onChange &&
+    prev.search.distanceKm === next.search.distanceKm &&
+    prev.search.publicationDate === next.search.publicationDate &&
+    prev.search.deadline === next.search.deadline &&
+    prev.search.estado === next.search.estado &&
+    prev.search.valor === next.search.valor &&
+    prev.search.entidadeIds === next.search.entidadeIds &&
+    prev.search.categorias === next.search.categorias &&
+    prev.search.sort === next.search.sort
+  );
+}
+
+export const FilterControls = memo(function FilterControls(props: FilterControlsProps) {
   const { search, radiusKm, entidadeOptions, categoriaOptions, onChange } = props;
   const radius = radiusKm;
   const [km, setKm] = useMirrored(Math.min(search.distanceKm ?? radiusKm, radiusKm));
@@ -526,4 +545,4 @@ export function FilterControls(props: {
       </div>
     </form>
   );
-}
+}, sameFilterControlsProps);

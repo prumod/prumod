@@ -1,6 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getRouteApi, useRouter } from "@tanstack/react-router";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AssistantOptions } from "./components/assistantOptions.js";
 import { AssistantPanel, type AssistantViewChange } from "./components/assistantPanel.js";
 import { ComparisonPanel } from "./components/comparisonPanel.js";
@@ -18,6 +18,7 @@ import { LoteTableView } from "./components/loteTable.js";
 import type { TableSelection } from "./components/loteTable.js";
 import { SelectionBar } from "./components/selection/selectionBar.js";
 import { SelectionGestures } from "./components/selection/SelectionGestures.js";
+import type { LoteSelection, Modifiers } from "./components/selection/SelectionGestures.js";
 import { listingStatusOf } from "./listingStatus.js";
 import { useKeepFiltersOnBack } from "./useKeepFiltersOnBack.js";
 import {
@@ -31,6 +32,7 @@ import {
   LoteComparison,
   discoverySearchSchema,
 } from "../../shared/modules/discovery/discovery.js";
+import type { LoteList } from "../../shared/modules/discovery/discovery.js";
 import {
   ConcursoPanelViewModel,
   concursoRefusalText,
@@ -54,6 +56,8 @@ type Commenting = "lotes" | "places";
 const route = getRouteApi("/");
 
 const comparisonSizeNotice = "Comparar aceita 2 a 4 lotes";
+
+const emptyGroups: LoteList["groups"] = [];
 
 const listingQuery = (listing: ReturnType<typeof DiscoveryView.listing>) => ({
   queryKey: ["listLotes", listing] as const,
@@ -84,19 +88,35 @@ export function DiscoveryPage() {
   const writable = stage?.readOnly === false;
   const demo = stage?.demoAssistant === true;
 
-  const view = DiscoveryView.make({
-    distanceKm,
-    publicationDate,
-    deadline,
-    estado,
-    valor,
-    entidadeIds,
-    categorias,
-    placeIds,
-    sort,
-    consultaId,
-    comparisonLoteIds,
-  });
+  const view = useMemo(
+    () =>
+      DiscoveryView.make({
+        distanceKm,
+        publicationDate,
+        deadline,
+        estado,
+        valor,
+        entidadeIds,
+        categorias,
+        placeIds,
+        sort,
+        consultaId,
+        comparisonLoteIds,
+      }),
+    [
+      distanceKm,
+      publicationDate,
+      deadline,
+      estado,
+      valor,
+      entidadeIds,
+      categorias,
+      placeIds,
+      sort,
+      consultaId,
+      comparisonLoteIds,
+    ],
+  );
 
   const [selection, setRawSelection] = useState<readonly string[]>([]);
 
@@ -104,22 +124,9 @@ export function DiscoveryPage() {
 
   const selectionChanges = useRef(0);
 
-  function setSelection(next: readonly string[]) {
-    selectionChanges.current += 1;
-    setRawSelection(next);
-  }
-
-  function setLoteSelection(next: typeof rawLoteSelection) {
-    selectionChanges.current += 1;
-
-    if (!sameLotes(next, rawLoteSelection)) setNotice(null);
-
-    setRawLoteSelection(next);
-  }
-
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
 
-  const listing = DiscoveryView.listing(view);
+  const listing = useMemo(() => DiscoveryView.listing(view), [view]);
 
   const result = useQuery({
     ...listingQuery(listing),
@@ -165,23 +172,36 @@ export function DiscoveryPage() {
     onError: () => setRefusal("Não foi possível guardar a categoria do lote."),
   });
 
-  const setCategoria: SetCategoria = (loteId, next) => categoria.mutate([loteId, next]);
+  const mutateCategoria = categoria.mutate;
+
+  const setCategoria = useCallback<SetCategoria>(
+    (loteId, next) => mutateCategoria([loteId, next]),
+    [mutateCategoria],
+  );
 
   const outcome = consulta.data;
   const comparisonOutcome = comparison.data;
+  const list = result.data?.list;
+  const profile = result.data?.profile;
+  const groups = list?.groups ?? emptyGroups;
 
-  const groups = result.data?.list.groups ?? [];
-
-  const gestures = new SelectionGestures(
-    groups
-      .filter((group) => expanded.has(group.concursoId))
-      .flatMap((group) => group.lotes.map((lote) => lote.id)),
+  const gestures = useMemo(
+    () =>
+      new SelectionGestures(
+        groups
+          .filter((group) => expanded.has(group.concursoId))
+          .flatMap((group) => group.lotes.map((lote) => lote.id)),
+      ),
+    [groups, expanded],
   );
 
-  const loteSelection =
-    result.data === undefined || result.isPlaceholderData
-      ? rawLoteSelection
-      : gestures.prune(rawLoteSelection);
+  const loteSelection = useMemo(
+    () =>
+      result.data === undefined || result.isPlaceholderData
+        ? rawLoteSelection
+        : gestures.prune(rawLoteSelection),
+    [result.data, result.isPlaceholderData, gestures, rawLoteSelection],
+  );
 
   useEffect(() => {
     if (loteSelection === rawLoteSelection) return;
@@ -233,19 +253,46 @@ export function DiscoveryPage() {
     });
   }, [comparisonOutcome, comparison.isFetching, comparisonKey, navigate]);
 
-  const liveTree = result.data?.list.placeTree;
-  const ticked = liveTree === undefined ? selection : prunePlaces(liveTree, selection);
+  const liveTree = list?.placeTree;
 
-  const shown = DiscoveryView.of(view.search, {
-    loteIds: loteSelection.loteIds,
-    placeIds: ticked,
+  const ticked = useMemo(
+    () => (liveTree === undefined ? selection : prunePlaces(liveTree, selection)),
+    [liveTree, selection],
+  );
+
+  const shown = useMemo(
+    () =>
+      DiscoveryView.of(view.search, {
+        loteIds: loteSelection.loteIds,
+        placeIds: ticked,
+      }),
+    [view.search, loteSelection.loteIds, ticked],
+  );
+
+  const latest = useRef({
+    view,
+    shown,
+    groups,
+    gestures,
+    loteSelection,
+    rawLoteSelection,
+    liveTree,
+    ticked,
   });
 
-  const liveShown = useRef(shown);
   const mounted = useRef(true);
 
-  useEffect(() => {
-    liveShown.current = shown;
+  useLayoutEffect(() => {
+    latest.current = {
+      view,
+      shown,
+      groups,
+      gestures,
+      loteSelection,
+      rawLoteSelection,
+      liveTree,
+      ticked,
+    };
   });
 
   useKeepFiltersOnBack(shown);
@@ -258,111 +305,312 @@ export function DiscoveryPage() {
     };
   }, []);
 
+  const setSelection = useCallback((next: readonly string[]) => {
+    selectionChanges.current += 1;
+    setRawSelection(next);
+  }, []);
+
+  const setLoteSelection = useCallback((next: LoteSelection) => {
+    if (next === latest.current.rawLoteSelection) return;
+
+    selectionChanges.current += 1;
+
+    if (!sameLotes(next, latest.current.rawLoteSelection)) setNotice(null);
+
+    setRawLoteSelection(next);
+  }, []);
+
+  const change = useCallback(
+    (apply: ViewChange) => {
+      const currentView = latest.current.view;
+
+      void navigate({
+        search: (current) => apply(DiscoveryView.make(current)).search,
+        replace: DiscoveryView.historyModeFor(apply(currentView), currentView) === "replace",
+        resetScroll: false,
+      });
+    },
+    [navigate],
+  );
+
+  const showsListingOf = useCallback(
+    (target: DiscoveryView) => {
+      const reached = discoverySearchSchema.safeParse(
+        router.parseLocation(router.history.location).search,
+      );
+
+      return reached.success && DiscoveryView.sameListing(DiscoveryView.make(reached.data), target);
+    },
+    [router],
+  );
+
+  const showAssistantView = useCallback(
+    async ({ view: next, screen }: AssistantViewChange) => {
+      setRefusal(null);
+      setComparisonRefusal(null);
+      setNotice(null);
+      selectionChanges.current += 1;
+
+      const started = selectionChanges.current;
+
+      for (const step of DiscoveryView.historyStepsTo(next, latest.current.shown)) {
+        await navigate({
+          search: step.search,
+          replace: step.replace,
+          resetScroll: false,
+        });
+      }
+
+      const selected = new Set(next.selection.loteIds);
+
+      if (selected.size > 0) {
+        const listed = await queryClient
+          .ensureQueryData(listingQuery(DiscoveryView.listing(next)))
+          .catch(() => null);
+
+        if (selectionChanges.current !== started || !showsListingOf(next)) return;
+
+        const holding = new Set(
+          (listed?.list.groups ?? [])
+            .filter((group) => group.lotes.some((lote) => selected.has(lote.id)))
+            .map((group) => group.concursoId),
+        );
+
+        setExpanded((current) => new Set([...current, ...holding]));
+      }
+
+      setLoteSelection(SelectionGestures.of(next.selection.loteIds));
+      setSelection(next.selection.placeIds);
+
+      if (screen === "empresa") await navigate({ to: "/empresa" });
+    },
+    [navigate, queryClient, showsListingOf, setLoteSelection, setSelection],
+  );
+
+  const openConcurso = useCallback(
+    (concursoId: string) => {
+      setRefusal(null);
+      setNotice(null);
+      change((current) => DiscoveryView.openConcurso(current, concursoId));
+    },
+    [change],
+  );
+
+  const openComparison = useCallback(
+    (loteIds: readonly string[]) => {
+      setComparisonRefusal(null);
+      setNotice(null);
+      setLoteSelection(SelectionGestures.clear(latest.current.loteSelection));
+      change((current) => DiscoveryView.withComparison(current, loteIds));
+    },
+    [change, setLoteSelection],
+  );
+
+  const openSelected = useCallback(() => {
+    const { loteSelection: currentSelection, groups: currentGroups } = latest.current;
+    const [only, ...others] = currentSelection.loteIds;
+    const group = currentGroups.find((each) => each.lotes.some((lote) => lote.id === only));
+
+    if (group === undefined || others.length > 0) return;
+
+    setLoteSelection(SelectionGestures.clear(currentSelection));
+    openConcurso(group.concursoId);
+  }, [openConcurso, setLoteSelection]);
+
+  const compareSelected = useCallback(() => {
+    const { loteSelection: currentSelection, groups: currentGroups } = latest.current;
+
+    const inTableOrder = currentGroups
+      .flatMap((group) => group.lotes.map((lote) => lote.id))
+      .filter((id) => currentSelection.loteIds.includes(id));
+
+    const candidate = LoteComparison.make.result(inTableOrder);
+
+    if (candidate.isOk) {
+      openComparison(candidate.value.loteIds);
+
+      return;
+    }
+
+    setNotice(comparisonSizeNotice);
+  }, [openComparison]);
+
+  const handleTableClick = useCallback(
+    (loteId: string, modifiers: Modifiers) => {
+      setLoteSelection(
+        latest.current.gestures.click(latest.current.loteSelection, loteId, modifiers),
+      );
+    },
+    [setLoteSelection],
+  );
+
+  const handleTableFocus = useCallback(
+    (loteId: string) => {
+      setLoteSelection(latest.current.gestures.focus(latest.current.loteSelection, loteId));
+    },
+    [setLoteSelection],
+  );
+
+  const handleTableKey = useCallback(
+    (key: string, modifiers: Modifiers) => {
+      const { loteSelection: currentSelection, gestures: currentGestures } = latest.current;
+
+      if (key === "Enter") {
+        if (currentSelection.loteIds.length > 1) compareSelected();
+        else openSelected();
+
+        return true;
+      }
+
+      const next = currentGestures.key(currentSelection, key, modifiers);
+
+      if (next === null) return false;
+
+      setLoteSelection(next);
+
+      return true;
+    },
+    [compareSelected, openSelected, setLoteSelection],
+  );
+
+  const handleTableDoubleClick = useCallback(
+    (concursoId: string) => {
+      setLoteSelection(SelectionGestures.clear(latest.current.loteSelection));
+      openConcurso(concursoId);
+    },
+    [openConcurso, setLoteSelection],
+  );
+
+  const handleToggleGroup = useCallback((concursoId: string) => {
+    setExpanded((current) =>
+      current.has(concursoId)
+        ? new Set([...current].filter((id) => id !== concursoId))
+        : new Set([...current, concursoId]),
+    );
+  }, []);
+
+  const handleCommentPlaces = useCallback(() => setCommenting("places"), []);
+
+  const handleTogglePlace = useCallback(
+    (placeId: string) => {
+      const currentTree = latest.current.liveTree;
+
+      if (currentTree === undefined) return;
+
+      setSelection(togglePlace(currentTree, latest.current.ticked, placeId));
+    },
+    [setSelection],
+  );
+
+  const handleApplyPlaces = useCallback(() => {
+    const chosen = latest.current.ticked;
+
+    change((current) => DiscoveryView.filterByPlaces(current, chosen));
+    setSelection([]);
+  }, [change, setSelection]);
+
+  const handleRemovePlaces = useCallback(
+    () => change((current) => DiscoveryView.filterByPlaces(current, [])),
+    [change],
+  );
+
+  const getView = useCallback(() => latest.current.shown, []);
+
+  const table = useMemo(
+    () => (list === undefined ? null : LoteTableViewModel.fromDomain(list)),
+    [list],
+  );
+
+  const commentedLoteIds = useMemo(
+    () => new Set(context.data?.marks.loteIds),
+    [context.data?.marks.loteIds],
+  );
+
+  const commentedPlaceIds = useMemo(
+    () => new Set(context.data?.marks.placeIds),
+    [context.data?.marks.placeIds],
+  );
+
+  const company = useMemo(
+    () =>
+      profile === undefined
+        ? null
+        : {
+            label: profile.locationLabel,
+            location: profile.location,
+            radiusKm: profile.radiusKm,
+          },
+    [profile],
+  );
+
+  const selectedLoteIds = useMemo(() => new Set(loteSelection.loteIds), [loteSelection.loteIds]);
+
+  const tableSelection = useMemo<TableSelection>(
+    () => ({
+      selected: selectedLoteIds,
+      focus: loteSelection.focus,
+      expanded,
+      onClick: handleTableClick,
+      onFocus: handleTableFocus,
+      onKey: handleTableKey,
+      onDoubleClick: handleTableDoubleClick,
+      onToggleGroup: handleToggleGroup,
+    }),
+    [
+      selectedLoteIds,
+      loteSelection.focus,
+      expanded,
+      handleTableClick,
+      handleTableFocus,
+      handleTableKey,
+      handleTableDoubleClick,
+      handleToggleGroup,
+    ],
+  );
+
+  const consultaPanel = useMemo(
+    () =>
+      consultaId !== undefined && outcome?.outcome === "shown"
+        ? ConcursoPanelViewModel.fromDomain(outcome.concurso)
+        : null,
+    [consultaId, outcome],
+  );
+
+  const comparisonPanel = useMemo(
+    () =>
+      comparisonLoteIds !== undefined && comparisonOutcome?.outcome === "shown"
+        ? ComparisonViewModel.fromDomain(comparisonOutcome.lotes)
+        : null,
+    [comparisonLoteIds, comparisonOutcome],
+  );
+
   const listingState = listingStatusOf(result);
 
   if (listingState === "loading") return <p>A carregar os lotes…</p>;
 
-  if (listingState === "failed" || result.data === undefined)
+  if (listingState === "failed" || result.data === undefined || table === null || company === null)
     return <p role="alert">Não foi possível carregar os lotes.</p>;
-
-  const table = LoteTableViewModel.fromDomain(result.data.list);
 
   const tree = result.data.list.placeTree;
 
-  function change(apply: ViewChange) {
-    void navigate({
-      search: (latest) => apply(DiscoveryView.make(latest)).search,
-      replace: DiscoveryView.historyModeFor(apply(view), view) === "replace",
-      resetScroll: false,
-    });
-  }
+  const selectedLoteLabels =
+    commenting === "lotes"
+      ? groups.flatMap((group) =>
+          group.lotes
+            .filter((lote) => loteSelection.loteIds.includes(lote.id))
+            .map((lote) => `Lote ${lote.numero} de «${group.titulo}»`),
+        )
+      : [];
 
-  async function showAssistantView({ view: next, screen }: AssistantViewChange) {
-    setRefusal(null);
-    setComparisonRefusal(null);
-    setNotice(null);
-    selectionChanges.current += 1;
+  const tickedPlaceLabels =
+    commenting === "places"
+      ? ticked.map((id) => {
+          const path = pathTo(tree, id);
+          const place = path?.at(-1);
 
-    const started = selectionChanges.current;
-
-    for (const step of DiscoveryView.historyStepsTo(next, shown)) {
-      await navigate({
-        search: step.search,
-        replace: step.replace,
-        resetScroll: false,
-      });
-    }
-
-    const selected = new Set(next.selection.loteIds);
-
-    if (selected.size > 0) {
-      const listed = await queryClient
-        .ensureQueryData(listingQuery(DiscoveryView.listing(next)))
-        .catch(() => null);
-
-      if (selectionChanges.current !== started || !showsListingOf(next)) return;
-
-      const holding = new Set(
-        (listed?.list.groups ?? [])
-          .filter((group) => group.lotes.some((lote) => selected.has(lote.id)))
-          .map((group) => group.concursoId),
-      );
-
-      setExpanded((current) => new Set([...current, ...holding]));
-    }
-
-    setLoteSelection(SelectionGestures.of(next.selection.loteIds));
-    setSelection(next.selection.placeIds);
-
-    if (screen === "empresa") await navigate({ to: "/empresa" });
-  }
-
-  function showsListingOf(view: DiscoveryView) {
-    const reached = discoverySearchSchema.safeParse(
-      router.parseLocation(router.history.location).search,
-    );
-
-    return reached.success && DiscoveryView.sameListing(DiscoveryView.make(reached.data), view);
-  }
-
-  function openConcurso(concursoId: string) {
-    setRefusal(null);
-    setNotice(null);
-    change((latest) => DiscoveryView.openConcurso(latest, concursoId));
-  }
-
-  function openComparison(loteIds: readonly string[]) {
-    setComparisonRefusal(null);
-    setNotice(null);
-    setLoteSelection(SelectionGestures.clear(loteSelection));
-    change((latest) => DiscoveryView.withComparison(latest, loteIds));
-  }
-
-  function openSelected() {
-    const [only, ...others] = loteSelection.loteIds;
-    const group = groups.find((each) => each.lotes.some((lote) => lote.id === only));
-
-    if (group === undefined || others.length > 0) return;
-
-    setLoteSelection(SelectionGestures.clear(loteSelection));
-    openConcurso(group.concursoId);
-  }
-
-  const commentedLoteIds = new Set(context.data?.marks.loteIds);
-  const commentedPlaceIds = new Set(context.data?.marks.placeIds);
-
-  const selectedLoteLabels = groups.flatMap((group) =>
-    group.lotes
-      .filter((lote) => loteSelection.loteIds.includes(lote.id))
-      .map((lote) => `Lote ${lote.numero} de «${group.titulo}»`),
-  );
-
-  const tickedPlaceLabels = ticked.map((id) => {
-    const path = pathTo(tree, id);
-    const place = path?.at(-1);
-
-    return place === undefined ? id : placeLabelOf(place, path?.at(-2));
-  });
+          return place === undefined ? id : placeLabelOf(place, path?.at(-2));
+        })
+      : [];
 
   async function sendComment(target: Commenting, text: string) {
     const sent = shown;
@@ -382,7 +630,7 @@ export function DiscoveryPage() {
 
     const reply = replied.value;
 
-    const toShow = mounted.current ? commentReplyToShow(reply, sent, liveShown.current) : null;
+    const toShow = mounted.current ? commentReplyToShow(reply, sent, latest.current.shown) : null;
 
     if (target === "lotes") setLoteSelection(SelectionGestures.clear(loteSelection));
     else setSelection([]);
@@ -417,57 +665,6 @@ export function DiscoveryPage() {
     await queryClient.invalidateQueries({ queryKey: contextQueryKey });
   }
 
-  function compareSelected() {
-    const inTableOrder = groups
-      .flatMap((group) => group.lotes.map((lote) => lote.id))
-      .filter((id) => loteSelection.loteIds.includes(id));
-
-    const candidate = LoteComparison.make.result(inTableOrder);
-
-    if (candidate.isOk) {
-      openComparison(candidate.value.loteIds);
-
-      return;
-    }
-
-    setNotice(comparisonSizeNotice);
-  }
-
-  const tableSelection: TableSelection = {
-    selected: new Set(loteSelection.loteIds),
-    focus: loteSelection.focus,
-    expanded,
-    onClick: (loteId, modifiers) =>
-      setLoteSelection(gestures.click(loteSelection, loteId, modifiers)),
-    onFocus: (loteId) => setLoteSelection(gestures.focus(loteSelection, loteId)),
-    onKey: (key, modifiers) => {
-      if (key === "Enter") {
-        if (loteSelection.loteIds.length > 1) compareSelected();
-        else openSelected();
-
-        return true;
-      }
-
-      const next = gestures.key(loteSelection, key, modifiers);
-
-      if (next === null) return false;
-
-      setLoteSelection(next);
-
-      return true;
-    },
-    onDoubleClick: (concursoId) => {
-      setLoteSelection(SelectionGestures.clear(loteSelection));
-      openConcurso(concursoId);
-    },
-    onToggleGroup: (concursoId) =>
-      setExpanded((current) =>
-        current.has(concursoId)
-          ? new Set([...current].filter((id) => id !== concursoId))
-          : new Set([...current, concursoId]),
-      ),
-  };
-
   return (
     <div
       className={
@@ -499,14 +696,14 @@ export function DiscoveryPage() {
             {notice}
           </p>
         )}
-        {consultaId !== undefined && outcome?.outcome === "shown" ? (
+        {consultaPanel === null ? null : (
           <ConcursoConsultaView
-            panel={ConcursoPanelViewModel.fromDomain(outcome.concurso)}
-            onClose={() => change((latest) => DiscoveryView.closeConcurso(latest))}
+            panel={consultaPanel}
+            onClose={() => change((current) => DiscoveryView.closeConcurso(current))}
             onSetCategoria={writable ? setCategoria : undefined}
             onCite={writable ? citeExcerpt : undefined}
           />
-        ) : null}
+        )}
         {consultaId !== undefined && consulta.isError ? (
           <p role="alert" className="mb-4 text-amber">
             Não foi possível carregar o concurso.
@@ -517,12 +714,12 @@ export function DiscoveryPage() {
             A carregar o concurso…
           </p>
         ) : null}
-        {comparisonLoteIds !== undefined && comparisonOutcome?.outcome === "shown" ? (
+        {comparisonPanel === null ? null : (
           <ComparisonPanel
-            panel={ComparisonViewModel.fromDomain(comparisonOutcome.lotes)}
-            onClose={() => change((latest) => DiscoveryView.closeComparison(latest))}
+            panel={comparisonPanel}
+            onClose={() => change((current) => DiscoveryView.closeComparison(current))}
           />
-        ) : null}
+        )}
         {comparisonLoteIds !== undefined && comparison.isError ? (
           <p role="alert" className="mb-4 text-amber">
             Não foi possível comparar os lotes.
@@ -542,21 +739,14 @@ export function DiscoveryPage() {
         />
         <PlacesFilter
           tree={tree}
-          company={{
-            label: result.data.profile.locationLabel,
-            location: result.data.profile.location,
-            radiusKm: result.data.profile.radiusKm,
-          }}
+          company={company}
           applied={result.data.list.filters.placeIds}
           selection={ticked}
           commented={commentedPlaceIds}
-          onComment={writable ? () => setCommenting("places") : undefined}
-          onToggle={(placeId) => setSelection(togglePlace(tree, ticked, placeId))}
-          onApply={() => {
-            change((latest) => DiscoveryView.filterByPlaces(latest, ticked));
-            setSelection([]);
-          }}
-          onRemove={() => change((latest) => DiscoveryView.filterByPlaces(latest, []))}
+          onComment={writable ? handleCommentPlaces : undefined}
+          onToggle={handleTogglePlace}
+          onApply={handleApplyPlaces}
+          onRemove={handleRemovePlaces}
         />
         <p role="status" className="mb-2 text-muted">
           {table.count}
@@ -589,7 +779,7 @@ export function DiscoveryPage() {
         )}
       </section>
       {writable || demo ? (
-        <AssistantPanel demo={demo} view={shown} onShow={showAssistantView} />
+        <AssistantPanel demo={demo} getView={getView} onShow={showAssistantView} />
       ) : null}
     </div>
   );
