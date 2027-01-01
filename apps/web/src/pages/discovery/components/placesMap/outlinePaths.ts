@@ -2,6 +2,7 @@ import { feature, mesh } from "topojson-client";
 import { loadCaop2025Outline } from "@prumod/shared/places/outline";
 import type { Point } from "@prumod/shared/places";
 import type { MapPoint } from "./projectFromCompany.js";
+import { projectFromCompany } from "./projectFromCompany.js";
 
 export type OutlineTopology = Parameters<typeof feature>[0];
 
@@ -15,11 +16,40 @@ export type OutlinePaths = {
 type Line = readonly (readonly number[])[];
 
 export async function loadCaop2025Topology(): Promise<OutlineTopology> {
-  const { default: json } = await loadCaop2025Outline();
-  const file: unknown = json;
+  topologyPromise ??= loadCaop2025Outline().then(({ default: json }) => {
+    const file: unknown = json;
 
-  // SAFETY: the file is the TopoJSON topology that scripts/importCaop.ts writes from the CAOP2025 GeoPackages.
-  return file as OutlineTopology;
+    // SAFETY: the file is the TopoJSON topology that scripts/importCaop.ts writes from the CAOP2025 GeoPackages.
+    return file as OutlineTopology;
+  });
+
+  return topologyPromise;
+}
+
+let topologyPromise: Promise<OutlineTopology> | undefined;
+
+const MAX_CACHED_OUTLINES = 4;
+const cachedOutlines = new WeakMap<OutlineTopology, Map<string, OutlinePaths>>();
+
+export function outlinePathsForCompany(topology: OutlineTopology, company: Point): OutlinePaths {
+  const key = `${company.latitude},${company.longitude}`;
+  const outlines = cachedOutlines.get(topology) ?? new Map<string, OutlinePaths>();
+  const cached = outlines.get(key);
+
+  if (cached !== undefined) return cached;
+
+  const paths = outlinePathsOf(topology, projectFromCompany(company));
+  outlines.set(key, paths);
+
+  if (outlines.size > MAX_CACHED_OUTLINES) {
+    const oldest = outlines.keys().next().value;
+
+    if (oldest !== undefined) outlines.delete(oldest);
+  }
+
+  cachedOutlines.set(topology, outlines);
+
+  return paths;
 }
 
 function linePath(line: Line, project: (point: Point) => MapPoint, closed: boolean) {
