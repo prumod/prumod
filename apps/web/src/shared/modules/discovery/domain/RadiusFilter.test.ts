@@ -1,6 +1,7 @@
 import { PlaceCatalogue } from "@prumod/shared/places";
 import { describe, expect, it } from "vitest";
 import type { PublicLoteReadModel } from "./candidateLote.readModel.js";
+import { placeTreeOf } from "./placeTree.js";
 import { RadiusFilter } from "./RadiusFilter.js";
 
 const places = PlaceCatalogue.caop2025();
@@ -95,6 +96,32 @@ describe("RadiusFilter", () => {
 
       expect(filter.admitsPlace("1301")).toBe(false);
       expect(filter.admitsPlace("999999")).toBe(false);
+    });
+
+    it("hydrates independent place trees from the bounded area cache across repeated and evicted areas", () => {
+      const first = placeTreeOf(places, new RadiusFilter(leiria, places), new Map([["100934", 3]]));
+
+      const second = placeTreeOf(
+        places,
+        new RadiusFilter(leiria, places),
+        new Map([["100934", 1]]),
+      );
+
+      expect(first).not.toBe(second);
+      expect(first.children.find((d) => d.id === "10")?.lotes).toBe(3);
+      expect(second.children.find((d) => d.id === "10")?.lotes).toBe(1);
+
+      for (let i = 1; i <= 70; i++) {
+        placeTreeOf(places, new RadiusFilter({ ...leiria, radius: 10 + i }, places), new Map());
+      }
+
+      const afterEviction = placeTreeOf(
+        places,
+        new RadiusFilter(leiria, places),
+        new Map([["100934", 3]]),
+      );
+
+      expect(afterEviction).toEqual(first);
     });
   });
 });

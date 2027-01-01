@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { lisbonDateTime } from "./lisbon.js";
+import { lisbonDate, lisbonDateTime } from "./lisbon.js";
 import { formatCount, formatEuros, plural } from "./loteFormat.js";
 
 describe("the text of the table", () => {
@@ -33,5 +33,11 @@ describe("the text of the table", () => {
     expect(lisbonDateTime(new Date("2026-03-29T00:59:00Z"))).toBe("29/03/2026 00:59");
     expect(lisbonDateTime(new Date("2026-03-29T01:00:00Z"))).toBe("29/03/2026 02:00");
     expect(lisbonDateTime(new Date("2026-12-28T17:00:00Z"))).toBe("28/12/2026 17:00");
+  });
+
+  it("formats a Lisbon ISO date across daylight-saving and midnight boundaries", () => {
+    expect(lisbonDate(new Date("2026-03-29T00:59:00Z"))).toBe("2026-03-29");
+    expect(lisbonDate(new Date("2026-06-15T23:30:00Z"))).toBe("2026-06-16");
+    expect(lisbonDate(new Date("2026-12-31T23:59:59Z"))).toBe("2026-12-31");
   });
 });

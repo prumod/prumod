@@ -14,6 +14,23 @@ export const EARTH_RADIUS_KM = 6371.0088;
 
 const radians = (degrees: number) => (degrees * Math.PI) / 180;
 
+export function roundedDistanceKm(
+  fromLat: number,
+  fromLon: number,
+  cosFromLat: number,
+  toLat: number,
+  toLon: number,
+): number {
+  const latitudes = radians(toLat - fromLat);
+  const longitudes = radians(toLon - fromLon);
+  const sinLat = Math.sin(latitudes / 2);
+  const sinLon = Math.sin(longitudes / 2);
+  const haversine = sinLat * sinLat + cosFromLat * Math.cos(radians(toLat)) * (sinLon * sinLon);
+  const km = 2 * EARTH_RADIUS_KM * Math.asin(Math.min(1, Math.sqrt(haversine)));
+
+  return Math.floor(Math.round(km * 1e6) / 1e6 + 0.5);
+}
+
 export type Distance = Value<"Distance", number>;
 
 export const Distance = {

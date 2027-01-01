@@ -1,4 +1,4 @@
-const parts = new Intl.DateTimeFormat("pt-PT", {
+const dateTimeParts = new Intl.DateTimeFormat("pt-PT", {
   timeZone: "Europe/Lisbon",
   year: "numeric",
   month: "2-digit",
@@ -8,18 +8,43 @@ const parts = new Intl.DateTimeFormat("pt-PT", {
   hourCycle: "h23",
 });
 
-export function lisbonDateTime(instant: Date) {
-  const shown = Object.fromEntries(
-    parts.formatToParts(instant).map((part) => [part.type, part.value]),
-  );
+const isoDate = new Intl.DateTimeFormat("sv-SE", {
+  timeZone: "Europe/Lisbon",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
 
-  return `${shown.day}/${shown.month}/${shown.year} ${shown.hour}:${shown.minute}`;
+export function lisbonDateTime(instant: Date) {
+  let day = "";
+  let month = "";
+  let year = "";
+  let hour = "";
+  let minute = "";
+
+  for (const part of dateTimeParts.formatToParts(instant)) {
+    switch (part.type) {
+      case "day":
+        day = part.value;
+        break;
+      case "month":
+        month = part.value;
+        break;
+      case "year":
+        year = part.value;
+        break;
+      case "hour":
+        hour = part.value;
+        break;
+      case "minute":
+        minute = part.value;
+        break;
+    }
+  }
+
+  return `${day}/${month}/${year} ${hour}:${minute}`;
 }
 
 export function lisbonDate(instant: Date) {
-  const shown = Object.fromEntries(
-    parts.formatToParts(instant).map((part) => [part.type, part.value]),
-  );
-
-  return `${shown.year}-${shown.month}-${shown.day}`;
+  return isoDate.format(instant);
 }
