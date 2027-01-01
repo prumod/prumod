@@ -29,11 +29,12 @@ complete_in() {
 }
 
 assert_free() {
-  local stored new
+  local uploads=$1 stored new
+  if ((uploads == 0)); then return; fi
   stored=$(aws_r2 s3api list-objects-v2 --bucket "$R2_BUCKET" \
     --query 'Contents[].[Size]' --output text | awk '{ total += $1 } END { printf "%.0f", total }')
   new=$(wc -c < "$folder/database.dump.age")
-  if ((stored + 2 * new > max_stored_bytes)); then
+  if ((stored + uploads * new > max_stored_bytes)); then
     echo "The bucket holds $stored bytes and this backup has $new: over the free limit of $max_stored_bytes. Nothing was uploaded." >&2
     exit 1
   fi
@@ -48,15 +49,14 @@ upload() {
   s3 cp "$folder/manifest.json" "$target/manifest.json"
 }
 
-store_once() {
-  local complete
-  complete=$(complete_in "$1")
-  if grep -qx "$2" <<< "$complete"; then
-    echo "Kept $1/$2, which is already complete."
+store_if_missing() {
+  local kind=$1 name=$2 complete=$3
+  if ((complete)); then
+    echo "Kept $kind/$name, which is already complete."
     return
   fi
-  upload "$1/$2"
-  echo "Stored $1/$2."
+  upload "$kind/$name"
+  echo "Stored $kind/$name."
 }
 
 prune() {
@@ -87,9 +87,16 @@ case "${1:-}" in
     day=$3
     [[ "$day" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || { echo "Not a day: $day" >&2; exit 1; }
     age --encrypt --recipient "$BACKUP_AGE_RECIPIENT" --output "$folder/database.dump.age" "$folder/database.dump"
-    assert_free
-    store_once daily "$day"
-    store_once monthly "${day%-*}"
+    daily_list=$(complete_in daily)
+    monthly_list=$(complete_in monthly)
+    daily_complete=0
+    monthly_complete=0
+    uploads=0
+    if grep -qx "$day" <<< "$daily_list"; then daily_complete=1; else uploads=$((uploads + 1)); fi
+    if grep -qx "${day%-*}" <<< "$monthly_list"; then monthly_complete=1; else uploads=$((uploads + 1)); fi
+    assert_free "$uploads"
+    store_if_missing daily "$day" "$daily_complete"
+    store_if_missing monthly "${day%-*}" "$monthly_complete"
     prune daily "$keep_daily"
     prune monthly "$keep_monthly"
     ;;
