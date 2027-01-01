@@ -106,6 +106,11 @@ function MarkerView({
   );
 }
 
+type OutlineState =
+  | { readonly kind: "loading" }
+  | { readonly kind: "ready"; readonly paths: OutlinePaths }
+  | { readonly kind: "failed" };
+
 export function PlacesMap({
   map,
   location,
@@ -121,8 +126,7 @@ export function PlacesMap({
   const fit = fitOf(map);
   const [zoom, setZoom] = useState(MIN_ZOOM);
   const [center, setCenter] = useState<MapPoint>(fit.center);
-  const [outline, setOutline] = useState<OutlinePaths | null>(null);
-  const [outlineFailed, setOutlineFailed] = useState(false);
+  const [outline, setOutline] = useState<OutlineState>({ kind: "loading" });
   const svgRef = useRef<SVGSVGElement>(null);
   const drag = useRef<MapDrag | null>(null);
 
@@ -132,12 +136,14 @@ export function PlacesMap({
     let current = true;
     const project = projectFromCompany({ latitude, longitude });
 
+    setOutline({ kind: "loading" });
+
     loadCaop2025Topology().then(
       (topology) => {
-        if (current) setOutline(outlinePathsOf(topology, project));
+        if (current) setOutline({ kind: "ready", paths: outlinePathsOf(topology, project) });
       },
       () => {
-        if (current) setOutlineFailed(true);
+        if (current) setOutline({ kind: "failed" });
       },
     );
 
@@ -267,9 +273,9 @@ export function PlacesMap({
         onLostPointerCapture={endDrag}
         onClickCapture={stopClickAfterDrag}
       >
-        {outline === null ? null : (
+        {outline.kind === "ready" ? (
           <g data-map-outline>
-            {[...outline.concelhos].map(([code, d]) => (
+            {[...outline.paths.concelhos].map(([code, d]) => (
               <path
                 key={code}
                 d={d}
@@ -282,14 +288,14 @@ export function PlacesMap({
               />
             ))}
             <path
-              d={outline.distritos}
+              d={outline.paths.distritos}
               data-map-border
               className="fill-none stroke-muted"
               strokeWidth={1.6}
               vectorEffect="non-scaling-stroke"
             />
           </g>
-        )}
+        ) : null}
         <circle
           cx={0}
           cy={0}
@@ -318,7 +324,7 @@ export function PlacesMap({
           />
         ))}
       </svg>
-      {outlineFailed ? (
+      {outline.kind === "failed" ? (
         <p role="alert" className="text-xs text-amber">
           Não foi possível carregar o mapa.
         </p>
