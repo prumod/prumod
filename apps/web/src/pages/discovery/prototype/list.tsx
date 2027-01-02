@@ -293,7 +293,10 @@ export function NovoListView({
     props: { className: string; onClick?: ReturnType<typeof rowProps>["onClick"] },
   ) {
     return (
-      <tr className={`cursor-default @max-2xl:block ${props.className}`} onClick={props.onClick}>
+      <tr
+        className={`cursor-default text-xs @max-2xl:block ${props.className}`}
+        onClick={props.onClick}
+      >
         <td
           colSpan={5}
           className="border-b border-line px-4 pt-0 pb-2.5 @max-2xl:block @max-2xl:border-b"
