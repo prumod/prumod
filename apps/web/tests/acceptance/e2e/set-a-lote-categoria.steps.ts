@@ -48,7 +48,7 @@ function originOf(origin: string): string {
 }
 
 function loteRow(scope: Locator, page: Page, numero: number | string) {
-  return scope.getByRole("row").filter({
+  return scope.locator("tr, dd").filter({
     has: page.getByRole("button", { name: editorButton(numero) }),
   });
 }

@@ -137,19 +137,25 @@ Then(
   /^(?:a|o) (\p{L}+) vê na consulta os anúncios 1001\/2026 \(sem ligação\) e 2002\/2026 \(com motivo «([^»]+)», descrição «([^»]+)» e ligação\), por esta ordem$/u,
   async ({ browser }, name: string, motivo: string, descricao: string) => {
     const { page } = await actorFor(browser, name);
-    const rows = consultaOf(page).getByRole("table").first().getByRole("row");
+    const region = consultaOf(page);
+    const steps = region.getByRole("list", { name: "Cronologia" }).getByRole("listitem");
 
-    await expect(rows).toHaveCount(3, SHOW);
-    await expect(rows.nth(1).getByRole("cell")).toHaveText(
-      ["Anúncio", "1001/2026", "25/11/2026", "", "sem ligação"],
-      SHOW,
-    );
-    await expect(rows.nth(2).getByRole("cell").nth(0)).toHaveText("Alteração", SHOW);
-    await expect(rows.nth(2).getByRole("cell").nth(1)).toHaveText("2002/2026", SHOW);
-    await expect(rows.nth(2).getByRole("cell").nth(3)).toHaveText(motivo + descricao, SHOW);
-    await expect(rows.nth(2).getByRole("link")).toHaveAttribute(
-      "href",
-      "https://diariodarepublica.pt/dr/detalhe/2002-2026",
+    await expect(steps.nth(0)).toContainText("Publicação", SHOW);
+    await expect(steps.nth(0)).toContainText("25/11/2026", SHOW);
+    await expect(steps.nth(0)).toContainText("1001/2026", SHOW);
+    await expect(steps.nth(0)).toContainText("sem ligação", SHOW);
+
+    await expect(steps.nth(1)).toContainText("Alteração", SHOW);
+    await expect(steps.nth(1)).toContainText("02/12/2026", SHOW);
+    await expect(steps.nth(1)).toContainText(motivo, SHOW);
+    await expect(
+      steps.nth(1).getByRole("link", { name: "Abrir anúncio 2002/2026" }),
+    ).toHaveAttribute("href", "https://diariodarepublica.pt/dr/detalhe/2002-2026", SHOW);
+
+    await expect(region.locator('[data-citable="descricaoAlteracoes"]')).toHaveCount(0, SHOW);
+    await region.getByRole("button", { name: /O que foi alterado/ }).click();
+    await expect(region.locator('[data-citable="descricaoAlteracoes"]')).toHaveText(
+      descricao,
       SHOW,
     );
   },
@@ -192,12 +198,18 @@ Then(
   /^(?:a|o) (\p{L}+) vê na consulta o valor «([^»]+)» e os avisos ⚠ (.+)$/u,
   async ({ browser }, name: string, valor: string, avisos: string) => {
     const { page } = await actorFor(browser, name);
+    const region = consultaOf(page);
+    const valorFact = region.locator("dt", { hasText: /^Valor$/ }).locator("+ dd");
+    const avisosFact = region.locator("dt", { hasText: /^Avisos$/ }).locator("+ dd");
+    const wanted = quoted(avisos);
 
-    await expectValorAndAvisos(
-      "cell",
-      consultaOf(page).getByRole("table").nth(1).getByRole("row").nth(1),
-      valor,
-      quoted(avisos),
-    );
+    await expect(valorFact).toHaveText(valor, SHOW);
+
+    for (const aviso of wanted) await expect(avisosFact).toContainText("⚠ " + aviso, SHOW);
+
+    const text = (await avisosFact.innerText()).replaceAll(/\s+/g, " ");
+    const positions = wanted.map((aviso) => text.indexOf("⚠ " + aviso));
+
+    expect(positions).toEqual([...positions].sort((one, other) => one - other));
   },
 );

@@ -2,6 +2,8 @@ import { randomUUID } from "node:crypto";
 import { expect } from "@playwright/test";
 import { createBdd } from "playwright-bdd";
 import { actorFor, ORIGIN } from "./support/actors.js";
+import { database } from "./support/database.js";
+import { showLotes } from "./support/groups.js";
 import { concursoId, insertLote } from "./discovery.steps.js";
 
 const SHOW = { timeout: 30_000 };
@@ -28,6 +30,34 @@ Given(
       concelho,
       freguesia: freguesias.get(freguesia) ?? freguesia,
     });
+  },
+);
+
+Given(
+  /^que o Prumod tem os lotes idênticos 2 e 3 e o lote distinto 1 do concurso «([^»]+)» em ([^,]+), ([^,]+), (.+)$/,
+  async ({}, titulo, distrito, concelho, freguesia) => {
+    const resolvedFreguesia = freguesias.get(freguesia) ?? freguesia;
+
+    await insertLote(titulo, {
+      lote: "1",
+      distrito,
+      concelho,
+      freguesia: resolvedFreguesia,
+      "valor anunciado": "100 000 €",
+    });
+
+    const id = await concursoId(titulo);
+
+    for (const numero of [2, 3]) {
+      await database().query(
+        `INSERT INTO lote (id, concurso_id, numero, obra, place_kind, place_id, distrito_code,
+                           concelho_code, freguesia_code, local_anuncio, latitude, longitude,
+                           point_approximate, valor_cents, prazo_execucao_dias, categoria_cpv)
+         VALUES ($1, $2, $3, $4, 'freguesia', '100934', '10', '1009', '100934', '[]',
+                 39.7767, -8.8071, false, 20000000, 180, '1')`,
+        [randomUUID(), id, numero, `${titulo} — bloco comum`],
+      );
+    }
   },
 );
 
@@ -92,11 +122,67 @@ When(
   },
 );
 
+When(/^(?:a|o) (\p{L}+) volta à lista$/u, async ({ browser }, name) => {
+  const { page } = await actorFor(browser, name);
+
+  await page.getByRole("button", { name: "← Voltar à lista" }).click();
+});
+
+When(
+  /^(?:a|o) (\p{L}+) altera a categoria do grupo de lotes 2 e 3 para «([^»]+)»$/u,
+  async ({ browser }, name, label) => {
+    const { page } = await actorFor(browser, name);
+    const row = page.getByRole("row").filter({ hasText: "Iguais nos dados do anúncio" });
+
+    await row.getByRole("button", { name: "Alterar a categoria do lote 2" }).click();
+    await row.getByRole("button", { name: label, exact: true }).click();
+  },
+);
+
 Then(/^a consulta não está aberta$/, async ({ browser }) => {
   const { page } = await actorFor(browser, "Ana");
 
-  await expect(page.getByRole("button", { name: "Fechar consulta" })).toHaveCount(0, SHOW);
+  await expect(page.getByRole("button", { name: "← Voltar à lista" })).toHaveCount(0, SHOW);
 });
+
+Then(
+  /^a consulta agrupa os lotes 2 e 3 com «Iguais nos dados do anúncio»$/,
+  async ({ browser }) => {
+    const { page } = await actorFor(browser, "Ana");
+    const row = page.getByRole("row").filter({ hasText: "Iguais nos dados do anúncio" });
+
+    await expect(row).toHaveCount(1, SHOW);
+    await expect(row).toContainText("Lotes 2 e 3", SHOW);
+  },
+);
+
+Then(
+  /^o grupo de lotes 2 e 3 mostra a categoria «([^»]+)» com origem «([^»]+)»$/,
+  async ({ browser }, label, origin) => {
+    const { page } = await actorFor(browser, "Ana");
+    const row = page.getByRole("row").filter({ hasText: "Iguais nos dados do anúncio" });
+
+    await expect(row).toContainText(label.replace(/^\d+\.ª\s+/, ""), SHOW);
+    await expect(row.getByText(origin, { exact: true })).toBeVisible(SHOW);
+  },
+);
+
+Then(
+  /^a tabela mostra os lotes 2 e 3 de «([^»]+)» com a categoria «([^»]+)»$/,
+  async ({ browser }, titulo, label) => {
+    const { page } = await actorFor(browser, "Ana");
+    const categoryName = label.replace(/^\d+\.ª\s+/, "");
+
+    await showLotes(page, titulo);
+
+    for (const numero of [2, 3]) {
+      const row = page.getByRole("row", { name: `Lote ${numero} de «${titulo}»`, exact: true });
+
+      await expect(row).toContainText(categoryName, SHOW);
+      await expect(row.getByText("manual", { exact: true })).toBeVisible(SHOW);
+    }
+  },
+);
 
 Then(/^a distância da tabela continua a ser de (\d+) km$/, async ({ browser }, km) => {
   const { page } = await actorFor(browser, "Ana");

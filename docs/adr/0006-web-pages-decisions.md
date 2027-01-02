@@ -144,11 +144,17 @@ Filters and the sort replace the history entry. Opening or closing the consulta 
 
 Applies to: `src/pages/discovery/discovery.page.tsx` (`DiscoveryPage`), `src/pages/discovery/useKeepFiltersOnBack.ts` (`useKeepFiltersOnBack`), `src/pages/discovery/useKeepFiltersOnBack.test.tsx`
 
+#### Opening a concurso renders a separate reading screen on /
+
+Opening a concurso via `?consultaId=…` hides the discovery list and selection bar and renders the dedicated `ConcursoScreen` with «← Voltar à lista», keeping `SearchProfileHeader`, `FilterControls`, `PlacesFilter`, `AssistantOptions` and `AssistantPanel` visible. Both «← Voltar à lista» and browser Back close the consulta while preserving active filters and sort, and returning to the list restores the saved scroll position.
+
+Applies to: `src/pages/discovery/discovery.page.tsx` (`DiscoveryPage`, `concursoScreen`, `listScroll`), `src/pages/discovery/components/concursoScreen.tsx` (`ConcursoScreen`)
+
 #### Read-only stages hide comments, citations and edits
 
-Demo still offers read-only assistant requests. Without `onSet`, a categoria and its origin are shown and cannot change. Without `onComment`, there is no «Comentar».
+Demo still offers read-only assistant requests. Without `onSet`, a categoria and its origin are shown and cannot change. Without `onCite`, citation controls stay hidden. Without `onComment`, there is no «Comentar».
 
-Applies to: `src/pages/discovery/discovery.page.tsx` (`DiscoveryPage`), `src/pages/discovery/components/loteCategoria.tsx` (`LoteCategoriaCell`), `src/pages/discovery/components/loteTable.tsx` (`onSetCategoria`), `src/pages/discovery/components/placesFilter.tsx` (`onComment`), `src/pages/discovery/components/selection/selectionBar.tsx` (`SelectionBar`)
+Applies to: `src/pages/discovery/discovery.page.tsx` (`DiscoveryPage`), `src/pages/discovery/components/concursoScreen.tsx` (`ConcursoScreen`), `src/pages/discovery/components/loteCategoria.tsx` (`LoteCategoriaCell`), `src/pages/discovery/components/loteTable.tsx` (`onSetCategoria`), `src/pages/discovery/components/placesFilter.tsx` (`onComment`), `src/pages/discovery/components/selection/selectionBar.tsx` (`SelectionBar`)
 
 #### A change applies to the latest view
 
@@ -188,9 +194,9 @@ Applies to: `src/pages/discovery/discovery.page.tsx` (consulta and comparison ou
 
 #### A categoria change refetches the listing and the consulta
 
-The company's categoria of a lote changes the table, the filter and the consulta alike. A refusal shows why, such as a lote outside the radius.
+The company's categoria of a lote changes the table, the filter and the consulta alike. Editing Categoria on a grouped identical-lote row updates every member lote in that group before invalidating both `["listLotes"]` and `["getConcurso"]`. A refusal shows why, such as a lote outside the radius.
 
-Applies to: `src/pages/discovery/discovery.page.tsx` (`categoria` mutation)
+Applies to: `src/pages/discovery/discovery.page.tsx` (`categoria` mutation, `setGroupCategoria`), `src/pages/discovery/components/concursoScreen.tsx` (`ConcursoScreen`)
 
 #### A failed refresh keeps the list on screen
 
@@ -262,6 +268,12 @@ A stored link with any other scheme is shown as text. The «—» placeholder is
 
 Applies to: `src/pages/discovery/viewModels/concursoPanel.viewModel.ts` (`httpsLinkOf`, facts)
 
+#### Multi-lote concursos group identical lotes and collapse alteration descriptions
+
+In `ConcursoScreen`, single-lote concursos render obra and lote facts directly, while multi-lote concursos group lotes whose displayed anúncio data match into one row marked «Iguais nos dados do anúncio» with a «Mostrar tudo» toggle when optional columns match. Every lote number uses the square accent-soft chip in `LoteNumbers`. Full alteration descriptions live inside the collapsed-by-default «O que foi alterado» disclosure (`@ui-sdk/react/collapsible`), keeping `data-citable="descricaoAlteracoes"` and `data-anuncio-id` on each description so excerpts remain citable once expanded.
+
+Applies to: `src/pages/discovery/components/concursoScreen.tsx` (`ConcursoScreen`, `CollapsedChanges`), `src/pages/discovery/viewModels/identicalLotes.ts` (`displayedLoteOf`, `groupIdenticalLotes`, `lotesName`), `src/pages/discovery/components/loteNumbers.tsx` (`LoteNumbers`)
+
 #### The comparison shortens union freguesia names
 
 The catalogue keeps «União das freguesias de» in front of the name. A «Todas» lote names its concelho, and a freguesia names itself without that prefix, with its concelho in brackets, such as «Marrazes e Barosa (Leiria)».
@@ -280,7 +292,7 @@ Applies to: `src/pages/discovery/viewModels/loteTable.viewModel.ts` (`DIARIO_HOM
 
 The browser's selection string collapses runs of spaces and line breaks in rendered text, so the excerpt comes from the range. The server then checks it against the stored field exactly (design «Comments and citations (context)»). The citar button keeps the selection while it is clicked.
 
-Applies to: `src/pages/discovery/components/citableSelection.ts`, `src/pages/discovery/components/citableSelection.test.ts`, `src/pages/discovery/components/consultaPanel.tsx` (citar button)
+Applies to: `src/pages/discovery/components/citableSelection.ts`, `src/pages/discovery/components/citableSelection.test.ts`, `src/pages/discovery/components/concursoScreen.tsx` (citar button)
 
 #### Nothing is sent or lost without the person
 

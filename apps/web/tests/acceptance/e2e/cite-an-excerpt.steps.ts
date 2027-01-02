@@ -217,6 +217,14 @@ Given(
   },
 );
 
+When(/^(?:a|o) (\p{L}+) expande «O que foi alterado» na consulta$/u, async ({ browser }, name) => {
+  const { page } = await actorFor(browser, name);
+
+  await expect(page.locator('[data-citable="descricaoAlteracoes"]')).toHaveCount(0, SHOW);
+  await page.getByRole("button", { name: /O que foi alterado/ }).click();
+  await expect(page.locator('[data-citable="descricaoAlteracoes"]')).toBeVisible(SHOW);
+});
+
 When(
   /^(?:a|o) (\p{L}+) seleciona o texto «([^»]+)» no campo «([^»]+)» e cita-o com «Citar excerto» e a nota «([^»]*)»$/u,
   async ({ browser }, name, text, campo, note) => {

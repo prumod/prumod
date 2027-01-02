@@ -376,8 +376,9 @@ Then(
   async ({ browser }) => {
     const { page } = await actorFor(browser, "Ana");
 
-    await expectSelected(page, []);
-    await expect(selectionBar(page)).toHaveCount(0);
+    await expect(selectionBar(page)).toHaveCount(0, SHOW);
+
+    if ((await page.locator("tr[data-lote-id]").count()) > 0) await expectSelected(page, []);
   },
 );
 
