@@ -122,6 +122,18 @@ Funcionalidade: Consultar um concurso e os seus anúncios
     Quando a Ana volta à lista
     Então a tabela mostra os lotes 2 e 3 de «Reabilitação de Escolas» com a categoria «3.ª Obras hidráulicas»
 
+  Cenário: Uma recusa ao guardar a categoria na consulta mantém-se visível depois de a consulta atualizar
+    Dado que o Prumod tem o concurso «Escola Básica de Marrazes» com o lote 1 em Leiria, Leiria, Marrazes e Barosa
+    E que a categoria do CPV do lote 1 é «Por classificar»
+    E que a Ana tem o e-mail verificado "ana@exemplo.test" e o acesso aprovado
+    E a Ana tem sessão iniciada
+    E a Ana abriu a descoberta
+    E que a empresa definiu a categoria do lote 1 como «1.ª Edifícios e património construído»
+    E que a Ana tem o concurso «Escola Básica de Marrazes» em consulta
+    E que outra pessoa da empresa repôs entretanto a categoria do CPV do lote 1
+    Quando a Ana carrega em «Repor categoria do CPV» na categoria do lote 1
+    Então a Ana vê o aviso «O lote não tem categoria manual para repor.» mesmo depois de a consulta atualizar
+
   Cenário: Recarregar a página mantém a consulta do concurso
     Dado que o Prumod tem o lote 1 do concurso «Obra de teste» em Leiria, Leiria, Marrazes e Barosa
     E que a Ana tem o e-mail verificado "ana@exemplo.test" e o acesso aprovado

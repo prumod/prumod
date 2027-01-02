@@ -1,4 +1,4 @@
-import { lotesName } from "../viewModels/identicalLotes.js";
+import { lotesName } from "../viewModels/loteDisplay.viewModel.js";
 
 type NumberedLote = {
   readonly id: string;

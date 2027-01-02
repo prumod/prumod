@@ -26,6 +26,9 @@ async function discoveryIsShown(page: Page) {
 
   if (new URL(page.url()).searchParams.has("consultaId")) {
     await expect(page.getByRole("button", { name: "← Voltar à lista" })).toBeVisible(SHOW);
+    await expect(page.locator("section[data-concurso-id]")).toBeVisible(SHOW);
+    await expect(page.locator("tbody[aria-label]")).toHaveCount(0, SHOW);
+    await expect(page.getByRole("status").filter({ hasText: /lotes?$/ })).toHaveCount(0, SHOW);
 
     return;
   }

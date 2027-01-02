@@ -5,7 +5,7 @@ import {
   ConcursoPanelViewModel,
   concursoRefusalText,
 } from "../../../src/pages/discovery/viewModels/concursoPanel.viewModel.js";
-import type { ConcursoOutcome } from "../../../src/shared/modules/discovery/discovery.js";
+import { EMPTY, type ConcursoOutcome } from "../../../src/shared/modules/discovery/discovery.js";
 import { DiscoveryWorld, companyInLeiria, winterInstant } from "../../support/discoveryWorld.js";
 import type { AnuncioSeed, LoteStore, PlaceSeed } from "../../support/discoveryWorld.js";
 import { deadlineOf } from "../../support/filters.js";
@@ -53,11 +53,11 @@ function factsOf(panel: ConcursoPanelViewModel) {
 const loteFieldOf = {
   obra: (row: ConcursoPanelViewModel["lotes"][number]) => row.obra,
   categoria: (row: ConcursoPanelViewModel["lotes"][number]) => row.categoria.nome,
-  "valor anunciado": (row: ConcursoPanelViewModel["lotes"][number]) => row.valor,
-  "prazo de execução": (row: ConcursoPanelViewModel["lotes"][number]) => row.prazoExecucao,
-  distrito: (row: ConcursoPanelViewModel["lotes"][number]) => row.distrito,
-  concelho: (row: ConcursoPanelViewModel["lotes"][number]) => row.concelho,
-  freguesia: (row: ConcursoPanelViewModel["lotes"][number]) => row.freguesia,
+  "valor anunciado": (row: ConcursoPanelViewModel["lotes"][number]) => row.valor ?? EMPTY,
+  "prazo de execução": (row: ConcursoPanelViewModel["lotes"][number]) => row.execucao ?? EMPTY,
+  distrito: (row: ConcursoPanelViewModel["lotes"][number]) => row.distrito ?? EMPTY,
+  concelho: (row: ConcursoPanelViewModel["lotes"][number]) => row.concelho ?? EMPTY,
+  freguesia: (row: ConcursoPanelViewModel["lotes"][number]) => row.freguesia ?? EMPTY,
   distância: (row: ConcursoPanelViewModel["lotes"][number]) => row.distancia,
 } as const;
 

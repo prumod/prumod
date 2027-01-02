@@ -4,6 +4,7 @@ import { getRouteApi, useRouter } from "@tanstack/react-router";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AssistantOptions } from "./components/assistantOptions.js";
 import { AssistantPanel, type AssistantViewChange } from "./components/assistantPanel.js";
+import { applyGroupCategoria, type CategoriaWriteTarget } from "./components/categoriaBatch.js";
 import { ComparisonPanel } from "./components/comparisonPanel.js";
 import { ConcursoScreen, type SetGroupCategoria } from "./components/concursoScreen.js";
 import { FilterControls } from "./components/filterControls.js";
@@ -149,28 +150,29 @@ export function DiscoveryPage() {
   });
 
   const [refusal, setRefusal] = useState<string | null>(null);
+  const [categoriaFeedback, setCategoriaFeedback] = useState<string | null>(null);
   const [comparisonRefusal, setComparisonRefusal] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
   const categoria = useMutation({
-    mutationFn: async ([loteIds, next]: readonly [readonly string[], CategoriaId | null]) => {
-      const outputs = await Promise.all(
-        loteIds.map((loteId) => setLoteCategoria({ data: { loteId, categoria: next } })),
-      );
-
-      return outputs.find((output) => output.outcome === "refused") ?? outputs[0];
-    },
-    onSuccess: async (output) => {
-      setRefusal(output?.outcome === "refused" ? output.message : null);
-      await queryClient.invalidateQueries({ queryKey: ["listLotes"] });
-      await queryClient.invalidateQueries({ queryKey: ["getConcurso"] });
-    },
-    onError: () => setRefusal("Não foi possível guardar a categoria do lote."),
+    mutationFn: ([targets, next]: readonly [readonly CategoriaWriteTarget[], CategoriaId | null]) =>
+      applyGroupCategoria(
+        targets,
+        (loteId) => setLoteCategoria({ data: { loteId, categoria: next } }),
+        async () => {
+          await queryClient.invalidateQueries({ queryKey: ["listLotes"] });
+          await queryClient.invalidateQueries({ queryKey: ["getConcurso"] });
+        },
+      ),
+    onMutate: () => setCategoriaFeedback(null),
+    onSuccess: (feedback) => setCategoriaFeedback(feedback),
+    onError: () => setCategoriaFeedback("Não foi possível guardar a categoria do lote."),
   });
 
-  const setCategoria: SetCategoria = (loteId, next) => categoria.mutate([[loteId], next]);
+  const setCategoria: SetCategoria = (loteId, next) =>
+    categoria.mutate([[{ id: loteId, numero: 1 }], next]);
 
-  const setGroupCategoria: SetGroupCategoria = (loteIds, next) => categoria.mutate([loteIds, next]);
+  const setGroupCategoria: SetGroupCategoria = (targets, next) => categoria.mutate([targets, next]);
 
   const outcome = consulta.data;
   const concursoScreen = consultaId !== undefined && outcome?.outcome !== "refused";
@@ -196,6 +198,10 @@ export function DiscoveryPage() {
 
     setRawLoteSelection(loteSelection);
   }, [loteSelection, rawLoteSelection]);
+
+  useEffect(() => {
+    setCategoriaFeedback(null);
+  }, [consultaId]);
 
   useEffect(() => {
     if (outcome === undefined || consulta.isFetching) return;
@@ -508,6 +514,11 @@ export function DiscoveryPage() {
         {refusal === null ? null : (
           <p role="alert" className="mb-4 text-amber">
             {refusal}
+          </p>
+        )}
+        {categoriaFeedback === null ? null : (
+          <p role="alert" className="mb-4 text-amber">
+            {categoriaFeedback}
           </p>
         )}
         {comparisonRefusal === null ? null : (

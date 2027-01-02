@@ -140,6 +140,7 @@ Then(
     const region = consultaOf(page);
     const steps = region.getByRole("list", { name: "Cronologia" }).getByRole("listitem");
 
+    await expect(steps).toHaveCount(4, SHOW);
     await expect(steps.nth(0)).toContainText("Publicação", SHOW);
     await expect(steps.nth(0)).toContainText("25/11/2026", SHOW);
     await expect(steps.nth(0)).toContainText("1001/2026", SHOW);
@@ -151,6 +152,9 @@ Then(
     await expect(
       steps.nth(1).getByRole("link", { name: "Abrir anúncio 2002/2026" }),
     ).toHaveAttribute("href", "https://diariodarepublica.pt/dr/detalhe/2002-2026", SHOW);
+
+    await expect(steps.nth(2)).toContainText("Entrega das propostas", SHOW);
+    await expect(steps.nth(3)).toContainText("Execução", SHOW);
 
     await expect(region.locator('[data-citable="descricaoAlteracoes"]')).toHaveCount(0, SHOW);
     await region.getByRole("button", { name: /O que foi alterado/ }).click();

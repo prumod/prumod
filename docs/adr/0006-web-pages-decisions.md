@@ -194,9 +194,9 @@ Applies to: `src/pages/discovery/discovery.page.tsx` (consulta and comparison ou
 
 #### A categoria change refetches the listing and the consulta
 
-The company's categoria of a lote changes the table, the filter and the consulta alike. Editing Categoria on a grouped identical-lote row updates every member lote in that group before invalidating both `["listLotes"]` and `["getConcurso"]`. A refusal shows why, such as a lote outside the radius.
+The company's categoria of a lote changes the table, the filter and the consulta alike. Editing Categoria on a grouped identical-lote row awaits every member write with `Promise.allSettled`, always invalidates both `["listLotes"]` and `["getConcurso"]` after settlement, and identifies any failed or refused members. Save feedback lives in `categoriaFeedback`, separate from navigation refusals, so a `getConcurso` refetch never clears it; it clears only on a new Categoria edit or when switching/closing the concurso.
 
-Applies to: `src/pages/discovery/discovery.page.tsx` (`categoria` mutation, `setGroupCategoria`), `src/pages/discovery/components/concursoScreen.tsx` (`ConcursoScreen`)
+Applies to: `src/pages/discovery/discovery.page.tsx` (`categoria` mutation, `categoriaFeedback`, `setGroupCategoria`), `src/pages/discovery/components/categoriaBatch.ts` (`applyGroupCategoria`), `src/pages/discovery/components/concursoScreen.tsx` (`ConcursoScreen`)
 
 #### A failed refresh keeps the list on screen
 
@@ -272,7 +272,7 @@ Applies to: `src/pages/discovery/viewModels/concursoPanel.viewModel.ts` (`httpsL
 
 In `ConcursoScreen`, single-lote concursos render obra and lote facts directly, while multi-lote concursos group lotes whose displayed anúncio data match into one row marked «Iguais nos dados do anúncio» with a «Mostrar tudo» toggle when optional columns match. Every lote number uses the square accent-soft chip in `LoteNumbers`. Full alteration descriptions live inside the collapsed-by-default «O que foi alterado» disclosure (`@ui-sdk/react/collapsible`), keeping `data-citable="descricaoAlteracoes"` and `data-anuncio-id` on each description so excerpts remain citable once expanded.
 
-Applies to: `src/pages/discovery/components/concursoScreen.tsx` (`ConcursoScreen`, `CollapsedChanges`), `src/pages/discovery/viewModels/identicalLotes.ts` (`displayedLoteOf`, `groupIdenticalLotes`, `lotesName`), `src/pages/discovery/components/loteNumbers.tsx` (`LoteNumbers`)
+Applies to: `src/pages/discovery/components/concursoScreen.tsx` (`ConcursoScreen`, `CollapsedChanges`), `src/pages/discovery/viewModels/loteDisplay.viewModel.ts` (`LoteDisplayViewModel`, `groupIdenticalLotes`, `lotesName`), `src/pages/discovery/components/loteNumbers.tsx` (`LoteNumbers`)
 
 #### The comparison shortens union freguesia names
 

@@ -16,6 +16,7 @@ import {
   isValidExcerpt,
   type CiteInputDto,
 } from "../modules/assistant/assistant.js";
+import type { CategoriaWriteTarget } from "./categoriaBatch.js";
 import { citableSelectionIn, type CitableSelection } from "./citableSelection.js";
 import { CommentBox, citationCopy } from "./context/commentBox.js";
 import { CommentedMark } from "./context/commentedMark.js";
@@ -26,12 +27,15 @@ import {
   type ConcursoAnuncioRowViewModel,
 } from "../viewModels/concursoPanel.viewModel.js";
 import {
-  displayedLoteOf,
   groupIdenticalLotes,
-  type DisplayedLote,
-} from "../viewModels/identicalLotes.js";
+  lotesName,
+  type LoteDisplayViewModel,
+} from "../viewModels/loteDisplay.viewModel.js";
 
-export type SetGroupCategoria = (loteIds: readonly string[], categoria: CategoriaId | null) => void;
+export type SetGroupCategoria = (
+  targets: readonly CategoriaWriteTarget[],
+  categoria: CategoriaId | null,
+) => void;
 
 const citeClass =
   "m-0 cursor-pointer rounded-[7px] border border-accent bg-accent px-3 py-1 text-xs font-medium text-onaccent";
@@ -276,7 +280,7 @@ export function ConcursoScreen({
   commentedLoteIds,
 }: Props) {
   const panel = ConcursoPanelViewModel.fromDomain(concurso);
-  const lotes = concurso.lotes.map((lote) => displayedLoteOf(lote, lote.prazoExecucaoDias));
+  const lotes = panel.lotes;
   const rows = groupIdenticalLotes(lotes);
   const several = lotes.length > 1;
   const hasWarnings = lotes.some((lote) => lote.avisos.length > 0);
@@ -319,22 +323,23 @@ export function ConcursoScreen({
   const value = (text: string | null) =>
     text ?? <span className="font-normal text-muted">Não indicado</span>;
 
-  const categoria = (row: readonly DisplayedLote[]) => (
+  const categoria = (row: readonly LoteDisplayViewModel[]) => (
     <LoteCategoriaCell
       categoria={row[0]!.categoria}
+      targetLabel={row.length > 1 ? lotesName(row) : undefined}
       onSet={
         onSetCategoria === undefined
           ? undefined
           : (_, next) =>
               onSetCategoria(
-                row.map((lote) => lote.id),
+                row.map((lote) => ({ id: lote.id, numero: lote.numero })),
                 next,
               )
       }
     />
   );
 
-  const obra = (lote: DisplayedLote) => (
+  const obra = (lote: LoteDisplayViewModel) => (
     <span data-citable="obra" data-lote-id={lote.id}>
       {lote.obra}
     </span>
@@ -344,8 +349,8 @@ export function ConcursoScreen({
     label: string;
     numeric?: boolean;
     always?: boolean;
-    key: (lote: DisplayedLote) => string;
-    render: (row: readonly DisplayedLote[]) => ReactNode;
+    key: (lote: LoteDisplayViewModel) => string;
+    render: (row: readonly LoteDisplayViewModel[]) => ReactNode;
   }[] = [
     { label: "Obra", always: true, key: (lote) => lote.obra, render: ([lote]) => obra(lote!) },
     {
@@ -365,7 +370,12 @@ export function ConcursoScreen({
       key: (lote) => lote.localCompleto || lote.local || "",
       render: ([lote]) => lote!.localCompleto || lote!.local,
     },
-    { label: "Categoria", always: true, key: (lote) => lote.categoria.nome, render: categoria },
+    {
+      label: "Categoria",
+      always: true,
+      key: (lote) => `${lote.categoria.nome}\0${lote.categoria.origem}`,
+      render: categoria,
+    },
     {
       label: "Distância",
       numeric: true,
@@ -373,20 +383,26 @@ export function ConcursoScreen({
       key: (lote) => lote.distancia,
       render: ([lote]) => lote!.distancia,
     },
-    {
-      label: "Avisos",
-      always: hasWarnings,
-      key: (lote) => lote.avisos.join(" · "),
-      render: ([lote]) => <AvisosList avisos={lote!.avisos} />,
-    },
+    ...(hasWarnings
+      ? [
+          {
+            label: "Avisos",
+            always: true,
+            key: (lote: LoteDisplayViewModel) => lote.avisos.join(" · "),
+            render: ([lote]: readonly LoteDisplayViewModel[]) => (
+              <AvisosList avisos={lote!.avisos} />
+            ),
+          },
+        ]
+      : []),
   ];
 
-  const varies = (key: (lote: DisplayedLote) => string) => new Set(lotes.map(key)).size > 1;
+  const varies = (key: (lote: LoteDisplayViewModel) => string) => new Set(lotes.map(key)).size > 1;
   const hasMatchingOptionalFields = fields.some((field) => !field.always && !varies(field.key));
   const shown = fields.filter((field) => showAll || field.always || varies(field.key));
   const td = "border-r border-b border-line px-2 py-2.5 align-top last:border-r-0";
 
-  const commented = (row: readonly DisplayedLote[]) =>
+  const commented = (row: readonly LoteDisplayViewModel[]) =>
     row.some((lote) => commentedLoteIds.has(lote.id)) ? <CommentedMark /> : null;
 
   return (
@@ -459,7 +475,7 @@ export function ConcursoScreen({
             </Fact>
           ))}
           {several || (group?.facts.count ?? 1) > 1 ? (
-            <Fact label="Valor total">
+            <Fact label={group === undefined ? "Valor dos lotes no raio" : "Valor total"}>
               {total === null ? "Indeterminado" : formatEuros(total)}
               {group !== undefined && group.facts.count > lotes.length ? (
                 <span className="text-xs font-normal text-muted"> · {group.facts.count} lotes</span>

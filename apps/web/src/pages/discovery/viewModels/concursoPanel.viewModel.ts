@@ -1,16 +1,13 @@
 import {
   EMPTY,
-  distanceText,
   estadoLabels,
-  formatEuros,
   lisbonDateTime,
   portugueseDate,
-  warningLabels,
   type ConcursoDetail,
   type ConcursoOutcome,
 } from "../../../shared/modules/discovery/discovery.js";
 import type { CitableField } from "../modules/assistant/assistant.js";
-import { LoteCategoriaViewModel } from "./loteCategoria.viewModel.js";
+import { LoteDisplayViewModel } from "./loteDisplay.viewModel.js";
 
 export function httpsLinkOf(link: string | null) {
   if (link === null) return null;
@@ -39,27 +36,13 @@ export type ConcursoAnuncioRowViewModel = {
   readonly link: string | null;
 };
 
-export type ConcursoLoteRowViewModel = {
-  readonly id: string;
-  readonly numero: number;
-  readonly obra: string;
-  readonly categoria: LoteCategoriaViewModel;
-  readonly valor: string;
-  readonly prazoExecucao: string;
-  readonly distrito: string;
-  readonly concelho: string;
-  readonly freguesia: string;
-  readonly distancia: string;
-  readonly avisos: readonly string[];
-};
-
 export type ConcursoPanelViewModel = {
   readonly id: string;
   readonly titulo: string;
   readonly alterado: boolean;
   readonly facts: readonly ConcursoFactViewModel[];
   readonly anuncios: readonly ConcursoAnuncioRowViewModel[];
-  readonly lotes: readonly ConcursoLoteRowViewModel[];
+  readonly lotes: readonly LoteDisplayViewModel[];
 };
 
 export const ConcursoPanelViewModel = {
@@ -100,19 +83,9 @@ export const ConcursoPanelViewModel = {
         ligacao: anuncio.link ?? "sem ligação",
         link: httpsLinkOf(anuncio.link),
       })),
-      lotes: concurso.lotes.map((lote) => ({
-        id: lote.id,
-        numero: lote.numero,
-        obra: lote.obra,
-        categoria: LoteCategoriaViewModel.fromDomain(lote),
-        valor: lote.valorCents === null ? EMPTY : formatEuros(lote.valorCents),
-        prazoExecucao: lote.prazoExecucaoDias === null ? EMPTY : `${lote.prazoExecucaoDias} dias`,
-        distrito: lote.place.distrito ?? EMPTY,
-        concelho: lote.place.concelho ?? EMPTY,
-        freguesia: lote.place.freguesia ?? EMPTY,
-        distancia: distanceText(lote),
-        avisos: lote.warnings.map((warning) => warningLabels[warning]),
-      })),
+      lotes: concurso.lotes.map((lote) =>
+        LoteDisplayViewModel.fromDomain(lote, lote.prazoExecucaoDias),
+      ),
     };
   },
 };

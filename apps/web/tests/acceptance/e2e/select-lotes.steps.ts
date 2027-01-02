@@ -375,10 +375,17 @@ Then(
   /^a seleção de lotes fica vazia(?: e a barra de seleção desaparece)?$/,
   async ({ browser }) => {
     const { page } = await actorFor(browser, "Ana");
+    const back = page.getByRole("button", { name: "← Voltar à lista" });
 
+    if ((await back.count()) > 0) {
+      await expect(page.locator("tbody[aria-label]")).toHaveCount(0, SHOW);
+      await expect(page.getByRole("status").filter({ hasText: /lotes?$/ })).toHaveCount(0, SHOW);
+      await expect(selectionBar(page)).toHaveCount(0, SHOW);
+      await back.click();
+    }
+
+    await expectSelected(page, []);
     await expect(selectionBar(page)).toHaveCount(0, SHOW);
-
-    if ((await page.locator("tr[data-lote-id]").count()) > 0) await expectSelected(page, []);
   },
 );
 

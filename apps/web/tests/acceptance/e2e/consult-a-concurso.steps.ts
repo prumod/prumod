@@ -134,8 +134,22 @@ When(
     const { page } = await actorFor(browser, name);
     const row = page.getByRole("row").filter({ hasText: "Iguais nos dados do anúncio" });
 
-    await row.getByRole("button", { name: "Alterar a categoria do lote 2" }).click();
+    await row.getByRole("button", { name: "Alterar a categoria de Lotes 2 e 3" }).click();
+    await expect(
+      row.getByRole("list", { name: "Categorias do anexo I para Lotes 2 e 3" }),
+    ).toBeVisible(SHOW);
     await row.getByRole("button", { name: label, exact: true }).click();
+  },
+);
+
+Then(
+  /^(?:a|o) (\p{L}+) vê o aviso «([^»]+)» mesmo depois de a consulta atualizar$/u,
+  async ({ browser }, name, message) => {
+    const { page } = await actorFor(browser, name);
+
+    await expect(page.getByRole("alert")).toHaveText(message, SHOW);
+    await expect(page.getByRole("button", { name: "Repor categoria do CPV" })).toHaveCount(0, SHOW);
+    await expect(page.getByRole("alert")).toHaveText(message, SHOW);
   },
 );
 
