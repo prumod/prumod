@@ -1,4 +1,4 @@
-import { sql } from "drizzle-orm";
+import { type SQL, sql } from "drizzle-orm";
 import {
   bigint,
   boolean,
@@ -67,6 +67,12 @@ export const concursoTable = pgTable(
       .notNull()
       .references(() => entidadeAdjudicanteTable.id, { onDelete: "restrict" }),
     titulo: text("titulo").notNull(),
+    tituloNormalizado: text("titulo_normalizado")
+      .generatedAlwaysAs(
+        (): SQL =>
+          sql`lower(translate("titulo", 'ÁÀÂÃÄÉÈÊËÍÌÎÏÓÒÔÕÖÚÙÛÜÇÑáàâãäéèêëíìîïóòôõöúùûüçñ', 'AAAAAEEEEIIIIOOOOOUUUUCNaaaaaeeeeiiiiooooouuuucn'))`,
+      )
+      .notNull(),
     plataforma: text("plataforma"),
     texto: text("texto").notNull(),
     publicationDate: date("publication_date").notNull(),
@@ -79,6 +85,10 @@ export const concursoTable = pgTable(
   (table) => [
     index("concurso_publication_date_idx").on(table.publicationDate),
     index("concurso_deadline_idx").on(table.deadline),
+    index("concurso_titulo_normalizado_trgm_idx").using(
+      "gin",
+      table.tituloNormalizado.op("gin_trgm_ops"),
+    ),
   ],
 );
 
