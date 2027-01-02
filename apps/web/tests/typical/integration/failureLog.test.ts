@@ -71,7 +71,7 @@ describe("a failed database query", () => {
 
     await application.db.execute(sql`ALTER TABLE conversation RENAME TO conversation_away`);
 
-    const response = await getServerFunction(application, "getConversation", { cookie });
+    const response = await getServerFunction(application, "getConversationAsJson", { cookie });
     const requestId = response.headers.get("x-request-id") ?? "";
 
     const body = await response.text();
@@ -91,7 +91,7 @@ describe("a failed database query", () => {
     expect(lines[1]).toContain('"event":"assistant_alert"');
     expect(lines[1]).toContain('"alert":"server_request_failed"');
     expect(lines[0]).toContain('"event":"request_failed"');
-    expect(lines[0]).toContain('"operation":"getConversation"');
+    expect(lines[0]).toContain('"operation":"getConversationAsJson"');
     expect(application.output()).not.toContain(refusedId);
     expect(lines[0]).toContain('"sqlState":"42P01"');
     expectNoQuery(application.output());
@@ -118,7 +118,7 @@ describe("a failed database query", () => {
 describe("a server function called from another site", () => {
   it("is still refused, although src/start.ts replaces Start's default protection", async () => {
     const response = await fetch(
-      application.origin + "/_serverFn/" + serverFunctionId("getConversation"),
+      application.origin + "/_serverFn/" + serverFunctionId("getConversationAsJson"),
       { headers: { origin: "https://other.invalid", "x-tsr-serverFn": "true", cookie } },
     );
 

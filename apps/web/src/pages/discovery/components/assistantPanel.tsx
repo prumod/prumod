@@ -16,7 +16,7 @@ import type {
   DataChangeView,
 } from "../modules/assistant/assistant.js";
 import { confirmChanges } from "../modules/assistant/useCases/confirmChanges/confirmChanges.controller.js";
-import { getConversation } from "../modules/assistant/useCases/getConversation/getConversation.controller.js";
+import { fetchGetConversation } from "../modules/assistant/useCases/getConversation/getConversation.controller.js";
 import { newConversation } from "../modules/assistant/useCases/newConversation/newConversation.controller.js";
 import { revert } from "../modules/assistant/useCases/revert/revert.controller.js";
 import {
@@ -323,7 +323,7 @@ export function AssistantPanel({
   const conversation = useQuery({
     enabled: !demo,
     queryKey: ["assistantConversation"],
-    queryFn: () => getConversation(),
+    queryFn: () => fetchGetConversation(),
   });
 
   const context = useQuery({

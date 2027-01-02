@@ -11,21 +11,38 @@ import {
 } from "../../../../../../shared/modules/access/access.server.js";
 import type { ConversationView } from "../../domain/conversation.js";
 
-export const getConversation = createServerFn({ method: "GET" }).handler(
-  async (): Promise<ConversationView> => {
-    const runtime = getRuntime();
-    const context = await approvedContext(runtime, createAccessContextRepositories(runtime.db));
+type JsonValue =
+  | string
+  | number
+  | boolean
+  | null
+  | readonly JsonValue[]
+  | { readonly [key: string]: JsonValue | undefined };
 
-    if (!context.isOk) throw accessRefusalResponse(context.error);
+const getConversationAsJson = createServerFn({ method: "GET" }).handler(async () => {
+  const runtime = getRuntime();
+  const context = await approvedContext(runtime, createAccessContextRepositories(runtime.db));
 
-    const services = createServices(context.value.database, ENV);
+  if (!context.isOk) throw accessRefusalResponse(context.error);
 
-    const result = await services.getConversation.execute({
-      company: context.value.company,
-      actor: { kind: "person", userId: context.value.user.id },
-      now: new Date(),
-    });
+  const services = createServices(context.value.database, ENV);
 
-    return result.match({ ok: (view) => view, err: (error: never) => error });
-  },
-);
+  const result = await services.getConversation.execute({
+    company: context.value.company,
+    actor: { kind: "person", userId: context.value.user.id },
+    now: new Date(),
+  });
+
+  const view: ConversationView = result.match({
+    ok: (value) => value,
+    err: (error: never) => error,
+  });
+
+  return Response.json(view satisfies JsonValue);
+});
+
+export async function fetchGetConversation(): Promise<ConversationView> {
+  const response = await getConversationAsJson();
+
+  return response.json();
+}

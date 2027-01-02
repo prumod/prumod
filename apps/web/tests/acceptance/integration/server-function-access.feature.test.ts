@@ -157,7 +157,7 @@ const matrix: readonly AccessMatrixEntry[] = [
     allowedStatuses: [404],
   },
   {
-    name: "getConversation",
+    name: "getConversationAsJson",
     method: "GET",
     level: "approved",
     input: undefined,

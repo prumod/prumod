@@ -5,7 +5,7 @@ import {
   type AssistantMode,
   type ConversationView,
 } from "../modules/assistant/assistant.js";
-import { getConversation } from "../modules/assistant/useCases/getConversation/getConversation.controller.js";
+import { fetchGetConversation } from "../modules/assistant/useCases/getConversation/getConversation.controller.js";
 import { setAssistantMode } from "../modules/assistant/useCases/setAssistantMode/setAssistantMode.controller.js";
 
 const modes = ["confirm", "off"] as const satisfies readonly AssistantMode[];
@@ -18,7 +18,7 @@ export function AssistantOptions() {
 
   const conversation = useQuery({
     queryKey: ["assistantConversation"],
-    queryFn: () => getConversation(),
+    queryFn: () => fetchGetConversation(),
   });
 
   const choose = useMutation({
