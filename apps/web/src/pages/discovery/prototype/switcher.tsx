@@ -95,7 +95,8 @@ export function PrototypeSwitcher({
               </span>
               <span className="flex gap-0.5">
                 {(["rec", "alt"] as const).map((value) => {
-                  const active = (search[question.key] ?? "rec") === value;
+                  const preferred = question.key === "q6" ? "rec" : "alt";
+                  const active = (search[question.key] ?? preferred) === value;
 
                   return (
                     <button
@@ -105,7 +106,8 @@ export function PrototypeSwitcher({
                       className={`${pill} ${active ? on : off}`}
                       onClick={() => onChange(question.key, value)}
                     >
-                      {value === "rec" ? `★ ${question.rec}` : question.alt}
+                      {value === preferred ? "★ " : ""}
+                      {question[value]}
                     </button>
                   );
                 })}

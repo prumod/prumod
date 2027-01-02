@@ -18,7 +18,7 @@ import {
 import type { PrototypeOptions } from "../prototypeSearch.js";
 import {
   Legend,
-  LoteCheckbox,
+  LoteNumbers,
   Mark,
   modifiersOf,
   rowTone,
@@ -145,17 +145,6 @@ export function NovoListView({
     };
   }
 
-  function checkbox(ids: readonly string[], label: string) {
-    return selectable ? (
-      <LoteCheckbox
-        label={`Selecionar ${label}`}
-        ids={ids}
-        selected={selection.selected}
-        onToggle={() => selection.onClick(ids[0], { ctrl: true, shift: false })}
-      />
-    ) : null;
-  }
-
   function concursoRows(group: ConcursoGroup) {
     const row = concursoRowOf(group);
     const single = group.facts.count === 1;
@@ -173,6 +162,7 @@ export function NovoListView({
         : {
             className: selectable ? "" : `cursor-pointer ${rowTone(false)}`,
             onClick: selectable ? undefined : () => onOpen(group.concursoId),
+            onDoubleClick: selectable ? () => onOpen(group.concursoId) : undefined,
           };
 
     const singleDetail = single && !options.categoriaOnlyInConcurso;
@@ -190,20 +180,28 @@ export function NovoListView({
               className={`border-b border-line align-top font-normal @2xl:border-r @2xl:py-3 @2xl:pr-3 @2xl:pl-4 @max-2xl:col-span-2 @max-2xl:border-0 @max-2xl:p-0 ${bare}`}
             >
               <div className="flex items-start gap-2">
-                {single ? checkbox(singleIds, `o lote de «${group.titulo}»`) : null}
                 <div className="min-w-0 grow">
                   <span className="flex items-start">
-                    <button
-                      type="button"
-                      title={group.titulo}
-                      className="m-0 line-clamp-2 min-w-0 rounded-none border-0 bg-transparent p-0 text-left font-semibold text-fg wrap-anywhere hover:text-accent"
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        onOpen(group.concursoId);
-                      }}
-                    >
-                      {group.titulo}
-                    </button>
+                    {single && selectable ? (
+                      <span
+                        title={group.titulo}
+                        className="line-clamp-2 min-w-0 text-left font-semibold text-fg wrap-anywhere"
+                      >
+                        {group.titulo}
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        title={group.titulo}
+                        className="m-0 line-clamp-2 min-w-0 rounded-none border-0 bg-transparent p-0 text-left font-semibold text-fg wrap-anywhere hover:text-accent"
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          onOpen(group.concursoId);
+                        }}
+                      >
+                        {group.titulo}
+                      </button>
+                    )}
                     {group.alterado ? <Mark kind="altered" label="Concurso alterado" /> : null}
                     {single && singleIds.some((id) => commentedLoteIds.has(id)) ? (
                       <CommentedMark />
@@ -340,10 +338,9 @@ export function NovoListView({
             className={`border-b border-line align-top font-normal @2xl:border-r @2xl:py-2.5 @2xl:pr-3 @2xl:pl-4 @max-2xl:col-span-2 @max-2xl:border-0 @max-2xl:p-0 ${edge}`}
           >
             <div className="flex items-start gap-2">
-              {checkbox(ids, label)}
               <div className="min-w-0">
-                <span className="mr-1.5 inline-block rounded border border-line bg-panel px-1 font-semibold whitespace-nowrap tabular-nums">
-                  {name}
+                <span className="mr-1.5 inline-flex items-center rounded-[5px] border border-line bg-panel px-1.5 py-0.5 font-semibold whitespace-nowrap tabular-nums">
+                  <LoteNumbers lotes={row} />
                 </span>
                 {ids.some((id) => commentedLoteIds.has(id)) ? <CommentedMark /> : null}
                 {lote.avisos.length > 0 ? (

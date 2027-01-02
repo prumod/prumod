@@ -32,8 +32,8 @@ export function prototypeOptions(search: PrototypeSearch): PrototypeOptions {
   return {
     novo: search.ui === "novo",
     selectInConcurso: search.q6 === "alt",
-    groupIdentical: search.q7 === "alt",
-    categoriaOnlyInConcurso: search.q9 === "alt",
-    descricaoCollapsed: search.q10 === "alt",
+    groupIdentical: search.q7 !== "rec",
+    categoriaOnlyInConcurso: search.q9 !== "rec",
+    descricaoCollapsed: search.q10 !== "rec",
   };
 }

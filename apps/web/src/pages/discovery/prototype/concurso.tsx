@@ -25,7 +25,14 @@ import {
 } from "../viewModels/concursoPanel.viewModel.js";
 import { identicalNotes, loteRowsOf, lotesName, novoLoteOf, type NovoLote } from "./model.js";
 import type { PrototypeOptions } from "../prototypeSearch.js";
-import { LoteCheckbox, Mark, modifiersOf, rowTone, type NovoSelection } from "./parts.js";
+import {
+  LoteNumbers,
+  LoteCheckbox,
+  Mark,
+  modifiersOf,
+  rowTone,
+  type NovoSelection,
+} from "./parts.js";
 
 const citeClass =
   "m-0 cursor-pointer rounded-[7px] border border-accent bg-accent px-3 py-1 text-xs font-medium text-onaccent";
@@ -524,7 +531,7 @@ export function NovoConcursoView({
                         <span className="flex items-start gap-2">
                           {checkbox(row)}
                           <span className="font-semibold whitespace-nowrap tabular-nums">
-                            {lotesName(row)}
+                            <LoteNumbers lotes={row} />
                             {commented(row)}
                             {row[0].avisos.length > 0 ? (
                               <Mark kind="warned" label={row[0].avisos.join("; ")} />

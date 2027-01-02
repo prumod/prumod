@@ -1,3 +1,4 @@
+import { lotesName, type NovoLote } from "./model.js";
 import { Checkbox, CheckboxIndicator } from "@ui-sdk/react/checkbox";
 import type { SyntheticEvent } from "react";
 import type { KeyboardEvent, MouseEvent } from "react";
@@ -19,7 +20,8 @@ export function modifiersOf(event: KeyboardEvent | MouseEvent): Modifiers {
   return { ctrl: event.ctrlKey || event.metaKey, shift: event.shiftKey };
 }
 
-export const rowTone = (selected: boolean) => (selected ? "bg-accent-soft" : "hover:bg-panel2");
+export const rowTone = (selected: boolean) =>
+  selected ? "bg-accent-soft shadow-[inset_3px_0_0_var(--color-accent)]" : "hover:bg-panel2";
 
 const marks = {
   altered: {
@@ -116,6 +118,24 @@ export function LoteCheckbox({
       >
         <CheckboxIndicator aria-hidden="true">{count === ids.length ? "✓" : "–"}</CheckboxIndicator>
       </Checkbox>
+    </span>
+  );
+}
+
+export function LoteNumbers({ lotes }: { lotes: readonly NovoLote[] }) {
+  return (
+    <span className="inline-flex flex-wrap items-center gap-1 align-middle">
+      <span className="sr-only">{lotesName(lotes)}</span>
+      <span aria-hidden="true">{lotes.length === 1 ? "Lote" : "Lotes"}</span>
+      {lotes.map((lote) => (
+        <span
+          key={lote.id}
+          aria-hidden="true"
+          className="inline-flex min-w-5 items-center justify-center rounded-[4px] border border-accent/40 bg-accent-soft px-1 py-px text-xs leading-tight font-semibold tabular-nums text-accent"
+        >
+          {lote.numero}
+        </span>
+      ))}
     </span>
   );
 }
