@@ -175,16 +175,19 @@ export function NovoListView({
             onClick: selectable ? undefined : () => onOpen(group.concursoId),
           };
 
+    const singleDetail = single && !options.categoriaOnlyInConcurso;
+    const bare = singleDetail ? "@2xl:border-b-0" : "";
+
     return (
       <Fragment key={group.concursoId}>
         <tbody aria-label={group.titulo} className="@max-2xl:block">
           <tr
             {...shared}
-            className={`@max-2xl:border-b @max-2xl:border-line ${grid} ${shared.className}`}
+            className={`${singleDetail ? "" : "@max-2xl:border-b @max-2xl:border-line"} ${grid} ${shared.className}`}
           >
             <th
               scope="row"
-              className="border-b border-line align-top font-normal @2xl:border-r @2xl:py-3 @2xl:pr-3 @2xl:pl-4 @max-2xl:col-span-2 @max-2xl:border-0 @max-2xl:p-0"
+              className={`border-b border-line align-top font-normal @2xl:border-r @2xl:py-3 @2xl:pr-3 @2xl:pl-4 @max-2xl:col-span-2 @max-2xl:border-0 @max-2xl:p-0 ${bare}`}
             >
               <div className="flex items-start gap-2">
                 {single ? checkbox(singleIds, `o lote de «${group.titulo}»`) : null}
@@ -235,7 +238,7 @@ export function NovoListView({
                 </div>
               </div>
             </th>
-            <td className={`whitespace-nowrap tabular-nums @2xl:py-3 ${cell}`}>
+            <td className={`whitespace-nowrap tabular-nums @2xl:py-3 ${cell} ${bare}`}>
               <CellLabel name="Entrega" />
               <Value text={row.entrega} absent="Na plataforma" />
               {group.estado === "prazoTerminado" ? (
@@ -245,20 +248,21 @@ export function NovoListView({
                 <span className="block text-xs text-muted">{row.hora}</span>
               )}
             </td>
-            <td className={`@2xl:py-3 ${cell}`}>
+            <td className={`@2xl:py-3 ${cell} ${bare}`}>
               <CellLabel name="Local" />
               <Value text={row.local} absent="Indeterminado" />
               {single ? warned : null}
             </td>
-            <td className={`tabular-nums @2xl:py-3 @2xl:text-right ${cell}`}>
+            <td className={`tabular-nums @2xl:py-3 @2xl:text-right ${cell} ${bare}`}>
               <CellLabel name="Execução" />
               <Value text={row.execucao} absent="Não indicado" />
             </td>
-            <td className={`font-semibold tabular-nums @2xl:py-3 @2xl:text-right ${cell}`}>
+            <td className={`font-semibold tabular-nums @2xl:py-3 @2xl:text-right ${cell} ${bare}`}>
               <CellLabel name="Valor" />
               <Value text={row.valor} absent="Não indicado" />
             </td>
           </tr>
+          {singleDetail ? detailRow(singleIds, lotes[0], shared) : null}
         </tbody>
         {open ? (
           <>
@@ -280,6 +284,39 @@ export function NovoListView({
           </>
         ) : null}
       </Fragment>
+    );
+  }
+
+  function detailRow(
+    ids: readonly string[],
+    lote: NovoLote,
+    props: { className: string; onClick?: ReturnType<typeof rowProps>["onClick"] },
+  ) {
+    return (
+      <tr className={`cursor-default @max-2xl:block ${props.className}`} onClick={props.onClick}>
+        <td
+          colSpan={5}
+          className="border-b border-line px-4 pt-0 pb-2.5 @max-2xl:block @max-2xl:border-b"
+        >
+          <div className={`flex flex-wrap gap-x-10 gap-y-2 ${selectable ? "@2xl:pl-6" : ""}`}>
+            <div>
+              <span className="block text-muted">Categoria</span>
+              <LoteCategoriaCell
+                categoria={lote.categoria}
+                onSet={
+                  onSetCategoria === undefined
+                    ? undefined
+                    : (_, categoria) => ids.forEach((id) => onSetCategoria(id, categoria))
+                }
+              />
+            </div>
+            <div>
+              <span className="block text-muted">Distância</span>
+              <span className="tabular-nums">{lote.distancia}</span>
+            </div>
+          </div>
+        </td>
+      </tr>
     );
   }
 
@@ -330,35 +367,7 @@ export function NovoListView({
             <Value text={lote.valor} absent="Não indicado" />
           </td>
         </tr>
-        {detail ? (
-          <tr
-            className={`cursor-default @max-2xl:block ${props.className}`}
-            onClick={props.onClick}
-          >
-            <td
-              colSpan={5}
-              className="border-b border-line px-4 pt-0 pb-2.5 @max-2xl:block @max-2xl:border-b"
-            >
-              <div className={`flex flex-wrap gap-x-10 gap-y-2 ${selectable ? "@2xl:pl-6" : ""}`}>
-                <div>
-                  <span className="block text-muted">Categoria</span>
-                  <LoteCategoriaCell
-                    categoria={lote.categoria}
-                    onSet={
-                      onSetCategoria === undefined
-                        ? undefined
-                        : (_, categoria) => ids.forEach((id) => onSetCategoria(id, categoria))
-                    }
-                  />
-                </div>
-                <div>
-                  <span className="block text-muted">Distância</span>
-                  <span className="tabular-nums">{lote.distancia}</span>
-                </div>
-              </div>
-            </td>
-          </tr>
-        ) : null}
+        {detail ? detailRow(ids, lote, props) : null}
       </tbody>
     );
   }
