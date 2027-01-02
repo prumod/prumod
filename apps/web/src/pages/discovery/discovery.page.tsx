@@ -159,8 +159,13 @@ export function DiscoveryPage() {
   const [notice, setNotice] = useState<string | null>(null);
 
   const categoria = useMutation({
-    mutationFn: ([targets, next]: readonly [readonly CategoriaWriteTarget[], CategoriaId | null]) =>
+    mutationFn: ([token, targets, next]: readonly [
+      number,
+      readonly CategoriaWriteTarget[],
+      CategoriaId | null,
+    ]) =>
       categoriaGate.run(
+        token,
         targets,
         (loteId) => setLoteCategoria({ data: { loteId, categoria: next } }),
         async () => {
@@ -171,10 +176,20 @@ export function DiscoveryPage() {
       ),
   });
 
-  const setCategoria: SetCategoria = (loteId, next) =>
-    categoria.mutate([[{ id: loteId, numero: 1 }], next]);
+  const dispatchCategoria = (
+    targets: readonly CategoriaWriteTarget[],
+    next: CategoriaId | null,
+  ) => {
+    const token = categoriaGate.begin();
 
-  const setGroupCategoria: SetGroupCategoria = (targets, next) => categoria.mutate([targets, next]);
+    setCategoriaFeedback(null);
+    categoria.mutate([token, targets, next]);
+  };
+
+  const setCategoria: SetCategoria = (loteId, next) =>
+    dispatchCategoria([{ id: loteId, numero: 1 }], next);
+
+  const setGroupCategoria: SetGroupCategoria = (targets, next) => dispatchCategoria(targets, next);
 
   const outcome = consulta.data;
   const concursoScreen = consultaId !== undefined && outcome?.outcome !== "refused";

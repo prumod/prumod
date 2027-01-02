@@ -72,7 +72,10 @@ describe("grouped lote categoria writes", () => {
     let refreshes = 0;
     let resolveSlow: ((value: CategoriaWriteOutcome) => void) | undefined;
 
+    const token = gate.begin();
+
     const pending = gate.run(
+      token,
       [{ id: "lote-a", numero: 1 }],
       () =>
         new Promise<CategoriaWriteOutcome>((resolve) => {
@@ -89,7 +92,30 @@ describe("grouped lote categoria writes", () => {
     await pending;
 
     expect(refreshes).toBe(1);
-    expect(published).toEqual([null]);
+    expect(published).toEqual([]);
+  });
+
+  it("suppresses feedback when a paused mutation starts only after navigation invalidated its token", async () => {
+    const gate = createCategoriaFeedbackGate();
+    const published: Array<string | null> = [];
+    let refreshes = 0;
+
+    const token = gate.begin();
+
+    gate.invalidate();
+
+    await gate.run(
+      token,
+      [{ id: "lote-a", numero: 1 }],
+      async () => ({ outcome: "refused", message: "Recusado em A." }),
+      async () => {
+        refreshes += 1;
+      },
+      (feedback) => published.push(feedback),
+    );
+
+    expect(refreshes).toBe(1);
+    expect(published).toEqual([]);
   });
 
   it("ignores an older edit that settles after a newer edit in reversed completion order", async () => {
@@ -99,7 +125,10 @@ describe("grouped lote categoria writes", () => {
     let resolveFirst: ((value: CategoriaWriteOutcome) => void) | undefined;
     let resolveSecond: ((value: CategoriaWriteOutcome) => void) | undefined;
 
+    const firstToken = gate.begin();
+
     const first = gate.run(
+      firstToken,
       [{ id: "lote-1", numero: 1 }],
       () =>
         new Promise<CategoriaWriteOutcome>((resolve) => {
@@ -113,7 +142,10 @@ describe("grouped lote categoria writes", () => {
       },
     );
 
+    const secondToken = gate.begin();
+
     const second = gate.run(
+      secondToken,
       [{ id: "lote-1", numero: 1 }],
       () =>
         new Promise<CategoriaWriteOutcome>((resolve) => {

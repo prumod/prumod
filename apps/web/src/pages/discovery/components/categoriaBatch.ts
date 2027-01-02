@@ -42,8 +42,10 @@ export async function applyGroupCategoria(
 }
 
 export type CategoriaFeedbackGate = {
+  readonly begin: () => number;
   readonly invalidate: () => void;
   readonly run: (
+    token: number,
     targets: readonly CategoriaWriteTarget[],
     write: (loteId: string) => Promise<CategoriaWriteOutcome>,
     refresh: () => Promise<void>,
@@ -55,20 +57,21 @@ export function createCategoriaFeedbackGate(): CategoriaFeedbackGate {
   let generation = 0;
 
   return {
+    begin() {
+      generation += 1;
+
+      return generation;
+    },
     invalidate() {
       generation += 1;
     },
-    async run(targets, write, refresh, onFeedback) {
-      const current = ++generation;
-
-      onFeedback(null);
-
+    async run(token, targets, write, refresh, onFeedback) {
       try {
         const feedback = await applyGroupCategoria(targets, write, refresh);
 
-        if (generation === current) onFeedback(feedback);
+        if (generation === token) onFeedback(feedback);
       } catch {
-        if (generation === current) onFeedback("Não foi possível guardar a categoria do lote.");
+        if (generation === token) onFeedback("Não foi possível guardar a categoria do lote.");
       }
     },
   };
