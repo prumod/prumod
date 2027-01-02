@@ -5,7 +5,7 @@ import {
   viewDtoOf,
   type Screen,
 } from "../../../shared/modules/discovery/discovery.js";
-import { getConversation } from "../modules/assistant/useCases/getConversation/getConversation.controller.js";
+import { fetchGetConversation } from "../modules/assistant/useCases/getConversation/getConversation.controller.js";
 import { sendMessage } from "../modules/assistant/useCases/sendMessage/sendMessage.controller.js";
 import {
   dataKeysOf,
@@ -27,7 +27,7 @@ export async function sendCommentToAssistant(
 > {
   const conversation = await queryClient.fetchQuery({
     queryKey: ["assistantConversation"],
-    queryFn: () => getConversation(),
+    queryFn: () => fetchGetConversation(),
   });
 
   const invalidate = (keys: readonly (readonly unknown[])[]) =>
