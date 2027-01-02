@@ -45,6 +45,9 @@ export function guestRolesOf(
   if (appEnvironment === "development" && loopbackHosts.has(new URL(origin).hostname))
     return ["administrator", "user"];
 
+  if (appEnvironment === "development" && new URL(origin).hostname.endsWith(".ts.net"))
+    return ["user"];
+
   return [];
 }
 

@@ -183,7 +183,7 @@ export async function createTestApplication(
 
     const environment = {
       APP_ENV: stage === "development" ? "development" : "test",
-      APP_ORIGIN: origin,
+      APP_ORIGIN: process.env.PRUMOD_PUBLIC_ORIGIN ?? origin,
       BETTER_AUTH_SECRET: testAuthSettings.betterAuthSecret,
       BOOTSTRAP_ADMIN_EMAIL: readOnly ? "" : testAuthSettings.bootstrapAdministratorEmail,
       DATABASE_URL: workerURL.toString(),

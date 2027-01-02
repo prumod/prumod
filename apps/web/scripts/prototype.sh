@@ -7,6 +7,7 @@ run=proto-q6
 port="${PRUMOD_VERIFY_PORT:-4876}"
 verify=.agents/skills/verify-prumod/helpers/verify.mjs
 export PRUMOD_VERIFY_STATE_ROOT="$HOME/.local/state/prumod-prototype"
+export PRUMOD_PUBLIC_ORIGIN="https://dell-precision-5810.tail4aacd1.ts.net:4877"
 
 start() {
   bun run build
