@@ -6,6 +6,7 @@ import type { Entity, Result } from "@prumod/shared/model";
 import type {
   AccessRepository,
   PersonAccessReadModel,
+  AccessWithCompanyReadModel,
 } from "../../src/shared/modules/access/access.js";
 import type { CompanyRepository } from "../../src/shared/modules/company/company.js";
 import type {
@@ -52,7 +53,10 @@ type AssertRepository<Repo, ReadModels = never> =
     ? true
     : never;
 
-const _accessRepository: AssertRepository<AccessRepository, PersonAccessReadModel> = true;
+const _accessRepository: AssertRepository<
+  AccessRepository,
+  PersonAccessReadModel | AccessWithCompanyReadModel
+> = true;
 
 const _companyRepository: AssertRepository<CompanyRepository> = true;
 

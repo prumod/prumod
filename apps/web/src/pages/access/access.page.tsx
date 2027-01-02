@@ -33,16 +33,6 @@ export function AccessPage({ children }: { children: ReactNode }) {
 
     (async () => {
       try {
-        const session = await authClient.getSession();
-
-        if (!session.data) {
-          const options = await getSignInOptions();
-
-          if (active) setView({ kind: "signedOut", signInFailed: signInFailedFromUrl(), options });
-
-          return;
-        }
-
         const me = await getMyAccess();
 
         if (active) setView({ kind: "access", me });
@@ -58,7 +48,7 @@ export function AccessPage({ children }: { children: ReactNode }) {
         try {
           const options = await getSignInOptions();
 
-          if (active) setView({ kind: "signedOut", signInFailed: false, options });
+          if (active) setView({ kind: "signedOut", signInFailed: signInFailedFromUrl(), options });
         } catch {
           if (active) setView({ kind: "failed" });
         }

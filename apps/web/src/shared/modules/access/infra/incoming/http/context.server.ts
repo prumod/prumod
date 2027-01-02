@@ -1,6 +1,6 @@
 import { err, Exception, ok, type Result } from "@prumod/shared/model";
 import { getRequest, setResponseHeader } from "@tanstack/react-start/server";
-import type { Company, CompanyRepository } from "../../../../company/company.js";
+import type { Company } from "../../../../company/company.js";
 import type { Access } from "../../../domain/Access.entity.js";
 import { AdministratorRequired } from "../../../domain/exceptions/administratorRequired.exception.js";
 import type { SignedInPerson } from "../../../domain/SignedInPerson.js";
@@ -100,7 +100,7 @@ export async function signedInContext(
 
 export async function approvedContext(
   runtime: RequestRuntime,
-  repositories: { readonly access: AccessRepository; readonly company: CompanyRepository },
+  repositories: { readonly access: AccessRepository },
   options: { write?: boolean; administrator?: boolean } = {},
 ): Promise<Result<ApprovedContext, ApprovedRefusal>> {
   setResponseHeader("Cache-Control", "no-store");
@@ -116,13 +116,14 @@ export async function approvedContext(
 
   if (!session) return err(new Unauthenticated());
 
-  const access = await repositories.access.findAccess(session.user.id);
+  const found = await repositories.access.findAccessWithCompany(session.user.id);
+  const access = found?.access;
 
   if (!access?.approved) return err(new AccessNotApproved());
 
   if (options.administrator && !access.administrator) return err(new AdministratorRequired());
 
-  const company = await repositories.company.get(access.companyId);
+  const company = found?.company();
 
   if (!company) throw new Error("The access row names a company that does not exist.");
 

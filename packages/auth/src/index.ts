@@ -105,6 +105,7 @@ export function authOptions(env: AuthConfig, database: Database, log: Log) {
     logger,
     socialProviders: google ? { google } : {},
     session: { cookieCache: { enabled: false } },
+    advanced: { database: { joins: true } },
     plugins: [
       providerTimeout(PROVIDER_TIMEOUT_MS),
       guestSignIn({ roles: env.GUEST_ROLES, onlyGuests: env.READ_ONLY }),

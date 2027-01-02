@@ -512,10 +512,7 @@ export function createAccessRepository(database: Database): AccessRepository {
 }
 
 export function createAccessContextRepositories(database: Database) {
-  return {
-    access: new DrizzleAccessRepository(database),
-    company: new DrizzleCompanyRepository(database),
-  };
+  return { access: new DrizzleAccessRepository(database) };
 }
 
 export function createServices(database: Database, env: AssistantEnvironment, request?: Request) {
