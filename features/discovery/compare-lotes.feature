@@ -191,8 +191,7 @@ Funcionalidade: Comparar de 2 a 4 lotes
     E a Ana abriu a descoberta
     E a Ana expandiu todos os grupos
     E a Ana abriu o concurso «Escola Básica de Marrazes»
-    E a Ana selecionou o lote 1 de «Requalificação do Moinho» e fez Ctrl+clique no lote 1 de «Escola Básica de Marrazes»
-    Quando a Ana clica em «Comparar» na barra de seleção
+    Quando a Ana envia ao assistente o pedido «Compara Escola Básica de Marrazes e Requalificação do Moinho» e espera pela resposta
     Então a comparação mostra os 2 lotes
     E a consulta do concurso «Escola Básica de Marrazes» está fechada
 

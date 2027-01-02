@@ -95,6 +95,20 @@ Funcionalidade: Citar um excerto de um concurso para preparar o contexto do assi
     Quando a Ana seleciona o texto «Município de Leiria» no campo «entidade adjudicante» e cita-o com «Citar excerto» e a nota «Confirmar no anúncio de alteração»
     Então o contexto por enviar mostra a citação «Município de Leiria» com a nota «Confirmar no anúncio de alteração» e a origem «Escola Básica de Marrazes · Anúncio 1001/2026 · entidade adjudicante»
 
+  Cenário: A Ana expande «O que foi alterado» na consulta e cita um excerto da descrição das alterações
+    Dado que o Prumod tem o concurso «Escola Básica de Marrazes» com o lote 1 em Leiria, Leiria, Marrazes e Barosa e os anúncios:
+      | tipo      | número    | data de publicação | motivo               | descrição das alterações | ligação                                           |
+      | Anúncio   | 1001/2026 | 25/11/2026         |                      |                          | https://diariodarepublica.pt/dr/detalhe/1001-2026 |
+      | Alteração | 2002/2026 | 02/12/2026         | Prorrogação do prazo | Novo prazo de entrega    | https://diariodarepublica.pt/dr/detalhe/2002-2026 |
+    E que a Ana tem o e-mail verificado "ana@exemplo.test" e o acesso aprovado
+    E a Ana tem sessão iniciada
+    E a Ana abriu a descoberta
+    E a Ana expandiu todos os grupos
+    E a Ana abriu o concurso «Escola Básica de Marrazes»
+    Quando a Ana expande «O que foi alterado» na consulta
+    E a Ana seleciona o texto «Novo prazo de entrega» no campo «descrição das alterações» e cita-o com «Citar excerto» e a nota «Confirmar nova data»
+    Então o contexto por enviar mostra a citação «Novo prazo de entrega» com a nota «Confirmar nova data» e a origem «Escola Básica de Marrazes · Anúncio 2002/2026 · descrição das alterações»
+
   Cenário: Selecionar texto fora dos campos citáveis ou entre dois campos não mostra «Citar excerto»
     Dado que o Prumod tem o concurso «Escola Básica de Marrazes» com o anúncio atual «1001/2026» e o lote 1 em Leiria, Leiria, Marrazes e Barosa, da entidade «Município de Leiria», na plataforma «AcinGov»
     E que a Ana tem o e-mail verificado "ana@exemplo.test" e o acesso aprovado

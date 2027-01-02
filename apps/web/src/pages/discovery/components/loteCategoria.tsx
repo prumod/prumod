@@ -38,12 +38,27 @@ function keepButtonClicks(event: MouseEvent) {
 
 export function LoteCategoriaCell({
   categoria,
+  targetLabel,
   onSet,
 }: {
   categoria: LoteCategoriaViewModel;
+  targetLabel?: string;
   onSet?: SetCategoria;
 }) {
   const [editing, setEditing] = useState(false);
+
+  const editButtonLabel =
+    targetLabel === undefined
+      ? `Alterar a categoria do lote ${categoria.numero}`
+      : `Alterar a categoria de ${targetLabel}`;
+
+  const optionsListLabel =
+    targetLabel === undefined
+      ? `Categorias do anexo I para o lote ${categoria.numero}`
+      : `Categorias do anexo I para ${targetLabel}`;
+
+  const resetButtonLabel =
+    targetLabel === undefined ? undefined : `Repor categoria do CPV de ${targetLabel}`;
 
   if (onSet === undefined)
     return (
@@ -63,21 +78,21 @@ export function LoteCategoriaCell({
       <span className="text-xs text-muted">{categoria.origem}</span>
       <span className="flex flex-wrap gap-1.5">
         <CategoriaButton
-          label={`Alterar a categoria do lote ${categoria.numero}`}
+          label={editButtonLabel}
           expanded={editing}
           onClick={() => setEditing((open) => !open)}
         >
           Alterar
         </CategoriaButton>
         {categoria.repor ? (
-          <CategoriaButton onClick={() => onSet(categoria.loteId, null)}>
+          <CategoriaButton label={resetButtonLabel} onClick={() => onSet(categoria.loteId, null)}>
             Repor categoria do CPV
           </CategoriaButton>
         ) : null}
       </span>
       {editing ? (
         <ul
-          aria-label={`Categorias do anexo I para o lote ${categoria.numero}`}
+          aria-label={optionsListLabel}
           className="m-0 flex list-none flex-col items-start gap-1 p-0"
         >
           {categorias.map((option) => (

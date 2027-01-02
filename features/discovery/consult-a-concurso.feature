@@ -106,7 +106,33 @@ Funcionalidade: Consultar um concurso e os seus anúncios
       | filtro | valor           |
       | estado | Prazo terminado |
     Então a consulta continua a mostrar o concurso «Obra de teste»
-    Mas a tabela não lista o concurso «Obra de teste»
+    Quando a Ana volta à lista
+    Então a consulta não está aberta
+    E a tabela não lista o concurso «Obra de teste»
+
+  Cenário: Num concurso com lotes idênticos nos dados do anúncio, a consulta agrupa-os e alterar a categoria atualiza todos os lotes do grupo
+    Dado que o Prumod tem os lotes idênticos 2 e 3 e o lote distinto 1 do concurso «Reabilitação de Escolas» em Leiria, Leiria, Marrazes e Barosa
+    E que a Ana tem o e-mail verificado "ana@exemplo.test" e o acesso aprovado
+    E a Ana tem sessão iniciada
+    E a Ana abriu a descoberta
+    Quando a Ana abre o concurso «Reabilitação de Escolas» na tabela
+    Então a consulta agrupa os lotes 2 e 3 com «Iguais nos dados do anúncio»
+    Quando a Ana altera a categoria do grupo de lotes 2 e 3 para «3.ª Obras hidráulicas»
+    Então o grupo de lotes 2 e 3 mostra a categoria «3.ª Obras hidráulicas» com origem «manual»
+    Quando a Ana volta à lista
+    Então a tabela mostra os lotes 2 e 3 de «Reabilitação de Escolas» com a categoria «3.ª Obras hidráulicas»
+
+  Cenário: Uma recusa ao guardar a categoria na consulta mantém-se visível depois de a consulta atualizar
+    Dado que o Prumod tem o concurso «Escola Básica de Marrazes» com o lote 1 em Leiria, Leiria, Marrazes e Barosa
+    E que a categoria do CPV do lote 1 é «Por classificar»
+    E que a Ana tem o e-mail verificado "ana@exemplo.test" e o acesso aprovado
+    E a Ana tem sessão iniciada
+    E a Ana abriu a descoberta
+    E que a empresa definiu a categoria do lote 1 como «1.ª Edifícios e património construído»
+    E que a Ana tem o concurso «Escola Básica de Marrazes» em consulta
+    E que outra pessoa da empresa repôs entretanto a categoria do CPV do lote 1
+    Quando a Ana carrega em «Repor categoria do CPV» na categoria do lote 1
+    Então a Ana vê o aviso «O lote não tem categoria manual para repor.» mesmo depois de a consulta atualizar
 
   Cenário: Recarregar a página mantém a consulta do concurso
     Dado que o Prumod tem o lote 1 do concurso «Obra de teste» em Leiria, Leiria, Marrazes e Barosa

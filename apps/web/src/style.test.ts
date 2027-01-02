@@ -49,6 +49,7 @@ describe("the styling rules", () => {
   });
 
   it("imports Tailwind's theme and utilities, not the package that brings its reset", () => {
+    expect(stylesheet.trimStart()).toMatch(/^@layer ui-sdk, theme, base, utilities;/);
     expect(stylesheet).toContain('@import "tailwindcss/theme.css" layer(theme);');
     expect(stylesheet).toContain('@import "tailwindcss/utilities.css" layer(utilities);');
     expect(stylesheet).not.toMatch(

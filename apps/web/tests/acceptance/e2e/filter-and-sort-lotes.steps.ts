@@ -23,6 +23,16 @@ const dateFields = new Map([
 
 async function discoveryIsShown(page: Page) {
   await expect(page.getByRole("heading", { name: "Concursos dentro do raio" })).toBeVisible(SHOW);
+
+  if (new URL(page.url()).searchParams.has("consultaId")) {
+    await expect(page.getByRole("button", { name: "← Voltar à lista" })).toBeVisible(SHOW);
+    await expect(page.locator("section[data-concurso-id]")).toBeVisible(SHOW);
+    await expect(page.locator("tbody[aria-label]")).toHaveCount(0, SHOW);
+    await expect(page.getByRole("status").filter({ hasText: /lotes?$/ })).toHaveCount(0, SHOW);
+
+    return;
+  }
+
   await expect(page.getByRole("status").filter({ hasText: /lotes?$/ })).toBeVisible(SHOW);
 }
 

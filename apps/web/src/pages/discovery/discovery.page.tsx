@@ -1,10 +1,15 @@
+import type { CategoriaId } from "@prumod/shared/categorias";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getRouteApi, useRouter } from "@tanstack/react-router";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AssistantOptions } from "./components/assistantOptions.js";
 import { AssistantPanel, type AssistantViewChange } from "./components/assistantPanel.js";
+import {
+  createCategoriaFeedbackGate,
+  type CategoriaWriteTarget,
+} from "./components/categoriaBatch.js";
 import { ComparisonPanel } from "./components/comparisonPanel.js";
-import { ConcursoConsultaView } from "./components/consultaPanel.js";
+import { ConcursoScreen, type SetGroupCategoria } from "./components/concursoScreen.js";
 import { FilterControls } from "./components/filterControls.js";
 import type { ViewChange } from "./components/filterControls.js";
 import { CommentBox } from "./components/context/commentBox.js";
@@ -31,10 +36,7 @@ import {
   LoteComparison,
   discoverySearchSchema,
 } from "../../shared/modules/discovery/discovery.js";
-import {
-  ConcursoPanelViewModel,
-  concursoRefusalText,
-} from "./viewModels/concursoPanel.viewModel.js";
+import { concursoRefusalText } from "./viewModels/concursoPanel.viewModel.js";
 import { ComparisonViewModel, comparisonRefusalText } from "./viewModels/comparison.viewModel.js";
 import { LoteTableViewModel } from "./viewModels/loteTable.viewModel.js";
 import { getComparison } from "../../shared/modules/discovery/useCases/getComparison/getComparison.controller.js";
@@ -151,23 +153,46 @@ export function DiscoveryPage() {
   });
 
   const [refusal, setRefusal] = useState<string | null>(null);
+  const [categoriaFeedback, setCategoriaFeedback] = useState<string | null>(null);
+  const [categoriaGate] = useState(createCategoriaFeedbackGate);
   const [comparisonRefusal, setComparisonRefusal] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
   const categoria = useMutation({
-    mutationFn: (change: Parameters<SetCategoria>) =>
-      setLoteCategoria({ data: { loteId: change[0], categoria: change[1] } }),
-    onSuccess: async (output) => {
-      setRefusal(output.outcome === "refused" ? output.message : null);
-      await queryClient.invalidateQueries({ queryKey: ["listLotes"] });
-      await queryClient.invalidateQueries({ queryKey: ["getConcurso"] });
-    },
-    onError: () => setRefusal("Não foi possível guardar a categoria do lote."),
+    mutationFn: ([token, targets, next]: readonly [
+      number,
+      readonly CategoriaWriteTarget[],
+      CategoriaId | null,
+    ]) =>
+      categoriaGate.run(
+        token,
+        targets,
+        (loteId) => setLoteCategoria({ data: { loteId, categoria: next } }),
+        async () => {
+          await queryClient.invalidateQueries({ queryKey: ["listLotes"] });
+          await queryClient.invalidateQueries({ queryKey: ["getConcurso"] });
+        },
+        setCategoriaFeedback,
+      ),
   });
 
-  const setCategoria: SetCategoria = (loteId, next) => categoria.mutate([loteId, next]);
+  const dispatchCategoria = (
+    targets: readonly CategoriaWriteTarget[],
+    next: CategoriaId | null,
+  ) => {
+    const token = categoriaGate.begin();
+
+    setCategoriaFeedback(null);
+    categoria.mutate([token, targets, next]);
+  };
+
+  const setCategoria: SetCategoria = (loteId, next) =>
+    dispatchCategoria([{ id: loteId, numero: 1 }], next);
+
+  const setGroupCategoria: SetGroupCategoria = (targets, next) => dispatchCategoria(targets, next);
 
   const outcome = consulta.data;
+  const concursoScreen = consultaId !== undefined && outcome?.outcome !== "refused";
   const comparisonOutcome = comparison.data;
 
   const groups = result.data?.list.groups ?? [];
@@ -190,6 +215,11 @@ export function DiscoveryPage() {
 
     setRawLoteSelection(loteSelection);
   }, [loteSelection, rawLoteSelection]);
+
+  useEffect(() => {
+    categoriaGate.invalidate();
+    setCategoriaFeedback(null);
+  }, [categoriaGate, consultaId]);
 
   useEffect(() => {
     if (outcome === undefined || consulta.isFetching) return;
@@ -257,6 +287,20 @@ export function DiscoveryPage() {
       mounted.current = false;
     };
   }, []);
+
+  const listScroll = useRef<number | null>(null);
+  const screenTop = useRef<HTMLDivElement>(null);
+  const shownOutcome = outcome?.outcome;
+
+  useLayoutEffect(() => {
+    if (concursoScreen) {
+      if ((screenTop.current?.getBoundingClientRect().top ?? 0) < 0)
+        screenTop.current?.scrollIntoView();
+    } else if (listScroll.current !== null) {
+      window.scrollTo(0, listScroll.current);
+      listScroll.current = null;
+    }
+  }, [concursoScreen, consultaId, shownOutcome]);
 
   const listingState = listingStatusOf(result);
 
@@ -326,6 +370,7 @@ export function DiscoveryPage() {
   }
 
   function openConcurso(concursoId: string) {
+    listScroll.current = window.scrollY;
     setRefusal(null);
     setNotice(null);
     change((latest) => DiscoveryView.openConcurso(latest, concursoId));
@@ -489,6 +534,11 @@ export function DiscoveryPage() {
             {refusal}
           </p>
         )}
+        {categoriaFeedback === null ? null : (
+          <p role="alert" className="mb-4 text-amber">
+            {categoriaFeedback}
+          </p>
+        )}
         {comparisonRefusal === null ? null : (
           <p role="alert" className="mb-4 text-amber">
             {comparisonRefusal}
@@ -499,18 +549,30 @@ export function DiscoveryPage() {
             {notice}
           </p>
         )}
+        <div ref={screenTop} />
         {consultaId !== undefined && outcome?.outcome === "shown" ? (
-          <ConcursoConsultaView
-            panel={ConcursoPanelViewModel.fromDomain(outcome.concurso)}
-            onClose={() => change((latest) => DiscoveryView.closeConcurso(latest))}
-            onSetCategoria={writable ? setCategoria : undefined}
+          <ConcursoScreen
+            concurso={outcome.concurso}
+            group={groups.find((each) => each.concursoId === outcome.concurso.id)}
+            onBack={() => change((latest) => DiscoveryView.closeConcurso(latest))}
+            onSetCategoria={writable ? setGroupCategoria : undefined}
             onCite={writable ? citeExcerpt : undefined}
+            commentedLoteIds={commentedLoteIds}
           />
         ) : null}
         {consultaId !== undefined && consulta.isError ? (
-          <p role="alert" className="mb-4 text-amber">
-            Não foi possível carregar o concurso.
-          </p>
+          <div className="mb-4">
+            <button
+              type="button"
+              className="m-0 mb-3 cursor-pointer border-0 bg-transparent p-0 text-sm font-medium text-accent hover:underline"
+              onClick={() => change((latest) => DiscoveryView.closeConcurso(latest))}
+            >
+              ← Voltar à lista
+            </button>
+            <p role="alert" className="m-0 text-amber">
+              Não foi possível carregar o concurso.
+            </p>
+          </div>
         ) : null}
         {consultaId !== undefined && consulta.isPending ? (
           <p role="status" className="mb-4 text-muted">
@@ -558,25 +620,29 @@ export function DiscoveryPage() {
           }}
           onRemove={() => change((latest) => DiscoveryView.filterByPlaces(latest, []))}
         />
-        <p role="status" className="mb-2 text-muted">
-          {table.count}
-        </p>
-        {loteSelection.loteIds.length === 0 ? null : (
-          <SelectionBar
-            count={loteSelection.loteIds.length}
-            onOpen={openSelected}
-            onCompare={compareSelected}
-            onComment={writable ? () => setCommenting("lotes") : undefined}
-            onClear={() => setLoteSelection(SelectionGestures.clear(loteSelection))}
-          />
+        {concursoScreen ? null : (
+          <>
+            <p role="status" className="mb-2 text-muted">
+              {table.count}
+            </p>
+            {loteSelection.loteIds.length === 0 ? null : (
+              <SelectionBar
+                count={loteSelection.loteIds.length}
+                onOpen={openSelected}
+                onCompare={compareSelected}
+                onComment={writable ? () => setCommenting("lotes") : undefined}
+                onClear={() => setLoteSelection(SelectionGestures.clear(loteSelection))}
+              />
+            )}
+            <LoteTableView
+              table={table}
+              onOpen={openConcurso}
+              onSetCategoria={writable ? setCategoria : undefined}
+              selection={tableSelection}
+              commentedLoteIds={commentedLoteIds}
+            />
+          </>
         )}
-        <LoteTableView
-          table={table}
-          onOpen={openConcurso}
-          onSetCategoria={writable ? setCategoria : undefined}
-          selection={tableSelection}
-          commentedLoteIds={commentedLoteIds}
-        />
         {commenting === null || !writable ? null : (
           <CommentBox
             title={commenting === "lotes" ? "Comentar lotes" : "Comentar locais"}

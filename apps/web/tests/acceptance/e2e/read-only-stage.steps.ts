@@ -81,6 +81,27 @@ Then("o convidado vê os lotes dentro do raio sem «Alterar» a categoria", asyn
       name: "Comentar",
     }),
   ).toHaveCount(0);
+
+  await guest
+    .getByRole("button", { name: /^Consultar o concurso/ })
+    .first()
+    .click();
+  await expect(guest.getByRole("button", { name: "← Voltar à lista" })).toBeVisible(SHOW);
+  await expect(guest.getByRole("button", { name: /^Alterar a categoria/ })).toHaveCount(0);
+
+  await guest
+    .locator('[data-citable="titulo"]')
+    .first()
+    .evaluate((element) => {
+      const range = document.createRange();
+
+      range.selectNodeContents(element);
+      window.getSelection()?.removeAllRanges();
+      window.getSelection()?.addRange(range);
+    });
+  await expect(guest.getByRole("button", { name: "Citar excerto", exact: true })).toHaveCount(0);
+  await guest.getByRole("button", { name: "← Voltar à lista" }).click();
+  await expect(guest.getByRole("button", { name: "← Voltar à lista" })).toHaveCount(0, SHOW);
 });
 
 Then("o perfil da empresa mostra os dados sem «Guardar perfil»", async () => {

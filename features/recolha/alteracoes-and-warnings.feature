@@ -163,9 +163,9 @@ Funcionalidade: Alterações de anúncios, lotes com avisos e repetição de an�
     E que a Ana tem o e-mail verificado "ana@exemplo.test" e o acesso aprovado
     E a Ana tem sessão iniciada
     E a Ana abriu a descoberta
-    Quando a Ana abre o concurso «Requalificação do Moinho» na tabela
     Então a Ana vê a marca «Alterado» na linha do concurso na tabela
-    E a Ana vê na consulta a marca «Alterado»
+    Quando a Ana abre o concurso «Requalificação do Moinho» na tabela
+    Então a Ana vê na consulta a marca «Alterado»
     E a Ana vê na consulta os anúncios 1001/2026 (sem ligação) e 2002/2026 (com motivo «Prorrogação do prazo», descrição «Novo prazo de entrega» e ligação), por esta ordem
 
   Cenário: Um lote com avisos mostra ⚠ e os motivos na tabela e na consulta
@@ -173,6 +173,6 @@ Funcionalidade: Alterações de anúncios, lotes com avisos e repetição de an�
     E que a Ana tem o e-mail verificado "ana@exemplo.test" e o acesso aprovado
     E a Ana tem sessão iniciada
     E a Ana abriu a descoberta
-    Quando a Ana abre o concurso «Obra com Avisos» na tabela
     Então a Ana vê na linha do lote na tabela o valor «—» e os avisos ⚠ «Vários locais», «Valor não indicado no anúncio», «Lotes alterados no anúncio» e «Prazo de entrega não indicado no anúncio»
-    E a Ana vê na consulta o valor «—» e os avisos ⚠ «Vários locais», «Valor não indicado no anúncio», «Lotes alterados no anúncio» e «Prazo de entrega não indicado no anúncio»
+    Quando a Ana abre o concurso «Obra com Avisos» na tabela
+    Então a Ana vê na consulta o valor «Não indicado» e os avisos ⚠ «Vários locais», «Valor não indicado no anúncio», «Lotes alterados no anúncio» e «Prazo de entrega não indicado no anúncio»

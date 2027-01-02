@@ -1,4 +1,4 @@
-@layer theme, base, utilities;
+@layer ui-sdk, theme, base, utilities;
 @import "tailwindcss/theme.css" layer(theme);
 @import "tailwindcss/utilities.css" layer(utilities);
 @import "@fontsource/inter/400.css";
