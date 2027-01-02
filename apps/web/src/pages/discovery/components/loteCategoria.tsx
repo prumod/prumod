@@ -57,6 +57,9 @@ export function LoteCategoriaCell({
       ? `Categorias do anexo I para o lote ${categoria.numero}`
       : `Categorias do anexo I para ${targetLabel}`;
 
+  const resetButtonLabel =
+    targetLabel === undefined ? undefined : `Repor categoria do CPV de ${targetLabel}`;
+
   if (onSet === undefined)
     return (
       <div className="flex min-w-[15rem] flex-col items-start gap-1">
@@ -82,7 +85,7 @@ export function LoteCategoriaCell({
           Alterar
         </CategoriaButton>
         {categoria.repor ? (
-          <CategoriaButton onClick={() => onSet(categoria.loteId, null)}>
+          <CategoriaButton label={resetButtonLabel} onClick={() => onSet(categoria.loteId, null)}>
             Repor categoria do CPV
           </CategoriaButton>
         ) : null}

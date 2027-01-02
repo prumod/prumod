@@ -4,7 +4,10 @@ import { getRouteApi, useRouter } from "@tanstack/react-router";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AssistantOptions } from "./components/assistantOptions.js";
 import { AssistantPanel, type AssistantViewChange } from "./components/assistantPanel.js";
-import { applyGroupCategoria, type CategoriaWriteTarget } from "./components/categoriaBatch.js";
+import {
+  createCategoriaFeedbackGate,
+  type CategoriaWriteTarget,
+} from "./components/categoriaBatch.js";
 import { ComparisonPanel } from "./components/comparisonPanel.js";
 import { ConcursoScreen, type SetGroupCategoria } from "./components/concursoScreen.js";
 import { FilterControls } from "./components/filterControls.js";
@@ -151,22 +154,21 @@ export function DiscoveryPage() {
 
   const [refusal, setRefusal] = useState<string | null>(null);
   const [categoriaFeedback, setCategoriaFeedback] = useState<string | null>(null);
+  const [categoriaGate] = useState(createCategoriaFeedbackGate);
   const [comparisonRefusal, setComparisonRefusal] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
   const categoria = useMutation({
     mutationFn: ([targets, next]: readonly [readonly CategoriaWriteTarget[], CategoriaId | null]) =>
-      applyGroupCategoria(
+      categoriaGate.run(
         targets,
         (loteId) => setLoteCategoria({ data: { loteId, categoria: next } }),
         async () => {
           await queryClient.invalidateQueries({ queryKey: ["listLotes"] });
           await queryClient.invalidateQueries({ queryKey: ["getConcurso"] });
         },
+        setCategoriaFeedback,
       ),
-    onMutate: () => setCategoriaFeedback(null),
-    onSuccess: (feedback) => setCategoriaFeedback(feedback),
-    onError: () => setCategoriaFeedback("Não foi possível guardar a categoria do lote."),
   });
 
   const setCategoria: SetCategoria = (loteId, next) =>
@@ -200,8 +202,9 @@ export function DiscoveryPage() {
   }, [loteSelection, rawLoteSelection]);
 
   useEffect(() => {
+    categoriaGate.invalidate();
     setCategoriaFeedback(null);
-  }, [consultaId]);
+  }, [categoriaGate, consultaId]);
 
   useEffect(() => {
     if (outcome === undefined || consulta.isFetching) return;

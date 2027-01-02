@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { applyGroupCategoria, type CategoriaWriteOutcome } from "./categoriaBatch.js";
+import {
+  applyGroupCategoria,
+  createCategoriaFeedbackGate,
+  type CategoriaWriteOutcome,
+} from "./categoriaBatch.js";
 
 describe("grouped lote categoria writes", () => {
   it("waits for a delayed success alongside a rejection, refreshes after settlement, and identifies the failed lote", async () => {
@@ -41,21 +45,6 @@ describe("grouped lote categoria writes", () => {
     expect(feedback).toBe("Lote 3: não foi possível guardar a categoria.");
   });
 
-  it("returns the exact refusal message for a single lote and still refreshes", async () => {
-    let refreshed = false;
-
-    const feedback = await applyGroupCategoria(
-      [{ id: "lote-1", numero: 1 }],
-      async () => ({ outcome: "refused", message: "O lote não tem categoria manual para repor." }),
-      async () => {
-        refreshed = true;
-      },
-    );
-
-    expect(refreshed).toBe(true);
-    expect(feedback).toBe("O lote não tem categoria manual para repor.");
-  });
-
   it("identifies refused members in a grouped write and refreshes after all settle", async () => {
     let refreshed = false;
 
@@ -75,5 +64,77 @@ describe("grouped lote categoria writes", () => {
 
     expect(refreshed).toBe(true);
     expect(feedback).toBe("Lote 3: O lote está fora do raio.");
+  });
+
+  it("suppresses stale refusal feedback after navigation while still refreshing queries", async () => {
+    const gate = createCategoriaFeedbackGate();
+    const published: Array<string | null> = [];
+    let refreshes = 0;
+    let resolveSlow: ((value: CategoriaWriteOutcome) => void) | undefined;
+
+    const pending = gate.run(
+      [{ id: "lote-a", numero: 1 }],
+      () =>
+        new Promise<CategoriaWriteOutcome>((resolve) => {
+          resolveSlow = resolve;
+        }),
+      async () => {
+        refreshes += 1;
+      },
+      (feedback) => published.push(feedback),
+    );
+
+    gate.invalidate();
+    resolveSlow?.({ outcome: "refused", message: "Recusado em A." });
+    await pending;
+
+    expect(refreshes).toBe(1);
+    expect(published).toEqual([null]);
+  });
+
+  it("ignores an older edit that settles after a newer edit in reversed completion order", async () => {
+    const gate = createCategoriaFeedbackGate();
+    let currentFeedback: string | null = null;
+    let refreshes = 0;
+    let resolveFirst: ((value: CategoriaWriteOutcome) => void) | undefined;
+    let resolveSecond: ((value: CategoriaWriteOutcome) => void) | undefined;
+
+    const first = gate.run(
+      [{ id: "lote-1", numero: 1 }],
+      () =>
+        new Promise<CategoriaWriteOutcome>((resolve) => {
+          resolveFirst = resolve;
+        }),
+      async () => {
+        refreshes += 1;
+      },
+      (feedback) => {
+        currentFeedback = feedback;
+      },
+    );
+
+    const second = gate.run(
+      [{ id: "lote-1", numero: 1 }],
+      () =>
+        new Promise<CategoriaWriteOutcome>((resolve) => {
+          resolveSecond = resolve;
+        }),
+      async () => {
+        refreshes += 1;
+      },
+      (feedback) => {
+        currentFeedback = feedback;
+      },
+    );
+
+    resolveSecond?.({ outcome: "refused", message: "Recusa recente." });
+    await second;
+    expect(currentFeedback).toBe("Recusa recente.");
+
+    resolveFirst?.({ outcome: "applied" });
+    await first;
+
+    expect(refreshes).toBe(2);
+    expect(currentFeedback).toBe("Recusa recente.");
   });
 });

@@ -178,6 +178,11 @@ Then(
 
     await expect(row).toContainText(label.replace(/^\d+\.ª\s+/, ""), SHOW);
     await expect(row.getByText(origin, { exact: true })).toBeVisible(SHOW);
+
+    if (origin === "manual")
+      await expect(
+        row.getByRole("button", { name: "Repor categoria do CPV de Lotes 2 e 3" }),
+      ).toBeVisible(SHOW);
   },
 );
 
