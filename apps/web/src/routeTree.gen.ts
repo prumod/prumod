@@ -16,6 +16,8 @@ import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as TermsRouteImport } from './routes/terms'
 import { Route as ApiSplatRouteImport } from './routes/api/$'
 import { Route as ApiAnalyticsConfigRouteImport } from './routes/api/analytics-config'
+import { Route as PrototypeMixRouteImport } from './routes/prototype/mix'
+import { Route as PrototypeReadingRouteImport } from './routes/prototype/reading'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 
 const IndexRoute = IndexRouteImport.update({
@@ -53,6 +55,16 @@ const ApiAnalyticsConfigRoute = ApiAnalyticsConfigRouteImport.update({
   path: '/api/analytics-config',
   getParentRoute: () => rootRouteImport,
 } as any)
+const PrototypeMixRoute = PrototypeMixRouteImport.update({
+  id: '/prototype/mix',
+  path: '/prototype/mix',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PrototypeReadingRoute = PrototypeReadingRouteImport.update({
+  id: '/prototype/reading',
+  path: '/prototype/reading',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
   id: '/api/auth/$',
   path: '/api/auth/$',
@@ -67,6 +79,8 @@ export interface FileRoutesByFullPath {
   '/terms': typeof TermsRoute
   '/api/$': typeof ApiSplatRoute
   '/api/analytics-config': typeof ApiAnalyticsConfigRoute
+  '/prototype/mix': typeof PrototypeMixRoute
+  '/prototype/reading': typeof PrototypeReadingRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
 }
 export interface FileRoutesByTo {
@@ -77,6 +91,8 @@ export interface FileRoutesByTo {
   '/terms': typeof TermsRoute
   '/api/$': typeof ApiSplatRoute
   '/api/analytics-config': typeof ApiAnalyticsConfigRoute
+  '/prototype/mix': typeof PrototypeMixRoute
+  '/prototype/reading': typeof PrototypeReadingRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
 }
 export interface FileRoutesById {
@@ -88,6 +104,8 @@ export interface FileRoutesById {
   '/terms': typeof TermsRoute
   '/api/$': typeof ApiSplatRoute
   '/api/analytics-config': typeof ApiAnalyticsConfigRoute
+  '/prototype/mix': typeof PrototypeMixRoute
+  '/prototype/reading': typeof PrototypeReadingRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
 }
 export interface FileRouteTypes {
@@ -100,6 +118,8 @@ export interface FileRouteTypes {
     | '/terms'
     | '/api/$'
     | '/api/analytics-config'
+    | '/prototype/mix'
+    | '/prototype/reading'
     | '/api/auth/$'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -110,6 +130,8 @@ export interface FileRouteTypes {
     | '/terms'
     | '/api/$'
     | '/api/analytics-config'
+    | '/prototype/mix'
+    | '/prototype/reading'
     | '/api/auth/$'
   id:
     | '__root__'
@@ -120,6 +142,8 @@ export interface FileRouteTypes {
     | '/terms'
     | '/api/$'
     | '/api/analytics-config'
+    | '/prototype/mix'
+    | '/prototype/reading'
     | '/api/auth/$'
   fileRoutesById: FileRoutesById
 }
@@ -131,6 +155,8 @@ export interface RootRouteChildren {
   TermsRoute: typeof TermsRoute
   ApiSplatRoute: typeof ApiSplatRoute
   ApiAnalyticsConfigRoute: typeof ApiAnalyticsConfigRoute
+  PrototypeMixRoute: typeof PrototypeMixRoute
+  PrototypeReadingRoute: typeof PrototypeReadingRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
 }
 
@@ -185,6 +211,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiAnalyticsConfigRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/prototype/mix': {
+      id: '/prototype/mix'
+      path: '/prototype/mix'
+      fullPath: '/prototype/mix'
+      preLoaderRoute: typeof PrototypeMixRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/prototype/reading': {
+      id: '/prototype/reading'
+      path: '/prototype/reading'
+      fullPath: '/prototype/reading'
+      preLoaderRoute: typeof PrototypeReadingRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/auth/$': {
       id: '/api/auth/$'
       path: '/api/auth/$'
@@ -203,6 +243,8 @@ const rootRouteChildren: RootRouteChildren = {
   TermsRoute: TermsRoute,
   ApiSplatRoute: ApiSplatRoute,
   ApiAnalyticsConfigRoute: ApiAnalyticsConfigRoute,
+  PrototypeMixRoute: PrototypeMixRoute,
+  PrototypeReadingRoute: PrototypeReadingRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
 }
 export const routeTree = rootRouteImport
