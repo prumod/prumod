@@ -15,7 +15,7 @@ export function SelectionBar({
   onClear,
 }: {
   count: number;
-  onOpen: () => void;
+  onOpen?: () => void;
   onCompare: () => void;
   onComment?: () => void;
   onClear: () => void;
@@ -29,9 +29,11 @@ export function SelectionBar({
         {selectedCount(count)}
       </span>
       <span className="flex-1" />
-      <ToolbarButton className={barButton} disabled={count !== 1} onClick={onOpen}>
-        Abrir
-      </ToolbarButton>
+      {onOpen === undefined ? null : (
+        <ToolbarButton className={barButton} disabled={count !== 1} onClick={onOpen}>
+          Abrir
+        </ToolbarButton>
+      )}
       <ToolbarButton className={barButton} disabled={count < 2 || count > 4} onClick={onCompare}>
         Comparar
       </ToolbarButton>

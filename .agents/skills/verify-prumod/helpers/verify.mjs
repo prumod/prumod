@@ -189,7 +189,8 @@ async function launch() {
 
     if (template.status !== 0) throw new Error("Could not create the test template database.");
 
-    const port = await freePort();
+    // PROTOTYPE: a fixed port keeps the user's URL stable across restarts.
+    const port = Number(process.env.PRUMOD_VERIFY_PORT) || (await freePort());
     const origin = `http://127.0.0.1:${port}`;
     const logFd = openSync(logFile, "a");
     const child = spawn(process.execPath, ["--import", "tsx", join(here, "serve.ts")], {

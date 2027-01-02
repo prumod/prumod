@@ -247,6 +247,12 @@ export class ListLotesUseCase {
         estado: estadoOf(concurso, context.now),
         alterado: concurso.alterado,
         lotes: listed.sort((one, other) => one.numero - other.numero),
+        prototype: {
+          entidade: concurso.entidadeDesignacao,
+          execucaoDias: Object.fromEntries(
+            siblings.get(concurso.id)!.map((lote) => [lote.id, lote.prazoExecucaoDias]),
+          ),
+        },
       }));
 
     return ok({

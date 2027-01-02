@@ -53,6 +53,10 @@ export type ConcursoGroup = {
   readonly estado: Estado;
   readonly alterado: boolean;
   readonly lotes: readonly ListedLote[];
+  readonly prototype?: {
+    readonly entidade: string;
+    readonly execucaoDias: Readonly<Record<string, number | null>>;
+  };
 };
 
 export type RecolhaDate = {

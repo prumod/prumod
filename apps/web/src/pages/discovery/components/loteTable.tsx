@@ -21,7 +21,7 @@ const columns = [
   "Distância",
 ] as const;
 
-function RecolhaNoticeView({ notice }: { notice: RecolhaNoticeViewModel }) {
+export function RecolhaNoticeView({ notice }: { notice: RecolhaNoticeViewModel }) {
   if (notice.kind === "day")
     return (
       <section aria-label="Recolha" className="mb-3">

@@ -1,6 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getRouteApi, useRouter } from "@tanstack/react-router";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AssistantOptions } from "./components/assistantOptions.js";
 import { AssistantPanel, type AssistantViewChange } from "./components/assistantPanel.js";
 import { ComparisonPanel } from "./components/comparisonPanel.js";
@@ -19,6 +19,11 @@ import type { TableSelection } from "./components/loteTable.js";
 import { SelectionBar } from "./components/selection/selectionBar.js";
 import { SelectionGestures } from "./components/selection/SelectionGestures.js";
 import { listingStatusOf } from "./listingStatus.js";
+import { NovoConcursoView, concursoRowIds } from "./prototype/concurso.js";
+import { NovoListView, listRowIds } from "./prototype/list.js";
+import { prototypeOptions } from "./prototypeSearch.js";
+import type { NovoSelection } from "./prototype/parts.js";
+import { PrototypeSwitcher } from "./prototype/switcher.js";
 import { useKeepFiltersOnBack } from "./useKeepFiltersOnBack.js";
 import {
   pathTo,
@@ -64,6 +69,8 @@ const sameLotes = (one: { readonly loteIds: readonly string[] }, other: typeof o
   one.loteIds.join(",") === other.loteIds.join(",");
 
 export function DiscoveryPage() {
+  const search = route.useSearch();
+
   const {
     distanceKm,
     publicationDate,
@@ -76,7 +83,10 @@ export function DiscoveryPage() {
     sort,
     consultaId,
     comparisonLoteIds,
-  } = route.useSearch();
+  } = search;
+
+  const prototype = prototypeOptions(search);
+  const concursoScreen = prototype.novo && consultaId !== undefined;
 
   const navigate = route.useNavigate();
   const router = useRouter();
@@ -167,16 +177,38 @@ export function DiscoveryPage() {
 
   const setCategoria: SetCategoria = (loteId, next) => categoria.mutate([loteId, next]);
 
-  const outcome = consulta.data;
   const comparisonOutcome = comparison.data;
 
   const groups = result.data?.list.groups ?? [];
 
-  const gestures = new SelectionGestures(
-    groups
-      .filter((group) => expanded.has(group.concursoId))
-      .flatMap((group) => group.lotes.map((lote) => lote.id)),
-  );
+  const outcome = consulta.data;
+
+  const selectableRows: readonly (readonly string[])[] = !prototype.novo
+    ? groups
+        .filter((group) => expanded.has(group.concursoId))
+        .flatMap((group) => group.lotes.map((lote) => [lote.id]))
+    : !prototype.selectInConcurso
+      ? listRowIds(groups, expanded, prototype.groupIdentical)
+      : concursoScreen && outcome?.outcome === "shown"
+        ? concursoRowIds(outcome.concurso, prototype.groupIdentical)
+        : [];
+
+  const gestures = new SelectionGestures(selectableRows.flat());
+  const rowGestures = new SelectionGestures(selectableRows.map((ids) => ids[0]));
+  const rowOf = new Map(selectableRows.map((ids) => [ids[0], ids]));
+
+  function onRows<T extends ReturnType<typeof rowGestures.click> | null>(
+    apply: (current: typeof rawLoteSelection) => T,
+  ) {
+    const next = apply({
+      ...loteSelection,
+      loteIds: loteSelection.loteIds.filter((id) => rowOf.has(id)),
+    });
+
+    if (next === null) return null;
+
+    return { ...next, loteIds: next.loteIds.flatMap((id) => rowOf.get(id) ?? [id]) };
+  }
 
   const loteSelection =
     result.data === undefined || result.isPlaceholderData
@@ -258,6 +290,22 @@ export function DiscoveryPage() {
     };
   }, []);
 
+  const listScroll = useRef<number | null>(null);
+  const screenTop = useRef<HTMLDivElement>(null);
+  const shownOutcome = outcome?.outcome;
+
+  useLayoutEffect(() => {
+    if (!prototype.novo) return;
+
+    if (concursoScreen) {
+      if ((screenTop.current?.getBoundingClientRect().top ?? 0) < 0)
+        screenTop.current?.scrollIntoView();
+    } else if (listScroll.current !== null) {
+      window.scrollTo(0, listScroll.current);
+      listScroll.current = null;
+    }
+  }, [concursoScreen, consultaId, shownOutcome, prototype.novo]);
+
   const listingState = listingStatusOf(result);
 
   if (listingState === "loading") return <p>A carregar os lotes…</p>;
@@ -326,6 +374,8 @@ export function DiscoveryPage() {
   }
 
   function openConcurso(concursoId: string) {
+    if (prototype.novo) listScroll.current = window.scrollY;
+
     setRefusal(null);
     setNotice(null);
     change((latest) => DiscoveryView.openConcurso(latest, concursoId));
@@ -339,6 +389,8 @@ export function DiscoveryPage() {
   }
 
   function openSelected() {
+    if (concursoScreen) return;
+
     const [only, ...others] = loteSelection.loteIds;
     const group = groups.find((each) => each.lotes.some((lote) => lote.id === only));
 
@@ -351,7 +403,12 @@ export function DiscoveryPage() {
   const commentedLoteIds = new Set(context.data?.marks.loteIds);
   const commentedPlaceIds = new Set(context.data?.marks.placeIds);
 
-  const selectedLoteLabels = groups.flatMap((group) =>
+  const labelled =
+    concursoScreen && prototype.selectInConcurso && outcome?.outcome === "shown"
+      ? [outcome.concurso]
+      : groups;
+
+  const selectedLoteLabels = labelled.flatMap((group) =>
     group.lotes
       .filter((lote) => loteSelection.loteIds.includes(lote.id))
       .map((lote) => `Lote ${lote.numero} de «${group.titulo}»`),
@@ -418,9 +475,11 @@ export function DiscoveryPage() {
   }
 
   function compareSelected() {
-    const inTableOrder = groups
-      .flatMap((group) => group.lotes.map((lote) => lote.id))
-      .filter((id) => loteSelection.loteIds.includes(id));
+    const listOrder = groups.flatMap((group) => group.lotes.map((lote) => lote.id));
+
+    const inTableOrder = (
+      concursoScreen && prototype.selectInConcurso ? selectableRows.flat() : listOrder
+    ).filter((id) => loteSelection.loteIds.includes(id));
 
     const candidate = LoteComparison.make.result(inTableOrder);
 
@@ -437,8 +496,11 @@ export function DiscoveryPage() {
     selected: new Set(loteSelection.loteIds),
     focus: loteSelection.focus,
     expanded,
-    onClick: (loteId, modifiers) =>
-      setLoteSelection(gestures.click(loteSelection, loteId, modifiers)),
+    onClick: (loteId, modifiers) => {
+      const next = onRows((current) => rowGestures.click(current, loteId, modifiers));
+
+      if (next !== null) setLoteSelection(next);
+    },
     onFocus: (loteId) => setLoteSelection(gestures.focus(loteSelection, loteId)),
     onKey: (key, modifiers) => {
       if (key === "Enter") {
@@ -448,7 +510,7 @@ export function DiscoveryPage() {
         return true;
       }
 
-      const next = gestures.key(loteSelection, key, modifiers);
+      const next = onRows((current) => rowGestures.key(current, key, modifiers));
 
       if (next === null) return false;
 
@@ -467,6 +529,24 @@ export function DiscoveryPage() {
           : new Set([...current, concursoId]),
       ),
   };
+
+  const novoSelection: NovoSelection = {
+    ...tableSelection,
+    onExpandAll: (concursoIds) => setExpanded(new Set(concursoIds)),
+  };
+
+  const selectionBar =
+    loteSelection.loteIds.length === 0 ? null : (
+      <SelectionBar
+        count={loteSelection.loteIds.length}
+        onOpen={concursoScreen ? undefined : openSelected}
+        onCompare={compareSelected}
+        onComment={writable ? () => setCommenting("lotes") : undefined}
+        onClear={() => setLoteSelection(SelectionGestures.clear(loteSelection))}
+      />
+    );
+
+  const closeConcurso = () => change((latest) => DiscoveryView.closeConcurso(latest));
 
   return (
     <div
@@ -499,7 +579,31 @@ export function DiscoveryPage() {
             {notice}
           </p>
         )}
-        {consultaId !== undefined && outcome?.outcome === "shown" ? (
+        <div ref={screenTop} />
+        {concursoScreen && outcome?.outcome !== "shown" ? (
+          <button
+            type="button"
+            className="m-0 mb-3 border-0 bg-transparent p-0 text-sm text-accent hover:underline"
+            onClick={closeConcurso}
+          >
+            ← Voltar à lista
+          </button>
+        ) : null}
+        {concursoScreen && outcome?.outcome === "shown" ? (
+          <NovoConcursoView
+            key={outcome.concurso.id}
+            concurso={outcome.concurso}
+            group={groups.find((group) => group.concursoId === outcome.concurso.id)}
+            options={prototype}
+            selection={novoSelection}
+            selectionBar={selectionBar}
+            onBack={closeConcurso}
+            onSetCategoria={writable ? setCategoria : undefined}
+            onCite={writable ? citeExcerpt : undefined}
+            commentedLoteIds={commentedLoteIds}
+          />
+        ) : null}
+        {!prototype.novo && consultaId !== undefined && outcome?.outcome === "shown" ? (
           <ConcursoConsultaView
             panel={ConcursoPanelViewModel.fromDomain(outcome.concurso)}
             onClose={() => change((latest) => DiscoveryView.closeConcurso(latest))}
@@ -533,50 +637,60 @@ export function DiscoveryPage() {
             A comparar os lotes…
           </p>
         ) : null}
-        <FilterControls
-          search={view.search}
-          radiusKm={result.data.profile.radiusKm}
-          entidadeOptions={result.data.list.entidadeOptions}
-          categoriaOptions={result.data.list.categoriaOptions}
-          onChange={change}
-        />
-        <PlacesFilter
-          tree={tree}
-          company={{
-            label: result.data.profile.locationLabel,
-            location: result.data.profile.location,
-            radiusKm: result.data.profile.radiusKm,
-          }}
-          applied={result.data.list.filters.placeIds}
-          selection={ticked}
-          commented={commentedPlaceIds}
-          onComment={writable ? () => setCommenting("places") : undefined}
-          onToggle={(placeId) => setSelection(togglePlace(tree, ticked, placeId))}
-          onApply={() => {
-            change((latest) => DiscoveryView.filterByPlaces(latest, ticked));
-            setSelection([]);
-          }}
-          onRemove={() => change((latest) => DiscoveryView.filterByPlaces(latest, []))}
-        />
-        <p role="status" className="mb-2 text-muted">
-          {table.count}
-        </p>
-        {loteSelection.loteIds.length === 0 ? null : (
-          <SelectionBar
-            count={loteSelection.loteIds.length}
-            onOpen={openSelected}
-            onCompare={compareSelected}
-            onComment={writable ? () => setCommenting("lotes") : undefined}
-            onClear={() => setLoteSelection(SelectionGestures.clear(loteSelection))}
+        <div className={concursoScreen ? "hidden" : "contents"}>
+          <FilterControls
+            search={view.search}
+            radiusKm={result.data.profile.radiusKm}
+            entidadeOptions={result.data.list.entidadeOptions}
+            categoriaOptions={result.data.list.categoriaOptions}
+            onChange={change}
           />
-        )}
-        <LoteTableView
-          table={table}
-          onOpen={openConcurso}
-          onSetCategoria={writable ? setCategoria : undefined}
-          selection={tableSelection}
-          commentedLoteIds={commentedLoteIds}
-        />
+          <PlacesFilter
+            tree={tree}
+            company={{
+              label: result.data.profile.locationLabel,
+              location: result.data.profile.location,
+              radiusKm: result.data.profile.radiusKm,
+            }}
+            applied={result.data.list.filters.placeIds}
+            selection={ticked}
+            commented={commentedPlaceIds}
+            onComment={writable ? () => setCommenting("places") : undefined}
+            onToggle={(placeId) => setSelection(togglePlace(tree, ticked, placeId))}
+            onApply={() => {
+              change((latest) => DiscoveryView.filterByPlaces(latest, ticked));
+              setSelection([]);
+            }}
+            onRemove={() => change((latest) => DiscoveryView.filterByPlaces(latest, []))}
+          />
+          <p role="status" className="mb-2 text-muted">
+            {table.count}
+          </p>
+          {prototype.novo && prototype.selectInConcurso
+            ? null
+            : concursoScreen
+              ? null
+              : selectionBar}
+          {prototype.novo ? (
+            <NovoListView
+              groups={groups}
+              table={table}
+              options={prototype}
+              selection={novoSelection}
+              onOpen={openConcurso}
+              onSetCategoria={writable ? setCategoria : undefined}
+              commentedLoteIds={commentedLoteIds}
+            />
+          ) : (
+            <LoteTableView
+              table={table}
+              onOpen={openConcurso}
+              onSetCategoria={writable ? setCategoria : undefined}
+              selection={tableSelection}
+              commentedLoteIds={commentedLoteIds}
+            />
+          )}
+        </div>
         {commenting === null || !writable ? null : (
           <CommentBox
             title={commenting === "lotes" ? "Comentar lotes" : "Comentar locais"}
@@ -591,6 +705,17 @@ export function DiscoveryPage() {
       {writable || demo ? (
         <AssistantPanel demo={demo} view={shown} onShow={showAssistantView} />
       ) : null}
+      {prototype.novo ? <div aria-hidden="true" className="h-40 lg:col-span-full" /> : null}
+      <PrototypeSwitcher
+        search={search}
+        onChange={(key, value) =>
+          void navigate({
+            search: (latest) => ({ ...latest, [key]: value }),
+            replace: true,
+            resetScroll: false,
+          })
+        }
+      />
     </div>
   );
 }
