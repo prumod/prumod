@@ -15,7 +15,6 @@ import type {
   LotePlaceKind,
   PublicLoteReadModel,
 } from "../../domain/candidateLote.readModel.js";
-import { accentedLetters, plainLetters } from "../../domain/concursoName.js";
 import type { AnuncioRecord } from "../../domain/concurso.js";
 import type {
   ConcursoReadModel,
@@ -236,8 +235,6 @@ export class DrizzleLoteRepository implements LoteRepository {
   ): Promise<TitleMatchesReadModel> {
     if (words.length === 0) return { lotes: [], omittedLotes: 0 };
 
-    const folded = sql`lower(translate(${concursoTable.titulo}, ${accentedLetters}, ${plainLetters}))`;
-
     const fromLatitude = sql`cast(${nearest.to.latitude} as double precision)`;
     const fromLongitude = sql`cast(${nearest.to.longitude} as double precision)`;
     const earthRadius = sql`cast(${EARTH_RADIUS_KM} as double precision)`;
@@ -266,22 +263,42 @@ export class DrizzleLoteRepository implements LoteRepository {
       when floor(${distanceKm} + 0.5) <= ${radius} then 0
       else 1 end`;
 
-    const nearestConcursos = this.db
-      .select({ id: concursoTable.id })
-      .from(concursoTable)
-      .innerJoin(loteTable, eq(loteTable.concursoId, concursoTable.id))
-      .where(and(...words.map((word) => sql`${folded} like ${`%${escapeLike(word)}%`}`)))
-      .groupBy(concursoTable.id)
-      .orderBy(
-        sql`min(${outsideTheRadius}) asc`,
-        sql`min(${distanceKm}) asc nulls last`,
-        asc(concursoTable.id),
-      )
-      .limit(nearest.limit);
+    const nearestConcursos = this.db.$with("nearest_concursos").as(
+      this.db
+        .select({ id: concursoTable.id })
+        .from(concursoTable)
+        .innerJoin(loteTable, eq(loteTable.concursoId, concursoTable.id))
+        .where(
+          and(
+            ...words.map(
+              (word) => sql`${concursoTable.tituloNormalizado} like ${`%${escapeLike(word)}%`}`,
+            ),
+          ),
+        )
+        .groupBy(concursoTable.id)
+        .orderBy(
+          sql`min(${outsideTheRadius}) asc`,
+          sql`min(${distanceKm}) asc nulls last`,
+          asc(concursoTable.id),
+        )
+        .limit(nearest.limit),
+    );
 
     const ranked = this.db
       .select({
         id: loteTable.id,
+        numero: loteTable.numero,
+        obra: loteTable.obra,
+        placeKind: loteTable.placeKind,
+        placeId: loteTable.placeId,
+        distritoCode: loteTable.distritoCode,
+        latitude: loteTable.latitude,
+        longitude: loteTable.longitude,
+        pointApproximate: loteTable.pointApproximate,
+        valorCents: loteTable.valorCents,
+        prazoExecucaoDias: loteTable.prazoExecucaoDias,
+        categoriaCpv: loteTable.categoriaCpv,
+        concursoId: loteTable.concursoId,
         keep: sql<boolean>`row_number() over (
           partition by ${loteTable.concursoId}, ${hasPoint},
             case when ${hasPoint} then '' else ${loteTable.placeKind} || '|' || ${distrito} end
@@ -289,15 +306,38 @@ export class DrizzleLoteRepository implements LoteRepository {
         ) <= case when ${hasPoint} then ${nearest.lotesPerConcurso} else 1 end`.as("keep"),
         total: sql<string>`count(*) over (partition by ${loteTable.concursoId})`.as("total"),
       })
-      .from(loteTable)
-      .where(inArray(loteTable.concursoId, nearestConcursos))
+      .from(nearestConcursos)
+      .innerJoin(loteTable, eq(loteTable.concursoId, nearestConcursos.id))
       .as("ranked");
 
     const rows = await this.db
-      .select({ ...publicColumns, total: ranked.total })
+      .with(nearestConcursos)
+      .select({
+        id: ranked.id,
+        numero: ranked.numero,
+        obra: ranked.obra,
+        placeKind: ranked.placeKind,
+        placeId: ranked.placeId,
+        distritoCode: ranked.distritoCode,
+        latitude: ranked.latitude,
+        longitude: ranked.longitude,
+        pointApproximate: ranked.pointApproximate,
+        valorCents: ranked.valorCents,
+        prazoExecucaoDias: ranked.prazoExecucaoDias,
+        categoriaCpv: ranked.categoriaCpv,
+        concursoId: concursoTable.id,
+        titulo: concursoTable.titulo,
+        entidadeId: concursoTable.entidadeId,
+        entidadeDesignacao: entidadeAdjudicanteTable.designacao,
+        publicationDate: sql<string>`to_char(${concursoTable.publicationDate}, 'YYYY-MM-DD')`,
+        deadline: concursoTable.deadline,
+        alterado: concursoTable.alterado,
+        intencaoCancelamento: concursoTable.intencaoCancelamento,
+        lotesAlterados: concursoTable.lotesAlterados,
+        total: ranked.total,
+      })
       .from(ranked)
-      .innerJoin(loteTable, eq(loteTable.id, ranked.id))
-      .innerJoin(concursoTable, eq(concursoTable.id, loteTable.concursoId))
+      .innerJoin(concursoTable, eq(concursoTable.id, ranked.concursoId))
       .innerJoin(
         entidadeAdjudicanteTable,
         eq(entidadeAdjudicanteTable.id, concursoTable.entidadeId),
