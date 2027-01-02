@@ -1,3 +1,4 @@
+import { MockLanguageModelV3 } from "ai/test";
 import { afterEach, describe, expect, it, type MockInstance, vi } from "vitest";
 import { createWorkersAI } from "workers-ai-provider";
 import { z } from "zod";
@@ -183,5 +184,197 @@ describe("a tool that throws", () => {
         }),
       ],
     ]);
+  });
+});
+
+const EMPTY_USAGE = {
+  inputTokens: { total: 10, noCache: 10, cacheRead: 0, cacheWrite: 0 },
+  outputTokens: { total: 5, text: 5, reasoning: 0 },
+};
+
+const CACHE_BREAKPOINT = { anthropic: { cacheControl: { type: "ephemeral" } } };
+
+function toolCallStep(toolCallId: string, toolName: string, input: string) {
+  return {
+    content: [{ type: "tool-call" as const, toolCallId, toolName, input }],
+    finishReason: { unified: "tool-calls" as const, raw: "tool_use" },
+    usage: EMPTY_USAGE,
+    warnings: [],
+  };
+}
+
+function textStep(text: string) {
+  return {
+    content: [{ type: "text" as const, text }],
+    finishReason: { unified: "stop" as const, raw: "end_turn" },
+    usage: EMPTY_USAGE,
+    warnings: [],
+  };
+}
+
+const OK_STEP = {
+  action: "listLotes",
+  kind: "read" as const,
+  input: {},
+  outcome: "applied" as const,
+  effect: "",
+};
+
+const REFUSED_STEP = {
+  action: "searchLotes",
+  kind: "read" as const,
+  input: {},
+  outcome: "refused" as const,
+  reason: "invalidInput" as const,
+  effect: "Distância inválida.",
+};
+
+describe("rolling prompt cache breakpoint", () => {
+  it("moves cacheBreakpoint to the latest message on every step of a multi-tool loop", async () => {
+    vi.spyOn(console, "log").mockImplementation(() => {});
+
+    const model = new MockLanguageModelV3({
+      doGenerate: [
+        toolCallStep("call-1", "listLotes", "{}"),
+        toolCallStep("call-2", "listLotes", "{}"),
+        toolCallStep("call-3", "listLotes", "{}"),
+        textStep("Concluído."),
+      ],
+    });
+
+    const runtime = new AiSdkAssistantRuntime(model, { cacheBreakpoint: CACHE_BREAKPOINT });
+
+    const tools = {
+      ...request.tools,
+      definitions: () => [
+        { name: "listLotes", description: "", inputSchema: z.object({}), kind: "read" as const },
+      ],
+      call: async () => ({ result: { outcome: "ok", items: [] }, step: OK_STEP }),
+    };
+
+    const output = await runtime.run({
+      ...request,
+      instructions: "Sistema",
+      tools,
+      maxSteps: 5,
+    });
+
+    expect(output).toMatchObject({ outcome: "completed", reply: "Concluído." });
+    expect(model.doGenerateCalls).toHaveLength(4);
+
+    for (const call of model.doGenerateCalls) {
+      const [systemMessage, ...conversation] = call.prompt;
+
+      expect(systemMessage).toMatchObject({
+        role: "system",
+        providerOptions: CACHE_BREAKPOINT,
+      });
+
+      const earlier = conversation.slice(0, -1);
+      const latest = conversation.at(-1);
+
+      expect(latest?.providerOptions).toEqual(CACHE_BREAKPOINT);
+
+      for (const message of earlier) {
+        expect(message.providerOptions).toBeUndefined();
+      }
+    }
+  });
+
+  it("adds no providerOptions when cacheBreakpoint is undefined", async () => {
+    vi.spyOn(console, "log").mockImplementation(() => {});
+
+    const model = new MockLanguageModelV3({
+      doGenerate: [toolCallStep("call-1", "listLotes", "{}"), textStep("Concluído.")],
+    });
+
+    const runtime = new AiSdkAssistantRuntime(model, {});
+
+    const tools = {
+      ...request.tools,
+      definitions: () => [
+        { name: "listLotes", description: "", inputSchema: z.object({}), kind: "read" as const },
+      ],
+      call: async () => ({ result: { outcome: "ok" }, step: OK_STEP }),
+    };
+
+    const output = await runtime.run({
+      ...request,
+      instructions: "Sistema",
+      tools,
+      maxSteps: 3,
+    });
+
+    expect(output).toMatchObject({ outcome: "completed", reply: "Concluído." });
+    expect(model.doGenerateCalls).toHaveLength(2);
+
+    for (const call of model.doGenerateCalls) {
+      for (const message of call.prompt) {
+        expect(message.providerOptions).toBeUndefined();
+      }
+    }
+  });
+
+  it("rewrites invalid-input refusals alongside the rolling cacheBreakpoint", async () => {
+    vi.spyOn(console, "log").mockImplementation(() => {});
+
+    const model = new MockLanguageModelV3({
+      doGenerate: [
+        toolCallStep("call-bad", "searchLotes", JSON.stringify({ distanceKm: -5 })),
+        textStep("Pedido recusado."),
+      ],
+    });
+
+    const runtime = new AiSdkAssistantRuntime(model, { cacheBreakpoint: CACHE_BREAKPOINT });
+
+    const refusalPayload = {
+      outcome: "refused",
+      reason: "invalidInput",
+      effect: "Distância inválida.",
+    };
+
+    const tools = {
+      ...request.tools,
+      definitions: () => [
+        {
+          name: "searchLotes",
+          description: "",
+          inputSchema: z.object({ distanceKm: z.number().positive() }),
+          kind: "read" as const,
+        },
+      ],
+      reject: () => ({ result: refusalPayload, step: REFUSED_STEP }),
+    };
+
+    const output = await runtime.run({
+      ...request,
+      instructions: "Sistema",
+      tools,
+      maxSteps: 3,
+    });
+
+    expect(output).toMatchObject({ outcome: "completed", reply: "Pedido recusado." });
+    expect(model.doGenerateCalls).toHaveLength(2);
+
+    const secondPrompt = model.doGenerateCalls[1]?.prompt ?? [];
+    const conversation = secondPrompt.slice(1);
+    const latest = conversation.at(-1);
+
+    expect(latest).toMatchObject({
+      role: "tool",
+      providerOptions: CACHE_BREAKPOINT,
+      content: [
+        {
+          type: "tool-result",
+          toolCallId: "call-bad",
+          toolName: "searchLotes",
+          output: { type: "json", value: refusalPayload },
+        },
+      ],
+    });
+
+    for (const message of conversation.slice(0, -1)) {
+      expect(message.providerOptions).toBeUndefined();
+    }
   });
 });

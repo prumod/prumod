@@ -241,6 +241,59 @@ function storedMessages(
   });
 }
 
+function stripCacheBreakpoint(message: ModelMessage, breakpoint: ProviderOptions): ModelMessage {
+  if (message.providerOptions === undefined) return message;
+
+  const remainingEntries = Object.entries(message.providerOptions).flatMap(
+    ([provider, options]) => {
+      const breakpointOptions = breakpoint[provider];
+
+      if (breakpointOptions === undefined) return [[provider, options] as const];
+
+      const keptEntries = Object.entries(options).filter(([key]) => !(key in breakpointOptions));
+
+      return keptEntries.length > 0 ? [[provider, Object.fromEntries(keptEntries)] as const] : [];
+    },
+  );
+
+  if (remainingEntries.length === 0) {
+    const { providerOptions: _, ...rest } = message;
+
+    return rest;
+  }
+
+  return { ...message, providerOptions: Object.fromEntries(remainingEntries) };
+}
+
+function applyCacheBreakpoint(message: ModelMessage, breakpoint: ProviderOptions): ModelMessage {
+  const existing = message.providerOptions ?? {};
+
+  const mergedEntries = Object.entries(breakpoint).map(
+    ([provider, breakpointOptions]) =>
+      [provider, { ...existing[provider], ...breakpointOptions }] as const,
+  );
+
+  return {
+    ...message,
+    providerOptions: { ...existing, ...Object.fromEntries(mergedEntries) },
+  };
+}
+
+function withCacheBreakpoint(
+  messages: readonly ModelMessage[],
+  breakpoint: ProviderOptions | undefined,
+): ModelMessage[] {
+  if (breakpoint === undefined || messages.length === 0) return [...messages];
+
+  const lastIndex = messages.length - 1;
+
+  return messages.map((message, index) =>
+    index === lastIndex
+      ? applyCacheBreakpoint(message, breakpoint)
+      : stripCacheBreakpoint(message, breakpoint),
+  );
+}
+
 type Attempted<T> =
   | { readonly ok: true; readonly value: T }
   | { readonly ok: false; readonly classified: ClassifiedProviderError };
@@ -279,15 +332,6 @@ export class AiSdkAssistantRuntime implements AssistantRuntime {
     return { role: "system", content: text, providerOptions: this.settings.cacheBreakpoint };
   }
 
-  private messages(messages: readonly AssistantModelMessage[]): ModelMessage[] {
-    const mapped = toModelMessages(messages);
-    const last = mapped.at(-1);
-
-    if (last === undefined || this.settings.cacheBreakpoint === undefined) return mapped;
-
-    return [...mapped.slice(0, -1), { ...last, providerOptions: this.settings.cacheBreakpoint }];
-  }
-
   async run(request: AssistantRunRequest): Promise<AssistantRunOutput> {
     const aiTools: ToolSet = {};
     let toolCallsRun = 0;
@@ -322,7 +366,7 @@ export class AiSdkAssistantRuntime implements AssistantRuntime {
       });
     }
 
-    const mappedMessages = this.messages(request.messages);
+    const mappedMessages = toModelMessages(request.messages);
     const signal = withTimeout(request.signal, this.timeouts.runMs);
 
     const stopIfToolFailed = () => {
@@ -344,7 +388,10 @@ export class AiSdkAssistantRuntime implements AssistantRuntime {
 
             finalStepTaken = request.tools.limitRefused();
 
-            const prepared = withRefusals(messages, refusals);
+            const prepared = withCacheBreakpoint(
+              withRefusals(messages, refusals),
+              this.settings.cacheBreakpoint,
+            );
 
             return finalStepTaken
               ? { messages: prepared, toolChoice: "none" as const }
